@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
 import { closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines } from '../public/session-sidebar-actions.mjs';
-import { SESSION_ORGANIZATION_STORAGE_KEY, createSessionOrganization, sameSessionPath } from '../public/session-organization.mjs';
-import { createSessionShelfState } from '../public/session-shelf-state.mjs';
+import { SESSION_ORGANIZATION_STORAGE_KEY, createSessionCatalogIndex, createSessionOrganization, sameSessionPath, sessionPathKey } from '../public/session-organization.mjs';
+import { createSessionOrganizationSync, normalizeOrganizationTarget, organizationTargetKey, stripWireTarget } from '../public/session-organization-sync.mjs';
+import { createSessionShelfState, SESSION_SHELF_STORAGE_KEY } from '../public/session-shelf-state.mjs';
 
 // Runs the real app.js close, Undo and sidebar projection code against the
 // real organization and v1 shelf records, with a stub server that gives every
@@ -34,6 +35,8 @@ function fixture() {
   const sandboxAssert = { ...assert, deepEqual: (actual, expected, message) => assert.deepEqual(plain(actual), plain(expected), message) };
   const context = vm.createContext({
     assert: sandboxAssert, structuredClone, closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines, sameSessionPath,
+    createSessionCatalogIndex,
+    isWorkspaceOrganizationSupported: () => false,
     sessionOrganization: createSessionOrganization({ storage }), sessionShelfState: createSessionShelfState({ storage }),
     stored: () => JSON.parse(storage.getItem(SESSION_ORGANIZATION_STORAGE_KEY) || '{"entries":[]}').entries,
   });
@@ -230,5 +233,258 @@ test('Undo after a first save between polls remembers the reopened saved path', 
     await closeAndUndo('t1');
     assert.equal(sectionOf('t2'), 'pinned');
     assert.deepEqual(stored().map(({ sessionId, path, tabId }) => ({ sessionId, path, tabId })), [{ sessionId: 'sa', path: '/s/a.jsonl', tabId: 't2@c2' }]);
+  `);
+});
+
+// ----- Shared sidebar organization Close / Undo / Metadata Retry paths -----
+
+const sharedFunctions = [
+  'isSidebarOrganizationShared', 'isSidebarOrganizationReadOnly', 'sameOrganizationContextScope',
+  'organizationTargetForTab', 'organizationTargetForSaved', 'liveOrganizationTargetsFromTabs', 'reconcileSidebarLiveTargets',
+  'adoptOrganizationContextUpdate', 'recordSidebarMetadataRetry', 'retrySidebarMetadata', 'dismissSidebarMetadataRetry',
+  'getPendingMetadataRetries', 'tabSessionPath', 'tabSessionIdForCatalog', 'getSessionCatalogIndex',
+  'sessionRefForTab', 'sessionRefForSaved', 'sidebarBoot', 'closeTargetForTab', 'tabHasCloseWarning',
+  'closeVisibilityNote', 'deleteFailureClosures', 'sidebarRows', 'projectSessionSidebar', 'reconcileSessionShelves',
+  'pruneSessionOrganization', 'visibleSavedSessions', 'savedSessionIsLive', 'savedSessionDeleted',
+  'reopenClosedTerminalTab', 'closeTerminalTabs',
+].map(extract).join('\n');
+
+function sharedFixture() {
+  const storage = memoryStorage();
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const sandboxAssert = { ...assert, deepEqual: (actual, expected, message) => assert.deepEqual(plain(actual), plain(expected), message) };
+  const context = vm.createContext({
+    assert: sandboxAssert, structuredClone, AbortController, setTimeout, clearTimeout,
+    closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines,
+    sameSessionPath, sessionPathKey, createSessionCatalogIndex, createSessionOrganizationSync,
+    normalizeOrganizationTarget, organizationTargetKey, stripWireTarget,
+    sessionOrganization: createSessionOrganization({ storage }),
+    sessionShelfState: createSessionShelfState({ storage }),
+    legacyOrgRaw: () => storage.getItem(SESSION_ORGANIZATION_STORAGE_KEY),
+    legacyShelfRaw: () => storage.getItem(SESSION_SHELF_STORAGE_KEY),
+  });
+  vm.runInContext(`
+let tabs = [], savedSessions = [], settledSessionIds = new Set(), sidebarProjection = null, closeUndo = null, activeTabId = null;
+const historyBoot = 'b1', historyStatus = 'ready', deletedSessionPaths = new Set(), closingTerminalTabIds = new Set();
+const retiredWorkspaceOrganizationBoots = new Set();
+const pendingSidebarMetadataRetries = new Map();
+let activeSidebarRenderCatalogIndex = null;
+let workspaceOrg = {
+  boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', initialWorkspaceId: 'ws-1',
+  activationGeneration: 1, revision: 1, status: 'ready', readOnly: false, errorCode: null,
+  sourceNamedWorkspaceId: null, sourceNamedRevisionId: null,
+};
+const getWorkspaceOrganizationContext = () => (workspaceOrg ? { ...workspaceOrg } : null);
+const isWorkspaceOrganizationSupported = () => Boolean(workspaceOrg);
+const isWorkspaceOrganizationDegraded = () => Boolean(workspaceOrg && (workspaceOrg.readOnly || workspaceOrg.status === 'degraded'));
+const workspaceContextOwnershipKey = (org = workspaceOrg) => org ? [org.boot, org.catalogId, org.workspaceId, org.activationGeneration].join('\\0') : 'legacy';
+const normalizeWorkspaceOrganizationContext = raw => (raw && typeof raw === 'object' ? { ...raw } : null);
+function adoptWorkspaceOrganizationContext(next) {
+  workspaceOrg = { ...workspaceOrg, ...next };
+  sessionOrganizationSync.applyOrganizationContext(workspaceOrg, { fetch: true });
+}
+const driftCalls = [];
+function handleSessionOrganizationContextDrift(info) { driftCalls.push(info); }
+const offered = [], projections = [], events = [], apiCalls = [];
+const server = {
+  tabs: [], saved: [], records: [], next: 2,
+  closeResponse: null, reopenResponse: null, retryResponse: null,
+};
+const noop = () => {};
+const draftConversations = { activeId: null, error: null, list: () => [] };
+const sessionShelfRecord = tab => ({ id: tab.id, identity: JSON.stringify([tab.createdAt || '', tab.sessionFile || '']), state: 'idle', completionSerial: tab.activity?.completionSerial || 0 });
+const sessionActivityAt = () => null, usesSessionShelves = () => true, reportSessionShelfResult = result => assert.ok(result.ok, JSON.stringify(result));
+const tabIndicator = () => ({ state: 'idle' }), activityForTab = tab => tab.activity || {}, tabPendingBlockerCount = () => 0;
+const tabAppRunnerRunningRun = () => null, workflowRunningCountForTab = () => 0, threadDisplayTitle = title => title || '';
+const addEvent = (message, level) => events.push([level, message]), offerUndo = options => offered.push(options);
+const visibleSidebarKeys = () => [], focusSidebarAfterRemoval = noop, connectEvents = noop, activeTabContext = () => ({ tabId: activeTabId });
+const sessionEvents = { close: noop };
+const scheduleTabsRender = () => renderTabs();
+async function refreshTabsForClose() {}
+async function activateFallbackAfterClose() { return true; }
+async function switchTab(id) { activeTabId = id; }
+async function refreshSavedSessions() { savedSessions = server.saved.map(item => ({ ...item })); return true; }
+function applyClosedTabs(next) { tabs = next.map(tab => ({ ...tab })); renderTabs(); }
+function renderTabs() {
+  pruneSessionOrganization();
+  const projection = projectSessionSidebar();
+  const sections = {};
+  for (const [key, item] of projection.byKey) if (item.row.kind === 'live') sections[item.row.tab.id] = item.pin ? 'pinned' : item.section;
+  projections.push(sections);
+}
+async function refreshTabs() {
+  tabs = server.tabs.map(tab => ({ ...tab }));
+  reconcileSidebarLiveTargets(tabs, { complete: true });
+  renderTabs();
+}
+async function api(path, options = {}) {
+  apiCalls.push({ path, method: options.method || 'GET', body: options.body ? JSON.parse(JSON.stringify(options.body)) : undefined });
+  if (path.startsWith('/api/session-organization')) {
+    return {
+      ok: true,
+      data: {
+        ...workspaceOrg,
+        unchanged: false,
+        records: server.records.map(r => structuredClone(r)),
+        excludedSavedIdentities: [],
+      },
+    };
+  }
+  if (path === '/api/tabs/close') {
+    if (options.body?.metadataRetryId) {
+      if (server.retryResponse) return server.retryResponse(options.body);
+      workspaceOrg.revision += 1;
+      return { ok: true, data: { retried: true, kind: 'close_settlement', metadataRetryId: options.body.metadataRetryId, organization: { ...workspaceOrg } } };
+    }
+    if (server.closeResponse) return server.closeResponse(options.body);
+    const ids = options.body.ids;
+    server.closed = server.tabs.filter(tab => ids.includes(tab.id));
+    server.tabs = server.tabs.filter(tab => !ids.includes(tab.id));
+    workspaceOrg.revision += 1;
+    return { ok: true, data: { closedIds: ids, tabs: server.tabs, organization: { ...workspaceOrg } } };
+  }
+  if (path === '/api/tabs/reopen') {
+    if (server.reopenResponse) return server.reopenResponse(options.body);
+    throw new Error('reopenResponse stub required');
+  }
+  throw new Error('unexpected ' + path);
+}
+const sessionOrganizationSync = createSessionOrganizationSync({
+  api,
+  storage: null,
+  localOrganization: sessionOrganization,
+  onChange: noop,
+  onContextDrift: info => driftCalls.push(info),
+});
+const sectionOf = id => projections.at(-1)[id];
+const sectionsSince = (start, id) => projections.slice(start).map(item => item[id]).filter(Boolean);
+${sharedFunctions}
+`, context);
+  return code => vm.runInContext(`(async () => { ${code} })()`, context);
+}
+
+test('shared Close and Undo apply organizationRecord before refresh without flashing settled or writing legacy v1', async () => {
+  await sharedFixture()(`
+    const savedTarget = { kind: 'saved', path: '/s/a.jsonl', sessionId: 'sa' };
+    server.saved = [{ id: 'sa', path: '/s/a.jsonl', title: 'Alpha' }];
+    server.tabs = [{ id: 't1', createdAt: 'c1', title: 'Alpha', sessionId: 'sa', sessionFile: '/s/a.jsonl', organizationTarget: savedTarget, activity: { completionSerial: 0 } }];
+    server.records = [{ ...savedTarget, revision: 1, place: 'top', pinOrder: 5 }];
+    sessionOrganizationSync.applyOrganizationContext(workspaceOrg, { fetch: false });
+    await sessionOrganizationSync.refresh({ full: true });
+    await refreshSavedSessions();
+    await refreshTabs();
+    assert.equal(sectionOf('t1'), 'pinned');
+
+    server.closeResponse = body => {
+      assert.equal(body.reason, 'close');
+      server.tabs = [];
+      workspaceOrg.revision = 2;
+      server.records = [{ ...savedTarget, revision: 2, place: 'settled', pinOrder: null }];
+      return { ok: true, data: { closedIds: ['t1'], closedSessions: [{ id: 't1', sessionId: 'sa', sessionPath: '/s/a.jsonl' }], tabs: [], organization: { ...workspaceOrg } } };
+    };
+    server.reopenResponse = body => {
+      assert.deepEqual(body, { id: 't1', boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1 });
+      const reopened = { id: 't2', createdAt: 'c2', title: 'Alpha', sessionId: 'sa', sessionFile: '/s/a.jsonl', organizationTarget: savedTarget, activity: { completionSerial: 0 } };
+      server.tabs = [reopened];
+      workspaceOrg.revision = 3;
+      const restoredRecord = { ...savedTarget, revision: 3, place: 'top', pinOrder: 5 };
+      server.records = [restoredRecord];
+      return { ok: true, data: { tab: reopened, tabs: [reopened], organization: { ...workspaceOrg }, organizationRecord: restoredRecord } };
+    };
+
+    await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true, fromSidebar: true });
+    assert.equal(offered.length, 1);
+    const before = projections.length;
+    await offered[0].undo();
+    renderTabs();
+    assert.deepEqual(sectionsSince(before, 't2'), ['pinned', 'pinned'], 'reopened tab never flashes settled before refresh');
+    assert.equal(legacyOrgRaw(), null, 'shared mode never mirrors to legacy v1 organization storage');
+    assert.equal(legacyShelfRaw(), null, 'shared mode never mirrors to legacy v1 shelf storage');
+  `);
+});
+
+test('shared Undo with null organizationRecord restores an unsaved blank tab to top before refresh', async () => {
+  await sharedFixture()(`
+    const transient1 = { kind: 'transient', token: 'tok-1', boot: 'b1', tabId: 't1', createdAt: 'c1', generation: 1 };
+    const transient2 = { kind: 'transient', token: 'tok-2', boot: 'b1', tabId: 't2', createdAt: 'c2', generation: 1 };
+    server.tabs = [{ id: 't1', createdAt: 'c1', title: 'Blank', organizationTarget: transient1, activity: { completionSerial: 0 } }];
+    server.records = [];
+    sessionOrganizationSync.applyOrganizationContext(workspaceOrg, { fetch: false });
+    await sessionOrganizationSync.refresh({ full: true });
+    await refreshTabs();
+    assert.equal(sectionOf('t1'), 'top');
+
+    server.reopenResponse = () => {
+      const reopened = { id: 't2', createdAt: 'c2', title: 'Blank', organizationTarget: transient2, activity: { completionSerial: 0 } };
+      server.tabs = [reopened];
+      workspaceOrg.revision = 3;
+      server.records = [];
+      return { ok: true, data: { tab: reopened, tabs: [reopened], organization: { ...workspaceOrg }, organizationRecord: null } };
+    };
+    await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true });
+    const before = projections.length;
+    await offered[0].undo();
+    assert.deepEqual(sectionsSince(before, 't2'), ['top']);
+    assert.equal(legacyOrgRaw(), null);
+  `);
+});
+
+test('shared Undo rejects before calling reopen when workspace activation changed since close', async () => {
+  await sharedFixture()(`
+    const savedTarget = { kind: 'saved', path: '/s/a.jsonl', sessionId: 'sa' };
+    server.tabs = [{ id: 't1', createdAt: 'c1', title: 'Alpha', sessionId: 'sa', sessionFile: '/s/a.jsonl', organizationTarget: savedTarget, activity: { completionSerial: 0 } }];
+    sessionOrganizationSync.applyOrganizationContext(workspaceOrg, { fetch: false });
+    await sessionOrganizationSync.refresh({ full: true });
+    await refreshTabs();
+    await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true });
+    // Simulate workspace switch before Undo fires.
+    workspaceOrg = { ...workspaceOrg, workspaceId: 'ws-2', activationGeneration: 2, revision: 1 };
+    sessionOrganizationSync.applyOrganizationContext(workspaceOrg, { fetch: false });
+    const callsBefore = apiCalls.length;
+    await assert.rejects(() => offered[0].undo(), /Active workspace changed/);
+    assert.equal(apiCalls.length, callsBefore, 'stale Undo must never send POST /api/tabs/reopen');
+  `);
+});
+
+test('shared Close partial metadata failure records retry handle and retries metadata-only without re-closing tabs', async () => {
+  await sharedFixture()(`
+    const savedTarget = { kind: 'saved', path: '/s/a.jsonl', sessionId: 'sa' };
+    server.tabs = [{ id: 't1', createdAt: 'c1', title: 'Alpha', sessionId: 'sa', sessionFile: '/s/a.jsonl', organizationTarget: savedTarget, activity: { completionSerial: 0 } }];
+    sessionOrganizationSync.applyOrganizationContext(workspaceOrg, { fetch: false });
+    await sessionOrganizationSync.refresh({ full: true });
+    await refreshTabs();
+
+    server.closeResponse = () => {
+      server.tabs = [];
+      return {
+        ok: true,
+        data: {
+          closedIds: ['t1'],
+          closedSessions: [{ id: 't1', sessionId: 'sa', sessionPath: '/s/a.jsonl' }],
+          tabs: [],
+          organization: { ...workspaceOrg },
+          organizationMetadataPartial: true,
+          organizationMetadataError: {
+            code: 'LOCK_TIMEOUT',
+            message: 'Sidebar organization storage is busy; retry metadata update shortly.',
+            retryable: true,
+            retryId: 'meta_close_1',
+          },
+        },
+      };
+    };
+
+    await closeTerminalTabs(['t1'], { label: 'Alpha', allowEmpty: true, allowQuickClose: true, fromSidebar: true });
+    assert.deepEqual(tabs, [], 'confirmed closed tab is removed even on metadata failure');
+    const pending = getPendingMetadataRetries();
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].retryId, 'meta_close_1');
+    assert.equal(pending[0].endpoint, '/api/tabs/close');
+
+    const result = await retrySidebarMetadata('meta_close_1');
+    assert.equal(result.ok, true);
+    const retryCall = apiCalls.filter(call => call.path === '/api/tabs/close').at(-1);
+    assert.deepEqual(retryCall.body, { metadataRetryId: 'meta_close_1' }, 'metadata retry sends ONLY metadataRetryId and never resends tab ids');
+    assert.equal(getPendingMetadataRetries().length, 0);
   `);
 });

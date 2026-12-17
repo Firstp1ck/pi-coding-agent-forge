@@ -22,7 +22,8 @@ import { groupModelCatalog, modelReleaseDate } from "./model-catalog-order.mjs";
 import { createScopedModelsEditor, normalizeScopedModelsResponse, scopedPickerMode, scopedSourceLabel, scopedStartupModel, scopeSensitiveRequestKey, tabScopedModelsOwnerKeyFor } from "./scoped-models-editor.mjs";
 import { createSessionShelfState } from "./session-shelf-state.mjs";
 import { createSessionShelves } from "./session-shelves.mjs";
-import { createSessionOrganization, sameSessionPath } from "./session-organization.mjs";
+import { createSessionCatalogIndex, createSessionOrganization, sameSessionPath, sessionPathKey } from "./session-organization.mjs";
+import { createSessionOrganizationSync, normalizeOrganizationTarget, organizationTargetKey, stripWireTarget } from "./session-organization-sync.mjs";
 import { createSessionContextMenu, sessionMenuIcon } from "./session-context-menu.mjs";
 import { createSessionRenameDialog, SESSION_TITLE_MAX_LENGTH } from "./session-rename-dialog.mjs";
 import { closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines, deleteConfirmationCopy, deleteConfirmationIdentity, deleteIdentityConflict, deleteRequestBody, draftSuggestionExcerpt, isBusyTarget, savedEntryDeletable, sessionGroupMenuEntries, sessionMenuEntries, titleSuggestionAvailability } from "./session-sidebar-actions.mjs";
@@ -1903,6 +1904,30 @@ let renderedSessionShelves = false;
 let settledSessionIds = new Set();
 const sessionOrganization = createSessionOrganization({ storage: browserStorage });
 const workspaceDraftStore = createWorkspaceDraftStore({ storage: () => browserStorage });
+const SESSION_SHELF_EXPANSION_STORAGE_KEY = "pi-webui-session-shelf-expansion-v1";
+const sidebarExpandedByWorkspace = new Map();
+const pendingSidebarMetadataRetries = new Map();
+let lastSidebarSavedCatalogSignature = null;
+let lastSidebarCatalogContextKey = "";
+let lastSidebarCatalogComplete = null;
+let lastLegacyImportAttemptKey = "";
+let lastSidebarOrgDriftRefreshAt = 0;
+let activeSidebarRenderCatalogIndex = null;
+let lastReportedSidebarOrgErrorKey = "";
+
+const sessionOrganizationSync = createSessionOrganizationSync({
+  api,
+  storage: browserStorage,
+  localOrganization: sessionOrganization,
+  isVisible: () => typeof document === "undefined" || document.visibilityState !== "hidden",
+  onChange: () => handleSessionOrganizationSyncChange(),
+  onConflict: (conflict) => handleSessionOrganizationConflict(conflict),
+  onContextDrift: (info) => handleSessionOrganizationContextDrift(info),
+  onError: (error) => handleSessionOrganizationSyncError(error),
+});
+registerWorkspaceOrganizationListener((payload) => handleWorkspaceOrganizationChanged(payload));
+setSharedWorkspacePresenceProvider(() => getSharedWorkspacePresence());
+setDraftPromotedToTabHook((payload) => handleDraftPromotedToTab(payload));
 // Server catalog generation from GET /api/tabs; a newer value invalidates loaded history.
 let historyVersion = null;
 let savedHistoryVersion = null;
@@ -14748,7 +14773,14 @@ function reconcileReplacedSession(context) {
   feedbackSending.delete(context.tabId);
   renderFeedbackTray();
   activeTabGeneration = context.generation;
-  sessionShelfState.restore(context.tabId);
+  if (!isWorkspaceOrganizationSupported()) {
+    sessionShelfState.restore(context.tabId);
+  } else {
+    const replacedTab = tabs.find(tab => tab.id === context.tabId);
+    if (replacedTab?.organizationTarget?.kind === "transient") {
+      sessionOrganizationSync.noteSupersededTarget(replacedTab.organizationTarget);
+    }
+  }
   scheduleTabsRender();
   activityIntercom.prune(tabs.filter(tab => tab.id !== context.tabId).map(tab => tab.id));
   activityIntercom.activate(projectTargetFromContext(context));
@@ -20170,7 +20202,631 @@ function sessionShelfRecord(tab) {
   };
 }
 
+function isSidebarOrganizationShared() {
+  return typeof isWorkspaceOrganizationSupported === "function"
+    && isWorkspaceOrganizationSupported()
+    && typeof sessionOrganizationSync !== "undefined"
+    && Boolean(sessionOrganizationSync);
+}
+
+function isSidebarOrganizationReadOnly() {
+  if (!isSidebarOrganizationShared()) return false;
+  return (typeof isWorkspaceOrganizationDegraded === "function" && isWorkspaceOrganizationDegraded())
+    || sessionOrganizationSync.readOnly === true;
+}
+
+function sameOrganizationContextScope(left, right) {
+  if (!left || !right) return false;
+  return left.boot === right.boot
+    && left.catalogId === right.catalogId
+    && left.workspaceId === right.workspaceId
+    && left.activationGeneration === right.activationGeneration;
+}
+
+function sidebarExpansionScopeKey() {
+  const ctx = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+  if (!ctx?.catalogId || !ctx?.workspaceId) return "";
+  return `${ctx.catalogId}\u0000${ctx.workspaceId}`;
+}
+
+function readStoredSidebarExpansionMap() {
+  try {
+    const raw = browserStorage?.getItem(SESSION_SHELF_EXPANSION_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || parsed.v !== 1 || !parsed.workspaces || typeof parsed.workspaces !== "object") {
+      return {};
+    }
+    return parsed.workspaces;
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredSidebarExpansionMap() {
+  try {
+    if (!browserStorage) return;
+    const entries = [...sidebarExpandedByWorkspace.entries()].slice(-64);
+    const workspaces = Object.fromEntries(entries.map(([key, value]) => [key, { working: value.working !== false, settled: value.settled === true }]));
+    browserStorage.setItem(SESSION_SHELF_EXPANSION_STORAGE_KEY, JSON.stringify({ v: 1, workspaces }));
+  } catch {
+    // Denied or full storage keeps workspace section expansion in memory.
+  }
+}
+
+function getSidebarExpandedSections() {
+  if (!isSidebarOrganizationShared()) {
+    return sessionShelfState.snapshot().expanded;
+  }
+  const key = sidebarExpansionScopeKey();
+  if (!key) return { working: true, settled: false };
+  let current = sidebarExpandedByWorkspace.get(key);
+  if (!current) {
+    const stored = readStoredSidebarExpansionMap()[key];
+    if (stored && typeof stored === "object") {
+      current = { working: stored.working !== false, settled: stored.settled === true };
+    } else {
+      const legacy = sessionShelfState.snapshot().expanded;
+      current = { working: legacy.working !== false, settled: legacy.settled === true };
+    }
+    sidebarExpandedByWorkspace.set(key, current);
+  }
+  return { ...current };
+}
+
+function setSidebarSectionExpanded(section, value) {
+  if (!["working", "settled"].includes(section)) return;
+  if (!isSidebarOrganizationShared()) {
+    reportSessionShelfResult(sessionShelfState.setExpanded(section, Boolean(value)));
+    return;
+  }
+  const key = sidebarExpansionScopeKey();
+  if (!key) return;
+  const current = getSidebarExpandedSections();
+  if (current[section] === Boolean(value)) return;
+  current[section] = Boolean(value);
+  sidebarExpandedByWorkspace.set(key, current);
+  writeStoredSidebarExpansionMap();
+}
+
+function organizationTargetForTab(tab) {
+  if (!tab?.organizationTarget || typeof normalizeOrganizationTarget !== "function") return null;
+  try {
+    const normalized = normalizeOrganizationTarget(tab.organizationTarget);
+    return normalized ? stripWireTarget(normalized) : null;
+  } catch {
+    return null;
+  }
+}
+
+function organizationTargetForSaved(session) {
+  if (!session?.path || !session?.id) return null;
+  return { kind: "saved", path: session.path, sessionId: session.id };
+}
+
+function organizationTargetForRow(row) {
+  if (!row || row.kind === "draft") return null;
+  if (row.kind === "saved") return organizationTargetForSaved(row.session);
+  if (row.kind === "live") return organizationTargetForTab(row.tab);
+  return null;
+}
+
+function liveOrganizationTargetsFromTabs(tabList = tabs) {
+  const targets = [];
+  for (const tab of Array.isArray(tabList) ? tabList : []) {
+    const target = organizationTargetForTab(tab);
+    if (target) targets.push(target);
+  }
+  return targets;
+}
+
+function reconcileSidebarLiveTargets(tabList = tabs, { complete = true } = {}) {
+  if (!isSidebarOrganizationShared()) return false;
+  return sessionOrganizationSync.reconcileLiveTargets(liveOrganizationTargetsFromTabs(tabList), { complete });
+}
+
+function buildSavedCatalogMembershipSignature(list = savedSessions) {
+  const parts = [];
+  for (const session of Array.isArray(list) ? list : []) {
+    if (!session?.path || !session?.id) continue;
+    const pathKey = typeof sessionPathKey === "function" ? sessionPathKey(session.path) : session.path;
+    parts.push(`${session.id}\u0000${pathKey}`);
+  }
+  parts.sort();
+  return parts.join("|");
+}
+
+function buildLiveTargetMembershipSignature(tabList = tabs) {
+  const parts = [];
+  for (const tab of Array.isArray(tabList) ? tabList : []) {
+    const target = organizationTargetForTab(tab);
+    if (target && typeof organizationTargetKey === "function") {
+      parts.push(organizationTargetKey(target));
+    } else if (tab?.id) {
+      parts.push(`tab:${tab.id}:${tab.createdAt || ""}`);
+    }
+  }
+  parts.sort();
+  return parts.join("|");
+}
+
+function maybeTriggerLegacyOrganizationImport() {
+  if (!isSidebarOrganizationShared() || isSidebarOrganizationReadOnly()) return;
+  if (!sessionOrganizationSync.hasFullSnapshot) return;
+  const ctx = sessionOrganizationSync.context;
+  if (!ctx || ctx.workspaceId !== ctx.initialWorkspaceId) return;
+  if (usesSessionShelves() && historyBoot && (historyStatus === "initial" || historyStatus === "loading")) return;
+  const attemptKey = [
+    ctx.boot,
+    ctx.catalogId,
+    ctx.workspaceId,
+    ctx.activationGeneration,
+    historyStatus,
+    buildSavedCatalogMembershipSignature(savedSessions),
+    buildLiveTargetMembershipSignature(tabs),
+  ].join("\u0001");
+  if (attemptKey === lastLegacyImportAttemptKey) return;
+  lastLegacyImportAttemptKey = attemptKey;
+  void sessionOrganizationSync.maybeRunLegacyImport({
+    savedSessions,
+    tabs,
+    getTabPath: tabSessionPath,
+    getTabSessionId: tabSessionIdForCatalog,
+    getTabActivityAt: sessionActivityAt,
+  }).catch(() => {});
+}
+
+function handleSavedSessionsCatalogLoaded({ complete = true } = {}) {
+  if (!isSidebarOrganizationShared()) return;
+  const ctxKey = workspaceContextOwnershipKey();
+  const nextSignature = buildSavedCatalogMembershipSignature(savedSessions);
+  const sameContext = lastSidebarCatalogContextKey === ctxKey;
+  const hadPrevious = sameContext && lastSidebarSavedCatalogSignature !== null;
+  const membershipChanged = hadPrevious && lastSidebarSavedCatalogSignature !== nextSignature;
+  const becameComplete = hadPrevious && lastSidebarCatalogComplete === false && complete === true;
+  lastSidebarCatalogContextKey = ctxKey;
+  lastSidebarSavedCatalogSignature = nextSignature;
+  lastSidebarCatalogComplete = complete;
+  if ((membershipChanged || becameComplete) && sessionOrganizationSync.hasFullSnapshot && !isWorkspaceOrganizationDegraded()) {
+    void sessionOrganizationSync.refresh({ full: true, reason: "catalog_membership" });
+  }
+  maybeTriggerLegacyOrganizationImport();
+}
+
+function handleWorkspaceOrganizationChanged({ previous, current, tabs: tabsSnapshot } = {}) {
+  if (typeof sessionOrganizationSync === "undefined" || !sessionOrganizationSync) return;
+  const scopeChanged = !sameOrganizationContextScope(previous, current);
+  sessionOrganizationSync.applyOrganizationContext(current, { fetch: true });
+  if (current) {
+    reconcileSidebarLiveTargets(tabsSnapshot, { complete: true });
+    if (scopeChanged) {
+      const nextContextKey = workspaceContextOwnershipKey(current);
+      lastSidebarSavedCatalogSignature = null;
+      lastSidebarCatalogContextKey = nextContextKey;
+      lastSidebarCatalogComplete = null;
+      lastLegacyImportAttemptKey = "";
+      lastReportedSidebarOrgErrorKey = "";
+      for (const [retryId, entry] of [...pendingSidebarMetadataRetries.entries()]) {
+        if (entry.kind === "close_settlement" && entry.contextKey && entry.contextKey !== nextContextKey) {
+          pendingSidebarMetadataRetries.delete(retryId);
+        }
+      }
+    }
+  } else {
+    lastSidebarSavedCatalogSignature = null;
+    lastSidebarCatalogContextKey = "";
+    lastSidebarCatalogComplete = null;
+    lastLegacyImportAttemptKey = "";
+    lastReportedSidebarOrgErrorKey = "";
+    pendingSidebarMetadataRetries.clear();
+  }
+}
+
+function handleSessionOrganizationSyncChange() {
+  if (startupViewReady || renderedSessionShelves || sidebarProjection) {
+    scheduleTabsRender();
+  } else if (elements?.workspaceSaveButton) {
+    elements.workspaceSaveButton.disabled = !canSaveCurrentWorkspace();
+  }
+  maybeTriggerLegacyOrganizationImport();
+}
+
+function describeOrganizationActionLabel(action) {
+  return ({ pin: "Pin", unpin: "Unpin", settle: "Settle", unsettle: "Unsettle" })[action] || String(action || "Update");
+}
+
+function describeOrganizationRecordState(record, code = "") {
+  if (code === "CONVERSATION_ACTIVE") return "Active (working or awaiting input)";
+  if (code === "IDENTITY_PROMOTED") {
+    if (!record) return "Saved conversation";
+  }
+  if (!record) return "Default (no shared override)";
+  const parts = [];
+  if (Number.isSafeInteger(record.pinOrder) && record.pinOrder > 0) parts.push("Pinned");
+  else parts.push("Unpinned");
+  if (record.place === "settled") parts.push("Settled");
+  else if (record.place === "top") parts.push("Top");
+  else parts.push("Default placement");
+  if (Number.isSafeInteger(record.revision)) parts.push(`rev ${record.revision}`);
+  return parts.join(" · ");
+}
+
+function titleForOrganizationTarget(target) {
+  if (!target) return "conversation";
+  if (target.kind === "saved") {
+    const saved = savedSessionForPath(target.path, target.sessionId);
+    if (saved) return threadDisplayTitle(saved.title) || "Saved conversation";
+    const tab = tabs.find(item => item.organizationTarget?.kind === "saved"
+      && sameSessionPath(item.organizationTarget.path, target.path)
+      && item.organizationTarget.sessionId === target.sessionId);
+    if (tab) return threadDisplayTitle(tab.title) || "Thread";
+    return "Saved conversation";
+  }
+  if (target.kind === "transient") {
+    const tab = tabs.find(item => item.id === target.tabId || (item.organizationTarget?.kind === "transient" && item.organizationTarget.token === target.token));
+    if (tab) return threadDisplayTitle(tab.title) || "Thread";
+  }
+  return "Thread";
+}
+
+function formatSidebarOrganizationConflictMessage(conflict) {
+  const actionLabel = describeOrganizationActionLabel(conflict?.action);
+  const title = titleForOrganizationTarget(conflict?.promotedTo || conflict?.target);
+  const stateLabel = describeOrganizationRecordState(conflict?.currentState, conflict?.code);
+  const reason = conflict?.message || "Sidebar organization changed.";
+  return `${actionLabel} for “${title}” did not apply: ${reason} Latest state: ${stateLabel}.`;
+}
+
+function handleSessionOrganizationConflict(conflict) {
+  if (!conflict) return;
+  addEvent(formatSidebarOrganizationConflictMessage(conflict), "warn");
+  scheduleTabsRender();
+}
+
+function handleSessionOrganizationContextDrift(info) {
+  const nowMs = Date.now();
+  if (activeWorkspaceSwitchState) return;
+  if (nowMs - lastSidebarOrgDriftRefreshAt < 250) return;
+  lastSidebarOrgDriftRefreshAt = nowMs;
+  if (info?.reason === "workspace_activation_mismatch" || info?.reason === "activation_ahead"
+    || info?.reason === "read_context_conflict" || info?.reason === "mutation_context_conflict"
+    || info?.reason === "snapshot_context_mismatch" || info?.reason === "mutation_response_context_mismatch"
+    || info?.reason === "record_activation_ahead" || info?.reason === "stream_greeting_ahead") {
+    void refreshTabs().catch(() => {});
+  }
+}
+
+function handleSessionOrganizationSyncError(error) {
+  const message = error instanceof Error ? error.message : String(error || "Sidebar sync failed.");
+  const key = `${error?.statusCode || ""}:${error?.data?.code || error?.code || message}`;
+  if (key === lastReportedSidebarOrgErrorKey) return;
+  lastReportedSidebarOrgErrorKey = key;
+  addEvent(`Sidebar sync failed: ${message}`, "warn");
+}
+
+function handleSessionOrganizationChangedEvent(event) {
+  if (!isSidebarOrganizationShared()) return { ignored: true, reason: "unsupported" };
+  return sessionOrganizationSync.handleServerEvent(event);
+}
+
+function handleSidebarOrganizationStreamGreeting(event) {
+  if (!event || typeof event !== "object") return;
+  if (event.organization) {
+    const incoming = normalizeWorkspaceOrganizationContext(event.organization);
+    if (!incoming) return;
+    const current = getWorkspaceOrganizationContext();
+    if (!current) {
+      if (!retiredWorkspaceOrganizationBoots.has(incoming.boot)) {
+        handleSessionOrganizationContextDrift({ reason: "stream_greeting_ahead", actual: incoming });
+      }
+      return;
+    }
+    if (sameOrganizationContextScope(current, incoming)) {
+      const degradedChanged = Boolean(current.readOnly || current.status === "degraded") !== Boolean(incoming.readOnly || incoming.status === "degraded");
+      if (degradedChanged) {
+        adoptWorkspaceOrganizationContext(incoming, {
+          source: "stream_greeting",
+          tabsSnapshot: tabs,
+          previousTabs: tabs,
+          allowBootChange: false,
+        });
+      }
+      if (isSidebarOrganizationShared()) {
+        void sessionOrganizationSync.handleStreamOpen({ organization: incoming });
+      }
+      return;
+    }
+    const isStale = retiredWorkspaceOrganizationBoots.has(incoming.boot)
+      || (incoming.boot === current.boot
+        && incoming.catalogId === current.catalogId
+        && incoming.activationGeneration < current.activationGeneration);
+    if (!isStale) {
+      handleSessionOrganizationContextDrift({ reason: "stream_greeting_ahead", expected: current, actual: incoming });
+    }
+    return;
+  }
+  if (isSidebarOrganizationShared()) {
+    void sessionOrganizationSync.handleStreamOpen();
+  }
+}
+
+function reconcileSidebarOrganizationOnForeground() {
+  if (!isSidebarOrganizationShared()) return Promise.resolve({ ok: false, code: "UNSUPPORTED" });
+  return sessionOrganizationSync.handleForeground();
+}
+
+function adoptOrganizationContextUpdate(rawOrg, { source = "lifecycle" } = {}) {
+  if (!isSidebarOrganizationShared() || !rawOrg) return;
+  const next = normalizeWorkspaceOrganizationContext(rawOrg);
+  if (!next) return;
+  const current = getWorkspaceOrganizationContext();
+  if (sameOrganizationContextScope(current, next)) {
+    adoptWorkspaceOrganizationContext(next, {
+      source,
+      tabsSnapshot: tabs,
+      previousTabs: tabs,
+      allowBootChange: false,
+    });
+    return;
+  }
+  const isStale = retiredWorkspaceOrganizationBoots.has(next.boot)
+    || (current && next.boot === current.boot && next.catalogId === current.catalogId && next.activationGeneration < current.activationGeneration);
+  if (!isStale) {
+    handleSessionOrganizationContextDrift({ reason: "lifecycle_context_ahead", expected: current, actual: next });
+  }
+}
+
+function getSharedWorkspacePresence() {
+  if (!isSidebarOrganizationShared()) {
+    return { hasSharedChoices: false, savedUnsettledCount: 0, pinCount: 0 };
+  }
+  const projection = sidebarProjection || projectSessionSidebar();
+  const pinCount = (projection?.pinned || []).filter(item => item?.row?.kind !== "draft").length;
+  const savedUnsettledCount = (projection?.top || []).filter(item => item?.row?.kind === "saved").length
+    + (projection?.pinned || []).filter(item => item?.row?.kind === "saved" && item.section === "top").length;
+  return {
+    hasSharedChoices: pinCount > 0 || savedUnsettledCount > 0,
+    savedUnsettledCount,
+    pinCount,
+  };
+}
+
+function handleDraftPromotedToTab({ tab, pinned } = {}) {
+  if (!pinned || !isSidebarOrganizationShared()) return;
+  const target = organizationTargetForTab(tab);
+  if (!target) return;
+  if (isSidebarOrganizationReadOnly()) {
+    addEvent("Started the thread, but sidebar storage is read-only so its pin could not be saved.", "warn");
+    return;
+  }
+  void sessionOrganizationSync.pin(target).then(handleSharedOrganizationActionResult);
+}
+
+function handleSharedOrganizationActionResult(result) {
+  if (!result || result.ok || result.cancelled || result.conflict) return;
+  const code = result.code || "";
+  if (code === "STORE_READ_ONLY") {
+    addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+    return;
+  }
+  if (code === "STALE_IDENTITY") {
+    addEvent("This conversation changed. Refreshing sidebar state.", "warn");
+    return;
+  }
+  if (code === "STORAGE_LIMIT_EXCEEDED") {
+    addEvent("Sidebar organization storage limit reached. Unpin or delete some items first.", "error");
+    return;
+  }
+  if (result.message) {
+    addEvent(result.message, "error");
+  }
+}
+
+function getSidebarOrganizationConflicts() {
+  if (!isSidebarOrganizationShared()) return [];
+  return sessionOrganizationSync.getConflicts();
+}
+
+async function retrySidebarOrganizationConflict(id) {
+  if (!isSidebarOrganizationShared() || !id) return { ok: false, code: "UNSUPPORTED" };
+  const conflict = sessionOrganizationSync.getConflicts().find(item => item.id === id);
+  if (!conflict || typeof conflict.retry !== "function") return { ok: false, code: "NOT_RETRYABLE" };
+  const result = await conflict.retry();
+  handleSharedOrganizationActionResult(result);
+  return result;
+}
+
+function dismissSidebarOrganizationConflict(id) {
+  if (!isSidebarOrganizationShared() || !id) return false;
+  return sessionOrganizationSync.dismissConflict(id);
+}
+
+function getPendingMetadataRetries() {
+  return [...pendingSidebarMetadataRetries.values()].map(entry => ({ ...entry }));
+}
+
+function recordSidebarMetadataRetry({ endpoint, kind, error, label = "thread", contextKey = "", tabId = null } = {}) {
+  const err = error && typeof error === "object" ? error : {};
+  const message = err.message || "Sidebar organization metadata could not be saved.";
+  const retryId = typeof err.retryId === "string" && err.retryId.trim() ? err.retryId.trim() : "";
+  const retryable = err.retryable === true && Boolean(retryId);
+  if (retryable) {
+    pendingSidebarMetadataRetries.set(retryId, {
+      retryId,
+      endpoint,
+      kind,
+      code: err.code || "METADATA_PERSIST_FAILED",
+      message,
+      retryable: true,
+      label,
+      contextKey,
+      tabId,
+      retrying: false,
+    });
+    scheduleTabsRender();
+  }
+  addEvent(
+    retryable
+      ? `${label}: ${message} Use Retry metadata to finish without repeating the close or delete.`
+      : `${label}: ${message}`,
+    "warn",
+  );
+}
+
+function dismissSidebarMetadataRetry(retryId) {
+  if (!pendingSidebarMetadataRetries.delete(retryId)) return false;
+  scheduleTabsRender();
+  return true;
+}
+
+async function retrySidebarMetadata(retryId) {
+  const entry = pendingSidebarMetadataRetries.get(retryId);
+  if (!entry || entry.retrying) return { ok: false, code: "NOT_FOUND" };
+  entry.retrying = true;
+  scheduleTabsRender();
+  try {
+    const isScoped = entry.endpoint === "/api/session-delete";
+    const response = await api(entry.endpoint, {
+      method: "POST",
+      scoped: isScoped,
+      ...(isScoped && entry.tabId ? { tabId: entry.tabId } : {}),
+      body: { metadataRetryId: retryId },
+    });
+    pendingSidebarMetadataRetries.delete(retryId);
+    if (response?.data?.organization) {
+      adoptOrganizationContextUpdate(response.data.organization, { source: "metadata_retry" });
+    } else if (isSidebarOrganizationShared()) {
+      void sessionOrganizationSync.refresh({ full: false, reason: "metadata_retry" });
+    }
+    addEvent("Sidebar organization metadata updated.", "success");
+    scheduleTabsRender();
+    return { ok: true, data: response?.data || {} };
+  } catch (error) {
+    const errPayload = error?.data?.data || error?.data || {};
+    if (errPayload.organization) {
+      adoptOrganizationContextUpdate(errPayload.organization, { source: "metadata_retry_error" });
+    }
+    const nextErr = errPayload.organizationMetadataError || null;
+    if (nextErr?.retryable && nextErr.retryId) {
+      pendingSidebarMetadataRetries.delete(retryId);
+      pendingSidebarMetadataRetries.set(nextErr.retryId, {
+        ...entry,
+        retryId: nextErr.retryId,
+        code: nextErr.code || entry.code,
+        message: nextErr.message || error.message || entry.message,
+        retrying: false,
+      });
+    } else {
+      pendingSidebarMetadataRetries.delete(retryId);
+    }
+    addEvent(error?.message || nextErr?.message || "Could not retry sidebar metadata update.", "error");
+    scheduleTabsRender();
+    return { ok: false, error };
+  }
+}
+
+function getSidebarOrganizationStatus() {
+  if (!isSidebarOrganizationShared()) {
+    return {
+      supported: false,
+      readOnly: false,
+      degraded: false,
+      errorCode: null,
+      hasFullSnapshot: false,
+      conflictCount: 0,
+      pendingCount: 0,
+      metadataRetryCount: 0,
+    };
+  }
+  const status = sessionOrganizationSync.getStatus();
+  return {
+    supported: true,
+    readOnly: isSidebarOrganizationReadOnly(),
+    degraded: isWorkspaceOrganizationDegraded(),
+    errorCode: status.errorCode,
+    hasFullSnapshot: status.hasFullSnapshot,
+    conflictCount: status.conflictCount,
+    pendingCount: status.pendingCount,
+    metadataRetryCount: pendingSidebarMetadataRetries.size,
+  };
+}
+
+function renderSidebarOrganizationNotices() {
+  if (!isSidebarOrganizationShared()) return null;
+  const degraded = isWorkspaceOrganizationDegraded();
+  const conflicts = getSidebarOrganizationConflicts();
+  const metadataRetries = getPendingMetadataRetries();
+  if (!degraded && !conflicts.length && !metadataRetries.length) return null;
+
+  const container = make("div", "sidebar-organization-notices");
+  container.setAttribute("role", "region");
+  container.setAttribute("aria-label", "Sidebar sync notices");
+  container.setAttribute("aria-live", "polite");
+
+  if (degraded) {
+    const ctx = getWorkspaceOrganizationContext();
+    const note = make("div", "sidebar-organization-notice sidebar-organization-notice-warn");
+    note.dataset.organizationDegraded = "true";
+    const codeSuffix = ctx?.errorCode ? ` (${ctx.errorCode})` : "";
+    note.append(make("p", "sidebar-organization-notice-text", `Sidebar storage is read-only${codeSuffix}. Threads still work, but pins, settlement, and workspace switching are disabled until storage recovers.`));
+    container.append(note);
+  }
+
+  for (const conflict of conflicts) {
+    const notice = make("div", "sidebar-organization-notice sidebar-organization-notice-conflict");
+    notice.dataset.conflictId = conflict.id;
+    notice.dataset.conflictCode = conflict.code || "";
+    notice.append(make("p", "sidebar-organization-notice-text", formatSidebarOrganizationConflictMessage(conflict)));
+    const actions = make("div", "sidebar-organization-notice-actions");
+    if (conflict.retryable && typeof conflict.retry === "function") {
+      const retry = make("button", "sidebar-organization-notice-retry", `Retry ${describeOrganizationActionLabel(conflict.action)}`);
+      retry.type = "button";
+      retry.dataset.conflictRetry = conflict.id;
+      retry.disabled = isSidebarOrganizationReadOnly();
+      retry.addEventListener("click", () => void retrySidebarOrganizationConflict(conflict.id));
+      actions.append(retry);
+    }
+    const dismiss = make("button", "sidebar-organization-notice-dismiss", "Dismiss");
+    dismiss.type = "button";
+    dismiss.dataset.conflictDismiss = conflict.id;
+    dismiss.addEventListener("click", () => dismissSidebarOrganizationConflict(conflict.id));
+    actions.append(dismiss);
+    notice.append(actions);
+    container.append(notice);
+  }
+
+  for (const entry of metadataRetries) {
+    const notice = make("div", "sidebar-organization-notice sidebar-organization-notice-warn");
+    notice.dataset.metadataRetryId = entry.retryId;
+    notice.append(make("p", "sidebar-organization-notice-text", `${entry.label}: ${entry.message}`));
+    const actions = make("div", "sidebar-organization-notice-actions");
+    const retry = make("button", "sidebar-organization-notice-retry", entry.retrying ? "Retrying…" : "Retry metadata");
+    retry.type = "button";
+    retry.dataset.metadataRetry = entry.retryId;
+    retry.disabled = entry.retrying;
+    retry.addEventListener("click", () => void retrySidebarMetadata(entry.retryId));
+    actions.append(retry);
+    const dismiss = make("button", "sidebar-organization-notice-dismiss", "Dismiss");
+    dismiss.type = "button";
+    dismiss.dataset.metadataDismiss = entry.retryId;
+    dismiss.addEventListener("click", () => dismissSidebarMetadataRetry(entry.retryId));
+    actions.append(dismiss);
+    notice.append(actions);
+    container.append(notice);
+  }
+
+  return container;
+}
+
 function reconcileSessionShelves(catalog = tabs, options) {
+  if (typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported()) {
+    const projection = typeof projectSessionSidebar === "function" ? projectSessionSidebar() : null;
+    return {
+      inbox: (projection?.top || []).filter(item => item.row.kind === "live").map(item => item.row.record),
+      working: (projection?.working || []).filter(item => item.row.kind === "live").map(item => item.row.record),
+      settled: (projection?.settled || []).filter(item => item.row.kind === "live").map(item => item.row.record),
+    };
+  }
   const projection = sessionShelfState.reconcile(catalog.map(sessionShelfRecord), options);
   settledSessionIds = new Set(projection.settled.map(record => record.id));
   return projection;
@@ -20198,7 +20854,32 @@ function sidebarBoot() {
 }
 
 function tabSessionPath(tab) {
+  if (tab?.organizationTarget?.kind === "saved" && typeof tab.organizationTarget.path === "string" && tab.organizationTarget.path) {
+    return tab.organizationTarget.path;
+  }
   return tab?.historyPath || tab?.sessionFile || "";
+}
+
+function tabSessionIdForCatalog(tab) {
+  if (tab?.organizationTarget?.kind === "saved" && typeof tab.organizationTarget.sessionId === "string" && tab.organizationTarget.sessionId) {
+    return tab.organizationTarget.sessionId;
+  }
+  return typeof tab?.sessionId === "string" ? tab.sessionId : "";
+}
+
+function getSessionCatalogIndex() {
+  if (typeof activeSidebarRenderCatalogIndex !== "undefined" && activeSidebarRenderCatalogIndex) {
+    return activeSidebarRenderCatalogIndex;
+  }
+  if (typeof createSessionCatalogIndex === "function") {
+    return createSessionCatalogIndex({
+      savedSessions,
+      tabs,
+      getTabPath: tabSessionPath,
+      getTabSessionId: tabSessionIdForCatalog,
+    });
+  }
+  return null;
 }
 
 /** Stable identity: session ID and saved path, plus a tab ID scoped by its creation time. */
@@ -20219,10 +20900,14 @@ function sessionRefForSaved(session) {
 
 function savedSessionForPath(path, sessionId = "") {
   if (!path) return null;
+  const index = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  if (index) return index.findSavedByPath(path, sessionId);
   return savedSessions.find(session => sameSessionPath(session.path, path) && (!sessionId || session.id === sessionId)) || null;
 }
 
 function savedSessionForTab(tab) {
+  const index = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  if (index) return index.findSavedForTab(tab);
   return savedSessionForPath(tabSessionPath(tab), tab?.sessionId || "");
 }
 
@@ -20238,6 +20923,8 @@ function sessionActivityAt(tab) {
 }
 
 function savedSessionIsLive(session) {
+  const index = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  if (index) return index.isSessionLive(session);
   return tabs.some(tab => sameSessionPath(tabSessionPath(tab), session.path));
 }
 
@@ -20246,25 +20933,30 @@ function savedSessionDeleted(session) {
   return false;
 }
 
-function visibleSavedSessions() {
+function visibleSavedSessions(catalogIndex = null) {
+  const index = catalogIndex || (typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null);
+  if (index) return index.visibleSavedSessions(deletedSessionPaths);
   return savedSessions.filter(session => !savedSessionIsLive(session) && !savedSessionDeleted(session));
 }
 
-function sidebarRows() {
+function sidebarRows(catalogIndex = null) {
   const rows = [];
+  const shared = typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported();
   for (const draft of draftConversations.list()) {
     rows.push({ key: `draft:${draft.id}`, kind: "draft", ref: { draftId: draft.id }, state: "draft", draft });
   }
   for (const tab of tabs) {
     const record = sessionShelfRecord(tab);
+    const target = shared && typeof organizationTargetForTab === "function" ? organizationTargetForTab(tab) : null;
     rows.push({
-      key: `tab:${tab.id}`, kind: "live", ref: sessionRefForTab(tab), state: record.state,
-      serial: record.completionSerial, activityAt: sessionActivityAt(tab), legacySettled: settledSessionIds.has(tab.id), tab, record,
+      key: `tab:${tab.id}`, kind: "live", ref: sessionRefForTab(tab), ...(target ? { target } : {}), state: record.state,
+      serial: record.completionSerial, activityAt: sessionActivityAt(tab), legacySettled: shared ? false : settledSessionIds.has(tab.id), tab, record,
     });
   }
   if (historyBoot) {
-    for (const session of visibleSavedSessions()) {
-      rows.push({ key: `saved:${session.path}`, kind: "saved", ref: sessionRefForSaved(session), state: "saved", session });
+    for (const session of visibleSavedSessions(catalogIndex)) {
+      const target = shared && typeof organizationTargetForSaved === "function" ? organizationTargetForSaved(session) : null;
+      rows.push({ key: `saved:${session.path}`, kind: "saved", ref: sessionRefForSaved(session), ...(target ? { target } : {}), state: "saved", session });
     }
   }
   return rows;
@@ -20285,13 +20977,23 @@ function sidebarConversationReplaced(tab) {
 }
 
 /**
- * After New session the tab holds a fresh conversation. The previous one keeps
- * its own sidebar choice by session ID and path, but no longer by this tab, and
- * the tab drops identity fields the server reset, so the fresh conversation
- * starts in the top list instead of inheriting the old placement or pin.
+ * After New session or in-place replacement the tab holds a fresh conversation.
+ * In shared mode the server owns identity transitions and we only retire an
+ * obsolete transient target locally; in legacy mode the previous choice stays
+ * keyed by session ID and path while detaching from this tab.
  */
 function applyReplacedConversationTab(tabId, returned = null) {
+  const shared = typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported();
   const tab = tabs.find(item => item.id === tabId);
+  if (shared) {
+    if (tab?.organizationTarget?.kind === "transient" && typeof sessionOrganizationSync !== "undefined" && sessionOrganizationSync) {
+      sessionOrganizationSync.noteSupersededTarget(tab.organizationTarget);
+    }
+    if (returned?.id === tabId) applyTabMetadata({ sessionId: "", sessionFile: "", historyPath: "", organizationTarget: null, ...returned });
+    else renderTabs();
+    void refreshTabs().catch(() => {});
+    return;
+  }
   if (tab) {
     const ref = sessionRefForTab(tab);
     const previous = ref ? sessionOrganization.entry(ref) : null;
@@ -20310,6 +21012,31 @@ function applyReplacedConversationTab(tabId, returned = null) {
 /** Projects drafts, live tabs and saved history into pinned, top, Working and Settled lists. */
 function projectSessionSidebar() {
   const supported = isWorkspaceOrganizationSupported();
+  const catalogIndex = typeof createSessionCatalogIndex === "function"
+    ? createSessionCatalogIndex({
+      savedSessions,
+      tabs,
+      getTabPath: tabSessionPath,
+      getTabSessionId: typeof tabSessionIdForCatalog === "function" ? tabSessionIdForCatalog : undefined,
+    })
+    : null;
+  if (supported && typeof sessionOrganizationSync !== "undefined" && sessionOrganizationSync) {
+    const rows = sidebarRows(catalogIndex);
+    const boot = (typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext()?.boot : null) || sidebarBoot();
+    const projection = sessionOrganizationSync.project(rows, {
+      boot,
+      getDraftEntry(row) {
+        const draft = row?.draft;
+        return {
+          pin: Number.isSafeInteger(draft?.pinOrder) && draft.pinOrder > 0 ? draft.pinOrder : 0,
+          title: typeof draft?.title === "string" ? draft.title : "",
+        };
+      },
+    });
+    settledSessionIds = new Set([...projection.byKey.values()].filter(item => item.row.kind === "live" && item.section === "settled").map(item => item.row.tab.id));
+    sidebarProjection = projection;
+    return sidebarProjection;
+  }
   if (!supported) {
     // A replaced conversation starts unsettled; the old one keeps its own choice.
     for (const tab of tabs) {
@@ -20317,7 +21044,7 @@ function projectSessionSidebar() {
     }
     reconcileSessionShelves();
   }
-  const rows = sidebarRows();
+  const rows = sidebarRows(catalogIndex);
   const nonDraftRows = supported ? rows.filter(row => row.kind !== "draft") : rows;
   const projection = sessionOrganization.reconcile(nonDraftRows, { boot: sidebarBoot() });
   if (supported) {
@@ -20488,16 +21215,63 @@ function unsettleSession(record, ref = null) {
  * Settles a closed conversation that was remembered at the top. It never
  * launches Pi; like any explicit settlement it clears the pin.
  */
-function settleSavedSidebarRow(key) {
+function settleSavedSidebarRow(key, { focus = true } = {}) {
   const item = sidebarItem(key);
   if (item?.row.kind !== "saved" || item.section !== "top") {
     addEvent("This thread changed. Choose Settle again.", "error");
     return;
   }
   const { session } = item.row;
+  if (isSidebarOrganizationShared()) {
+    if (isSidebarOrganizationReadOnly()) {
+      addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+      return;
+    }
+    const target = organizationTargetForSaved(session);
+    if (!target) {
+      addEvent("This thread changed. Choose Settle again.", "error");
+      return;
+    }
+    void sessionOrganizationSync.settle(target).then(handleSharedOrganizationActionResult);
+    renderTabs();
+    if (focus) focusSidebarDestination("settled", key);
+    return;
+  }
   reportSessionShelfResult(sessionOrganization.settle(item.row.ref, { boot: sidebarBoot(), serial: 0, activityAt: parseActivityTime(session.modified) }));
   renderTabs();
-  focusSidebarDestination("settled", key);
+  if (focus) focusSidebarDestination("settled", key);
+}
+
+/**
+ * Moves a saved conversation to the top list purely as a sidebar choice.
+ * Never launches Pi, never posts to `/api/tabs/history`, retains any pin, and
+ * focuses the moved row on the initiating device without changing selection.
+ */
+function unsettleSavedSidebarRow(key, { focus = true } = {}) {
+  const item = sidebarItem(key);
+  if (item?.row.kind !== "saved") {
+    addEvent("This thread changed. Choose Unsettle again.", "error");
+    return;
+  }
+  const { session } = item.row;
+  if (isSidebarOrganizationShared()) {
+    if (isSidebarOrganizationReadOnly()) {
+      addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+      return;
+    }
+    const target = organizationTargetForSaved(session);
+    if (!target) {
+      addEvent("This thread changed. Choose Unsettle again.", "error");
+      return;
+    }
+    void sessionOrganizationSync.unsettle(target).then(handleSharedOrganizationActionResult);
+    renderTabs();
+    if (focus) focusSidebarDestination("top", key);
+    return;
+  }
+  reportSessionShelfResult(sessionOrganization.unsettle(item.row.ref));
+  renderTabs();
+  if (focus) focusSidebarDestination("top", key);
 }
 
 /** Explicit settlement clears the pin. Returns the previous organization for Undo. */
@@ -20527,17 +21301,30 @@ function createTerminalTabSettlementButton(tab) {
   const lifetime = sessionContext.captureLifetime(tab.id);
   const title = threadDisplayTitle(tab.title) || "session";
   const targetKey = `terminal-tab:${tab.id}:settlement`;
+  const shared = typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared();
+  const sharedReadOnly = shared && typeof isSidebarOrganizationReadOnly === "function" && isSidebarOrganizationReadOnly();
+  const sharedTarget = shared && typeof organizationTargetForTab === "function" ? organizationTargetForTab(tab) : null;
   const button = settled ? createUnsettleButton(title, targetKey) : make("button", "terminal-tab-settlement-button");
   if (!settled) {
     button.append(sessionMenuIcon(document, "settle"));
     button.type = "button";
     button.draggable = false;
     button.dataset.settlementAction = "settle";
-    button.disabled = ["input", "working"].includes(record.state);
-    applyStyledTooltip(button, button.disabled
-      ? `Finish the current work or respond to pending input before settling ${title}.`
-      : `Settle ${title}. Move to Settled without closing or stopping it.`,
+    button.disabled = ["input", "working"].includes(record.state) || sharedReadOnly || (shared && !sharedTarget);
+    applyStyledTooltip(button, sharedReadOnly
+      ? "Sidebar storage is read-only right now."
+      : shared && !sharedTarget
+        ? "Thread identity is still initializing."
+        : button.disabled
+          ? `Finish the current work or respond to pending input before settling ${title}.`
+          : `Settle ${title}. Move to Settled without closing or stopping it.`,
       { ariaLabel: `Settle ${title}`, targetKey });
+  } else if (sharedReadOnly || (shared && !sharedTarget)) {
+    button.disabled = true;
+    applyStyledTooltip(button, sharedReadOnly
+      ? "Sidebar storage is read-only right now."
+      : "Thread identity is still initializing.",
+      { ariaLabel: `Unsettle ${title || "session"}`, targetKey });
   }
   button.addEventListener("click", event => {
     event.stopPropagation();
@@ -20546,6 +21333,28 @@ function createTerminalTabSettlementButton(tab) {
     if (!latest || !sessionContext.isLifetimeCurrent(lifetime) || latest.identity !== record.identity
       || (!settled && latest.completionSerial !== record.completionSerial)) {
       addEvent("This session changed. Choose Settle or Unsettle again.", "error");
+      return;
+    }
+    if (typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared()) {
+      if (isSidebarOrganizationReadOnly()) {
+        addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+        return;
+      }
+      const target = organizationTargetForTab(current);
+      if (!target) {
+        addEvent("This thread is still initializing. Try again shortly.", "warn");
+        return;
+      }
+      if (!settled && ["input", "working"].includes(latest.state)) {
+        reportSessionShelfResult({ ok: false, reason: latest.state });
+        return;
+      }
+      const destination = settled ? (latest.state === "working" ? "working" : "top") : "settled";
+      if (settled && destination === "working") setSidebarSectionExpanded("working", true);
+      void (settled ? sessionOrganizationSync.unsettle(target) : sessionOrganizationSync.settle(target))
+        .then(handleSharedOrganizationActionResult);
+      renderTabs();
+      focusSidebarDestination(destination, `tab:${tab.id}`);
       return;
     }
     // Reconcile first: an old Unsettle control must never settle a newly woken session.
@@ -20633,6 +21442,7 @@ function latestHistoryRead(serial) {
 }
 
 async function loadSavedSessions(serial) {
+  let catalogComplete = true;
   try {
     const { data } = await api("/api/tabs/history", { scoped: false, timeoutMs: 60_000 });
     if (serial !== historyRequest) return latestHistoryRead(serial);
@@ -20640,6 +21450,7 @@ async function loadSavedSessions(serial) {
       throw new Error("The server changed while loading saved sessions.");
     }
     savedSessions = data.sessions;
+    catalogComplete = data.complete !== false;
     savedCanDelete = data.canDelete === true;
     if (data.canRename === false) remoteTitleSupport.rename = false;
     if (data.canSuggest === false) remoteTitleSupport.suggest = false;
@@ -20652,6 +21463,7 @@ async function loadSavedSessions(serial) {
     }
     historyStatus = "ready";
     pruneSessionOrganization();
+    handleSavedSessionsCatalogLoaded({ complete: catalogComplete });
   } catch (error) {
     if (serial !== historyRequest) return latestHistoryRead(serial);
     historyStatus = "failed";
@@ -20693,6 +21505,7 @@ function newerHistoryVersion(next, current) {
  * skipped an unreadable folder or file is not evidence that it is gone.
  */
 function pruneSessionOrganization() {
+  if (typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported()) return;
   if (!historyBoot || historyStatus !== "ready" || draftConversations.error) return;
   const refs = [
     ...draftConversations.list().map(draft => ({ draftId: draft.id })),
@@ -20702,37 +21515,40 @@ function pruneSessionOrganization() {
   reportSessionShelfResult(sessionOrganization.prune({ refs, liveComplete: true, draftsComplete: true }));
 }
 
-async function resumeSavedSession(session, { unsettle = false } = {}) {
-  if (openingSession) return;
+async function resumeSavedSession(session) {
+  if (!session?.path || openingSession) return;
   const context = activeTabContext();
   const revision = draftNavigationRevision;
   const boot = historyBoot;
-  // The placement the user saw when choosing the title, before the request can change it.
-  const keepTop = !unsettle && sessionOrganization.entry(sessionRefForSaved(session))?.place === "top";
+  const shared = isSidebarOrganizationShared();
+  const orgContextKey = shared ? workspaceContextOwnershipKey() : "";
   openingSession = session.path;
   scheduleTabsRender();
   try {
     const response = await api("/api/tabs/history", {
-      method: "POST", scoped: false, body: { sessionPath: session.path, sessionId: session.id, includeSnapshot: !unsettle },
+      method: "POST", scoped: false, body: { sessionPath: session.path, sessionId: session.id, includeSnapshot: true },
     });
     if (boot !== historyBoot) return;
-    const tab = response.data.tab;
-    // Opening a saved title keeps its placement and any pin: a remembered top
-    // row stays at the top, any other saved row stays settled unless new
-    // activity already needs attention.
-    const record = sessionShelfRecord(tab);
-    const ref = { ...sessionRefForTab(tab), ...(!tab.sessionId && { sessionId: session.id }), path: tabSessionPath(tab) || session.path };
-    const destination = unsettle ? unsettleSession(record, ref) : null;
-    if (!unsettle && !keepTop && record.state === "idle") {
-      reportSessionShelfResult(sessionShelfState.settle(record));
-      reportSessionShelfResult(sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record.completionSerial, activityAt: parseActivityTime(session.modified), keepPin: true }));
+    if (shared && workspaceContextOwnershipKey() !== orgContextKey) return;
+    const tab = response.data?.tab;
+    if (!tab?.id) return;
+    if (!shared) {
+      // Legacy servers without shared sync preserve placement locally: a remembered
+      // top row stays at the top; any other idle saved row stays settled while keeping its pin.
+      const keepTop = sessionOrganization.entry(sessionRefForSaved(session))?.place === "top";
+      const record = sessionShelfRecord(tab);
+      const ref = { ...sessionRefForTab(tab), ...(!tab.sessionId && { sessionId: session.id }), path: tabSessionPath(tab) || session.path };
+      if (!keepTop && record.state === "idle") {
+        reportSessionShelfResult(sessionShelfState.settle(record));
+        reportSessionShelfResult(sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record.completionSerial, activityAt: parseActivityTime(session.modified), keepPin: true }));
+      }
     }
     const staysCurrent = isCurrentTabContext(context) && revision === draftNavigationRevision;
-    const willSwitch = staysCurrent && !unsettle && tab.id !== activeTabId && !themeCustomizerState?.saving;
+    const willSwitch = staysCurrent && tab.id !== activeTabId && !themeCustomizerState?.saving;
     applyTabMetadata(tab, { render: !willSwitch });
-    if (staysCurrent) {
-      if (unsettle) focusSidebarDestination(destination, `tab:${tab.id}`);
-      else if (response.data.initialSnapshot?.messages?.length) {
+    if (shared) void sessionOrganizationSync.refresh({ full: false, reason: "resume" });
+    if (staysCurrent && !themeCustomizerState?.saving) {
+      if (response.data?.initialSnapshot?.messages?.length) {
         const { messages, digest } = response.data.initialSnapshot;
         provisionalTranscripts.add(messages);
         if (digest) provisionalTranscriptDigests.set(messages, digest);
@@ -20740,10 +21556,14 @@ async function resumeSavedSession(session, { unsettle = false } = {}) {
         // Clear openingSession before switchTab renders so the happy path runs
         // a single sidebar projection instead of three back-to-back redraws.
         if (willSwitch) openingSession = null;
-        void switchTab(tab.id).catch(error => {
-          addEvent(`Could not refresh saved session: ${error.message || error}`, "error");
-        });
-      } else await switchTab(tab.id);
+        if (tab.id !== activeTabId) {
+          void switchTab(tab.id).catch(error => {
+            addEvent(`Could not refresh saved session: ${error.message || error}`, "error");
+          });
+        }
+      } else if (willSwitch) {
+        await switchTab(tab.id);
+      }
     }
   } catch (error) {
     addEvent(`Could not open saved session: ${error.message || error}`, "error");
@@ -20762,7 +21582,8 @@ function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path
   button.type = "button";
   button.dataset.savedSession = session.path;
   const title = threadDisplayTitle(session.title) || "Saved conversation";
-  button.disabled = openingSession === session.path;
+  button.disabled = Boolean(openingSession && sameSessionPath(openingSession, session.path));
+  const readOnly = isSidebarOrganizationReadOnly();
   const modified = session.modified ? new Date(session.modified) : null;
   const meta = button.disabled ? "Opening…" : ["Saved", tabGroupTitle(session.cwd, "Saved"), modified?.toLocaleDateString()].filter(Boolean).join(" · ");
   appendTerminalTabContent(button, { title, meta });
@@ -20778,8 +21599,10 @@ function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path
     settle.draggable = false;
     settle.dataset.savedSettle = session.path;
     settle.dataset.settlementAction = "settle";
-    settle.disabled = button.disabled;
-    applyStyledTooltip(settle, `Settle ${title}. Move to Settled without opening it.`,
+    settle.disabled = button.disabled || readOnly;
+    applyStyledTooltip(settle, readOnly
+      ? "Sidebar storage is read-only right now."
+      : `Settle ${title}. Move to Settled without opening it.`,
       { ariaLabel: `Settle ${title}`, targetKey: `saved-settle:${session.path}` });
     settle.addEventListener("click", event => {
       event.stopPropagation();
@@ -20789,8 +21612,16 @@ function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path
   } else {
     const unsettle = createUnsettleButton(title, `saved-unsettle:${session.path}`);
     unsettle.dataset.savedUnsettle = session.path;
-    unsettle.disabled = button.disabled;
-    unsettle.addEventListener("click", () => void resumeSavedSession(session, { unsettle: true }));
+    unsettle.disabled = button.disabled || readOnly;
+    if (readOnly) {
+      applyStyledTooltip(unsettle, "Sidebar storage is read-only right now.", {
+        ariaLabel: `Unsettle ${title || "session"}`, targetKey: `saved-unsettle:${session.path}`,
+      });
+    }
+    unsettle.addEventListener("click", event => {
+      event.stopPropagation();
+      unsettleSavedSidebarRow(`saved:${session.path}`);
+    });
     actions.append(unsettle);
   }
   row.append(button, actions);
@@ -20840,59 +21671,73 @@ const sidebarGroups = new Map();
 
 function renderSessionShelves(groups, subagentGroups) {
   if (!sessionShelves) sessionShelves = createSessionShelves({ document, onToggle(section, expanded) {
-    const result = sessionShelfState.setExpanded(section, expanded);
-    reportSessionShelfResult(result);
+    setSidebarSectionExpanded(section, expanded);
     renderTabs();
     sessionShelfHeader(section)?.focus();
   } });
   installSidebarMenu();
-  const projection = projectSessionSidebar();
-  const { expanded } = sessionShelfState.snapshot();
-  const counts = { working: 0, settled: 0 };
-  const groupKeys = new Set();
-  sidebarGroups.clear();
-  for (const section of ["top", "working", "settled"]) sessionShelves.slots[section].replaceChildren();
-  const top = sessionShelves.slots.top;
-  for (const item of projection.pinned) top.append(renderPinnedSidebarItem(item));
-  for (const item of projection.top) {
-    if (item.row.kind === "draft") top.append(markSidebarRow(renderClientDraft(item.row.draft, item), item));
-  }
-  for (const section of ["top", "working", "settled"]) {
-    const slot = sessionShelves.slots[section];
-    const ids = new Set(projection[section].filter(item => item.row.kind === "live").map(item => item.row.tab.id));
-    if (section !== "top") counts[section] += ids.size;
-    for (const group of groups) {
-      const members = group.tabs.filter(tab => ids.has(tab.id));
-      if (!members.length) continue;
-      const fragment = { ...group, key: `${section}:${group.key}`, tabs: members, shelfSection: section, shelfLabel: SIDEBAR_SECTION_LABELS[section] };
-      if (shouldRenderTerminalTabGroup(group, groups.length)) {
-        groupKeys.add(fragment.key);
-        sidebarGroups.set(`group:${fragment.key}`, fragment);
-        slot.append(renderTerminalTabGroup(fragment, groups.length));
-      } else {
-        for (const tab of members) {
-          slot.append(markSidebarRow(renderTerminalTab(tab, { showCwdAdd: groups.length > 1 && Boolean(group.cwd) }), sidebarItem(`tab:${tab.id}`)));
+  activeSidebarRenderCatalogIndex = typeof createSessionCatalogIndex === "function"
+    ? createSessionCatalogIndex({
+      savedSessions,
+      tabs,
+      getTabPath: tabSessionPath,
+      getTabSessionId: tabSessionIdForCatalog,
+    })
+    : null;
+  try {
+    const projection = projectSessionSidebar();
+    const expanded = getSidebarExpandedSections();
+    const counts = { working: 0, settled: 0 };
+    const groupKeys = new Set();
+    sidebarGroups.clear();
+    for (const section of ["top", "working", "settled"]) sessionShelves.slots[section].replaceChildren();
+    const top = sessionShelves.slots.top;
+    for (const item of projection.pinned) top.append(renderPinnedSidebarItem(item));
+    for (const item of projection.top) {
+      if (item.row.kind === "draft") top.append(markSidebarRow(renderClientDraft(item.row.draft, item), item));
+    }
+    for (const section of ["top", "working", "settled"]) {
+      const slot = sessionShelves.slots[section];
+      const ids = new Set(projection[section].filter(item => item.row.kind === "live").map(item => item.row.tab.id));
+      if (section !== "top") counts[section] += ids.size;
+      for (const group of groups) {
+        const members = group.tabs.filter(tab => ids.has(tab.id));
+        if (!members.length) continue;
+        const fragment = { ...group, key: `${section}:${group.key}`, tabs: members, shelfSection: section, shelfLabel: SIDEBAR_SECTION_LABELS[section] };
+        if (shouldRenderTerminalTabGroup(group, groups.length)) {
+          groupKeys.add(fragment.key);
+          sidebarGroups.set(`group:${fragment.key}`, fragment);
+          slot.append(renderTerminalTabGroup(fragment, groups.length));
+        } else {
+          for (const tab of members) {
+            slot.append(markSidebarRow(renderTerminalTab(tab, { showCwdAdd: groups.length > 1 && Boolean(group.cwd) }), sidebarItem(`tab:${tab.id}`)));
+          }
         }
       }
+      if (section === "top") {
+        for (const item of projection.top) if (item.row.kind === "saved") slot.append(renderSavedSessionRow(item.row.session, item));
+      }
+      if (section === "settled") continue;
+      for (const group of subagentGroups) {
+        const views = group.views.filter(view => section === (subagentTerminalViewIsRunning(view) ? "working" : "top"));
+        if (section === "working") counts.working += views.length;
+        if (views.length > 1) {
+          const fragment = { ...group, key: `${section}:${group.key}`, views };
+          groupKeys.add(fragment.key);
+          slot.append(renderSubagentTerminalTabGroup(fragment));
+        } else if (views.length) slot.append(renderSubagentTerminalTab(views[0]));
+      }
     }
-    if (section === "top") {
-      for (const item of projection.top) if (item.row.kind === "saved") slot.append(renderSavedSessionRow(item.row.session, item));
-    }
-    if (section === "settled") continue;
-    for (const group of subagentGroups) {
-      const views = group.views.filter(view => section === (subagentTerminalViewIsRunning(view) ? "working" : "top"));
-      if (section === "working") counts.working += views.length;
-      if (views.length > 1) {
-        const fragment = { ...group, key: `${section}:${group.key}`, views };
-        groupKeys.add(fragment.key);
-        slot.append(renderSubagentTerminalTabGroup(fragment));
-      } else if (views.length) slot.append(renderSubagentTerminalTab(views[0]));
-    }
+    counts.settled += renderSavedSessions(sessionShelves.slots.settled, expanded.settled, projection.settled.filter(item => item.row.kind === "saved"));
+    sessionShelves.update({ counts, expanded: { working: expanded.working, settled: expanded.settled }, historyStatus: historyBoot ? historyStatus : null });
+    const notices = renderSidebarOrganizationNotices();
+    elements.tabBar.append(elements.newTabMenu);
+    if (notices) elements.tabBar.append(notices);
+    elements.tabBar.append(sessionShelves.element);
+    return groupKeys;
+  } finally {
+    activeSidebarRenderCatalogIndex = null;
   }
-  counts.settled += renderSavedSessions(sessionShelves.slots.settled, expanded.settled, projection.settled.filter(item => item.row.kind === "saved"));
-  sessionShelves.update({ counts, expanded: { working: expanded.working, settled: expanded.settled }, historyStatus: historyBoot ? historyStatus : null });
-  elements.tabBar.append(elements.newTabMenu, sessionShelves.element);
-  return groupKeys;
 }
 
 // ----- Sidebar context menu -------------------------------------------------
@@ -20933,9 +21778,18 @@ function savedSessionDeletable(session) {
     && savedEntryDeletable(savedCanDelete, session);
 }
 
-/** Live tabs holding a saved conversation now, matched by path or session ID. */
+/** Live tabs holding a saved conversation now, matched by path and ID with unambiguous pathless fallback. */
 function liveOwnersOfSession(session) {
-  return tabs.filter(tab => sameSessionPath(tabSessionPath(tab), session.path) || (session.id && tab.sessionId === session.id));
+  const index = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  if (index) return index.liveOwnersOfSession(session);
+  return tabs.filter(tab => {
+    const tabPath = tabSessionPath(tab);
+    if (tabPath) {
+      if (!sameSessionPath(tabPath, session.path)) return false;
+      return !session.id || !tab.sessionId || tab.sessionId === session.id;
+    }
+    return Boolean(session.id && tab.sessionId === session.id);
+  });
 }
 
 /** Remembers a local-only refusal so the sidebar stops offering the action on this server. */
@@ -20947,6 +21801,7 @@ function sidebarTargetFor(item) {
   const { row } = item;
   const pinnedCount = sidebarProjection?.pinned.length || 0;
   const supportsTitles = Boolean(historyBoot) && agentBackend !== "omp";
+  const catalogIndex = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
   if (row.kind === "draft") {
     const text = !activeTabId && draftConversations.activeId === row.draft.id ? elements.promptInput.value : row.draft.text;
     return {
@@ -20956,9 +21811,10 @@ function sidebarTargetFor(item) {
   }
   if (row.kind === "saved") {
     const session = row.session;
+    const destructiveSafe = catalogIndex ? catalogIndex.isDestructiveActionSafe(session) : true;
     return {
       kind: "saved", title: threadDisplayTitle(session.title) || "Saved conversation", folder: session.cwd, state: "saved",
-      settled: item.section !== "top", pinned: Boolean(item.pin), pinnedCount, canDelete: savedSessionDeletable(session),
+      settled: item.section !== "top", pinned: Boolean(item.pin), pinnedCount, canDelete: savedSessionDeletable(session) && destructiveSafe,
       canRename: Boolean(historyBoot) && remoteTitleSupport.rename !== false,
       canSuggest: Boolean(historyBoot) && remoteTitleSupport.suggest !== false, hasMessages: session.hasMessages !== false,
     };
@@ -20966,8 +21822,10 @@ function sidebarTargetFor(item) {
   const tab = row.tab;
   const indicator = tabIndicator(tab);
   const saved = savedSessionForTab(tab);
-  // Only a matched, permitted catalog entry and a token binding this tab's activity allow a live delete.
-  const canDelete = Boolean(saved && tab.sessionId && tab.actionToken && savedSessionDeletable(saved));
+  const ownership = saved && catalogIndex ? catalogIndex.inspectSessionOwnership(saved) : null;
+  const unambiguousOwner = !ownership || (!ownership.ambiguous && ownership.owners.length === 1 && ownership.owners[0].id === tab.id);
+  // Only a matched, permitted catalog entry, unambiguous ownership and a token binding this tab's activity allow a live delete.
+  const canDelete = Boolean(saved && tab.sessionId && tab.actionToken && savedSessionDeletable(saved) && unambiguousOwner);
   return {
     kind: "live", title: threadDisplayTitle(tab.title) || "Thread", folder: tab.workspaceKind === "no-project" ? "No Project" : normalizeDisplayPath(tab.cwd || "") || "No folder",
     state: row.state, settled: item.section === "settled", pinned: Boolean(item.pin), pinnedCount, canDelete,
@@ -20980,8 +21838,35 @@ function sidebarTargetFor(item) {
   };
 }
 
-function describeSidebarMenu(key) {
-  if (key.startsWith("group:")) return describeSidebarGroupMenu(key);
+function sidebarOrganizationMenuItemState(id, row) {
+  if (row.kind === "saved" && openingSession && sameSessionPath(openingSession, row.session.path)) {
+    if (["open", "pin", "unpin", "settle", "unsettle", "rename", "delete"].includes(id)) {
+      return { disabled: true, title: "Opening saved conversation…" };
+    }
+  }
+  if (!isSidebarOrganizationShared()) return {};
+  const sharedReadOnly = isSidebarOrganizationReadOnly();
+  if (id === "unpin-all") {
+    const hasSharedPinned = (sidebarProjection?.pinned || []).some(item => item?.row?.kind !== "draft");
+    if (hasSharedPinned && sharedReadOnly) {
+      return { disabled: true, title: "Sidebar storage is read-only right now." };
+    }
+    return {};
+  }
+  if (row.kind === "draft") return {};
+  if (["pin", "unpin", "settle", "unsettle"].includes(id)) {
+    if (sharedReadOnly) {
+      return { disabled: true, title: "Sidebar storage is read-only right now." };
+    }
+    if (!organizationTargetForRow(row)) {
+      return { disabled: true, title: "Thread identity is still initializing." };
+    }
+  }
+  return {};
+}
+
+function describeSidebarMenu(key, { focus = true } = {}) {
+  if (key.startsWith("group:")) return describeSidebarGroupMenu(key, { focus });
   const item = sidebarItem(key);
   if (!item) return null;
   const target = sidebarTargetFor(item);
@@ -20992,7 +21877,12 @@ function describeSidebarMenu(key) {
   }
   return {
     heading: target.title,
-    items: entries.map(entry => entry.separator ? entry : { ...entry, ...liveRowMenuState(entry.id, item.row), run: () => void runSidebarAction(entry.id, key) }),
+    items: entries.map(entry => entry.separator ? entry : {
+      ...entry,
+      ...liveRowMenuState(entry.id, item.row),
+      ...sidebarOrganizationMenuItemState(entry.id, item.row),
+      run: () => void runSidebarAction(entry.id, key, { focus }),
+    }),
   };
 }
 
@@ -21010,20 +21900,40 @@ function liveRowMenuState(id, row) {
   return {};
 }
 
-function describeSidebarGroupMenu(key) {
+function describeSidebarGroupMenu(key, { focus = true } = {}) {
   const fragment = sidebarGroups.get(key);
   if (!fragment) return null;
   const members = fragment.tabs.map(tab => sidebarItem(`tab:${tab.id}`)).filter(Boolean);
   const targets = members.map(sidebarTargetFor);
   const entries = sessionGroupMenuEntries({ section: fragment.shelfSection, members: targets });
   const title = terminalDisplayGroupTitle(fragment, threadDisplayTitle(fragment.tabs[0]?.title) || "group");
+  const sharedReadOnly = isSidebarOrganizationReadOnly();
+  const orgActions = new Set(["pin-all", "unpin-all", "settle-all", "unsettle-all"]);
   return {
     heading: `${title} · ${members.length} thread${members.length === 1 ? "" : "s"}`,
-    items: entries.map(entry => entry.separator ? entry : { ...entry, run: () => void runSidebarGroupAction(entry.id, key) }),
+    items: entries.map(entry => entry.separator ? entry : {
+      ...entry,
+      ...(sharedReadOnly && orgActions.has(entry.id) ? { disabled: true, title: "Sidebar storage is read-only right now." } : {}),
+      run: () => void runSidebarGroupAction(entry.id, key, { focus }),
+    }),
   };
 }
 
-async function runSidebarGroupAction(action, key) {
+function collectUniqueSharedActions(rowsOrTabs, action, { resolveTarget = organizationTargetForTab } = {}) {
+  const actions = [];
+  const seen = new Set();
+  for (const item of rowsOrTabs) {
+    const target = resolveTarget(item);
+    if (!target) continue;
+    const key = organizationTargetKey(target);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    actions.push({ action, target });
+  }
+  return actions;
+}
+
+async function runSidebarGroupAction(action, key, { focus = true } = {}) {
   const fragment = sidebarGroups.get(key);
   if (!fragment) return;
   const members = fragment.tabs.filter(tab => tabs.some(item => item.id === tab.id));
@@ -21032,7 +21942,27 @@ async function runSidebarGroupAction(action, key) {
     if (represented) await switchTab(represented.id);
     return;
   }
+  const shared = isSidebarOrganizationShared();
   if (action === "pin-all" || action === "unpin-all") {
+    if (shared) {
+      if (isSidebarOrganizationReadOnly()) {
+        addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+        return;
+      }
+      // Pin in reverse so the group's first row becomes the newest pin.
+      const ordered = action === "pin-all" ? [...members].reverse() : members;
+      const batch = collectUniqueSharedActions(ordered, action === "pin-all" ? "pin" : "unpin");
+      if (!batch.length) {
+        addEvent("Threads in this group are still initializing. Try again shortly.", "warn");
+        return;
+      }
+      void sessionOrganizationSync.applyBatch(batch).then(result => {
+        if (!result.ok && !result.partial) handleSharedOrganizationActionResult(result);
+      });
+      renderTabs();
+      if (focus) afterSidebarRender(() => sidebarControl(`tab:${members[0]?.id}`)?.focus({ preventScroll: true }));
+      return;
+    }
     sessionOrganization.batch(() => {
       // Pin in reverse so the group's first row becomes the newest pin.
       for (const tab of [...members].reverse()) {
@@ -21041,34 +21971,69 @@ async function runSidebarGroupAction(action, key) {
       }
     });
     renderTabs();
-    afterSidebarRender(() => sidebarControl(`tab:${members[0]?.id}`)?.focus({ preventScroll: true }));
+    if (focus) afterSidebarRender(() => sidebarControl(`tab:${members[0]?.id}`)?.focus({ preventScroll: true }));
     return;
   }
   if (action === "settle-all") {
+    if (shared) {
+      if (isSidebarOrganizationReadOnly()) {
+        addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+        return;
+      }
+      const eligible = members.filter(tab => {
+        const record = sessionShelfRecord(tab);
+        return !["input", "working"].includes(record.state) && !settledSessionIds.has(tab.id);
+      });
+      const batch = collectUniqueSharedActions(eligible, "settle");
+      if (!batch.length) return;
+      void sessionOrganizationSync.applyBatch(batch).then(result => {
+        if (!result.ok && !result.partial) handleSharedOrganizationActionResult(result);
+      });
+      renderTabs();
+      if (focus) focusSidebarDestination("settled", `tab:${members[0]?.id}`);
+      return;
+    }
     for (const tab of members) {
       const record = sessionShelfRecord(tab);
       if (["input", "working"].includes(record.state) || settledSessionIds.has(tab.id)) continue;
       settleSidebarTab(tab, record);
     }
     renderTabs();
-    focusSidebarDestination("settled", `tab:${members[0]?.id}`);
+    if (focus) focusSidebarDestination("settled", `tab:${members[0]?.id}`);
     return;
   }
   if (action === "unsettle-all") {
+    if (shared) {
+      if (isSidebarOrganizationReadOnly()) {
+        addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+        return;
+      }
+      const batch = collectUniqueSharedActions(members, "unsettle");
+      if (!batch.length) return;
+      if (members.some(tab => sessionShelfRecord(tab).state === "working")) {
+        setSidebarSectionExpanded("working", true);
+      }
+      void sessionOrganizationSync.applyBatch(batch).then(result => {
+        if (!result.ok && !result.partial) handleSharedOrganizationActionResult(result);
+      });
+      renderTabs();
+      if (focus) focusSidebarDestination("top", `tab:${members[0]?.id}`);
+      return;
+    }
     for (const tab of members) unsettleSession(sessionShelfRecord(tab), sessionRefForTab(tab));
     renderTabs();
-    focusSidebarDestination("top", `tab:${members[0]?.id}`);
+    if (focus) focusSidebarDestination("top", `tab:${members[0]?.id}`);
     return;
   }
   if (action === "close-all") {
     const title = terminalDisplayGroupTitle(fragment, members[0]?.title || "group");
     await closeTerminalTabs(members.map(tab => tab.id), {
-      label: `${title} group${fragment.shelfLabel ? ` sessions in ${fragment.shelfLabel}` : ""}`, fromSidebar: true,
+      label: `${title} group${fragment.shelfLabel ? ` sessions in ${fragment.shelfLabel}` : ""}`, fromSidebar: true, closeReason: "group_close",
     });
   }
 }
 
-async function runSidebarAction(action, key) {
+async function runSidebarAction(action, key, { focus = true } = {}) {
   const item = sidebarItem(key);
   if (!item) {
     addEvent("This thread changed. Open its menu again.", "error");
@@ -21076,6 +22041,7 @@ async function runSidebarAction(action, key) {
   }
   const { row } = item;
   const ref = row.ref;
+  const shared = isSidebarOrganizationShared();
   try {
     switch (action) {
       case "open":
@@ -21087,21 +22053,53 @@ async function runSidebarAction(action, key) {
       case "unpin": {
         if (row.kind === "draft" && isWorkspaceOrganizationSupported()) {
           setLocalDraftPinOrder(row.draft.id, action === "pin" ? true : null);
+        } else if (shared) {
+          if (isSidebarOrganizationReadOnly()) {
+            addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+            return;
+          }
+          const target = organizationTargetForRow(row);
+          if (!target) {
+            addEvent("This thread is still initializing. Try again shortly.", "warn");
+            return;
+          }
+          void (action === "pin" ? sessionOrganizationSync.pin(target) : sessionOrganizationSync.unpin(target))
+            .then(handleSharedOrganizationActionResult);
         } else {
           reportSessionShelfResult(action === "pin" ? sessionOrganization.pin(ref) : sessionOrganization.unpin(ref));
         }
         let destination = item.section;
         if (action === "unpin" && (destination === "working" || destination === "settled")) {
-          reportSessionShelfResult(sessionShelfState.setExpanded(destination, true));
+          setSidebarSectionExpanded(destination, true);
         }
         renderTabs();
         if (action === "pin") destination = "top";
-        focusSidebarDestination(destination, key);
+        if (focus) focusSidebarDestination(destination, key);
         return;
       }
-      case "unpin-all":
+      case "unpin-all": {
+        const pinnedItems = sidebarProjection?.pinned || [];
+        if (shared) {
+          const sharedPinned = pinnedItems.filter(pinned => pinned.row.kind !== "draft");
+          if (sharedPinned.length && isSidebarOrganizationReadOnly()) {
+            addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+            return;
+          }
+          for (const pinned of pinnedItems) {
+            if (pinned.row.kind === "draft") setLocalDraftPinOrder(pinned.row.draft.id, null);
+          }
+          const batch = collectUniqueSharedActions(sharedPinned, "unpin", { resolveTarget: pinned => organizationTargetForRow(pinned.row) });
+          if (batch.length) {
+            void sessionOrganizationSync.applyBatch(batch).then(result => {
+              if (!result.ok && !result.partial) handleSharedOrganizationActionResult(result);
+            });
+          }
+          renderTabs();
+          if (focus) focusSidebarDestination(sidebarItem(key)?.section || "top", key);
+          return;
+        }
         sessionOrganization.batch(() => {
-          for (const pinned of sidebarProjection?.pinned || []) {
+          for (const pinned of pinnedItems) {
             if (pinned.row.kind === "draft" && isWorkspaceOrganizationSupported()) {
               setLocalDraftPinOrder(pinned.row.draft.id, null);
             } else {
@@ -21110,22 +22108,41 @@ async function runSidebarAction(action, key) {
           }
         });
         renderTabs();
-        focusSidebarDestination(sidebarItem(key)?.section || "top", key);
+        if (focus) focusSidebarDestination(sidebarItem(key)?.section || "top", key);
         return;
+      }
       case "rename":
         await openSidebarRename(key);
         return;
       case "settle":
-        if (row.kind === "live") settleFromMenu(row.tab);
-        else if (row.kind === "saved") settleSavedSidebarRow(key);
+        if (row.kind === "live") settleFromMenu(row.tab, { focus });
+        else if (row.kind === "saved") settleSavedSidebarRow(key, { focus });
         return;
       case "unsettle":
-        if (row.kind === "saved") await resumeSavedSession(row.session, { unsettle: true });
+        if (row.kind === "saved") unsettleSavedSidebarRow(key, { focus });
         else if (row.kind === "live") {
+          if (shared) {
+            if (isSidebarOrganizationReadOnly()) {
+              addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+              return;
+            }
+            const target = organizationTargetForTab(row.tab);
+            if (!target) {
+              addEvent("This thread is still initializing. Try again shortly.", "warn");
+              return;
+            }
+            const record = sessionShelfRecord(row.tab);
+            const destination = record.state === "working" ? "working" : "top";
+            if (destination === "working") setSidebarSectionExpanded("working", true);
+            void sessionOrganizationSync.unsettle(target).then(handleSharedOrganizationActionResult);
+            renderTabs();
+            if (focus) focusSidebarDestination(destination, key);
+            return;
+          }
           reconcileSessionShelves();
           const destination = unsettleSession(sessionShelfRecord(row.tab), sessionRefForTab(row.tab));
           renderTabs();
-          focusSidebarDestination(destination, key);
+          if (focus) focusSidebarDestination(destination, key);
         }
         return;
       case "stop":
@@ -21140,7 +22157,7 @@ async function runSidebarAction(action, key) {
         await openSessionSummaryForTab(row.tab.id, { focusReturnKey: `terminal-tab:${row.tab.id}:switch` });
         return;
       case "close":
-        await closeTerminalTabs([row.tab.id], { label: threadDisplayTitle(row.tab.title), allowEmpty: true, allowQuickClose: true, fromSidebar: true });
+        await closeTerminalTabs([row.tab.id], { label: threadDisplayTitle(row.tab.title), allowEmpty: true, allowQuickClose: true, fromSidebar: true, closeReason: "close" });
         return;
       case "delete":
         await deleteSidebarSession(key);
@@ -21155,7 +22172,7 @@ async function runSidebarAction(action, key) {
         if (!confirmed || !draftConversations.get(row.draft.id)) return;
         const order = visibleSidebarKeys();
         discardClientDraft(row.draft.id);
-        focusSidebarAfterRemoval(order, [key]);
+        if (focus) focusSidebarAfterRemoval(order, [key]);
         return;
       }
       default:
@@ -21165,7 +22182,7 @@ async function runSidebarAction(action, key) {
   }
 }
 
-function settleFromMenu(tab) {
+function settleFromMenu(tab, { focus = true } = {}) {
   const current = tabs.find(item => item.id === tab.id);
   if (!current || (current.sessionId || "") !== (tab.sessionId || "") || current.createdAt !== tab.createdAt) {
     addEvent("This session changed. Choose Settle again.", "error");
@@ -21176,9 +22193,24 @@ function settleFromMenu(tab) {
     reportSessionShelfResult({ ok: false, reason: record.state });
     return;
   }
+  if (isSidebarOrganizationShared()) {
+    if (isSidebarOrganizationReadOnly()) {
+      addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+      return;
+    }
+    const target = organizationTargetForTab(current);
+    if (!target) {
+      addEvent("This thread is still initializing. Try again shortly.", "warn");
+      return;
+    }
+    void sessionOrganizationSync.settle(target).then(handleSharedOrganizationActionResult);
+    renderTabs();
+    if (focus) focusSidebarDestination("settled", `tab:${current.id}`);
+    return;
+  }
   settleSidebarTab(current, record);
   renderTabs();
-  focusSidebarDestination("settled", `tab:${current.id}`);
+  if (focus) focusSidebarDestination("settled", `tab:${current.id}`);
 }
 
 // ----- Rename and AI title suggestions -------------------------------------
@@ -21294,7 +22326,17 @@ function deleteFailureClosures(error) {
   const closedIds = [...(Array.isArray(payload.closedIds) ? payload.closedIds : []), ...(Array.isArray(nested.closedIds) ? nested.closedIds : [])];
   const closedSessions = [...(Array.isArray(payload.closedSessions) ? payload.closedSessions : []), ...(Array.isArray(nested.closedSessions) ? nested.closedSessions : [])];
   const nextTabs = Array.isArray(nested.tabs) ? nested.tabs : Array.isArray(payload.tabs) ? payload.tabs : null;
-  return { closedIds: [...new Set(closedIds.filter(id => typeof id === "string"))], closedSessions, tabs: nextTabs };
+  const organization = nested.organization || payload.organization || null;
+  const organizationMetadataPartial = Boolean(nested.organizationMetadataPartial || payload.organizationMetadataPartial);
+  const organizationMetadataError = nested.organizationMetadataError || payload.organizationMetadataError || null;
+  return {
+    closedIds: [...new Set(closedIds.filter(id => typeof id === "string"))],
+    closedSessions,
+    tabs: nextTabs,
+    organization,
+    organizationMetadataPartial,
+    organizationMetadataError,
+  };
 }
 
 const DELETE_CONFLICT_MESSAGES = {
@@ -21317,6 +22359,15 @@ async function refreshDeleteState() {
 function currentDeleteState(path, sessionId) {
   const session = savedSessionForPath(path, sessionId);
   if (!session) return { session: null, owners: [], state: "" };
+  const catalogIndex = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  if (catalogIndex) {
+    const ownership = catalogIndex.inspectSessionOwnership(session);
+    if (ownership.ambiguous) {
+      return { session, owners: ownership.owners.length > 1 ? ownership.owners : [{ id: "ambiguous-1" }, { id: "ambiguous-2" }], state: "" };
+    }
+    const owner = ownership.owners.length === 1 ? ownership.owners[0] : null;
+    return { session, owners: ownership.owners, state: owner ? sessionShelfRecord(owner).state : "saved" };
+  }
   const owners = liveOwnersOfSession(session);
   const owner = owners.length === 1 ? owners[0] : null;
   return { session, owners, state: owner ? sessionShelfRecord(owner).state : owners.length ? "" : "saved" };
@@ -21355,8 +22406,10 @@ async function deleteSidebarSession(key) {
     renderTabs();
     return;
   }
-  const owners = liveOwnersOfSession(session);
-  if (owners.length > 1 || (tab && owners[0]?.id !== tab.id)) {
+  const catalogIndex = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  const ownership = catalogIndex ? catalogIndex.inspectSessionOwnership(session) : null;
+  const owners = ownership ? ownership.owners : liveOwnersOfSession(session);
+  if (ownership?.ambiguous || owners.length > 1 || (tab && owners[0]?.id !== tab.id)) {
     addEvent(DELETE_CONFLICT_MESSAGES.ambiguous, "error");
     renderTabs();
     return;
@@ -21399,6 +22452,8 @@ async function deleteSidebarSession(key) {
   const latestTab = tab ? tabs.find(item => item.id === confirmedIdentity.tabId) || null : null;
   const body = deleteRequestBody(confirmedIdentity);
   const title = target.title;
+  const shared = typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared();
+  const deleteOrgKey = shared && typeof workspaceContextOwnershipKey === "function" ? workspaceContextOwnershipKey() : "";
   // A live delete stops the terminal. Mark it like a close so the expected
   // shutdown is not reported as a lost connection while the request runs.
   const closingId = latestTab?.id || null;
@@ -21414,6 +22469,19 @@ async function deleteSidebarSession(key) {
       deletedSessionPaths.add(data.sessionPath || session.path);
       forgetDeletedSession(session, latestTab);
       if (Array.isArray(data.tabs)) applyClosedTabs(data.tabs, closedIds);
+      if (shared) {
+        reconcileSidebarLiveTargets(tabs, { complete: true });
+        if (data.organization) adoptOrganizationContextUpdate(data.organization, { source: "delete" });
+        if (data.organizationMetadataPartial) {
+          recordSidebarMetadataRetry({
+            endpoint: "/api/tabs/history/delete",
+            kind: "delete_retirement",
+            error: data.organizationMetadataError,
+            label: `Deleted “${title}”, but sidebar metadata did not finish updating`,
+            contextKey: deleteOrgKey,
+          });
+        }
+      }
       const method = data.method === "unlink" ? "Deleted “" + title + "” permanently." : "Moved “" + title + "” to the system trash.";
       addEvent(method, "success");
       renderTabs();
@@ -21424,6 +22492,19 @@ async function deleteSidebarSession(key) {
       if (partial.closedIds.length || partial.tabs) applyClosedTabs(partial.tabs || tabs.filter(item => !partial.closedIds.includes(item.id)), partial.closedIds);
       const stoppedTarget = Boolean(latestTab) && partial.closedIds.includes(latestTab.id);
       if (stoppedTarget) settleSurvivingConversation(latestTab, session, partial.closedSessions);
+      if (shared) {
+        if (partial.closedIds.length || partial.tabs) reconcileSidebarLiveTargets(tabs, { complete: true });
+        if (partial.organization) adoptOrganizationContextUpdate(partial.organization, { source: "delete_partial" });
+        if (partial.organizationMetadataPartial) {
+          recordSidebarMetadataRetry({
+            endpoint: "/api/tabs/history/delete",
+            kind: "close_settlement",
+            error: partial.organizationMetadataError,
+            label: `Stopped “${title}”, but sidebar settlement metadata failed`,
+            contextKey: deleteOrgKey,
+          });
+        }
+      }
       const stopped = stoppedTarget
         ? `The terminal was stopped and closed, but the conversation was not deleted: ${error.message || error}. It remains in Settled.`
         : `Could not delete “${title}”: ${error.message || error}`;
@@ -21449,6 +22530,10 @@ async function deleteSidebarSession(key) {
  * conversation is a closed, saved row: settle it like a close, which clears its pin.
  */
 function settleSurvivingConversation(tab, session, closedSessions = []) {
+  if (typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared()) {
+    // Server lifecycle owns close-fallback settlement in shared mode; never mirror to v1.
+    return;
+  }
   const info = closedSessions.find(item => item?.id === tab.id) || {};
   const ref = { ...sessionRefForTab(tab), sessionId: info.sessionId || session.id, path: info.sessionPath || session.path };
   const record = sessionShelfRecord(tab);
@@ -21457,13 +22542,24 @@ function settleSurvivingConversation(tab, session, closedSessions = []) {
 
 /** Forgets browser state that belongs only to the deleted conversation. */
 function forgetDeletedSession(session, tab) {
-  reportSessionShelfResult(sessionOrganization.remove(sessionRefForSaved(session)));
-  if (tab) reportSessionShelfResult(sessionOrganization.remove(sessionRefForTab(tab)));
+  if (typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared()) {
+    const savedTarget = organizationTargetForSaved(session);
+    if (savedTarget) sessionOrganizationSync.noteDeletedTarget(savedTarget);
+    const liveTarget = tab ? organizationTargetForTab(tab) : null;
+    if (liveTarget && liveTarget.kind === "transient") sessionOrganizationSync.noteDeletedTarget(liveTarget);
+  } else {
+    reportSessionShelfResult(sessionOrganization.remove(sessionRefForSaved(session)));
+    if (tab) reportSessionShelfResult(sessionOrganization.remove(sessionRefForTab(tab)));
+  }
   if (closeUndo && sameSessionPath(closeUndo.path, session.path) && activeUndoAction?.undo === closeUndo.undo) dismissUndoToast();
   if (closeUndo && sameSessionPath(closeUndo.path, session.path)) closeUndo = null;
 }
 
 function terminalTabControlKey(node) {
+  if (node?.dataset?.conflictRetry) return `org-conflict-retry:${node.dataset.conflictRetry}`;
+  if (node?.dataset?.conflictDismiss) return `org-conflict-dismiss:${node.dataset.conflictDismiss}`;
+  if (node?.dataset?.metadataRetry) return `org-metadata-retry:${node.dataset.metadataRetry}`;
+  if (node?.dataset?.metadataDismiss) return `org-metadata-dismiss:${node.dataset.metadataDismiss}`;
   if (node?.dataset?.savedUnsettle) return `saved-unsettle:${node.dataset.savedUnsettle}`;
   if (node?.dataset?.savedSettle) return `saved-settle:${node.dataset.savedSettle}`;
   if (node?.dataset?.savedSession) return `saved:${node.dataset.savedSession}`;
@@ -21545,6 +22641,8 @@ function renderTabs() {
     }
     elements.tabBar.append(...draftConversations.list().map(draft => renderClientDraft(draft)));
     elements.tabBar.append(elements.newTabMenu);
+    const notices = renderSidebarOrganizationNotices();
+    if (notices) elements.tabBar.prepend(notices);
   }
   if (openTerminalTabGroupKey && !renderedGroupKeys.has(openTerminalTabGroupKey)) openTerminalTabGroupKey = null;
   // Rows combine selection with separate actions. Own only their selection
@@ -21744,6 +22842,8 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     if (isWorkspaceOrganizationSupported()) {
       reconcileLiveTabIdentityPromotions(previousTabs, tabs);
       restoreScopedComposerDraftsForTabs(tabs, { overwriteEmptyOnly: !workspaceSwitchedViaSnapshot });
+      if (typeof reconcileSidebarLiveTargets === "function") reconcileSidebarLiveTargets(tabs, { complete: true });
+      if (typeof maybeTriggerLegacyOrganizationImport === "function") maybeTriggerLegacyOrganizationImport();
     }
     const liveParentTabIds = new Set(tabs.map((tab) => tab.id));
     activityIntercom.prune(liveParentTabIds);
@@ -21754,6 +22854,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     syncAgentDoneNotificationsFromTabs(tabs, previousTabs);
   } else if (isWorkspaceOrganizationSupported()) {
     reconcileLiveTabIdentityPromotions(previousTabs, nextTabs);
+    if (typeof reconcileSidebarLiveTargets === "function") reconcileSidebarLiveTargets(nextTabs, { complete: true });
   }
   const historyChanged = historyBoot !== (response.data?.historyBoot || null);
   const nextHistoryVersion = response.data?.historyVersion ?? null;
@@ -21771,7 +22872,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     remoteTitleSupport.rename = null;
     remoteTitleSupport.suggest = null;
     historyLimit = HISTORY_PAGE_SIZE;
-    if (historyBoot) {
+    if (historyBoot && !(typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared())) {
       // A blank, newly created terminal has no saved conversation yet.
       const previousSessions = tabs.filter(tab => tab.hasSavedSession);
       reconcileSessionShelves(previousSessions, { initialBoot: historyBoot });
@@ -22492,13 +23593,71 @@ async function confirmCloseTerminalTabs(targetTabs, label) {
 }
 
 /**
- * Reopens a closed terminal through its server-side record. `beforeRefresh`
- * receives the reopened tab's metadata before the refresh projects it.
+ * Reopens a closed terminal through its server-side record. On shared servers,
+ * guards stale workspace activation and applies `organizationRecord` before
+ * `refreshTabs()` projects the reopened tab. On legacy servers, `beforeRefresh`
+ * preserves local `sessionOrganization.reopen` and v1 mark rebasing.
  */
-async function reopenClosedTerminalTab(tabId, { beforeRefresh = null } = {}) {
-  const response = await api("/api/tabs/reopen", { method: "POST", body: { id: tabId }, scoped: false });
-  const reopened = response.data?.tab;
-  if (reopened?.id) beforeRefresh?.(reopened);
+async function reopenClosedTerminalTab(tabId, { beforeRefresh = null, organizationContext = null } = {}) {
+  const shared = typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared();
+  if (shared && organizationContext) {
+    const current = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+    if (!sameOrganizationContextScope(current, organizationContext)) {
+      throw new Error("Active workspace changed since this thread was closed; Undo is no longer available.");
+    }
+  }
+  const body = shared && organizationContext
+    ? {
+      id: tabId,
+      boot: organizationContext.boot,
+      catalogId: organizationContext.catalogId,
+      workspaceId: organizationContext.workspaceId,
+      activationGeneration: organizationContext.activationGeneration,
+    }
+    : { id: tabId };
+  let response;
+  try {
+    response = await api("/api/tabs/reopen", { method: "POST", body, scoped: false });
+  } catch (error) {
+    if (shared) {
+      const errPayload = error?.data?.data || error?.data || {};
+      const errCode = errPayload.code || error?.data?.code || "";
+      if (errPayload.organization) {
+        adoptOrganizationContextUpdate(errPayload.organization, { source: "undo_error" });
+      }
+      if (errCode === "UNDO_SUPERSEDED") {
+        void sessionOrganizationSync.refresh({ full: false, reason: "undo_superseded" });
+      } else if (["STALE_BOOT", "STALE_CATALOG", "STALE_WORKSPACE", "STALE_ACTIVATION"].includes(errCode)) {
+        void refreshTabs().catch(() => {});
+      }
+    }
+    throw error;
+  }
+  const data = response.data || {};
+  const reopened = data.tab;
+  if (shared && organizationContext) {
+    const current = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+    const responseOrg = data.organization || null;
+    if (!sameOrganizationContextScope(current, organizationContext)
+      || (responseOrg && !sameOrganizationContextScope(current, responseOrg))) {
+      await refreshTabs().catch(() => {});
+      throw new Error("Active workspace changed while reopening; Undo was not applied.");
+    }
+  }
+  if (shared && data.organization) {
+    if (Object.prototype.hasOwnProperty.call(data, "organizationRecord")) {
+      sessionOrganizationSync.applyServerRecord(data.organizationRecord, {
+        target: reopened ? organizationTargetForTab(reopened) : null,
+        context: data.organization,
+        revision: data.organization?.revision ?? null,
+      });
+    }
+    if (data.organizationMetadataPartial) {
+      addEvent("Thread reopened, but its previous sidebar placement could not be restored.", "warn");
+    }
+  } else if (reopened?.id) {
+    beforeRefresh?.(reopened);
+  }
   await refreshTabs();
   if (reopened?.id) await switchTab(reopened.id);
 }
@@ -22601,7 +23760,7 @@ async function refreshTabsForClose({ timeoutMs = 5000 } = {}) {
   }
 }
 
-async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpty = false, allowQuickClose = !allowEmpty, fromSidebar = false } = {}) {
+async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpty = false, allowQuickClose = !allowEmpty, fromSidebar = false, closeReason = null } = {}) {
   const targetIds = [...new Set(tabIds.filter(Boolean))];
   let targetTabs = targetIds.map((id) => tabs.find((item) => item.id === id)).filter(Boolean);
   if (!targetTabs.length) return;
@@ -22637,13 +23796,22 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
     targetTabs = current.filter(Boolean);
     if (!targetTabs.length) return;
   }
+  const shared = typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared();
+  const closeOrgContext = shared && typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+  const closeOrgKey = closeOrgContext && typeof workspaceContextOwnershipKey === "function" ? workspaceContextOwnershipKey(closeOrgContext) : "";
   const sidebarOrder = fromSidebar ? visibleSidebarKeys() : [];
   const before = new Map(targetTabs.map(tab => {
     const ref = sessionRefForTab(tab);
-    return [tab.id, { tab, ref, entry: sessionOrganization.entry(ref), legacySettled: settledSessionIds.has(tab.id) }];
+    return [tab.id, {
+      tab,
+      ref,
+      entry: shared ? null : sessionOrganization.entry(ref),
+      legacySettled: shared ? false : settledSessionIds.has(tab.id),
+    }];
   }));
   const ids = targetTabs.map(tab => tab.id);
   const actionTokens = closeActionTokens(snapshots);
+  const resolvedCloseReason = shared ? (closeReason || (ids.length > 1 ? "group_close" : (fromSidebar ? "close" : "classic_close"))) : null;
 
   const closedActiveTab = targetTabs.some((tab) => tab.id === activeTabId);
   const closedActiveCwd = closedActiveTab ? tabs.find((tab) => tab.id === activeTabId)?.cwd || "" : "";
@@ -22655,13 +23823,26 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
     try {
       const response = await api("/api/tabs/close", {
         method: "POST", scoped: false,
-        body: { ids, allowEmpty, ...(Object.keys(actionTokens).length && { actionTokens }) },
+        body: {
+          ids,
+          allowEmpty,
+          ...(Object.keys(actionTokens).length && { actionTokens }),
+          ...(resolvedCloseReason ? { reason: resolvedCloseReason } : {}),
+        },
       });
       data = response.data || {};
     } catch (error) {
       const partial = deleteFailureClosures(error);
       if (!partial.closedIds.length) throw error;
-      data = { closedIds: partial.closedIds, tabs: partial.tabs, closedSessions: partial.closedSessions, failed: [{ message: error.message }] };
+      data = {
+        closedIds: partial.closedIds,
+        tabs: partial.tabs,
+        closedSessions: partial.closedSessions,
+        organization: partial.organization,
+        organizationMetadataPartial: partial.organizationMetadataPartial,
+        organizationMetadataError: partial.organizationMetadataError,
+        failed: [{ message: error.message }],
+      };
     }
     const closedIds = Array.isArray(data.closedIds) ? data.closedIds : ids;
     applyClosedTabs(Array.isArray(data.tabs) ? data.tabs : tabs.filter((item) => !closedIds.includes(item.id)), closedIds);
@@ -22672,30 +23853,53 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
 
     const reported = new Map((Array.isArray(data.closedSessions) ? data.closedSessions : []).map(item => [item?.id, item]));
     const settled = [];
-    sessionOrganization.batch(() => {
+    if (shared) {
+      reconcileSidebarLiveTargets(tabs, { complete: true });
       for (const id of closedIds) {
         const previous = before.get(id);
         if (!previous) continue;
         const info = reported.get(id) || {};
         const ref = { ...previous.ref, ...(info.sessionId && { sessionId: info.sessionId }), ...(info.sessionPath && { path: info.sessionPath }) };
-        // An explicit null path is the server's verdict that nothing was saved,
-        // for example a reserved filename: never report the tab's path as saved.
         const unsaved = Object.hasOwn(info, "sessionPath") && !info.sessionPath;
-        if (unsaved) {
-          delete ref.path;
-          // Nothing survives to settle. A remembered session ID or reserved path
-          // would never be pruned, so forget this terminal's own choice; Undo
-          // restores it from the snapshot. A choice another identity owns stays.
-          const own = previous.entry && previous.entry.tabId === previous.ref?.tabId && previous.entry.boot === previous.ref?.boot;
-          if (own) sessionOrganization.remove(previous.ref);
-        } else {
-          const record = sessionShelfRecord(previous.tab);
-          // Closing settles the conversation, which also clears its pin.
-          sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record?.completionSerial || 0, activityAt: sessionActivityAt(previous.tab) });
-        }
-        settled.push({ id, ref, entry: previous.entry, legacySettled: previous.legacySettled, previousRef: previous.ref });
+        if (unsaved) delete ref.path;
+        settled.push({ id, ref, entry: null, legacySettled: false, previousRef: previous.ref });
       }
-    });
+      if (data.organization) adoptOrganizationContextUpdate(data.organization, { source: "close" });
+      if (data.organizationMetadataPartial) {
+        recordSidebarMetadataRetry({
+          endpoint: "/api/tabs/close",
+          kind: "close_settlement",
+          error: data.organizationMetadataError,
+          label: `Closed ${label}, but sidebar settlement metadata failed`,
+          contextKey: closeOrgKey,
+        });
+      }
+    } else {
+      sessionOrganization.batch(() => {
+        for (const id of closedIds) {
+          const previous = before.get(id);
+          if (!previous) continue;
+          const info = reported.get(id) || {};
+          const ref = { ...previous.ref, ...(info.sessionId && { sessionId: info.sessionId }), ...(info.sessionPath && { path: info.sessionPath }) };
+          // An explicit null path is the server's verdict that nothing was saved,
+          // for example a reserved filename: never report the tab's path as saved.
+          const unsaved = Object.hasOwn(info, "sessionPath") && !info.sessionPath;
+          if (unsaved) {
+            delete ref.path;
+            // Nothing survives to settle. A remembered session ID or reserved path
+            // would never be pruned, so forget this terminal's own choice; Undo
+            // restores it from the snapshot. A choice another identity owns stays.
+            const own = previous.entry && previous.entry.tabId === previous.ref?.tabId && previous.entry.boot === previous.ref?.boot;
+            if (own) sessionOrganization.remove(previous.ref);
+          } else {
+            const record = sessionShelfRecord(previous.tab);
+            // Closing settles the conversation, which also clears its pin.
+            sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record?.completionSerial || 0, activityAt: sessionActivityAt(previous.tab) });
+          }
+          settled.push({ id, ref, entry: previous.entry, legacySettled: previous.legacySettled, previousRef: previous.ref });
+        }
+      });
+    }
     if (usesSessionShelves()) await refreshSavedSessions({ force: true });
 
     const failed = Array.isArray(data.failed) ? data.failed : [];
@@ -22706,7 +23910,11 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
       const entry = settled[0];
       const undo = async () => {
         if (closeUndo?.undo === undo) closeUndo = null;
-        await reopenClosedTerminalTab(closedIds[0], { beforeRefresh: entry ? tab => restoreClosedOrganization(entry, tab) : null });
+        if (shared) {
+          await reopenClosedTerminalTab(closedIds[0], { organizationContext: closeOrgContext });
+        } else {
+          await reopenClosedTerminalTab(closedIds[0], { beforeRefresh: entry ? tab => restoreClosedOrganization(entry, tab) : null });
+        }
       };
       closeUndo = { path: entry?.ref.path || null, undo };
       offerUndo({
@@ -22740,16 +23948,16 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
 async function closeTerminalTab(tabId) {
   const tab = tabs.find((item) => item.id === tabId);
   if (!tab) return;
-  await closeTerminalTabs([tabId], { label: threadDisplayTitle(tab.title), allowEmpty: true, allowQuickClose: true });
+  await closeTerminalTabs([tabId], { label: threadDisplayTitle(tab.title), allowEmpty: true, allowQuickClose: true, closeReason: "classic_close" });
 }
 
 async function closeTerminalTabGroup(group) {
   const title = terminalDisplayGroupTitle(group, group.tabs[0]?.title || "group");
-  await closeTerminalTabs(group.tabs.map((tab) => tab.id), { label: `${title} group${group.shelfLabel ? ` sessions in ${group.shelfLabel}` : ""}` });
+  await closeTerminalTabs(group.tabs.map((tab) => tab.id), { label: `${title} group${group.shelfLabel ? ` sessions in ${group.shelfLabel}` : ""}`, closeReason: "group_close" });
 }
 
 async function closeAllTerminalTabs() {
-  await closeTerminalTabs(tabs.map((tab) => tab.id), { label: "all threads", allowEmpty: true });
+  await closeTerminalTabs(tabs.map((tab) => tab.id), { label: "all threads", allowEmpty: true, closeReason: "group_close" });
 }
 
 const STARTUP_TABS_RETRY_ATTEMPTS = 40;
@@ -47134,6 +48342,21 @@ async function openNativeResumeSelector(scope = "current", { query = "" } = {}) 
       setNativeCommandError("");
       try {
         const result = await nativeCommandApi("/api/session-delete", { method: "POST", body: { sessionPath: selectedItem.session.path, confirmed: true } });
+        if (isSidebarOrganizationShared()) {
+          const target = organizationTargetForSaved(selectedItem.session);
+          if (target) sessionOrganizationSync.noteDeletedTarget(target);
+          if (result.data?.organization) adoptOrganizationContextUpdate(result.data.organization, { source: "session_delete" });
+          if (result.data?.organizationMetadataPartial) {
+            recordSidebarMetadataRetry({
+              endpoint: "/api/session-delete",
+              kind: "delete_retirement",
+              error: result.data.organizationMetadataError,
+              label: `Deleted “${selectedItem.label}”, but sidebar metadata did not finish updating`,
+              contextKey: workspaceContextOwnershipKey(),
+              tabId: activeTabId,
+            });
+          }
+        }
         void refreshSavedSessions();
         addTransientMessage({ role: "native", title: "/resume", content: result.data?.message || "Session deleted.", level: "warn" });
         await openNativeResumeSelector(selectedScope, { query: elements.nativeCommandSearch.value });
@@ -51989,6 +53212,10 @@ function handleEvent(event) {
     handleSessionHistoryChanged(event);
     return;
   }
+  if (event?.type === "webui_session_organization_changed") {
+    handleSessionOrganizationChangedEvent(event);
+    return;
+  }
   if (event?.type === "webui_workspace_loaded") {
     void handleWorkspaceLoadedEvent(event).catch((error) => addEvent(error.message || String(error), "error"));
     return;
@@ -52060,6 +53287,7 @@ function handleEvent(event) {
         renderWidgets();
       }
       addEvent(`connected to ${threadDisplayTitle(event.tabTitle) || "thread"} for ${event.cwd}`);
+      handleSidebarOrganizationStreamGreeting(event);
       if (event.supervisorReplayGap === true && !resumedWithFreshSnapshot) scheduleSupervisorContinuityRefresh(event, { gap: true });
       if (!resumedWithFreshSnapshot) scheduleForegroundReconcile("event stream reconnect", 0);
       break;
@@ -54130,6 +55358,7 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("keydown", handleNativeAppShortcut, { capture: true });
 document.addEventListener("visibilitychange", () => {
   syncTabPolling();
+  sessionOrganizationSync.handleVisibilityChange(document.visibilityState === "visible");
   if (document.visibilityState === "visible") {
     flushNormalStreamRenders("visibility-recovery");
     scheduleForegroundReconcile("visibility resume", 0);
