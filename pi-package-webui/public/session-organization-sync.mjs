@@ -519,6 +519,19 @@ export function createSessionOrganizationSync({
     op.resolve(result);
   }
 
+  function isContextDegraded(ctx = context) {
+    return Boolean(ctx && (ctx.readOnly || ctx.status === "degraded"));
+  }
+
+  function isWriteBlocked() {
+    return Boolean(isContextDegraded() || needsAuthoritativeRecovery);
+  }
+
+  function publicContextSnapshot() {
+    if (!context) return null;
+    return needsAuthoritativeRecovery ? { ...context, readOnly: true } : { ...context };
+  }
+
   function effectiveTargetGlobalRevision(targetKey) {
     const wm = recordWatermarks.get(targetKey);
     const wmGlobal = wm && Number.isSafeInteger(wm.globalRevision) ? wm.globalRevision : -1;
@@ -604,14 +617,23 @@ export function createSessionOrganizationSync({
                   recordRevision: existing.revision,
                   globalRevision,
                   exactIdentity: exactIdentityKey(existing),
+                  absenceSource: null,
                 });
               }
               return { accepted: false, changed: false, reason: "already_current" };
             }
           } else if (!existing) {
             // Only an authoritative full snapshot can reveal a newly-visible record at the same
-            // global revision when no per-key tombstone already exists at that revision.
-            const canRevealInSnapshot = source === "snapshot" && wmGlobal < globalRevision;
+            // global revision: either no per-key tombstone existed at this revision yet, or a
+            // saved identity was temporarily omitted by visibility filtering in an earlier
+            // snapshot (never explicitly deleted, superseded, or tombstoned by a mutation/Undo).
+            const canRestoreFilteredSaved = source === "snapshot"
+              && record.kind === "saved"
+              && wm?.present === false
+              && wm?.absenceSource === "snapshot"
+              && incomingRev >= (wm.recordRevision ?? 0);
+            const canRevealInSnapshot = source === "snapshot"
+              && (wmGlobal < globalRevision || canRestoreFilteredSaved);
             if (!canRevealInSnapshot) {
               return { accepted: false, changed: false, reason: "stale_global_revision" };
             }
@@ -636,6 +658,7 @@ export function createSessionOrganizationSync({
         recordRevision: incomingRev,
         globalRevision: hasGlobal ? Math.max(wmGlobal, globalRevision) : (wmGlobal >= 0 ? wmGlobal : null),
         exactIdentity: incomingExact,
+        absenceSource: null,
       });
       recordPinOrderHighWater(record);
       return { accepted: true, changed: true, record };
@@ -674,6 +697,7 @@ export function createSessionOrganizationSync({
         ? Math.max(wmGlobal, globalRevision)
         : (effectiveGlobal >= 0 ? effectiveGlobal : null),
       exactIdentity: null,
+      absenceSource: source,
     });
     return { accepted: true, changed: existed, record: null };
   }
@@ -694,6 +718,7 @@ export function createSessionOrganizationSync({
         recordRevision: Math.max(existing.revision, wm?.recordRevision ?? 0),
         globalRevision: effectiveGlobal >= 0 ? effectiveGlobal : null,
         exactIdentity: null,
+        absenceSource: "retired",
       });
     } else if (deleted) {
       const wm = recordWatermarks.get(target.key);
@@ -703,6 +728,7 @@ export function createSessionOrganizationSync({
         recordRevision: wm?.recordRevision ?? 0,
         globalRevision: effectiveGlobal >= 0 ? effectiveGlobal : null,
         exactIdentity: null,
+        absenceSource: "retired",
       });
     }
     if (deleted) {
@@ -840,7 +866,7 @@ export function createSessionOrganizationSync({
         return;
       }
       if (!isVisible()) return;
-      void refresh({ full: !hasFullSnapshot, reason: "retry" });
+      void refresh({ full: !hasFullSnapshot || needsAuthoritativeRecovery, reason: "retry" });
     }, delay);
   }
 
@@ -927,8 +953,7 @@ export function createSessionOrganizationSync({
       return { ok: true, degraded: true, revision: responseContext.revision };
     }
 
-    const prevDegraded = context.readOnly || context.status === "degraded";
-    consecutiveReadFailures = 0;
+    const prevDegraded = isContextDegraded();
     readError = null;
     context = {
       ...context,
@@ -945,6 +970,7 @@ export function createSessionOrganizationSync({
         if (prevDegraded) safeNotifyChange();
         return { ok: true, unchanged: true, needsFull: true, revision: responseContext.revision };
       }
+      consecutiveReadFailures = 0;
       if (loadedRevision === null || responseContext.revision >= loadedRevision) {
         loadedRevision = responseContext.revision;
       }
@@ -995,10 +1021,20 @@ export function createSessionOrganizationSync({
     loadedRevision = responseContext.revision;
     highestObservedRevision = Math.max(highestObservedRevision, responseContext.revision);
     hasFullSnapshot = true;
-    needsAuthoritativeRecovery = false;
-    staleCatchupCount = 0;
+    // Only reopen writes once the full snapshot reaches the highest observed revision.
+    const isCurrentSnapshot = responseContext.revision >= highestObservedRevision;
+    if (isCurrentSnapshot) {
+      needsAuthoritativeRecovery = false;
+      consecutiveReadFailures = 0;
+      staleCatchupCount = 0;
+    }
     safeNotifyChange();
-    return { ok: true, unchanged: false, revision: responseContext.revision };
+    return {
+      ok: true,
+      unchanged: false,
+      ...(isCurrentSnapshot ? {} : { behind: true }),
+      revision: responseContext.revision,
+    };
   }
 
   function startRead({ full = false, reason = "manual" } = {}) {
@@ -1023,10 +1059,11 @@ export function createSessionOrganizationSync({
     inFlightRead = owned;
 
     const promise = (async () => {
+      let skipImmediateCatchup = false;
       try {
         const response = await api(url, { scoped: false, signal: controller.signal });
         if (disposed || epoch !== contextEpoch || inFlightRead !== owned) {
-          const cancelCode = (!disposed && epoch === contextEpoch && (context?.readOnly || context?.status === "degraded"))
+          const cancelCode = (!disposed && epoch === contextEpoch && isContextDegraded())
             ? "STORE_READ_ONLY"
             : "STALE_CONTEXT";
           return { ok: false, cancelled: true, code: cancelCode };
@@ -1034,13 +1071,25 @@ export function createSessionOrganizationSync({
         const data = extractEnvelopeData(response);
         const applied = applySnapshotPayload(data, epoch, { ownedRead: owned });
         if (applied.needsFull) {
-          if (!pendingFollowUp) pendingFollowUp = { full: true, reason: "full_required", waiters: [] };
-          else pendingFollowUp.full = true;
+          if (!owned.full) {
+            if (!pendingFollowUp) pendingFollowUp = { full: true, reason: "full_required", waiters: [] };
+            else pendingFollowUp.full = true;
+          } else {
+            skipImmediateCatchup = true;
+            consecutiveReadFailures += 1;
+            scheduleReadRetry(epoch);
+          }
+        } else if (applied.stale && needsAuthoritativeRecovery) {
+          if (!(loadedRevision !== null && highestObservedRevision > loadedRevision)) {
+            skipImmediateCatchup = true;
+            consecutiveReadFailures += 1;
+            scheduleReadRetry(epoch);
+          }
         }
         return applied;
       } catch (error) {
         if (disposed || epoch !== contextEpoch || inFlightRead !== owned || isAbortError(error)) {
-          const cancelCode = (!disposed && epoch === contextEpoch && (context?.readOnly || context?.status === "degraded"))
+          const cancelCode = (!disposed && epoch === contextEpoch && isContextDegraded())
             ? "STORE_READ_ONLY"
             : "ABORTED";
           return { ok: false, cancelled: true, code: cancelCode };
@@ -1062,6 +1111,7 @@ export function createSessionOrganizationSync({
           });
           return { ok: false, code, conflict: true };
         }
+        skipImmediateCatchup = true;
         consecutiveReadFailures += 1;
         readError = {
           code: code || (isTimeoutError(error) ? "API_TIMEOUT" : "READ_FAILED"),
@@ -1076,7 +1126,7 @@ export function createSessionOrganizationSync({
         if (inFlightRead === owned) {
           inFlightRead = null;
         }
-        if (!disposed && epoch === contextEpoch && supported && context && !context.readOnly && context.status !== "degraded") {
+        if (!disposed && epoch === contextEpoch && supported && context && !isContextDegraded()) {
           if (pendingFollowUp) {
             const next = pendingFollowUp;
             pendingFollowUp = null;
@@ -1085,11 +1135,11 @@ export function createSessionOrganizationSync({
               result => { for (const resolve of next.waiters) resolve(result); },
               err => { for (const resolve of next.waiters) resolve({ ok: false, error: err }); },
             );
-          } else if (loadedRevision !== null && highestObservedRevision > loadedRevision) {
+          } else if (!skipImmediateCatchup && loadedRevision !== null && highestObservedRevision > loadedRevision) {
             // An SSE event or higher revision overtook the in-flight response.
             if (staleCatchupCount < MAX_IMMEDIATE_CATCHUP_CHAINS) {
               staleCatchupCount += 1;
-              void startRead({ full: false, reason: "revision_catchup" });
+              void startRead({ full: needsAuthoritativeRecovery, reason: "revision_catchup" });
             } else {
               consecutiveReadFailures += 1;
               scheduleReadRetry(epoch);
@@ -1098,7 +1148,7 @@ export function createSessionOrganizationSync({
         } else if (pendingFollowUp) {
           const next = pendingFollowUp;
           pendingFollowUp = null;
-          const cancelCode = (!disposed && epoch === contextEpoch && (context?.readOnly || context?.status === "degraded"))
+          const cancelCode = (!disposed && epoch === contextEpoch && isContextDegraded())
             ? "STORE_READ_ONLY"
             : "STALE_CONTEXT";
           for (const resolve of next.waiters) resolve({ ok: false, cancelled: true, code: cancelCode });
@@ -1116,19 +1166,20 @@ export function createSessionOrganizationSync({
     if (reason === "manual" || reason === "reconnect" || reason === "foreground") {
       staleCatchupCount = 0;
     }
+    const effectiveFull = full || !hasFullSnapshot || loadedRevision === null || needsAuthoritativeRecovery;
     if (inFlightRead) {
-      const mustFollowUp = reason === "uncertain_ack" || (full && !inFlightRead.full);
+      const mustFollowUp = reason === "uncertain_ack" || (effectiveFull && !inFlightRead.full);
       if (mustFollowUp) {
-        if (!pendingFollowUp) pendingFollowUp = { full, reason, waiters: [] };
+        if (!pendingFollowUp) pendingFollowUp = { full: effectiveFull, reason, waiters: [] };
         else {
-          pendingFollowUp.full = pendingFollowUp.full || full;
+          pendingFollowUp.full = pendingFollowUp.full || effectiveFull;
           pendingFollowUp.reason = reason;
         }
         return new Promise(resolve => pendingFollowUp.waiters.push(resolve));
       }
       return inFlightRead.promise;
     }
-    return startRead({ full, reason });
+    return startRead({ full: effectiveFull, reason });
   }
 
   function createConflictEntry({
@@ -1165,7 +1216,7 @@ export function createSessionOrganizationSync({
           if (disposed || epoch !== contextEpoch || !supported || !context) {
             return Promise.resolve({ ok: false, code: "STALE_CONTEXT", retryable: false });
           }
-          if (context.readOnly || context.status === "degraded") {
+          if (isWriteBlocked()) {
             return Promise.resolve({ ok: false, code: "STORE_READ_ONLY", retryable: false });
           }
           if (supersededTargetKeys.has(exactIdentityKey(retryTarget))) {
@@ -1357,19 +1408,19 @@ export function createSessionOrganizationSync({
     }
 
     if (responseRev !== null) {
-      if (committed && loadedRevision !== null && responseRev === loadedRevision + 1) {
+      if (!needsAuthoritativeRecovery && committed && loadedRevision !== null && responseRev === loadedRevision + 1) {
         loadedRevision = responseRev;
       }
       highestObservedRevision = Math.max(highestObservedRevision, responseRev);
     }
     if (changed) safeNotifyChange();
-    if (!context?.readOnly && context?.status !== "degraded" && loadedRevision !== null && highestObservedRevision > loadedRevision) {
-      void refresh({ full: false, reason: "revision_gap" });
+    if (!isContextDegraded() && loadedRevision !== null && highestObservedRevision > loadedRevision) {
+      void refresh({ full: needsAuthoritativeRecovery, reason: "revision_gap" });
     }
   }
 
   function drainThreadQueue(targetKey) {
-    if (disposed || !supported || !context || context.readOnly || context.status === "degraded") return;
+    if (disposed || !supported || !context || isWriteBlocked()) return;
     const queue = threadQueues.get(targetKey);
     if (!queue || queue.length === 0) return;
     const head = queue[0];
@@ -1381,7 +1432,7 @@ export function createSessionOrganizationSync({
     const epoch = contextEpoch;
     const batchWriteEpoch = writeEpoch;
     if (disposed || !supported || !context || ops.length === 0) return;
-    if (context.readOnly || context.status === "degraded") {
+    if (isWriteBlocked()) {
       for (const op of ops) {
         removeHeadOp(op);
         settleOp(op, {
@@ -1636,7 +1687,7 @@ export function createSessionOrganizationSync({
     // Never blindly replay: read authoritative server state first.
     const readOutcome = await refresh({ full: true, reason: "uncertain_ack" });
     if (disposed || epoch !== contextEpoch || batchWriteEpoch !== writeEpoch) return;
-    if (readOutcome?.degraded || context?.readOnly || context?.status === "degraded") return;
+    if (readOutcome?.degraded || isWriteBlocked()) return;
 
     const threadsToDrain = [];
     if (!readOutcome?.ok || readOutcome?.stale) {
@@ -1758,7 +1809,7 @@ export function createSessionOrganizationSync({
   function validateMutationPreconditions(action, rawTarget) {
     if (disposed) return { ok: false, code: "DISPOSED" };
     if (!supported || !context) return { ok: false, code: "UNSUPPORTED" };
-    if (context.readOnly || context.status === "degraded") {
+    if (isWriteBlocked()) {
       return { ok: false, code: "STORE_READ_ONLY", errorCode: context.errorCode };
     }
     if (!VALID_ORGANIZATION_ACTIONS.includes(action)) {
@@ -1817,7 +1868,7 @@ export function createSessionOrganizationSync({
   async function applyBatch(actions = []) {
     if (disposed) return { ok: false, code: "DISPOSED", committed: false, partial: false, results: [] };
     if (!supported || !context) return { ok: false, code: "UNSUPPORTED", committed: false, partial: false, results: [] };
-    if (context.readOnly || context.status === "degraded") {
+    if (isWriteBlocked()) {
       return { ok: false, code: "STORE_READ_ONLY", errorCode: context.errorCode, committed: false, partial: false, results: [] };
     }
     if (!Array.isArray(actions) || actions.length === 0) {
@@ -1878,7 +1929,7 @@ export function createSessionOrganizationSync({
       const chunks = chunkActionOps(readyOps, context, { maxItems: maxBatchItems, maxBytes: maxBatchBytes });
       void (async () => {
         for (const chunk of chunks) {
-          if (disposed || epoch !== contextEpoch || batchWriteEpoch !== writeEpoch || context?.readOnly || context?.status === "degraded") break;
+          if (disposed || epoch !== contextEpoch || batchWriteEpoch !== writeEpoch || isWriteBlocked()) break;
           await dispatchBatchOps(chunk);
         }
       })();
@@ -1938,10 +1989,10 @@ export function createSessionOrganizationSync({
     if (disposed || !supported || !context) {
       return { ran: false, reason: "unsupported", imported: 0, alreadyDecided: 0, deferred: 0, skipped: 0, batches: 0 };
     }
-    if (context.readOnly || context.status === "degraded") {
+    if (isContextDegraded()) {
       return { ran: false, reason: "degraded", imported: 0, alreadyDecided: 0, deferred: 0, skipped: 0, batches: 0 };
     }
-    if (!hasFullSnapshot) {
+    if (!hasFullSnapshot || needsAuthoritativeRecovery) {
       return { ran: false, reason: "awaiting-snapshot", imported: 0, alreadyDecided: 0, deferred: 0, skipped: 0, batches: 0 };
     }
     if (context.workspaceId !== context.initialWorkspaceId) {
@@ -2044,7 +2095,7 @@ export function createSessionOrganizationSync({
       let stopError = null;
 
       for (const batch of filteredBatches) {
-        if (disposed || epoch !== contextEpoch || importWriteEpoch !== writeEpoch || controller.signal.aborted) break;
+        if (disposed || epoch !== contextEpoch || importWriteEpoch !== writeEpoch || controller.signal.aborted || isWriteBlocked()) break;
         const body = {
           boot: reqContext.boot,
           catalogId: reqContext.catalogId,
@@ -2063,7 +2114,7 @@ export function createSessionOrganizationSync({
             signal: controller.signal,
           });
           if (disposed || epoch !== contextEpoch || importWriteEpoch !== writeEpoch || controller.signal.aborted) {
-            if (!disposed && epoch === contextEpoch && (context?.readOnly || context?.status === "degraded")) {
+            if (!disposed && epoch === contextEpoch && isWriteBlocked()) {
               stopError = { code: "STORE_READ_ONLY" };
             }
             break;
@@ -2071,7 +2122,7 @@ export function createSessionOrganizationSync({
           data = extractEnvelopeData(response);
         } catch (error) {
           if (disposed || epoch !== contextEpoch || importWriteEpoch !== writeEpoch || isAbortError(error)) {
-            if (!disposed && epoch === contextEpoch && (context?.readOnly || context?.status === "degraded")) {
+            if (!disposed && epoch === contextEpoch && isWriteBlocked()) {
               stopError = { code: "STORE_READ_ONLY" };
             }
             break;
@@ -2181,7 +2232,7 @@ export function createSessionOrganizationSync({
       return await runPromise;
     } finally {
       if (activeImport === owned) activeImport = null;
-      if (pendingImportArgs && !disposed && epoch === contextEpoch && !context?.readOnly && context?.status !== "degraded") {
+      if (pendingImportArgs && !disposed && epoch === contextEpoch && !isWriteBlocked()) {
         const nextArgs = pendingImportArgs;
         pendingImportArgs = null;
         void maybeRunLegacyImport(nextArgs);
@@ -2193,8 +2244,8 @@ export function createSessionOrganizationSync({
 
   return {
     get supported() { return supported; },
-    get readOnly() { return Boolean(context?.readOnly || context?.status === "degraded"); },
-    get context() { return context ? { ...context } : null; },
+    get readOnly() { return isWriteBlocked(); },
+    get context() { return publicContextSnapshot(); },
     get loadedRevision() { return loadedRevision; },
     get highestObservedRevision() { return highestObservedRevision; },
     get hasFullSnapshot() { return hasFullSnapshot; },
@@ -2206,9 +2257,9 @@ export function createSessionOrganizationSync({
         supported,
         mode: supported ? "shared" : "local",
         status: !supported ? "unsupported" : (context?.status || "idle"),
-        readOnly: Boolean(context?.readOnly || context?.status === "degraded"),
+        readOnly: isWriteBlocked(),
         errorCode: context?.errorCode || null,
-        context: context ? { ...context } : null,
+        context: publicContextSnapshot(),
         loadedRevision,
         highestObservedRevision,
         hasFullSnapshot,
@@ -2307,8 +2358,8 @@ export function createSessionOrganizationSync({
         return { supported: true, changed: true };
       }
 
-      const prevDegraded = Boolean(context.readOnly || context.status === "degraded");
-      const nextDegraded = Boolean(next.readOnly || next.status === "degraded");
+      const prevDegraded = isContextDegraded();
+      const nextDegraded = isContextDegraded(next);
       if (!nextDegraded && next.revision < context.revision) {
         return { supported: true, changed: false, stale: true };
       }
@@ -2326,6 +2377,12 @@ export function createSessionOrganizationSync({
         });
         return { supported: true, changed: false, degraded: true };
       }
+      if (prevDegraded) {
+        needsAuthoritativeRecovery = true;
+      }
+      // Clear server-degraded flags so reads and reconnects can run, while
+      // `needsAuthoritativeRecovery` keeps public `readOnly` and all write gates closed
+      // until a current authoritative full snapshot resolves.
       context = {
         ...context,
         status: "ready",
@@ -2370,7 +2427,7 @@ export function createSessionOrganizationSync({
           return false;
         }
       }
-      if (context.readOnly || context.status === "degraded") return false;
+      if (isWriteBlocked()) return false;
 
       const effectiveRev = Number.isSafeInteger(revision) && revision >= 0
         ? revision
@@ -2452,12 +2509,12 @@ export function createSessionOrganizationSync({
       if (event.workspaceId !== context.workspaceId) {
         return { ignored: true, reason: "workspace-mismatch" };
       }
-      if (event.revision <= highestObservedRevision && loadedRevision !== null && event.revision <= loadedRevision) {
+      if (!needsAuthoritativeRecovery && event.revision <= highestObservedRevision && loadedRevision !== null && event.revision <= loadedRevision) {
         return { ignored: true, reason: "already-applied" };
       }
       highestObservedRevision = Math.max(highestObservedRevision, event.revision);
-      if (loadedRevision === null || event.revision > loadedRevision) {
-        void refresh({ full: !hasFullSnapshot, reason: "event" });
+      if (loadedRevision === null || event.revision > loadedRevision || needsAuthoritativeRecovery) {
+        void refresh({ full: !hasFullSnapshot || needsAuthoritativeRecovery, reason: "event" });
       }
       return { ignored: false, revision: event.revision };
     },
