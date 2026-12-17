@@ -388,15 +388,26 @@ export function createSessionHistory({
     await diskCacheLoadPromise;
   }
 
+  function isWarmAgeValid(completedAt) {
+    const age = now() - completedAt;
+    return age >= 0 && age <= warmTtlMs;
+  }
+
   function isWarmCandidateEligible(candidate) {
     if (!candidate) return false;
-    const age = now() - candidate.completedAt;
     return (
       candidate.generation === mutationGeneration &&
       Boolean(candidate.result?.complete) &&
       Boolean(candidate.discoveryStamp) &&
-      age >= 0 &&
-      age <= warmTtlMs
+      isWarmAgeValid(candidate.completedAt)
+    );
+  }
+
+  function isWarmOutcomeCurrent(outcome) {
+    return (
+      Boolean(outcome?.ok) &&
+      outcome.generation === mutationGeneration &&
+      isWarmAgeValid(outcome.completedAt)
     );
   }
 
@@ -412,23 +423,19 @@ export function createSessionHistory({
     if (!fresh || candidate.generation !== mutationGeneration) {
       return false;
     }
-    const age = now() - candidate.completedAt;
-    return age >= 0 && age <= warmTtlMs;
+    return isWarmAgeValid(candidate.completedAt);
   }
 
   /**
    * Validate and consume the one-shot `warm()` handoff. Simultaneous callers at
    * the same `mutationGeneration` coalesce onto one in-flight freshness check;
-   * any disk change, check error, TTL expiry, or invalidation during the check
-   * discards the handoff so callers fall back to a shared fresh scan.
+   * callers recheck `isWarmOutcomeCurrent` immediately before returning so any
+   * disk change, check error, TTL expiry, or invalidation through the outer
+   * await falls back to a shared fresh scan.
    */
-  async function consumeWarmResult() {
+  function consumeWarmResult() {
     if (activeWarmCheck && activeWarmCheck.generation === mutationGeneration) {
-      const outcome = await activeWarmCheck.promise;
-      if (outcome.ok && outcome.generation === mutationGeneration) {
-        return cloneCatalogResult(outcome.result);
-      }
-      return null;
+      return activeWarmCheck.promise;
     }
     const candidate = takeEligibleWarmResult();
     if (!candidate) return null;
@@ -437,30 +444,24 @@ export function createSessionHistory({
       promise: null,
     };
     const promise = (async () => {
-      const fresh = await verifyWarmCandidate(candidate);
-      if (!fresh || candidate.generation !== mutationGeneration) {
-        return { ok: false, generation: candidate.generation, result: null };
+      try {
+        const fresh = await verifyWarmCandidate(candidate);
+        if (!fresh || candidate.generation !== mutationGeneration) {
+          return { ok: false, generation: candidate.generation, completedAt: candidate.completedAt, result: null };
+        }
+        return { ok: true, generation: candidate.generation, completedAt: candidate.completedAt, result: candidate.result };
+      } finally {
+        if (activeWarmCheck === record) activeWarmCheck = null;
       }
-      return { ok: true, generation: candidate.generation, result: candidate.result };
-    })().finally(() => {
-      if (activeWarmCheck === record) activeWarmCheck = null;
-    });
+    })();
     record.promise = promise;
     activeWarmCheck = record;
-    const outcome = await promise;
-    if (outcome.ok && outcome.generation === mutationGeneration) {
-      return cloneCatalogResult(outcome.result);
-    }
-    return null;
+    return promise;
   }
 
-  async function peekFreshWarmResult() {
+  function peekFreshWarmResult() {
     if (activeWarmCheck && activeWarmCheck.generation === mutationGeneration) {
-      const outcome = await activeWarmCheck.promise;
-      if (outcome.ok && outcome.generation === mutationGeneration) {
-        return cloneCatalogResult(outcome.result);
-      }
-      return null;
+      return activeWarmCheck.promise;
     }
     if (!warmResult) return null;
     const candidate = warmResult;
@@ -468,12 +469,14 @@ export function createSessionHistory({
       warmResult = null;
       return null;
     }
-    const fresh = await verifyWarmCandidate(candidate);
-    if (!fresh || candidate.generation !== mutationGeneration) {
-      if (warmResult === candidate) warmResult = null;
-      return null;
-    }
-    return cloneCatalogResult(candidate.result);
+    return (async () => {
+      const fresh = await verifyWarmCandidate(candidate);
+      if (!fresh || candidate.generation !== mutationGeneration) {
+        if (warmResult === candidate) warmResult = null;
+        return { ok: false, generation: candidate.generation, completedAt: candidate.completedAt, result: null };
+      }
+      return { ok: true, generation: candidate.generation, completedAt: candidate.completedAt, result: candidate.result };
+    })();
   }
 
   function startScan({ initiatedByWarm }) {
@@ -631,8 +634,13 @@ export function createSessionHistory({
     let staleWaits = 0;
     for (let attempt = 1; ; attempt += 1) {
       if (warmResult || activeWarmCheck) {
-        const warmed = await consumeWarmResult();
-        if (warmed) return warmed;
+        const warmCheck = consumeWarmResult();
+        if (warmCheck) {
+          const warmed = await warmCheck;
+          if (isWarmOutcomeCurrent(warmed)) {
+            return cloneCatalogResult(warmed.result);
+          }
+        }
       }
       while (activeScan && activeScan.generation !== mutationGeneration) {
         if (staleWaits >= MAX_SCAN_ATTEMPTS) {
@@ -641,8 +649,13 @@ export function createSessionHistory({
         staleWaits += 1;
         await activeScan.promise.catch(() => {});
         if (warmResult || activeWarmCheck) {
-          const warmedAfterWait = await consumeWarmResult();
-          if (warmedAfterWait) return warmedAfterWait;
+          const warmCheckAfterWait = consumeWarmResult();
+          if (warmCheckAfterWait) {
+            const warmedAfterWait = await warmCheckAfterWait;
+            if (isWarmOutcomeCurrent(warmedAfterWait)) {
+              return cloneCatalogResult(warmedAfterWait.result);
+            }
+          }
         }
       }
 
@@ -673,8 +686,16 @@ export function createSessionHistory({
   async function warm() {
     try {
       if (warmResult || activeWarmCheck) {
-        const existing = await peekFreshWarmResult();
-        if (existing) return existing;
+        const existingCheck = peekFreshWarmResult();
+        if (existingCheck) {
+          const existing = await existingCheck;
+          if (isWarmOutcomeCurrent(existing)) {
+            return cloneCatalogResult(existing.result);
+          }
+          if (warmResult && !isWarmCandidateEligible(warmResult)) {
+            warmResult = null;
+          }
+        }
       }
 
       let waits = 0;
@@ -683,8 +704,16 @@ export function createSessionHistory({
         waits += 1;
         await activeScan.promise.catch(() => {});
         if (warmResult || activeWarmCheck) {
-          const afterWait = await peekFreshWarmResult();
-          if (afterWait) return afterWait;
+          const afterWaitCheck = peekFreshWarmResult();
+          if (afterWaitCheck) {
+            const afterWait = await afterWaitCheck;
+            if (isWarmOutcomeCurrent(afterWait)) {
+              return cloneCatalogResult(afterWait.result);
+            }
+            if (warmResult && !isWarmCandidateEligible(warmResult)) {
+              warmResult = null;
+            }
+          }
         }
       }
 
