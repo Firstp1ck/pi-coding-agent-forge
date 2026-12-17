@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { networkInterfaces, tmpdir } from "node:os";
 import path from "node:path";
@@ -13,12 +13,9 @@ import { fakePiCli, isWindows, startSessionServer } from "./fixtures/settled-ses
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const serverScript = path.join(packageRoot, "bin", "pi-webui.mjs");
-const SCRATCH_BASE = "/mnt/SSD_NVME_4TB/Development/Build/tmp";
 
 async function makeScratchDir(prefix) {
-  await mkdir(SCRATCH_BASE, { recursive: true }).catch(() => {});
-  const base = await mkdir(SCRATCH_BASE, { recursive: true }).then(() => SCRATCH_BASE).catch(() => tmpdir());
-  return mkdtemp(path.join(base, prefix));
+  return mkdtemp(path.join(tmpdir(), prefix));
 }
 
 async function freePort() {

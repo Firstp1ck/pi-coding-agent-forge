@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
-import os from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { createSidebarOrganizationStore } from "../lib/server/sidebar-organization-store.mjs";
@@ -12,12 +12,8 @@ import {
   createSessionOrganizationSync,
 } from "../public/session-organization-sync.mjs";
 
-const SCRATCH_BASE = "/mnt/SSD_NVME_4TB/Development/Build/tmp";
-
 async function makeTempDir(prefix) {
-  await fs.mkdir(SCRATCH_BASE, { recursive: true }).catch(() => {});
-  const base = await fs.access(SCRATCH_BASE).then(() => SCRATCH_BASE).catch(() => os.tmpdir());
-  return fs.mkdtemp(path.join(base, prefix));
+  return fs.mkdtemp(path.join(tmpdir(), prefix));
 }
 
 function memoryStorage(initial = {}) {

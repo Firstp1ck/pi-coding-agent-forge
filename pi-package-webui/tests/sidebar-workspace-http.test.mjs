@@ -20,11 +20,9 @@ import { fakePiCli, isWindows } from "./fixtures/settled-session-server.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const serverScript = path.join(packageRoot, "bin", "pi-webui.mjs");
-const SCRATCH_BASE = "/mnt/SSD_NVME_4TB/Development/Build/tmp";
 
 async function makeScratchDir(prefix) {
-  const base = await mkdir(SCRATCH_BASE, { recursive: true }).then(() => SCRATCH_BASE).catch(() => tmpdir());
-  return mkdtemp(path.join(base, prefix));
+  return mkdtemp(path.join(tmpdir(), prefix));
 }
 
 async function freePort() {

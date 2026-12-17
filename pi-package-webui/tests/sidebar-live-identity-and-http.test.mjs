@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -14,12 +14,8 @@ import {
 } from "../lib/server/sidebar-organization-http.mjs";
 import { createSessionOrganizationSync } from "../public/session-organization-sync.mjs";
 
-const SCRATCH_BASE = "/mnt/SSD_NVME_4TB/Development/Build/tmp";
-
 async function makeTempDir(prefix) {
-  await mkdir(SCRATCH_BASE, { recursive: true }).catch(() => {});
-  const base = await mkdir(SCRATCH_BASE, { recursive: true }).then(() => SCRATCH_BASE).catch(() => os.tmpdir());
-  return mkdtemp(path.join(base, prefix));
+  return mkdtemp(path.join(tmpdir(), prefix));
 }
 
 function makeSessionContent({ id, cwd, prompt = "Hello", name }) {
