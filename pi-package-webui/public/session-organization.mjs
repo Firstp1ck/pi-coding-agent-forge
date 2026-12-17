@@ -21,7 +21,11 @@ function validSerial(value) {
 const WINDOWS_PATH = /^[a-z]:[\\/]|^\\\\/i;
 
 function windowsPathKey(value) {
-  return value.replace(/\//g, "\\").toLowerCase();
+  const replaced = value.replace(/\//g, "\\");
+  const normalized = replaced.startsWith("\\\\")
+    ? `\\\\${replaced.slice(2).replace(/\\+/g, "\\")}`
+    : replaced.replace(/\\+/g, "\\");
+  return normalized.toLowerCase();
 }
 
 /** Drive-letter paths are case-insensitive and accept either separator. */
@@ -33,7 +37,8 @@ export function sameSessionPath(left, right) {
 }
 
 /** Equal for every pair of paths `sameSessionPath` accepts. */
-function pathKey(value) {
+export function sessionPathKey(value) {
+  if (typeof value !== "string" || !value) return "";
   return WINDOWS_PATH.test(value) ? windowsPathKey(value) : value;
 }
 
@@ -78,7 +83,7 @@ function identityKeys(ref) {
   if (ref.draftId) return [`d\u0000${ref.draftId}`];
   const keys = [];
   if (ref.sessionId) keys.push(`s\u0000${ref.sessionId}`);
-  if (ref.path) keys.push(`p\u0000${pathKey(ref.path)}`);
+  if (ref.path) keys.push(`p\u0000${sessionPathKey(ref.path)}`);
   if (ref.tabId) keys.push(`t\u0000${ref.tabId}\u0000${ref.boot}`);
   return keys;
 }
@@ -90,7 +95,7 @@ function identityKeys(ref) {
  * Call `add` again after an item learns new identity fields: stale keys only
  * yield candidates that `sessionRefsMatch` checks against the current fields.
  */
-function createRefIndex(items = []) {
+export function createRefIndex(items = []) {
   const buckets = new Map();
   const order = new Map();
   const index = {
@@ -116,9 +121,219 @@ function createRefIndex(items = []) {
       }
       return found;
     },
+    findAll(ref) {
+      const matched = new Set();
+      for (const key of identityKeys(ref)) {
+        for (const item of buckets.get(key) || []) {
+          if (!matched.has(item) && sessionRefsMatch(item, ref)) matched.add(item);
+        }
+      }
+      return [...matched].sort((left, right) => order.get(left) - order.get(right));
+    },
   };
   for (const item of items) index.add(item);
   return index;
+}
+
+function defaultTabPath(tab) {
+  if (!tab || typeof tab !== "object") return "";
+  if (tab.organizationTarget?.kind === "saved" && typeof tab.organizationTarget.path === "string" && tab.organizationTarget.path) {
+    return tab.organizationTarget.path;
+  }
+  return tab.historyPath || tab.sessionFile || "";
+}
+
+function defaultTabSessionId(tab) {
+  if (!tab || typeof tab !== "object") return "";
+  if (tab.organizationTarget?.kind === "saved" && typeof tab.organizationTarget.sessionId === "string" && tab.organizationTarget.sessionId) {
+    return tab.organizationTarget.sessionId;
+  }
+  return typeof tab.sessionId === "string" ? tab.sessionId : "";
+}
+
+/**
+ * Indexes saved history rows by normalized path and session ID alongside live
+ * tabs so sidebar lookups stay O(1) per row without hiding colliding IDs or
+ * allowing ambiguous destructive actions.
+ */
+export function createSessionCatalogIndex({
+  savedSessions = [],
+  tabs = [],
+  getTabPath = defaultTabPath,
+  getTabSessionId = defaultTabSessionId,
+} = {}) {
+  const savedList = Array.isArray(savedSessions) ? savedSessions : [];
+  const tabList = Array.isArray(tabs) ? tabs : [];
+  const savedByPath = new Map();
+  const savedById = new Map();
+  const tabsByPath = new Map();
+  const pathlessTabsById = new Map();
+  const tabOrder = new Map();
+
+  for (const session of savedList) {
+    if (!session || typeof session !== "object") continue;
+    const key = sessionPathKey(session.path);
+    if (key) {
+      let bucket = savedByPath.get(key);
+      if (!bucket) savedByPath.set(key, bucket = []);
+      bucket.push(session);
+    }
+    const id = typeof session.id === "string" ? session.id : "";
+    if (id) {
+      let bucket = savedById.get(id);
+      if (!bucket) savedById.set(id, bucket = []);
+      bucket.push(session);
+    }
+  }
+
+  for (let i = 0; i < tabList.length; i += 1) {
+    const tab = tabList[i];
+    if (!tab || typeof tab !== "object") continue;
+    tabOrder.set(tab, i);
+    const key = sessionPathKey(getTabPath(tab));
+    const id = getTabSessionId(tab);
+    if (key) {
+      let bucket = tabsByPath.get(key);
+      if (!bucket) tabsByPath.set(key, bucket = []);
+      bucket.push(tab);
+    } else if (id) {
+      let bucket = pathlessTabsById.get(id);
+      if (!bucket) pathlessTabsById.set(id, bucket = []);
+      bucket.push(tab);
+    }
+  }
+
+  function findSavedByPath(path, sessionId = "") {
+    const key = sessionPathKey(path);
+    if (!key) return null;
+    const candidates = savedByPath.get(key);
+    if (!candidates) return null;
+    for (const session of candidates) {
+      if (sameSessionPath(session.path, path) && (!sessionId || session.id === sessionId)) {
+        return session;
+      }
+    }
+    return null;
+  }
+
+  function findSavedForTab(tab) {
+    const tabPath = getTabPath(tab);
+    const tabId = getTabSessionId(tab);
+    if (tabPath) {
+      if (tabId) return findSavedByPath(tabPath, tabId);
+      const candidates = savedByPath.get(sessionPathKey(tabPath)) || [];
+      const matched = candidates.filter(session => sameSessionPath(session.path, tabPath));
+      if (matched.length === 1) return matched[0];
+      if (matched.length > 1) {
+        const distinctIds = new Set(matched.map(session => session.id || ""));
+        return distinctIds.size === 1 ? matched[0] : null;
+      }
+      return null;
+    }
+    if (tabId) {
+      const candidates = savedById.get(tabId);
+      return candidates?.length === 1 ? candidates[0] : null;
+    }
+    return null;
+  }
+
+  function inspectSessionOwnership(session) {
+    const key = sessionPathKey(session?.path);
+    const id = typeof session?.id === "string" ? session.id : "";
+    const savedAtPath = key ? (savedByPath.get(key) || []) : [];
+    const savedWithId = id ? (savedById.get(id) || []) : [];
+    const owners = [];
+    const ownerSet = new Set();
+    let samePathDifferentId = false;
+
+    if (key) {
+      for (const tab of tabsByPath.get(key) || []) {
+        const tabPath = getTabPath(tab);
+        if (!sameSessionPath(tabPath, session.path)) continue;
+        const tabId = getTabSessionId(tab);
+        if (id && tabId && tabId !== id) {
+          samePathDifferentId = true;
+          continue;
+        }
+        if (!ownerSet.has(tab)) {
+          ownerSet.add(tab);
+          owners.push(tab);
+        }
+      }
+    }
+
+    let collidingIdPathless = false;
+    if (id) {
+      const pathlessCandidates = pathlessTabsById.get(id) || [];
+      if (pathlessCandidates.length > 0) {
+        if (savedWithId.length === 1) {
+          for (const tab of pathlessCandidates) {
+            if (!ownerSet.has(tab)) {
+              ownerSet.add(tab);
+              owners.push(tab);
+            }
+          }
+          if (owners.length > 1) owners.sort((left, right) => tabOrder.get(left) - tabOrder.get(right));
+        } else {
+          collidingIdPathless = true;
+        }
+      }
+    }
+
+    const duplicateSavedPath = savedAtPath.length > 1;
+    const ambiguityReason = owners.length > 1 ? "multiple-owners"
+      : collidingIdPathless ? "colliding-id-pathless-tab"
+        : samePathDifferentId ? "same-path-different-id"
+          : duplicateSavedPath ? "duplicate-saved-path"
+            : "";
+
+    return {
+      owners,
+      live: owners.length > 0,
+      ambiguous: Boolean(ambiguityReason),
+      ambiguityReason,
+    };
+  }
+
+  function liveOwnersOfSession(session) {
+    return inspectSessionOwnership(session).owners;
+  }
+
+  function isSessionLive(session) {
+    return inspectSessionOwnership(session).live;
+  }
+
+  function isDestructiveActionSafe(session) {
+    return !inspectSessionOwnership(session).ambiguous;
+  }
+
+  function visibleSavedSessions(deletedPaths = null) {
+    let deletedKeys = null;
+    if (deletedPaths) {
+      deletedKeys = new Set();
+      for (const path of deletedPaths) {
+        const key = sessionPathKey(path);
+        if (key) deletedKeys.add(key);
+      }
+    }
+    return savedList.filter(session => {
+      if (!session?.path) return false;
+      if (deletedKeys && deletedKeys.has(sessionPathKey(session.path))) return false;
+      return !isSessionLive(session);
+    });
+  }
+
+  return {
+    findSavedByPath,
+    findSavedForTab,
+    inspectSessionOwnership,
+    liveOwnersOfSession,
+    isSessionLive,
+    isDestructiveActionSafe,
+    visibleSavedSessions,
+    savedByIdCount: sessionId => savedById.get(sessionId)?.length || 0,
+    savedByPathCount: path => savedByPath.get(sessionPathKey(path))?.length || 0,
+  };
 }
 
 function normalizeMark(value) {
@@ -153,8 +368,8 @@ function decodeEntry(value) {
   return entry;
 }
 
-function readRecord(storage) {
-  const empty = { entries: [], pinSerial: 0, blockedReason: null };
+export function readSessionOrganizationRecord(storage) {
+  const empty = { entries: [], pinSerial: 0, blockedReason: null, present: false };
   let raw;
   try {
     raw = storage?.getItem(SESSION_ORGANIZATION_STORAGE_KEY) ?? null;
@@ -162,19 +377,35 @@ function readRecord(storage) {
     return { ...empty, blockedReason: "unavailable" };
   }
   if (raw === null) return empty;
-  if (typeof raw !== "string" || raw.length > SESSION_ORGANIZATION_LIMITS.serialized) return { ...empty, blockedReason: "invalid-storage" };
+  if (typeof raw !== "string" || raw.length > SESSION_ORGANIZATION_LIMITS.serialized) {
+    return { ...empty, present: true, blockedReason: "invalid-storage" };
+  }
   try {
     const value = JSON.parse(raw);
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid");
-    if (Number.isSafeInteger(value.v) && value.v > 1) return { ...empty, blockedReason: "future-storage" };
+    if (Number.isSafeInteger(value.v) && value.v > 1) return { ...empty, present: true, blockedReason: "future-storage" };
     if (value.v !== 1 || !Array.isArray(value.entries) || value.entries.length > SESSION_ORGANIZATION_LIMITS.entries
       || !validSerial(value.pinSerial)) throw new Error("invalid");
     const entries = value.entries.map(decodeEntry);
     const pinSerial = Math.max(value.pinSerial, ...entries.map(entry => entry.pin || 0));
-    return { entries, pinSerial, blockedReason: null };
+    return { entries, pinSerial, blockedReason: null, present: true };
   } catch {
-    return { ...empty, blockedReason: "invalid-storage" };
+    return { ...empty, present: true, blockedReason: "invalid-storage" };
   }
+}
+
+/**
+ * True when live activity supersedes a recorded settlement mark: active input
+ * or work always wakes settlement; same-boot completions compare serials and
+ * cross-boot completions compare durable activity timestamps.
+ */
+export function isOrganizationMarkWoken(markOrEntry, row, boot) {
+  if (row?.state === "input" || row?.state === "working") return true;
+  const mark = markOrEntry && Object.hasOwn(markOrEntry, "mark") ? markOrEntry.mark : markOrEntry;
+  if (!mark) return false;
+  if (mark.boot === boot) return validSerial(row?.serial) && row.serial > mark.serial;
+  // Completion serials restart with each server boot. Compare durable activity instead.
+  return Number.isSafeInteger(row?.activityAt) && Number.isSafeInteger(mark.at) && row.activityAt > mark.at;
 }
 
 function isEmptyEntry(entry) {
@@ -188,7 +419,7 @@ function isEmptyEntry(entry) {
  * where `state` is input, working, done, failed, idle, saved or draft.
  */
 export function createSessionOrganization({ storage } = {}) {
-  const loaded = readRecord(storage);
+  const loaded = readSessionOrganizationRecord(storage);
   const entries = loaded.entries;
   let pinSerial = loaded.pinSerial;
   const blockedReason = loaded.blockedReason;
@@ -269,12 +500,7 @@ export function createSessionOrganization({ storage } = {}) {
   }
 
   function woken(entry, row, boot) {
-    if (row.state === "input" || row.state === "working") return true;
-    const mark = entry.mark;
-    if (!mark) return false;
-    if (mark.boot === boot) return validSerial(row.serial) && row.serial > mark.serial;
-    // Completion serials restart with each server boot. Compare durable activity instead.
-    return Number.isSafeInteger(row.activityAt) && Number.isSafeInteger(mark.at) && row.activityAt > mark.at;
+    return isOrganizationMarkWoken(entry, row, boot);
   }
 
   return {
