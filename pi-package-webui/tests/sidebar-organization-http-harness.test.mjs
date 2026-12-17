@@ -8,7 +8,8 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { computeCatalogId, sidebarStoreFile } from "../lib/server/sidebar-identity.mjs";
-import { readSupervisorState, supervisorPaths, supervisorPidIsAlive } from "../lib/rpc-supervisor-state.mjs";
+import { connectRpcSupervisor } from "../lib/rpc-supervisor-client.mjs";
+import { inspectSupervisorState, readSupervisorState, supervisorPaths, supervisorPidIsAlive } from "../lib/rpc-supervisor-state.mjs";
 import { fakePiCli, isWindows, startSessionServer } from "./fixtures/settled-session-server.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
@@ -51,6 +52,47 @@ function sessionLines({ id, cwd, name, prompt = "Plan the task" }) {
   return `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`;
 }
 
+function waitForChildExit(child, timeoutMs) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) {
+    return Promise.resolve(true);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const finish = (exited) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) clearTimeout(timer);
+      child.off("exit", onExit);
+      child.off("error", onError);
+      resolve(exited);
+    };
+    const onExit = () => finish(true);
+    const onError = () => {
+      if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) {
+        finish(true);
+      }
+    };
+    child.once("exit", onExit);
+    child.once("error", onError);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      finish(true);
+      return;
+    }
+    timer = setTimeout(() => finish(child.exitCode !== null || child.signalCode !== null), timeoutMs);
+  });
+}
+
+async function waitUntil(predicate, timeoutMs, intervalMs = 50) {
+  const deadline = Date.now() + timeoutMs;
+  while (true) {
+    if (await predicate()) return true;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return false;
+    await delay(Math.min(intervalMs, remaining));
+  }
+}
+
 async function spawnCustomWebui({
   root,
   port,
@@ -60,6 +102,7 @@ async function spawnCustomWebui({
   includeCwd = true,
   supervised = false,
   extraEnv = {},
+  onSpawn = null,
 }) {
   const project = path.join(root, "project");
   const agent = path.join(root, "agent");
@@ -108,37 +151,26 @@ async function spawnCustomWebui({
 
   let logs = "";
   let spawnError = null;
-  child.on("error", (err) => { spawnError = err; });
+  let spawnFailed = false;
+  child.on("error", (err) => {
+    spawnError = err;
+    if (child.pid === undefined) spawnFailed = true;
+  });
   child.stdout.on("data", (d) => { logs = (logs + d).slice(-16_000); });
   child.stderr.on("data", (d) => { logs = (logs + d).slice(-16_000); });
 
-  const baseURL = `http://127.0.0.1:${port}`;
-  let ready = false;
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline && child.exitCode === null && !spawnError) {
-    try {
-      const res = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) });
-      if (res.ok) {
-        ready = true;
-        break;
-      }
-    } catch {}
-    await delay(80);
-  }
-  assert.equal(ready, true, `custom webui failed to start: ${spawnError?.message || ""}\n${logs}`);
+  const isAlive = () => !spawnFailed && child.exitCode === null && child.signalCode === null;
 
   async function stop(signal = "SIGINT") {
-    if (child.exitCode === null && child.signalCode === null) {
-      const exited = new Promise((resolve) => child.once("exit", resolve));
-      try { child.kill(signal); } catch {}
-      await Promise.race([exited, delay(5_000)]);
-      if (child.exitCode === null && child.signalCode === null && !isWindows) {
-        try { process.kill(-child.pid, "SIGKILL"); } catch {}
-        await Promise.race([exited, delay(500)]);
-      }
-    }
+    if (!isAlive()) return true;
+    try { child.kill(signal); } catch {}
+    if (await waitForChildExit(child, 6_000)) return true;
+    if (!isAlive()) return true;
+    try { child.kill("SIGKILL"); } catch {}
+    return (await waitForChildExit(child, 2_000)) || !isAlive();
   }
 
+  const baseURL = `http://127.0.0.1:${port}`;
   async function jsonFetch(pathname, opts = {}, targetHost = "127.0.0.1") {
     const res = await fetch(`http://${targetHost}:${port}${pathname}`, {
       ...opts,
@@ -156,7 +188,37 @@ async function spawnCustomWebui({
     return { status: res.status, headers: res.headers, json, text };
   }
 
-  return { child, port, baseURL, project, agent, sessions, stop, jsonFetch, getLogs: () => logs };
+  const handle = { child, port, baseURL, project, agent, sessions, isAlive, stop, jsonFetch, getLogs: () => logs };
+  onSpawn?.(handle);
+
+  let ready = false;
+  const deadline = Date.now() + 30_000;
+  try {
+    while (Date.now() < deadline && isAlive() && !spawnError) {
+      try {
+        const res = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) });
+        if (res.ok) {
+          ready = true;
+          break;
+        }
+      } catch {}
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      await delay(Math.min(80, remaining));
+    }
+    if (!ready) {
+      const stopped = onSpawn ? null : await stop("SIGINT");
+      const stopDetail = stopped === null ? "" : ` (stopped=${stopped})`;
+      assert.fail(`custom webui failed to start${stopDetail}: ${spawnError?.message || ""}\n${logs}`);
+    }
+  } catch (err) {
+    if (!ready && !onSpawn && isAlive()) {
+      await stop("SIGINT");
+    }
+    throw err;
+  }
+
+  return handle;
 }
 
 function openSseReader(url) {
@@ -579,9 +641,117 @@ test("degraded store permits normal tabs and prompts while refusing org mutation
 
 test("live first-save promotion, /clone & explicit-parent replacement (including failed follow-up), Settle active-work rejection, and supervised conversationKey rebind", { skip: isWindows, timeout: 120_000 }, async (t) => {
   const root = await makeScratchDir("webui-org-lifecycle-");
-  t.after(() => rm(root, { recursive: true, force: true }));
   const project = path.join(root, "project");
+  const agent = path.join(root, "agent");
   const sessions = path.join(root, "sessions");
+  let port = null;
+  let supPaths = null;
+  let srv1 = null;
+  let srv2 = null;
+  const knownSupervisorPids = new Set();
+  const knownTabPids = new Set();
+
+  const recordSupervisorPids = (state, tabs = state?.tabs) => {
+    if (Number.isInteger(state?.pid) && state.pid > 0) knownSupervisorPids.add(state.pid);
+    for (const tab of tabs || []) {
+      if (Number.isInteger(tab?.pid) && tab.pid > 0) knownTabPids.add(tab.pid);
+    }
+  };
+
+  t.after(async () => {
+    const failures = [];
+    let resolvedSupPaths = supPaths;
+    if (!resolvedSupPaths && port !== null) {
+      try {
+        resolvedSupPaths = await supervisorPaths({ agentDir: agent, port });
+      } catch (err) {
+        failures.push(`could not resolve supervisor paths: ${err?.message || err}`);
+      }
+    }
+
+    // Snapshot supervisor and tab PIDs before signaling SIGINT so exit can
+    // still be verified after the supervisor deletes its state file.
+    if (resolvedSupPaths) {
+      const before = await inspectSupervisorState(resolvedSupPaths);
+      recordSupervisorPids(before.state);
+    }
+
+    const hadLiveServer = Boolean(srv2?.isAlive() || srv1?.isAlive());
+    if (srv2) {
+      const stopped = await srv2.stop("SIGINT");
+      if (!stopped) failures.push(`srv2 (pid ${srv2.child.pid ?? "unknown"}) did not exit`);
+    }
+    if (srv1) {
+      const stopped = await srv1.stop("SIGINT");
+      if (!stopped) failures.push(`srv1 (pid ${srv1.child.pid ?? "unknown"}) did not exit`);
+    }
+
+    if (resolvedSupPaths) {
+      let lastInspect = await inspectSupervisorState(resolvedSupPaths);
+      recordSupervisorPids(lastInspect.state);
+
+      const allTrackedExited = async () => {
+        lastInspect = await inspectSupervisorState(resolvedSupPaths);
+        recordSupervisorPids(lastInspect.state);
+        if (lastInspect.status === "corrupt" || lastInspect.status === "unreadable") return false;
+        if (lastInspect.status === "valid" && supervisorPidIsAlive(lastInspect.state.pid)) return false;
+        for (const pid of knownSupervisorPids) {
+          if (supervisorPidIsAlive(pid)) return false;
+        }
+        for (const pid of knownTabPids) {
+          if (supervisorPidIsAlive(pid)) return false;
+        }
+        return true;
+      };
+
+      // Give a SIGINT-triggered shutdown a short window to finish before
+      // falling back to an authenticated shutdown for a retained supervisor.
+      let exited = hadLiveServer ? await waitUntil(allTrackedExited, 2_000) : await allTrackedExited();
+
+      let supervisorShutdownError = null;
+      if (!exited && lastInspect.status === "valid" && supervisorPidIsAlive(lastInspect.state.pid)) {
+        const client = await connectRpcSupervisor({
+          agentDir: agent,
+          port,
+          controllerId: "sidebar-org-harness-cleanup",
+          connectTimeoutMs: 1_500,
+        }).catch((err) => {
+          supervisorShutdownError = err;
+          return null;
+        });
+        if (client) {
+          recordSupervisorPids(client.state, client.snapshot?.tabs);
+          try {
+            await client.shutdown({ deadlineMs: 5_000 });
+          } catch (err) {
+            supervisorShutdownError = err;
+          } finally {
+            client.close();
+          }
+        }
+      }
+
+      if (!exited) {
+        exited = await waitUntil(allTrackedExited, 6_000);
+      }
+
+      if (!exited) {
+        const aliveSupervisors = [...knownSupervisorPids].filter((pid) => supervisorPidIsAlive(pid));
+        const aliveTabs = [...knownTabPids].filter((pid) => supervisorPidIsAlive(pid));
+        const errDetail = supervisorShutdownError ? `, shutdownError=${supervisorShutdownError.message}` : "";
+        failures.push(
+          `supervisor teardown incomplete (state=${lastInspect.status}, aliveSupervisors=[${aliveSupervisors.join(",")}], aliveTabs=[${aliveTabs.join(",")}]${errDetail})`,
+        );
+      }
+    }
+
+    if (failures.length > 0) {
+      assert.fail(`Preserving scratch ${root} because teardown could not verify exit: ${failures.join("; ")}`);
+    }
+
+    await rm(root, { recursive: true, force: true });
+  });
+
   await mkdir(project, { recursive: true });
   await mkdir(sessions, { recursive: true });
 
@@ -699,17 +869,14 @@ rl.on("line", (line) => {
 `);
   await chmod(customPi, 0o755);
 
-  const port = await freePort();
-  const srv1 = await spawnCustomWebui({ root, port, piBin: customPi, supervised: true });
-  let srv2 = null;
-  const supPaths = await supervisorPaths({ agentDir: srv1.agent, port });
-  t.after(async () => {
-    await srv2?.stop("SIGINT");
-    await srv1.stop("SIGINT");
-    const sup = await readSupervisorState(supPaths).catch(() => null);
-    if (sup?.pid && supervisorPidIsAlive(sup.pid)) {
-      try { process.kill(sup.pid, "SIGKILL"); } catch {}
-    }
+  port = await freePort();
+  supPaths = await supervisorPaths({ agentDir: agent, port });
+  srv1 = await spawnCustomWebui({
+    root,
+    port,
+    piBin: customPi,
+    supervised: true,
+    onSpawn: (handle) => { srv1 = handle; },
   });
 
   // 1. Initial tab has reserved sessionFile path, NOT saved on disk yet -> target MUST be transient!
@@ -888,13 +1055,20 @@ rl.on("line", (line) => {
   // Confirm supervisor state file carries conversationKey and no token-named key in tab metadata.
   await delay(150);
   const supStateBefore = await readSupervisorState(supPaths);
+  recordSupervisorPids(supStateBefore);
   const supTab2 = supStateBefore?.tabs?.find((item) => item.id === tab2.id);
   assert.ok(supTab2?.metadata?.conversationKey, "supervisor metadata must persist conversationKey");
   assert.equal(supTab2.metadata.conversationKey, tab2.organizationTarget.token);
   assert.equal(Object.keys(supTab2.metadata).some((k) => /token/i.test(k)), false);
 
   await srv1.stop("SIGTERM");
-  srv2 = await spawnCustomWebui({ root, port, piBin: customPi, supervised: true });
+  srv2 = await spawnCustomWebui({
+    root,
+    port,
+    piBin: customPi,
+    supervised: true,
+    onSpawn: (handle) => { srv2 = handle; },
+  });
 
   const tabsBoot2 = await srv2.jsonFetch("/api/tabs");
   assert.equal(tabsBoot2.status, 200);
