@@ -3,6 +3,8 @@ import path from "node:path";
 import { canonicalSessionPath, isSessionPathAllowed, normalizeSessionFilePath, sessionPathKey } from "../session-actions.mjs";
 import { createSessionPathReservations } from "./session-file-actions.mjs";
 import {
+  canonicalRootPrefix,
+  isCanonicalPathAtDepth,
   scanSessionHistory,
   scanSessionHistoryCatalog,
   sessionFolderMissing,
@@ -17,6 +19,7 @@ const MAX_SCAN_ATTEMPTS = 3;
 
 const UNSIGNED_INT_RE = /^(?:0|[1-9]\d*)$/;
 const SIGNED_INT_RE = /^(?:0|-?[1-9]\d*)$/;
+const IS_WIN32 = process.platform === "win32";
 let diskSaveSeq = 0;
 
 export { validateSavedSessionTarget };
@@ -31,7 +34,7 @@ export { validateSavedSessionTarget };
  * scan.
  */
 function scannedPathKey(file) {
-  return process.platform === "win32" ? file.toLowerCase() : file;
+  return IS_WIN32 ? file.toLowerCase() : file;
 }
 
 function historyError(statusCode, message) {
@@ -130,15 +133,6 @@ async function resolveCanonicalRoot(value) {
   }
 }
 
-function isCachePathInsideRoot(canonicalRoot, file, flat) {
-  const rel = process.platform === "win32"
-    ? path.relative(canonicalRoot.toLowerCase(), file.toLowerCase())
-    : path.relative(canonicalRoot, file);
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return false;
-  const parts = rel.split(path.sep).filter(Boolean);
-  return parts.length === (flat ? 1 : 2);
-}
-
 function parseCachedStatTuple(statTuple) {
   if (!Array.isArray(statTuple) || statTuple.length !== 5) return null;
   const [devRaw, inoRaw, sizeRaw, mtimeRaw, ctimeRaw] = statTuple;
@@ -228,16 +222,23 @@ async function loadDiskScanCache(cacheFile, expectedRoot, flat) {
     return { entries, dirty: true };
   }
   const expectedCanonicalRoot = await resolveCanonicalRoot(expectedRoot);
-  const cachedCanonicalRoot = await resolveCanonicalRoot(raw.root);
-  if (
-    !expectedCanonicalRoot ||
-    !cachedCanonicalRoot ||
-    scannedPathKey(cachedCanonicalRoot) !== scannedPathKey(expectedCanonicalRoot)
-  ) {
+  if (!expectedCanonicalRoot) {
     return { entries, dirty: true };
   }
+  let dirty = false;
+  if (raw.root !== expectedCanonicalRoot) {
+    const cachedCanonicalRoot = await resolveCanonicalRoot(raw.root);
+    if (
+      !cachedCanonicalRoot ||
+      scannedPathKey(cachedCanonicalRoot) !== scannedPathKey(expectedCanonicalRoot)
+    ) {
+      return { entries, dirty: true };
+    }
+    dirty = true;
+  }
 
-  let dirty = raw.root !== expectedCanonicalRoot;
+  const rootPrefix = canonicalRootPrefix(expectedCanonicalRoot);
+  const expectedDepth = flat ? 1 : 2;
   for (const row of raw.entries) {
     if (!Array.isArray(row) || row.length !== 3) {
       dirty = true;
@@ -246,10 +247,8 @@ async function loadDiskScanCache(cacheFile, expectedRoot, flat) {
     const [file, statTuple, meta] = row;
     if (
       typeof file !== "string" ||
-      !file ||
-      !path.isAbsolute(file) ||
       !file.endsWith(".jsonl") ||
-      !isCachePathInsideRoot(expectedCanonicalRoot, file, flat)
+      !isCanonicalPathAtDepth(rootPrefix, file, expectedDepth)
     ) {
       dirty = true;
       continue;
@@ -297,10 +296,24 @@ async function saveDiskScanCache(cacheFile, expectedRoot, flat, scanCache, onBef
 }
 
 function cloneCatalogResult(result) {
+  const source = result.sessions;
+  const sessions = new Array(source.length);
+  for (let i = 0; i < source.length; i += 1) {
+    const entry = source[i];
+    sessions[i] = {
+      path: entry.path,
+      id: entry.id,
+      cwd: entry.cwd,
+      title: entry.title,
+      modified: entry.modified,
+      revision: entry.revision,
+      hasMessages: entry.hasMessages,
+    };
+  }
   return {
-    sessions: result.sessions.map((entry) => ({ ...entry })),
+    sessions,
     complete: Boolean(result.complete),
-    hiddenPaths: [...result.hiddenPaths],
+    hiddenPaths: result.hiddenPaths.slice(),
   };
 }
 
@@ -326,10 +339,10 @@ export function createSessionHistory({
   warmTtlMs = WARM_RESULT_TTL_MS,
   scanHooks,
 }) {
-  const scanCache = new Map();
+  let scanCache = new Map();
   const flat = Boolean(customDir);
   let catalog = new Map();
-  let catalogByKey = new Map();
+  let catalogByKey = catalog;
   let catalogGeneration = -1;
   let diskCacheLoaded = false;
   let diskCacheLoadPromise = null;
@@ -354,14 +367,16 @@ export function createSessionHistory({
       diskCacheLoadPromise = (async () => {
         const { entries, dirty } = await loadDiskScanCache(cacheFile, root, flat);
         let invalidatedAny = false;
-        for (const [file, value] of entries) {
-          if (preLoadInvalidatedKeys.has(scannedPathKey(file))) {
-            invalidatedAny = true;
-            continue;
+        if (preLoadInvalidatedKeys.size > 0) {
+          for (const file of entries.keys()) {
+            if (preLoadInvalidatedKeys.has(scannedPathKey(file))) {
+              entries.delete(file);
+              invalidatedAny = true;
+            }
           }
-          scanCache.set(file, value);
+          preLoadInvalidatedKeys.clear();
         }
-        preLoadInvalidatedKeys.clear();
+        scanCache = entries;
         diskCacheLoaded = true;
         if (dirty || invalidatedAny) diskCacheDirty = true;
       })();
@@ -413,12 +428,27 @@ export function createSessionHistory({
       if (scanGeneration !== mutationGeneration) {
         return { stale: true, generation: scanGeneration, result: null };
       }
-      const workingCache = new Map(scanCache);
+      let workingCache = scanCache;
+      let cacheCloned = false;
+      const ensureWritableCache = () => {
+        if (!cacheCloned) {
+          workingCache = new Map(scanCache);
+          cacheCloned = true;
+        }
+        return workingCache;
+      };
+      const cacheView = {
+        get: (key) => workingCache.get(key),
+        set: (key, value) => ensureWritableCache().set(key, value),
+        delete: (key) => ensureWritableCache().delete(key),
+        keys: () => workingCache.keys(),
+        get size() { return workingCache.size; },
+      };
       let mutated = false;
       const result = await scanSessionHistoryCatalog({
         root,
         customDir,
-        cache: workingCache,
+        cache: cacheView,
         onFileScan,
         withRevision: true,
         onCacheMutation: () => { mutated = true; },
@@ -428,19 +458,26 @@ export function createSessionHistory({
       if (scanGeneration !== mutationGeneration) {
         return { stale: true, generation: scanGeneration, result: null };
       }
-      scanCache.clear();
-      for (const [key, value] of workingCache) scanCache.set(key, value);
+      if (cacheCloned) {
+        scanCache = workingCache;
+      }
       if (scanGeneration >= catalogGeneration) {
         catalogGeneration = scanGeneration;
-        catalog = new Map(result.sessions.map((entry) => [entry.path, { ...entry }]));
-        catalogByKey = new Map(result.sessions.map((entry) => [scannedPathKey(entry.path), { ...entry }]));
+        const nextCatalog = new Map();
+        const nextCatalogByKey = IS_WIN32 ? new Map() : nextCatalog;
+        for (const entry of result.sessions) {
+          nextCatalog.set(entry.path, entry);
+          if (IS_WIN32) nextCatalogByKey.set(scannedPathKey(entry.path), entry);
+        }
+        catalog = nextCatalog;
+        catalogByKey = nextCatalogByKey;
       }
       const shouldSave = Boolean(cacheFile) && (mutated || (diskCacheDirty && result.complete));
       if (diskCacheDirty && result.complete) diskCacheDirty = false;
       if (shouldSave) scheduleDiskCacheSave();
       if (record.initiatedByWarm && !record.consumedByList) {
         warmResult = result.complete
-          ? { generation: scanGeneration, completedAt: now(), result: cloneCatalogResult(result) }
+          ? { generation: scanGeneration, completedAt: now(), result }
           : null;
       }
       return { stale: false, generation: scanGeneration, result };
@@ -627,13 +664,23 @@ export function createSessionHistory({
       if (!diskCacheLoaded) {
         for (const key of keys) preLoadInvalidatedKeys.add(key);
       }
-      for (const [file] of catalog) if (keys.has(scannedPathKey(file))) catalog.delete(file);
-      for (const key of keys) catalogByKey.delete(key);
+      if (IS_WIN32) {
+        for (const [file] of catalog) if (keys.has(scannedPathKey(file))) catalog.delete(file);
+        for (const key of keys) catalogByKey.delete(key);
+      } else {
+        for (const key of keys) catalog.delete(key);
+      }
       let removed = false;
-      for (const file of [...scanCache.keys()]) {
-        if (keys.has(scannedPathKey(file))) {
-          scanCache.delete(file);
-          removed = true;
+      if (IS_WIN32) {
+        for (const file of [...scanCache.keys()]) {
+          if (keys.has(scannedPathKey(file))) {
+            scanCache.delete(file);
+            removed = true;
+          }
+        }
+      } else {
+        for (const key of keys) {
+          if (scanCache.delete(key)) removed = true;
         }
       }
       if (removed) scheduleDiskCacheSave();

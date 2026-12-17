@@ -785,6 +785,9 @@ test("disk cache validates rows individually, preserves adjacent good entries, a
     [path.join(sessDir, "nan-sort.jsonl"), ["1", "1", "1", "1", "1"], {
       path: path.join(sessDir, "nan-sort.jsonl"), id: "x", cwd: root, title: "X", hasMessages: false, sortTime: null,
     }],
+    [path.join(sessDir, "nested", "wrong-depth.jsonl"), ["1", "1", "1", "1", "1"], null],
+    [`${sessDir}${path.sep}..${path.sep}outside.jsonl`, ["1", "1", "1", "1", "1"], null],
+    [path.join(root, "outside-root.jsonl"), ["1", "1", "1", "1", "1"], null],
     "not-a-row-tuple",
   ];
   await writeFile(cacheFile, JSON.stringify({ ...raw, entries: mixedEntries }));
