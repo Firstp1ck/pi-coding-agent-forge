@@ -17505,17 +17505,47 @@ function cacheControlDeckLayout(next = controlDeckLayout, subfield = null) {
   return controlDeckLayout;
 }
 
-function collectDurableSidePanelLayout() {
+function readStoredControlDeckLayoutRecord() {
+  try {
+    const raw = readDurableLayoutCache(CONTROL_DECK_LAYOUT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function collectDurableSidePanelLayout(includeSubfields = null) {
+  const forced = includeSubfields instanceof Set
+    ? includeSubfields
+    : Array.isArray(includeSubfields)
+      ? new Set(includeSubfields)
+      : typeof includeSubfields === "string"
+        ? new Set([includeSubfields])
+        : null;
+  const stored = readStoredControlDeckLayoutRecord();
+  const hasPlacement = forced?.has("placement")
+    || (typeof stored?.placement === "string" && ["right", "left", "both"].includes(stored.placement));
+  const hasSectionLayout = forced?.has("sectionLayout")
+    || Array.isArray(stored?.sectionLayout?.order)
+    || durableLayoutStoredIdList(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY) !== null;
+  const hasCollapsedPanels = forced?.has("collapsedPanels")
+    || Boolean(stored?.collapsedPanels && (typeof stored.collapsedPanels.left === "boolean" || typeof stored.collapsedPanels.right === "boolean"))
+    || typeof readStoredSidePanelCollapsed() === "boolean";
+  const hasPanelWidths = forced?.has("panelWidths")
+    || Boolean(stored?.panelWidths && (Number.isFinite(stored.panelWidths.left) || Number.isFinite(stored.panelWidths.right)))
+    || readStoredSidePanelWidth() !== null;
   const records = typeof controlDeckSectionRecords === "function" ? controlDeckSectionRecords() : [];
   const order = controlDeckLayout.sectionLayout?.order || records.map(({ id }) => id);
   const left = controlDeckLayout.sectionLayout?.leftSectionIds || [];
   return {
-    placement: normalizeControlDeckPlacement(controlDeckLayout.placement),
-    sectionLayout: { order, leftSectionIds: left.filter((id) => order.includes(id)) },
+    placement: hasPlacement ? normalizeControlDeckPlacement(controlDeckLayout.placement) : null,
+    sectionLayout: hasSectionLayout ? { order, leftSectionIds: left.filter((id) => order.includes(id)) } : null,
     collapsedSectionIds: durableLayoutStoredIdList(SIDE_PANEL_SECTION_STORAGE_KEY),
     hiddenSectionIds: durableLayoutStoredIdList(SIDE_PANEL_SECTION_VISIBILITY_STORAGE_KEY),
-    collapsedPanels: controlDeckLayout.collapsedPanels,
-    panelWidths: controlDeckLayout.panelWidths,
+    collapsedPanels: hasCollapsedPanels ? controlDeckLayout.collapsedPanels : null,
+    panelWidths: hasPanelWidths ? controlDeckLayout.panelWidths : null,
   };
 }
 
@@ -17958,10 +17988,10 @@ function collectDurableFileViewerWidth() {
   return rounded >= FILE_VIEWER_WIDTH_MIN_PX && rounded <= UI_LAYOUT_FILE_VIEWER_WIDTH_MAX_PX ? rounded : null;
 }
 
-function collectDurableUiLayoutField(field) {
+function collectDurableUiLayoutField(field, includeSubfields = null) {
   switch (field) {
     case "sidePanel":
-      return collectDurableSidePanelLayout();
+      return collectDurableSidePanelLayout(includeSubfields);
     case "composerActions":
       return collectDurableComposerActionsLayout();
     case "controlVisibility":
@@ -17997,7 +18027,7 @@ function durableUiLayoutSubfieldValuePresent(field, subfield, value) {
 }
 
 function durableUiLayoutMutationValue(field, subfield = null) {
-  const value = collectDurableUiLayoutField(field);
+  const value = collectDurableUiLayoutField(field, subfield);
   return subfield ? value?.[subfield] ?? null : value;
 }
 
@@ -18245,7 +18275,7 @@ function applyDurableSidePanelLayout(value) {
   for (const subfield of adoptedSubfields) cacheControlDeckLayout(controlDeckLayout, subfield);
   restoreSidePanelSectionOrder();
   reconcileControlDeckHosts();
-  restoreSidePanelState();
+  if (!isControlDeckOverlayPresentation()) restoreSidePanelState();
 }
 
 function applyDurableComposerActionsLayout(value) {
@@ -18379,7 +18409,10 @@ function markDurableUiLayoutDirty(field, subfield = null) {
   if (subfield && !allowedSubfields?.includes(subfield)) return;
   const generation = durableUiLayoutGeneration(field) + 1;
   const previous = durableLayoutDirtyFields.get(field);
-  const value = collectDurableUiLayoutField(field);
+  const activeSubfields = allowedSubfields && field !== "composerActions"
+    ? new Set([...(previous?.subfields || []), ...(subfield ? [subfield] : allowedSubfields)])
+    : null;
+  const value = collectDurableUiLayoutField(field, activeSubfields);
   let subfields = null;
   let subfieldGenerations = null;
   let subfieldMutationIds = null;
@@ -18565,7 +18598,7 @@ async function flushDurableUiLayoutSave() {
         }
         if (!current.subfields.size) durableLayoutDirtyFields.delete(field);
         else {
-          const refreshed = collectDurableUiLayoutField(field);
+          const refreshed = collectDurableUiLayoutField(field, current.subfields);
           if (field === "terminalTabs" && current.subfields.has("customGroups") && refreshed.customGroups === null && current.value?.customGroups !== undefined) {
             refreshed.customGroups = current.value.customGroups;
           }
