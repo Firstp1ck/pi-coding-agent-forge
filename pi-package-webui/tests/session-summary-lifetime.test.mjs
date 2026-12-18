@@ -795,6 +795,167 @@ test('in-flight inactive generation does not mark a replaced/reused/drifted tab 
   assert.equal(h.sessionSummaryByTab.has('tab-inactive'), false, 'stale generating state must be cleaned up');
 });
 
+for (const outcome of ['success', 'error']) {
+  test(`reopened refresh deduplicates generation and clears placeholder on replacement (${outcome})`, async () => {
+    const genDeferred = deferred();
+    const h = createSummaryHarness({
+      apiHandler: async (req) => {
+        if (req.path === '/api/session-summary/preferences' && req.method === 'GET') {
+          return { data: makePrefsPayload({ configured: true }) };
+        }
+        if (req.path === '/api/session-summary/generate' && req.method === 'POST') {
+          return genDeferred.promise;
+        }
+        throw new Error(`Unexpected ${req.method} ${req.path}`);
+      },
+    });
+
+    const firstOpen = h.context.openSessionSummaryForTab('tab-inactive', { refresh: true });
+    await flushMicrotasks();
+    assert.equal(h.context.sessionSummaryStateForTab('tab-inactive')?.status, 'generating');
+
+    h.context.closeSessionSummaryOverlay();
+    await h.context.openSessionSummaryForTab('tab-inactive', { refresh: true });
+    assert.equal(
+      h.requests.filter((r) => r.path === '/api/session-summary/generate').length,
+      1,
+      'second refresh before completion must deduplicate generation',
+    );
+    assert.equal(h.context.sessionSummaryStateForTab('tab-inactive')?.status, 'generating');
+
+    h.context.tabs = h.context.tabs.map((t) => (t.id === 'tab-inactive'
+      ? { ...t, sessionId: 'sess-new', sessionFile: '/sessions/new.jsonl', organizationTarget: { kind: 'saved', path: '/sessions/new.jsonl', sessionId: 'sess-new' } }
+      : t));
+
+    assert.notEqual(
+      h.context.sessionSummaryStateForTab('tab-inactive')?.status,
+      'generating',
+      'replacement tab must not appear generating while prior request is pending',
+    );
+
+    if (outcome === 'error') {
+      genDeferred.reject(new Error('Prior generation failed'));
+    } else {
+      genDeferred.resolve({
+        data: {
+          requested: true,
+          summary: makeGeneratedSummary('Stale Title', '## Stale'),
+          tab: { id: 'tab-inactive', title: 'Stale Title' },
+        },
+      });
+    }
+    await firstOpen;
+    await flushMicrotasks();
+
+    assert.notEqual(
+      h.context.sessionSummaryStateForTab('tab-inactive')?.status,
+      'generating',
+      'replacement tab must not remain generating after prior request settles',
+    );
+    assert.equal(h.sessionSummaryByTab.has('tab-inactive'), false, 'stale generating placeholder must be removed');
+    assert.equal(h.sessionSummaryGenerationByTab.has('tab-inactive'), false, 'pending generation must be cleared');
+    assert.equal(h.appliedMetadata.length, 0, 'stale tab metadata must not be applied');
+    assert.equal(h.elements.sessionSummaryOverlay.hidden, true, 'overlay owned by replaced tab must close');
+  });
+
+  test(`reopened refresh preserves authoritative replacement state and newer request on retired ${outcome}`, async () => {
+    const gen1 = deferred();
+    const h1 = createSummaryHarness({
+      apiHandler: async (req) => {
+        if (req.path === '/api/session-summary/preferences' && req.method === 'GET') {
+          return { data: makePrefsPayload({ configured: true, summary: makeGeneratedSummary('Old Title', '## Old') }) };
+        }
+        if (req.path === '/api/session-summary/generate' && req.method === 'POST') {
+          return gen1.promise;
+        }
+        throw new Error(`Unexpected ${req.method} ${req.path}`);
+      },
+    });
+
+    const firstOpen = h1.context.openSessionSummaryForTab('tab-inactive', { refresh: true });
+    await flushMicrotasks();
+    h1.context.closeSessionSummaryOverlay();
+    await h1.context.openSessionSummaryForTab('tab-inactive', { refresh: true });
+    assert.equal(h1.requests.filter((r) => r.path === '/api/session-summary/generate').length, 1);
+
+    h1.context.tabs = h1.context.tabs.map((t) => (t.id === 'tab-inactive'
+      ? { ...t, sessionId: 'sess-new', sessionFile: '/sessions/new.jsonl', organizationTarget: { kind: 'saved', path: '/sessions/new.jsonl', sessionId: 'sess-new' } }
+      : t));
+
+    const authoritative = makeGeneratedSummary('Replacement Title', '## Replacement');
+    h1.context.handleSessionSummaryEvent({ tabId: 'tab-inactive', summary: { ...authoritative, sessionId: 'sess-new' } });
+    assert.equal(h1.context.sessionSummaryStateForTab('tab-inactive')?.status, 'success');
+    assert.equal(h1.context.sessionSummaryStateForTab('tab-inactive')?.title, 'Replacement Title');
+
+    if (outcome === 'error') gen1.reject(new Error('Retired error'));
+    else gen1.resolve({ data: { requested: true, summary: makeGeneratedSummary('Stale Title', '## Stale') } });
+    await firstOpen;
+    await flushMicrotasks();
+
+    assert.equal(h1.context.sessionSummaryStateForTab('tab-inactive')?.status, 'success');
+    assert.equal(h1.context.sessionSummaryStateForTab('tab-inactive')?.title, 'Replacement Title');
+    assert.equal(h1.context.sessionSummaryStateForTab('tab-inactive')?.summaryMarkdown, '## Replacement');
+    assert.equal(h1.sessionSummaryGenerationByTab.has('tab-inactive'), false);
+
+    // Newer request on the replacement tab must survive the retired request settling
+    // without inheriting the predecessor's cached summary text.
+    const genPrior = deferred();
+    const genNewer = deferred();
+    let prefsCalls = 0;
+    let genCalls = 0;
+    const h2 = createSummaryHarness({
+      apiHandler: async (req) => {
+        if (req.path === '/api/session-summary/preferences' && req.method === 'GET') {
+          prefsCalls += 1;
+          return {
+            data: makePrefsPayload({
+              configured: true,
+              summary: prefsCalls === 1 ? makeGeneratedSummary('Old Title', '## Old') : null,
+            }),
+          };
+        }
+        if (req.path === '/api/session-summary/generate' && req.method === 'POST') {
+          genCalls += 1;
+          return genCalls === 1 ? genPrior.promise : genNewer.promise;
+        }
+        throw new Error(`Unexpected ${req.method} ${req.path}`);
+      },
+    });
+
+    const priorOpen = h2.context.openSessionSummaryForTab('tab-inactive', { refresh: true });
+    await flushMicrotasks();
+    h2.context.closeSessionSummaryOverlay();
+    await h2.context.openSessionSummaryForTab('tab-inactive', { refresh: true });
+    assert.equal(genCalls, 1);
+
+    h2.context.tabs = h2.context.tabs.map((t) => (t.id === 'tab-inactive'
+      ? { ...t, sessionId: 'sess-new', sessionFile: '/sessions/new.jsonl', organizationTarget: { kind: 'saved', path: '/sessions/new.jsonl', sessionId: 'sess-new' } }
+      : t));
+
+    const newerOpen = h2.context.openSessionSummaryForTab('tab-inactive', { refresh: true });
+    await flushMicrotasks();
+    assert.equal(genCalls, 2, 'replacement tab must start its own generation');
+    assert.equal(h2.context.sessionSummaryStateForTab('tab-inactive')?.status, 'generating');
+    assert.equal(h2.context.sessionSummaryStateForTab('tab-inactive')?.summaryMarkdown, '', 'newer request must not inherit predecessor summary');
+
+    if (outcome === 'error') genPrior.reject(new Error('Retired error'));
+    else genPrior.resolve({ data: { requested: true, summary: makeGeneratedSummary('Stale Title', '## Stale') } });
+    await priorOpen;
+    await flushMicrotasks();
+
+    assert.equal(h2.context.sessionSummaryStateForTab('tab-inactive')?.status, 'generating', 'newer request must stay generating');
+    assert.equal(h2.sessionSummaryGenerationByTab.has('tab-inactive'), true, 'newer pending generation must remain registered');
+
+    genNewer.resolve({ data: { requested: true, summary: makeGeneratedSummary('Newer Title', '## Newer') } });
+    await newerOpen;
+    await flushMicrotasks();
+
+    assert.equal(h2.context.sessionSummaryStateForTab('tab-inactive')?.status, 'success');
+    assert.equal(h2.context.sessionSummaryStateForTab('tab-inactive')?.title, 'Newer Title');
+    assert.equal(h2.sessionSummaryGenerationByTab.has('tab-inactive'), false);
+  });
+}
+
 for (const reason of ['in-place-replacement', 'tab-reuse-coalesced', 'workspace-drift', 'other-modal-dialog']) {
   test(`closing summary overlay does not steal focus or open groups after ${reason}`, async () => {
     const h = createSummaryHarness({
