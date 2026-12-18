@@ -1554,19 +1554,30 @@ export function createWorkspaceDraftStore({
     workspaceId,
     transientKey,
     savedKey,
-    { promotedText = null, promotedLineageId = null, promotedVersion = null, suppressedTexts = [] } = {},
+    {
+      promotedText = null,
+      promotedLineageId = null,
+      promotedVersion = null,
+      suppressedTexts = [],
+      suppressedLineageId = null,
+      suppressedVersion = null,
+      existingSavedEntry = null,
+    } = {},
   ) {
     if (!catalogId || !workspaceId || !transientKey || !savedKey) return;
     const sk = scopeKey(catalogId, workspaceId);
     const knownComposers = mapEntry(lastKnownComposerTextByScope, sk);
     const displayedVersions = mapEntry(displayedComposerVersionByScope, sk);
+    const pendingCleared = mapEntry(pendingClearedComposerByScope, sk);
     const prevKnownText = knownComposers.has(transientKey) ? knownComposers.get(transientKey) : null;
     const prevDisplayed = displayedVersions.get(transientKey) || null;
+    const prevPendingCleared = pendingCleared.get(transientKey) || null;
     const prevObservedSet = observedExternalComposerTextsByScope.get(sk)?.get(transientKey) || null;
     const prevObservedTexts = prevObservedSet ? [...prevObservedSet] : [];
 
     knownComposers.delete(transientKey);
     displayedVersions.delete(transientKey);
+    pendingCleared.delete(transientKey);
     clearObservedExternalText(observedExternalComposerTextsByScope, sk, transientKey);
 
     const hasPromotedText = typeof promotedText === "string" && promotedText.trim().length > 0;
@@ -1577,6 +1588,7 @@ export function createWorkspaceDraftStore({
       if (nextLineage) {
         displayedVersions.set(savedKey, { lineageId: nextLineage, version: nextVersion, text: promotedText });
       }
+      pendingCleared.delete(savedKey);
       observedExternalComposerTextsByScope.get(sk)?.get(savedKey)?.delete(promotedText);
       for (const text of prevObservedTexts) {
         if (text !== promotedText) {
@@ -1586,13 +1598,63 @@ export function createWorkspaceDraftStore({
       return;
     }
 
+    const hasActivePendingCleared = Boolean(
+      prevPendingCleared
+      && prevKnownText === ""
+      && isPendingSubmissionActive(prevPendingCleared.lineageId, prevPendingCleared.version),
+    );
+    const matchesPendingCleared = (lin, ver) => Boolean(
+      hasActivePendingCleared
+      && isNonEmptyString(lin, 160)
+      && lin.trim() === prevPendingCleared.lineageId
+      && (safePositiveInt(ver) || 1) === prevPendingCleared.version,
+    );
+    const promotedMatchesPendingCleared = hasPromotedText && matchesPendingCleared(promotedLineageId, promotedVersion);
+    const existingSavedMatchesPendingCleared = Boolean(
+      existingSavedEntry && matchesPendingCleared(existingSavedEntry.lineageId, existingSavedEntry.version),
+    );
+    const suppressedMatchesPendingCleared = matchesPendingCleared(suppressedLineageId, suppressedVersion);
+
+    if (promotedMatchesPendingCleared) {
+      if (!displayedVersions.has(savedKey)) {
+        knownComposers.set(savedKey, "");
+        pendingCleared.set(savedKey, { ...prevPendingCleared });
+      }
+      observedExternalComposerTextsByScope.get(sk)?.get(savedKey)?.delete(promotedText);
+      for (const text of prevObservedTexts) {
+        if (text !== promotedText && knownComposers.get(savedKey) !== text) {
+          recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedKey, text);
+        }
+      }
+      return;
+    }
+
+    if (hasActivePendingCleared && !displayedVersions.has(savedKey)) {
+      if (!knownComposers.has(savedKey)) {
+        knownComposers.set(savedKey, "");
+      }
+      if (!pendingCleared.has(savedKey)) {
+        pendingCleared.set(savedKey, { ...prevPendingCleared });
+      }
+      if (existingSavedMatchesPendingCleared && typeof existingSavedEntry.text === "string") {
+        observedExternalComposerTextsByScope.get(sk)?.get(savedKey)?.delete(existingSavedEntry.text);
+      }
+    }
+
     const toSuppress = [];
     if (hasPromotedText) toSuppress.push(promotedText);
     if (typeof prevKnownText === "string" && prevKnownText.trim()) toSuppress.push(prevKnownText);
     for (const text of prevObservedTexts) toSuppress.push(text);
-    for (const text of suppressedTexts) toSuppress.push(text);
+    if (!suppressedMatchesPendingCleared) {
+      for (const text of suppressedTexts) toSuppress.push(text);
+    }
     for (const text of toSuppress) {
-      if (typeof text === "string" && text.trim() && knownComposers.get(savedKey) !== text) {
+      if (
+        typeof text === "string"
+        && text.trim()
+        && knownComposers.get(savedKey) !== text
+        && !(existingSavedMatchesPendingCleared && text === existingSavedEntry.text)
+      ) {
         recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedKey, text);
       }
     }
@@ -1622,7 +1684,9 @@ export function createWorkspaceDraftStore({
       const prevEntry = composersMap[transientKey];
       if (!prevEntry) {
         if (shouldUpdateKnowledge) {
-          transferDisplayedComposerKnowledge(catalogId, workspaceId, transientKey, savedIdentity.key);
+          transferDisplayedComposerKnowledge(catalogId, workspaceId, transientKey, savedIdentity.key, {
+            existingSavedEntry: composersMap[savedIdentity.key] || null,
+          });
         }
         continue;
       }
@@ -1671,11 +1735,16 @@ export function createWorkspaceDraftStore({
         } else if (shouldUpdateKnowledge) {
           transferDisplayedComposerKnowledge(catalogId, workspaceId, transientKey, savedIdentity.key, {
             suppressedTexts: [prevEntry.text],
+            suppressedLineageId: prevLineageId,
+            suppressedVersion: prevVersion,
+            existingSavedEntry: existingNext,
           });
         }
       } else if (shouldUpdateKnowledge) {
         transferDisplayedComposerKnowledge(catalogId, workspaceId, transientKey, savedIdentity.key, {
           suppressedTexts: [prevEntry.text],
+          suppressedLineageId: prevLineageId,
+          suppressedVersion: prevVersion,
         });
         recentComposerLineages.delete(recentLineageKey(catalogId, workspaceId, transientKey));
       }
@@ -1725,7 +1794,9 @@ export function createWorkspaceDraftStore({
       // disposed/promoted so unchanged stale captures under the saved identity cannot revive it.
       if (shouldUpdateKnowledge) {
         for (const promo of promotions) {
-          transferDisplayedComposerKnowledge(catalogId, wsId, promo.transientKey, promo.savedIdentity.key);
+          transferDisplayedComposerKnowledge(catalogId, wsId, promo.transientKey, promo.savedIdentity.key, {
+            existingSavedEntry: match?.rec?.composers?.[promo.savedIdentity.key] || null,
+          });
         }
       }
       return false;
@@ -1775,6 +1846,7 @@ export function createWorkspaceDraftStore({
   const lastKnownSettledComposerTextByCatalog = new Map(); // catalogId -> Map(identityKey -> text)
   const displayedComposerVersionByScope = new Map(); // `${catalogId}\0${workspaceId}` -> Map(identityKey -> { lineageId, version, text })
   const displayedSettledComposerVersionByCatalog = new Map(); // catalogId -> Map(identityKey -> { lineageId, version, text })
+  const pendingClearedComposerByScope = new Map(); // `${catalogId}\0${workspaceId}` -> Map(identityKey -> { lineageId, version })
   const pendingComposerSubmissions = new Map(); // `${lineageId}\0${version}` -> active count
   const knownLocalDraftsByScope = new Map(); // `${catalogId}\0${workspaceId}` -> Map(draftId -> { revision, updatedAt, contentKey })
   const observedExternalComposerTextsByScope = new Map(); // `${catalogId}\0${workspaceId}` -> Map(identityKey -> Set<text>)
@@ -1786,10 +1858,17 @@ export function createWorkspaceDraftStore({
     return `${lineageId}\u0000${version}`;
   }
 
+  function isPendingSubmissionActive(lineageId, version) {
+    if (!isNonEmptyString(lineageId, 160)) return false;
+    const ver = safePositiveInt(version);
+    if (!ver) return false;
+    return (pendingComposerSubmissions.get(pendingSubmissionKey(lineageId.trim(), ver)) || 0) > 0;
+  }
+
   function isComposerVersionPendingSubmission(entry) {
     if (!entry || !isNonEmptyString(entry.lineageId, 160)) return false;
     const ver = safePositiveInt(entry.version) || 1;
-    return (pendingComposerSubmissions.get(pendingSubmissionKey(entry.lineageId.trim(), ver)) || 0) > 0;
+    return isPendingSubmissionActive(entry.lineageId, ver);
   }
 
   function trackPendingSubmission(lineageId, version) {
@@ -2497,6 +2576,7 @@ export function createWorkspaceDraftStore({
     const displayedVersions = mapEntry(displayedComposerVersionByScope, sk);
     knownComposers.clear();
     displayedVersions.clear();
+    pendingClearedComposerByScope.delete(sk);
     observedExternalComposerTextsByScope.delete(sk);
     for (const [key, entry] of Object.entries(wc.composers || {})) {
       if (entry?.text) {
@@ -3191,6 +3271,7 @@ export function createWorkspaceDraftStore({
       if (hasText) {
         if (prevRec && prevRec.text === trimmed && !isComposerVersionPendingSubmission(prevRec)) {
           knownComposers.set(identity.key, trimmed);
+          pendingClearedComposerByScope.get(sk)?.delete(identity.key);
           if (prevRec.lineageId) {
             displayedComposers.set(identity.key, {
               lineageId: prevRec.lineageId,
@@ -3216,6 +3297,7 @@ export function createWorkspaceDraftStore({
         };
         knownComposers.set(identity.key, trimmed);
         displayedComposers.set(identity.key, { lineageId, version, text: trimmed });
+        pendingClearedComposerByScope.get(sk)?.delete(identity.key);
         clearObservedExternalText(observedExternalComposerTextsByScope, sk, identity.key);
       } else if (prevRec) {
         if (knownComposers.has(identity.key) && knownComposers.get(identity.key) === "") {
@@ -3224,6 +3306,7 @@ export function createWorkspaceDraftStore({
         delete rec.composers[identity.key];
         knownComposers.set(identity.key, "");
         displayedComposers.delete(identity.key);
+        pendingClearedComposerByScope.get(sk)?.delete(identity.key);
         clearObservedExternalText(observedExternalComposerTextsByScope, sk, identity.key);
       } else {
         knownComposers.set(identity.key, "");
@@ -3244,6 +3327,7 @@ export function createWorkspaceDraftStore({
     if (hasText) {
       if (previous && previous.text === trimmed && !isComposerVersionPendingSubmission(previous)) {
         knownComposers.set(identity.key, trimmed);
+        pendingClearedComposerByScope.get(sk)?.delete(identity.key);
         if (previous.lineageId) {
           displayedComposers.set(identity.key, {
             lineageId: previous.lineageId,
@@ -3278,6 +3362,7 @@ export function createWorkspaceDraftStore({
       mapEntry(touchedWorkingDetachedSettled, sk).set(identity.key, { detached: true, at: ts });
       knownComposers.set(identity.key, trimmed);
       displayedComposers.set(identity.key, { lineageId, version, text: trimmed });
+      pendingClearedComposerByScope.get(sk)?.delete(identity.key);
       clearObservedExternalText(observedExternalComposerTextsByScope, sk, identity.key);
       recentComposerLineages.set(recentLineageKey(catalogId, workspaceId, identity.key), { lineageId, version, target: "working" });
       if (markDirty) wc.dirty = true;
@@ -3303,6 +3388,7 @@ export function createWorkspaceDraftStore({
       mapEntry(touchedWorkingDetachedSettled, sk).set(identity.key, { detached: true, at: ts });
       knownComposers.set(identity.key, "");
       displayedComposers.delete(identity.key);
+      pendingClearedComposerByScope.get(sk)?.delete(identity.key);
       clearObservedExternalText(observedExternalComposerTextsByScope, sk, identity.key);
       if (markDirty) wc.dirty = true;
     } else {
@@ -4462,6 +4548,7 @@ export function createWorkspaceDraftStore({
         : null;
       if (wcEntry && wcEntry.text === text && !isComposerDisposed(identity.key, wcEntry, ctx.catalog.disposedComposers)) {
         mapEntry(lastKnownComposerTextByScope, sk).set(identity.key, text);
+        pendingClearedComposerByScope.get(sk)?.delete(identity.key);
         clearObservedExternalText(observedExternalComposerTextsByScope, sk, identity.key);
         if (wcEntry.lineageId) {
           mapEntry(displayedComposerVersionByScope, sk).set(identity.key, {
@@ -4591,6 +4678,14 @@ export function createWorkspaceDraftStore({
         mapEntry(lastKnownComposerTextByScope, sk).set(idKey, "");
         displayedComposerVersionByScope.get(sk)?.delete(idKey);
         clearObservedExternalText(observedExternalComposerTextsByScope, sk, idKey);
+        if (isNonEmptyString(submission?.lineageId, 160) && safePositiveInt(submission?.version)) {
+          mapEntry(pendingClearedComposerByScope, sk).set(idKey, {
+            lineageId: submission.lineageId.trim(),
+            version: safePositiveInt(submission.version),
+          });
+        } else {
+          pendingClearedComposerByScope.get(sk)?.delete(idKey);
+        }
       }
       return true;
     },
@@ -4635,6 +4730,10 @@ export function createWorkspaceDraftStore({
             version,
             text: restoredText,
           });
+          pendingClearedComposerByScope.get(sk)?.delete(idKey);
+          if (isNonEmptyString(submission.identityKey, 4600) && submission.identityKey !== idKey) {
+            pendingClearedComposerByScope.get(sk)?.delete(submission.identityKey);
+          }
           if (currentWc && (currentWc.text === restoredText || (currentWc.lineageId === submission.lineageId && (currentWc.version || 1) > version))) {
             mapEntry(lastKnownComposerTextByScope, sk).set(idKey, restoredText);
           }
@@ -4671,12 +4770,12 @@ export function createWorkspaceDraftStore({
       if (wcEntry) {
         const sk = scopeKey(ctx.catalogId, ctx.workspaceId);
         const known = lastKnownComposerTextByScope.get(sk)?.get(identity.key);
-        if (known !== wcEntry.text) {
+        if (known !== wcEntry.text && !isComposerVersionPendingSubmission(wcEntry)) {
           recordObservedExternalText(observedExternalComposerTextsByScope, sk, identity.key, wcEntry.text);
         }
       } else if (settledEntry) {
         const knownSettled = lastKnownSettledComposerTextByCatalog.get(ctx.catalogId)?.get(identity.key);
-        if (knownSettled !== settledEntry.text) {
+        if (knownSettled !== settledEntry.text && !isComposerVersionPendingSubmission(settledEntry)) {
           recordObservedExternalText(observedExternalSettledTextsByCatalog, ctx.catalogId, identity.key, settledEntry.text);
         }
       }
@@ -4954,12 +5053,26 @@ export function createWorkspaceDraftStore({
             knownComposers.set(idKey, "");
             clearObservedExternalText(observedExternalComposerTextsByScope, sk, idKey);
           }
+          const curPending = pendingClearedComposerByScope.get(sk)?.get(idKey);
+          if (curPending && (!lineageId || (curPending.lineageId === lineageId && curPending.version <= (maxVersion || 1)))) {
+            pendingClearedComposerByScope.get(sk)?.delete(idKey);
+          }
         }
 
         const rlk = recentLineageKey(catalogId, workspaceId, idKey);
         const recLin = recentComposerLineages.get(rlk);
         if (recLin && (!lineageId || (recLin.lineageId === lineageId && (safePositiveInt(recLin.version) || 1) <= (maxVersion || 1)))) {
           recentComposerLineages.delete(rlk);
+        }
+      }
+      if (lineageId) {
+        const scopePending = pendingClearedComposerByScope.get(sk);
+        if (scopePending) {
+          for (const [pendingKey, pendingEntry] of [...scopePending]) {
+            if (pendingEntry.lineageId === lineageId && pendingEntry.version <= (maxVersion || 1)) {
+              scopePending.delete(pendingKey);
+            }
+          }
         }
       }
 
@@ -5183,12 +5296,16 @@ export function createWorkspaceDraftStore({
       for (const [k, e] of Object.entries(scope?.composers || {})) {
         if (!isComposerDisposed(k, e, ctx.catalog.disposedComposers)) {
           composers[k] = structuredClone(e);
-          recordObservedExternalText(observedExternalComposerTextsByScope, sk, k, e.text);
+          if (!isComposerVersionPendingSubmission(e)) {
+            recordObservedExternalText(observedExternalComposerTextsByScope, sk, k, e.text);
+          }
         }
       }
       for (const [k, e] of Object.entries(ctx.catalog.settledComposers || {})) {
         if (!isComposerDisposed(k, e, ctx.catalog.disposedComposers)) {
-          recordObservedExternalText(observedExternalSettledTextsByCatalog, ctx.catalogId, k, e.text);
+          if (!isComposerVersionPendingSubmission(e)) {
+            recordObservedExternalText(observedExternalSettledTextsByCatalog, ctx.catalogId, k, e.text);
+          }
         }
       }
       // Keep this pane's displayed knowledge maps distinct from merged disk state so an

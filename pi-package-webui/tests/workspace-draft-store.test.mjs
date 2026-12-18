@@ -2889,3 +2889,150 @@ test("§7b standalone draft send ownership: markDraftDisposed and version-guarde
     "concurrent equal-revision peer edit must survive disposal of sender's different v2",
   );
 });
+
+test("§7b composer promotion preserves pending cleared ownership for identical retype without resurrecting sent or clobbering peer edits", () => {
+  const runRetypeMode = (mode) => {
+    let clock = 310_000;
+    const mem = memoryStorage();
+    const create = (id) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: id });
+    const s = create("sender");
+    const first = blankTab("t", "transient-key");
+    const saved = { ...savedTab("t", "/proj/s.jsonl", "sid"), organizationPromotedFromToken: "transient-key" };
+    const to = mode === "plain" ? first : saved;
+
+    s.adoptContext(makeOrg(), { tabs: [first] });
+    assert.equal(s.setComposerTextForTab(first, "repeat me"), true);
+    const sub = s.captureComposerSubmission(first, { text: "repeat me" });
+    assert.ok(sub && sub.lineageId && sub.version === 1);
+    assert.equal(s.noteComposerClearedForSend(first, sub), true);
+
+    if (mode === "peerPromotedFirst") {
+      const peer = create("peer");
+      peer.adoptContext(makeOrg(), { tabs: [first] });
+      assert.equal(peer.promoteTabIdentity(first, saved), true);
+      s.mergeExternalStorageChange();
+      s.promoteTabIdentity(first, saved);
+    } else if (to !== first) {
+      assert.equal(s.promoteTabIdentity(first, to), true);
+      if (mode === "duplicatePromoteEmpty" || mode === "duplicatePromoteRetype") {
+        assert.equal(s.promoteTabIdentity(first, to), false);
+        s.adoptContext(makeOrg(), { tabs: [to] });
+      }
+    }
+
+    const isEmpty = mode === "emptyControl" || mode === "duplicatePromoteEmpty";
+    const text = isEmpty ? "" : "repeat me";
+    const wrote = (mode === "captureOnly" || isEmpty) ? null : s.setComposerTextForTab(to, text);
+    if (mode === "emptyControl") {
+      // Programmatic empty flush before ack must not wipe pending v1 failure-recovery copy.
+      assert.equal(s.setComposerTextForTab(to, ""), false);
+    }
+
+    s.adoptContext(makeOrg({ workspaceId: "b", activationGeneration: 2, revision: 2 }), {
+      tabs: [],
+      previousTabs: [to],
+      previousComposerEntries: [["t", text]],
+      savedAutomaticDraft: true,
+      automaticDraft: {
+        slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+        revisionId: "auto",
+        originWorkspaceId: "ws-init",
+        originActivationGeneration: 1,
+      },
+    });
+    assert.equal(s.markComposerSent(null, { reason: "sent", submission: sub }), true);
+
+    const reloaded = create("reload").adoptContext(
+      makeOrg({
+        activationGeneration: 3,
+        revision: 3,
+        loadedRevisionId: "auto",
+        loadedOriginActivationGeneration: 1,
+      }),
+      { tabs: [to] },
+    ).composerByTabId.get("t") || "";
+    return { wrote, reloaded };
+  };
+
+  assert.deepEqual(runRetypeMode("plain"), { wrote: true, reloaded: "repeat me" });
+  assert.deepEqual(runRetypeMode("promote"), { wrote: true, reloaded: "repeat me" });
+  assert.deepEqual(runRetypeMode("captureOnly"), { wrote: null, reloaded: "repeat me" });
+  assert.deepEqual(runRetypeMode("peerPromotedFirst"), { wrote: true, reloaded: "repeat me" });
+  assert.deepEqual(runRetypeMode("duplicatePromoteRetype"), { wrote: true, reloaded: "repeat me" });
+  assert.deepEqual(runRetypeMode("emptyControl"), { wrote: null, reloaded: "" });
+  assert.deepEqual(runRetypeMode("duplicatePromoteEmpty"), { wrote: null, reloaded: "" });
+
+  // Stale peer unchanged capture across promotion after sender disposed v1 must NOT resurrect.
+  {
+    let clock = 320_000;
+    const mem = memoryStorage();
+    const create = (id) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: id });
+    const sender = create("sp-sender");
+    const stalePeer = create("sp-peer");
+    const first = blankTab("t", "tok-stale");
+    const saved = { ...savedTab("t", "/proj/stale.jsonl", "sid-stale"), organizationPromotedFromToken: "tok-stale" };
+
+    sender.adoptContext(makeOrg(), { tabs: [first] });
+    sender.setComposerTextForTab(first, "sent once");
+    stalePeer.adoptContext(makeOrg(), { tabs: [first] });
+
+    const sub = sender.captureComposerSubmission(first, { text: "sent once" });
+    sender.noteComposerClearedForSend(first, sub);
+    sender.promoteTabIdentity(first, saved);
+    sender.markComposerSent(saved, { reason: "sent", submission: sub });
+
+    stalePeer.mergeExternalStorageChange();
+    stalePeer.promoteTabIdentity(first, saved);
+    assert.equal(stalePeer.setComposerTextForTab(saved, "sent once"), false, "stale peer unchanged write must stay suppressed");
+    stalePeer.captureWorkingCopy({ tabs: [saved], composerEntries: [["t", "sent once"]] });
+    const reloaded = create("sp-reload").adoptContext(makeOrg(), { tabs: [saved] }).composerByTabId.get("t") || "";
+    assert.equal(reloaded, "", "stale peer unchanged capture after promotion must not resurrect sent draft");
+  }
+
+  // Newer peer edit written before sender promotes must NOT be lost when sender stays empty.
+  {
+    let clock = 330_000;
+    const mem = memoryStorage();
+    const create = (id) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: id });
+    const sender = create("np-sender");
+    const peer = create("np-peer");
+    const first = blankTab("t", "tok-peer");
+    const saved = { ...savedTab("t", "/proj/peer.jsonl", "sid-peer"), organizationPromotedFromToken: "tok-peer" };
+
+    sender.adoptContext(makeOrg(), { tabs: [first] });
+    sender.setComposerTextForTab(first, "repeat me");
+    peer.adoptContext(makeOrg(), { tabs: [first] });
+
+    const sub = sender.captureComposerSubmission(first, { text: "repeat me" });
+    sender.noteComposerClearedForSend(first, sub);
+    assert.equal(peer.setComposerTextForTab(first, "peer newer edit"), true);
+
+    sender.mergeExternalStorageChange();
+    assert.equal(sender.promoteTabIdentity(first, saved), true);
+    assert.equal(sender.setComposerTextForTab(saved, ""), false, "sender empty flush must not delete peer newer edit");
+    sender.adoptContext(makeOrg({ workspaceId: "b", activationGeneration: 2, revision: 2 }), {
+      tabs: [],
+      previousTabs: [saved],
+      previousComposerEntries: [["t", ""]],
+      savedAutomaticDraft: true,
+      automaticDraft: {
+        slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+        revisionId: "auto-peer",
+        originWorkspaceId: "ws-init",
+        originActivationGeneration: 1,
+      },
+    });
+    assert.equal(sender.markComposerSent(null, { reason: "sent", submission: sub }), true);
+
+    const reloaded = create("np-reload").adoptContext(
+      makeOrg({
+        activationGeneration: 3,
+        revision: 3,
+        loadedRevisionId: "auto-peer",
+        loadedOriginActivationGeneration: 1,
+      }),
+      { tabs: [saved] },
+    ).composerByTabId.get("t") || "";
+    assert.equal(reloaded, "peer newer edit");
+  }
+});
