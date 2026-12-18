@@ -6,6 +6,28 @@ import { test } from './empty-startup-fixture.mjs';
 test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
 
 const draftStorageKey = 'pi-webui-draft-conversations-v1';
+const workspaceDraftStorageKey = 'pi-webui-workspace-drafts-v1';
+
+async function readScopedWorkingCopyDrafts(page, organization) {
+  return page.evaluate(({ storageKey, legacyKey, catalogId, workspaceId }) => {
+    const legacyRaw = localStorage.getItem(legacyKey);
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return { legacyRaw, activeDraftId: null, drafts: [] };
+    const doc = JSON.parse(raw);
+    const catalog = doc?.catalogs?.[catalogId];
+    const wc = catalog?.workingCopies?.[workspaceId];
+    if (!wc) return { legacyRaw, activeDraftId: null, drafts: [] };
+    const drafts = Array.isArray(wc.draftRefs)
+      ? wc.draftRefs.map(refId => catalog.draftVersions?.[refId]).filter(Boolean)
+      : (Array.isArray(wc.drafts) ? wc.drafts : []);
+    return { legacyRaw, activeDraftId: wc.activeDraftId ?? null, drafts };
+  }, {
+    storageKey: workspaceDraftStorageKey,
+    legacyKey: draftStorageKey,
+    catalogId: organization.catalogId,
+    workspaceId: organization.workspaceId,
+  });
+}
 
 function terminalRow(page, id) {
   return page.locator(`#tabBar [data-tab-id="${id}"]`).filter({ has: page.locator('.terminal-tab-button') });
@@ -137,6 +159,7 @@ test('last running terminal retains cancel and explicit stop confirmation', asyn
 
 test('Undo reopens the last idle terminal in its retained No Project directory', async ({ page, emptyStartup }) => {
   const tab = await ready(page, emptyStartup);
+  const { organization } = await emptyStartup.api('/api/tabs');
   const requests = trackMutations(page);
   await closeFromMenu(page, tab.id);
   await expectEmpty(page, emptyStartup);
@@ -149,12 +172,19 @@ test('Undo reopens the last idle terminal in its retained No Project directory',
   await expect(terminalRow(page, reopened.id).locator('.terminal-tab-button')).toHaveAttribute('aria-selected', 'true');
   expect(await emptyStartup.starts()).toHaveLength(2);
   expect(await emptyStartup.ownedDirectories()).toEqual([tab.noProjectId]);
-  expect(requests.filter(item => item.path === '/api/tabs/reopen').map(item => item.body)).toEqual([{ id: tab.id }]);
+  expect(requests.filter(item => item.path === '/api/tabs/reopen').map(item => item.body)).toEqual([{
+    id: tab.id,
+    boot: organization.boot,
+    catalogId: organization.catalogId,
+    workspaceId: organization.workspaceId,
+    activationGeneration: organization.activationGeneration,
+  }]);
   expect(requests.filter(item => item.path === '/api/tabs')).toEqual([]);
 });
 
 test('Undo restores a pinned blank terminal under its reopened identity without a stale settlement', async ({ page, emptyStartup }) => {
   const tab = await ready(page, emptyStartup);
+  expect(tab.organizationTarget?.kind).toBe('transient');
   await terminalRow(page, tab.id).locator('.terminal-tab-button').first().click({ button: 'right' });
   await page.getByRole('menu').getByRole('menuitem', { name: 'Pin', exact: true }).click();
   await expect(terminalRow(page, tab.id)).toHaveClass(/terminal-tab-pinned/);
@@ -165,19 +195,34 @@ test('Undo restores a pinned blank terminal under its reopened identity without 
   await expect.poll(async () => (await emptyStartup.api('/api/tabs')).tabs.length).toBe(1);
   const [reopened] = (await emptyStartup.api('/api/tabs')).tabs;
   expect(reopened.id).not.toBe(tab.id);
+  expect(reopened.organizationTarget?.kind).toBe('transient');
+  expect(reopened.organizationTarget.token).not.toBe(tab.organizationTarget.token);
   const row = terminalRow(page, reopened.id);
   await expect(row).toHaveClass(/terminal-tab-pinned/);
   await expect(page.locator('[data-session-shelf-body="top"]').locator(`[data-tab-id="${reopened.id}"]`)).toHaveCount(1);
-  const stored = await page.evaluate(() => ({
-    entries: JSON.parse(localStorage.getItem('pi-webui-session-organization-v1')).entries,
-    settled: JSON.parse(localStorage.getItem('pi-webui-session-shelves-v1')).settled,
+  const orgSnapshot = await emptyStartup.api('/api/session-organization');
+  // The blank was never saved: server organization pins only the reopened target,
+  // drops the retired closed target, and records no stale settlement.
+  const pinnedRecords = orgSnapshot.records.filter(record => Number.isSafeInteger(record.pinOrder) && record.pinOrder > 0);
+  expect(pinnedRecords).toEqual([expect.objectContaining({
+    kind: 'transient',
+    token: reopened.organizationTarget.token,
+    tabId: reopened.id,
+    createdAt: reopened.createdAt,
+    place: 'top',
+  })]);
+  expect(orgSnapshot.records.some(record => record.token === tab.organizationTarget.token
+    || record.tabId === tab.id
+    || (tab.sessionId && record.sessionId === tab.sessionId))).toBe(false);
+  expect(orgSnapshot.records.filter(record => record.place === 'settled')).toEqual([]);
+  const legacyStorage = await page.evaluate(() => ({
+    organization: localStorage.getItem('pi-webui-session-organization-v1'),
+    shelves: localStorage.getItem('pi-webui-session-shelves-v1'),
   }));
-  // The blank was never saved: nothing may remain for its closed tab or session ID.
-  expect(stored.entries.filter(entry => entry.pin)).toEqual([expect.objectContaining({ tabId: `${reopened.id}@${reopened.createdAt}` })]);
-  expect(stored.entries.some(entry => entry.sessionId === tab.sessionId || entry.tabId?.startsWith(`${tab.id}@`))).toBe(false);
-  expect(stored.settled).toEqual([]);
+  expect(legacyStorage).toEqual({ organization: null, shelves: null });
   await page.reload();
   await expect(terminalRow(page, reopened.id)).toHaveClass(/terminal-tab-pinned/);
+  await expect(page.locator('[data-session-shelf-body="top"]').locator(`[data-tab-id="${reopened.id}"]`)).toHaveCount(1);
 });
 
 test('failed last close keeps its canonical row, selection, composer and backend state', async ({ page, emptyStartup }) => {
@@ -200,6 +245,7 @@ test('failed last close keeps its canonical row, selection, composer and backend
 
 for (const keepRealTab of [false, true]) test(`background real close preserves a saved Draft with ${keepRealTab ? 'one' : 'zero'} real tabs remaining`, async ({ page, emptyStartup }, info) => {
   const tab = await ready(page, emptyStartup);
+  const { organization } = await emptyStartup.api('/api/tabs');
   const remainingIds = await addRemainingTerminal(page, emptyStartup, keepRealTab);
   await page.locator('.focused-brand').click();
   await page.locator('#promptInput').fill('Saved browser Draft');
@@ -208,14 +254,21 @@ for (const keepRealTab of [false, true]) test(`background real close preserves a
   await draft.click();
   const text = 'Saved browser Draft\nnewer edits λ';
   await page.locator('#promptInput').fill(text);
-  const draftId = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).activeId, draftStorageKey);
+  const beforeCloseScoped = await readScopedWorkingCopyDrafts(page, organization);
+  expect(beforeCloseScoped.legacyRaw).toBeNull();
+  const draftId = beforeCloseScoped.activeDraftId;
+  expect(draftId).toMatch(/^draft:/);
+  expect(beforeCloseScoped.drafts.find(item => item.id === draftId)?.text).toBe(text);
   const requests = trackMutations(page);
   await closeFromMenu(page, tab.id);
   await expect(terminalRow(page, tab.id)).toHaveCount(0);
   await expect(page.locator('#tabBar [data-tab-id]')).toHaveCount(remainingIds.length);
   await expect(page.locator(`[data-draft-id="${draftId}"] [role="tab"]`)).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#promptInput')).toHaveValue(text);
-  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).activeId, draftStorageKey)).toBe(draftId);
+  const afterCloseScoped = await readScopedWorkingCopyDrafts(page, organization);
+  expect(afterCloseScoped.legacyRaw).toBeNull();
+  expect(afterCloseScoped.activeDraftId).toBe(draftId);
+  expect(afterCloseScoped.drafts.find(item => item.id === draftId)?.text).toBe(text);
   expect((await emptyStartup.api('/api/tabs')).tabs.map(item => item.id)).toEqual(remainingIds);
   expect(await emptyStartup.starts()).toHaveLength(1 + remainingIds.length);
   expect(requests.filter(item => item.path === '/api/tabs' || item.tab?.startsWith('draft:'))).toEqual([]);
