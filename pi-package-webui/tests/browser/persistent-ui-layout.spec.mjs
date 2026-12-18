@@ -1279,3 +1279,288 @@ test("custom group activation provenance stays private and prevents resurrection
   assert.equal(serverPrefsAfterRestart.terminalTabs?.customGroups ?? null, null, "stale-boot local customGroups must not migrate to server generic layout");
   await restartContext.close();
 });
+
+test("failed custom group write on workspace A cannot erase workspace B saved group or submit A as B after reload", async ({ browser }) => {
+  test.setTimeout(90_000);
+
+  const activationKeyFor = (org) => `${org.boot}\u0000${org.catalogId}\u0000${org.workspaceId || ""}\u0000${org.activationGeneration}`;
+  const putServerLayout = async (layout) => {
+    const current = await serverApi("/api/interface-preferences");
+    await serverApi("/api/interface-preferences", {
+      method: "PUT",
+      body: {
+        expectedLayoutRevision: current.data.layoutRevision,
+        layout,
+      },
+    });
+  };
+  await putServerLayout({
+    version: 3,
+    sidePanel: {
+      placement: "right",
+      collapsedPanels: { left: false, right: false },
+    },
+    terminalTabs: { layout: "top", customGroups: null },
+  });
+
+  // Ensure two live tabs for Workspace A, save ungrouped Workspace A, then create
+  // two distinct tabs for Workspace B and save Workspace B with a saved group.
+  let tabsSnap = await serverApi("/api/tabs");
+  assert.ok(tabsSnap.data.organization, "scoped server should advertise workspace organization context");
+  while (tabsSnap.data.tabs.length < 2) {
+    await serverApi("/api/tabs", {
+      method: "POST",
+      body: { title: `Journal A Tab ${tabsSnap.data.tabs.length + 1}`, cwd: join(tempRoot, "other-cwd") },
+    });
+    tabsSnap = await serverApi("/api/tabs");
+  }
+  const [aTab1, aTab2] = tabsSnap.data.tabs;
+  const orgA = tabsSnap.data.organization;
+  const savedA = await serverApi("/api/workspaces", {
+    method: "POST",
+    body: {
+      name: "Journal Workspace A",
+      overwrite: true,
+      boot: orgA.boot,
+      catalogId: orgA.catalogId,
+      workspaceId: orgA.workspaceId,
+      activationGeneration: orgA.activationGeneration,
+      groups: [],
+      activeTabId: aTab1.id,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+    },
+  });
+  const wsAId = savedA.data.workspace.id;
+
+  // Create two distinct tabs for Workspace B and close A's tabs so A and B have disjoint tab IDs.
+  const bCreated1 = await serverApi("/api/tabs", {
+    method: "POST",
+    body: { title: "Journal B Tab 1", cwd: tempRoot },
+  });
+  const bCreated2 = await serverApi("/api/tabs", {
+    method: "POST",
+    body: { title: "Journal B Tab 2", cwd: join(tempRoot, "other-cwd") },
+  });
+  await serverApi("/api/tabs/close", {
+    method: "POST",
+    body: { tabIds: [aTab1.id, aTab2.id] },
+  });
+  const bSeedSnap = await serverApi("/api/tabs");
+  const orgBSeed = bSeedSnap.data.organization;
+  const savedB = await serverApi("/api/workspaces", {
+    method: "POST",
+    body: {
+      name: "Journal Workspace B",
+      overwrite: true,
+      boot: orgBSeed.boot,
+      catalogId: orgBSeed.catalogId,
+      workspaceId: orgBSeed.workspaceId,
+      activationGeneration: orgBSeed.activationGeneration,
+      groups: [{ title: "Beta Saved Group", tabIds: [bCreated1.data.tab.id, bCreated2.data.tab.id] }],
+      activeTabId: bCreated1.data.tab.id,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+    },
+  });
+  const wsBId = savedB.data.workspace.id;
+  assert.ok(wsBId, "workspace B should be saved");
+
+  const beforeLoadA = await serverApi("/api/tabs");
+  await serverApi(`/api/workspaces/${encodeURIComponent(wsAId)}/load`, {
+    method: "POST",
+    body: {
+      boot: beforeLoadA.data.organization.boot,
+      catalogId: beforeLoadA.data.organization.catalogId,
+      workspaceId: beforeLoadA.data.organization.workspaceId,
+      activationGeneration: beforeLoadA.data.organization.activationGeneration,
+      groups: [],
+      activeTabId: beforeLoadA.data.tabs[0]?.id || null,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: beforeLoadA.data.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+      targetRevisionId: savedA.data.workspace.revisionId,
+    },
+  });
+  const loadedASnap = await serverApi("/api/tabs");
+  const [liveATab1, liveATab2] = loadedASnap.data.tabs;
+  assert.ok(liveATab1 && liveATab2, "workspace A should have two live ungrouped tabs");
+
+  // Open same browser context on workspace A with layout PUTs blocked.
+  const context = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  const page = await context.newPage();
+  let allowLayoutWrites = false;
+  let blockedLayoutWrites = 0;
+  const submittedCustomGroupsPuts = [];
+  const allLayoutPutBodies = [];
+  await page.route("**/api/interface-preferences", async (route) => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      const payload = request.postDataJSON();
+      if (payload?.layout) {
+        if (!allowLayoutWrites) {
+          blockedLayoutWrites += 1;
+          await route.abort("failed");
+          return;
+        }
+        allLayoutPutBodies.push(payload);
+        if (Object.hasOwn(payload.layout.terminalTabs || {}, "customGroups")) {
+          submittedCustomGroupsPuts.push(payload.layout.terminalTabs.customGroups);
+        }
+      }
+    }
+    await route.continue();
+  });
+
+  const initialPrefsDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const initialTabsDone = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await page.goto(baseURL);
+  await Promise.all([initialPrefsDone, initialTabsDone]);
+  await suppressUnrelatedUpdateNotification(page);
+  await expect(page.locator("#sidePanel")).toBeVisible();
+
+  // While PUTs are blocked on A, create a custom group on A AND change a sibling preference (terminalTabs.layout -> "left").
+  const firstTab = page.locator(`[data-tab-id="${liveATab1.id}"]`).first();
+  const secondTab = page.locator(`[data-tab-id="${liveATab2.id}"]`).first();
+  await expect(firstTab).toBeVisible();
+  await expect(secondTab).toBeVisible();
+  await secondTab.dragTo(firstTab);
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await setTerminalLayout(page, "left");
+  await expect.poll(() => blockedLayoutWrites).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage)
+    .filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:"))
+    .map((key) => JSON.parse(localStorage.getItem(key) || "null"))
+    .some((record) => record?.field === "terminalTabs" && record?.subfield === "customGroups"))).toBe(true);
+
+  // Switch to Workspace B in the SAME browser while layout PUTs remain blocked.
+  await page.locator("#commandPaletteButton").click();
+  const paletteInput = page.locator("#commandPaletteInput");
+  await expect(paletteInput).toBeVisible();
+  await paletteInput.fill("Workspace: Load");
+  const loadPaletteItem = page.locator("#commandPaletteList button", { hasText: /Workspace: Load/ }).first();
+  await expect(loadPaletteItem).toBeVisible();
+  await loadPaletteItem.click();
+  await expect(page.locator("#workspaceLoadDialog")).toBeVisible();
+  const loadBButton = page.locator("#workspaceLoadDialogList").getByRole("button", { name: "Load workspace Journal Workspace B" });
+  await expect(loadBButton).toBeVisible();
+  await loadBButton.click();
+  await expect(page.locator("#workspaceReplaceDialog")).toBeVisible();
+  const loadBResponse = page.waitForResponse((response) => response.url().includes(`/api/workspaces/${encodeURIComponent(wsBId)}/load`) && response.request().method() === "POST");
+  await page.locator("#workspaceReplaceSwitchButton").click();
+  const loadBResult = await loadBResponse;
+  expect(loadBResult.status()).toBe(200);
+
+  const bTabsSnap = await serverApi("/api/tabs");
+  const orgB = bTabsSnap.data.organization;
+  const bActivationKey = activationKeyFor(orgB);
+  const [bTab1, bTab2] = bTabsSnap.data.tabs;
+  assert.ok(bTab1 && bTab2, "workspace B should restore both grouped tabs");
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await expect(page.locator(".terminal-tab-custom-group")).toContainText("Beta Saved Group");
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null")?.activationKey || "", layoutKeys.terminalGroups)).toBe(bActivationKey);
+
+  // Keep layout PUTs blocked and reload!
+  const reloadPrefsDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const reloadTabsDone = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await page.reload();
+  await Promise.all([reloadPrefsDone, reloadTabsDone]);
+  await suppressUnrelatedUpdateNotification(page);
+
+  // B's saved group MUST survive reload (never overwritten by A's older pending journal).
+  await expect(page.locator(`[data-tab-id="${bTab1.id}"]`).first()).toBeAttached();
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await expect(page.locator(".terminal-tab-custom-group")).toContainText("Beta Saved Group");
+  const storedAfterReload = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups);
+  expect(storedAfterReload?.activationKey).toBe(bActivationKey);
+  expect(storedAfterReload?.groups?.length).toBe(1);
+  expect(storedAfterReload?.groups?.[0]?.title).toBe("Beta Saved Group");
+  expect(storedAfterReload?.groups?.[0]?.tabIds).toEqual([bTab1.id, bTab2.id]);
+
+  // Now unblock PUTs and reconcile: sibling terminalTabs.layout MUST sync,
+  // while A's customGroups MUST NOT be submitted as B and no activationKey/provenance leaks.
+  allowLayoutWrites = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.layout.terminalTabs.layout).toBe("left");
+  expect(submittedCustomGroupsPuts).toEqual([]);
+  for (const putBody of allLayoutPutBodies) {
+    assert.equal(JSON.stringify(putBody).includes("activationKey"), false, "activationKey must stay off the wire");
+    assert.equal(JSON.stringify(putBody).includes("provenance"), false, "provenance must stay off the wire");
+  }
+  const serverPrefsAfterB = (await serverApi("/api/interface-preferences")).data.layout;
+  assert.equal(serverPrefsAfterB.terminalTabs?.customGroups ?? null, null, "A's failed customGroups write must never be submitted as B");
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+
+  // Seed a stale pre-fix journal WITHOUT provenance alongside B's cached activationKey,
+  // reload with PUTs blocked, and verify it also cannot erase B's saved group or submit A as B.
+  allowLayoutWrites = false;
+  await page.evaluate(({ tabIds }) => {
+    localStorage.setItem("pi-webui-ui-layout-pending-v4:stale-unscoped:1:1", JSON.stringify({
+      version: 4,
+      field: "terminalTabs",
+      subfield: "customGroups",
+      value: {
+        version: 1,
+        groups: [{ id: "stale-a-group", title: "Stale Unscoped A", tabIds }],
+      },
+      updatedAt: Date.now() + 5_000,
+    }));
+  }, { tabIds: [liveATab1.id, liveATab2.id] });
+  const staleReloadPrefs = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const staleReloadTabs = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await page.reload();
+  await Promise.all([staleReloadPrefs, staleReloadTabs]);
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await expect(page.locator(".terminal-tab-custom-group")).toContainText("Beta Saved Group");
+  allowLayoutWrites = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(submittedCustomGroupsPuts).toEqual([]);
+
+  // Legitimate same-context retry across reload: add a 3rd tab on B and drag it into B's
+  // custom group while PUTs are blocked, reload on the SAME B activation, then unblock PUTs
+  // and verify B's 3-tab edit survives reload and syncs cleanly with keys kept off the wire.
+  const bTab3Res = await serverApi("/api/tabs", {
+    method: "POST",
+    body: { title: "Journal B Tab 3", cwd: join(tempRoot, "other-cwd") },
+  });
+  const bTab3 = bTab3Res.data.tab;
+  const bTab3ReloadTabs = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await page.reload();
+  await bTab3ReloadTabs;
+  await suppressUnrelatedUpdateNotification(page);
+  allowLayoutWrites = false;
+  const bTab3Locator = page.locator(`[data-tab-id="${bTab3.id}"]`).first();
+  await expect(bTab3Locator).toBeVisible();
+  const blockedBeforeSameCtx = blockedLayoutWrites;
+  await bTab3Locator.dragTo(page.locator(".terminal-tab-custom-group").first());
+  await expect.poll(() => blockedLayoutWrites).toBeGreaterThan(blockedBeforeSameCtx);
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null")?.groups?.[0]?.tabIds || [], layoutKeys.terminalGroups))
+    .toEqual([bTab1.id, bTab2.id, bTab3.id]);
+  const expectedSameCtxGroups = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups);
+  expect(expectedSameCtxGroups?.activationKey).toBe(bActivationKey);
+
+  const sameCtxReloadPrefs = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const sameCtxReloadTabs = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await page.reload();
+  await Promise.all([sameCtxReloadPrefs, sameCtxReloadTabs]);
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await expect(page.locator(".terminal-tab-custom-group")).toContainText("Beta Saved Group");
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null")?.groups?.[0]?.tabIds || [], layoutKeys.terminalGroups))
+    .toEqual([bTab1.id, bTab2.id, bTab3.id]);
+  allowLayoutWrites = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.layout.terminalTabs.customGroups).toEqual({
+    version: 1,
+    groups: expectedSameCtxGroups.groups,
+  });
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  for (const putBody of allLayoutPutBodies) {
+    assert.equal(JSON.stringify(putBody).includes("activationKey"), false, "activationKey must stay off the wire on same-context retry");
+    assert.equal(JSON.stringify(putBody).includes("provenance"), false, "provenance must stay off the wire on same-context retry");
+  }
+
+  await context.close();
+});
