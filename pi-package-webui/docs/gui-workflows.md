@@ -316,7 +316,8 @@ These routes come from project guides, GUI controls and test definitions. Some r
 - Open a file’s menu and choose the local default editor for an unsupported format.
 - Edit a file, open another and decline replacement to keep the original edits.
 - Switch threads while editing and return to save the correct thread’s buffer.
-- Select text, scroll the editor, visit Settings and return to the saved position.
+- In Compact, scroll and select text, open Settings and click Inspector to return to the same position.
+- In Source, press Ctrl/Cmd+F, type a query and press Escape on the first match to edit it.
 - Search Source with Ctrl/Cmd+F and advance to the next visible match.
 - Correct a failed search and press Escape to resume editing the selected match.
 - Select text in Source or Preview, add a comment and send the selection to Pi.
@@ -610,6 +611,7 @@ These routes come from project guides, GUI controls and test definitions. Some r
 | Files · Interrupt a preview, correct the edit and verify disk contents before and after Save | PASS |
 | Files · Open a file in a narrow window and use More without triggering Send | FIXED |
 | Files · Find text without the comment bar covering the match | FIXED |
+| Files · Press Escape on the first search match and replace it without pressing Enter or saving (automated Chromium) | PASS |
 | Files · Narrow and widen the window while preserving the viewer width and accurate resize limits | FIXED |
 | Files · Keep selection and scroll position across Settings and thread switches (automated Chromium) | FIXED |
 

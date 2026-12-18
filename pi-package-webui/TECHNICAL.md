@@ -365,7 +365,7 @@ The Files panel opens UTF-8 text in Source mode, renders Markdown in Preview mod
 
 In Compact with one conversation open, the viewer moves below the chat when there is too little room beside it. Your unsent message stays in place. When the panes sit side by side, drag the divider or focus it and use the arrow keys to resize the viewer. If the window, sidebar or Inspector limits the width, trying to widen the viewer past that limit preserves your saved width for when space returns.
 
-Focus Source and press `Ctrl/Cmd+F` to search the file. Enter moves to the next match. Searching keeps the matching line visible without opening the selection comment bar. To comment on text, close search with Escape, select text in the editor, add your comment, and choose **Send**.
+In Source, press `Ctrl/Cmd+F` and type your search. Once the first match is highlighted, press `Escape` to edit it directly. Use `Enter` to move to the next match. Searching keeps the matching line visible without opening the selection comment bar. To comment on text, close search with Escape, select text in the editor, add your comment, and choose **Send**.
 
 Text and image reads remain scoped to the active tab's working directory and its existing path-confinement checks. The viewer limits each file to 2 MiB. Image previews cannot be edited, searched as text, or sent as text selections. Git-originated image opens still begin in Changes mode when a bounded Git snapshot is available, with Preview available alongside it.
 
