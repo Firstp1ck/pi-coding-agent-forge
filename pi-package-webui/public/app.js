@@ -1586,6 +1586,7 @@ let browserContextObservationSeq = 0;
 let browserOnlineObservationSeq = 0;
 let retryServerConnectionSerial = 0;
 let webuiVersionRefreshBootSeq = 0;
+let initialTabsSelectionConsumed = false;
 let initialTabsLoadSucceeded = false;
 let initialStartupFailure = null;
 let initialStartupCatalogPromise = null;
@@ -11545,7 +11546,8 @@ function sanitizeInitialStartupFailureMessage(error) {
 }
 
 function renderServerOfflinePanel() {
-  const startupFailureMode = !backendOffline && !initialTabsLoadSucceeded && Boolean(initialStartupFailure);
+  const startupReady = Boolean(startupViewReady && initialTabsLoadSucceeded);
+  const startupFailureMode = !backendOffline && !startupReady && Boolean(initialStartupFailure);
   if (elements.serverOfflineKicker) {
     elements.serverOfflineKicker.textContent = startupFailureMode ? "Startup failed" : "Backend unavailable";
   }
@@ -11580,7 +11582,8 @@ function renderServerOfflinePanel() {
 }
 
 function syncServerOfflinePanelVisibility() {
-  const showPanel = !serverRestartInProgress && (backendOffline || (!initialTabsLoadSucceeded && Boolean(initialStartupFailure)));
+  const startupReady = Boolean(startupViewReady && initialTabsLoadSucceeded);
+  const showPanel = !serverRestartInProgress && (backendOffline || (!startupReady && Boolean(initialStartupFailure)));
   if (typeof document !== "undefined" && document.body?.classList) {
     document.body.classList.toggle("server-offline", showPanel);
   }
@@ -11589,14 +11592,14 @@ function syncServerOfflinePanelVisibility() {
     if (elements.serverOfflinePanel.dataset) {
       elements.serverOfflinePanel.dataset.mode = backendOffline
         ? "offline"
-        : (!initialTabsLoadSucceeded && initialStartupFailure ? "startup-failure" : "");
+        : (!startupReady && initialStartupFailure ? "startup-failure" : "");
     }
   }
   renderServerOfflinePanel();
 }
 
 function setInitialStartupFailure(error) {
-  if (!error || initialTabsLoadSucceeded) {
+  if (!error || (startupViewReady && initialTabsLoadSucceeded)) {
     if (!initialStartupFailure) return;
     initialStartupFailure = null;
     if (elements.retryServerConnectionButton) elements.retryServerConnectionButton.disabled = false;
@@ -24736,7 +24739,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
       || layoutActiveTabId
       || ((activeTabId && tabs.some((tab) => tab.id === activeTabId)) ? activeTabId : (tabs[0]?.id || null));
     setActiveTabId(nextActive, { remember: true });
-    if (!nextActive && !draftConversations.activeId) draftConversations.ensureBlank();
+    if (!nextActive && !draftConversations.activeId && startupViewReady) draftConversations.ensureBlank();
     if (startupViewReady) {
       resetActiveTabUi({ deferTranscriptRestore: true });
       restoreActiveDraft();
@@ -25880,7 +25883,7 @@ async function loadTabsForInitialize() {
         initialStartupCatalogPromise = null;
         loadedTabs = await initialPromise;
       } else {
-        loadedTabs = await refreshTabsDuringStartup({ selectStored: !initialTabsLoadSucceeded });
+        loadedTabs = await refreshTabsDuringStartup({ selectStored: !initialTabsSelectionConsumed });
       }
       const appliedFresh = tabsAuthoritativeApplyCount > applyBefore;
       const currentAppliedBoot = workspaceOrganizationContext?.boot || historyBoot || "";
@@ -25889,18 +25892,18 @@ async function loadTabsForInitialize() {
         : (observedExternalBootDuringStartup
           || (Boolean(serverBootIdentity) && Boolean(bootBefore) && serverBootIdentity !== bootBefore)
           || (Boolean(serverBootIdentity) && Boolean(currentAppliedBoot) && currentAppliedBoot !== serverBootIdentity));
+      if (appliedFresh && !initialTabsSelectionConsumed) {
+        // The first authoritative load consumed one-time ?tab=/reloadView/stored selection;
+        // do not replay it on follow-up boot fetches or later retries, while keeping
+        // initialTabsLoadSucceeded false until initializeTabs establishes UI ownership.
+        initialTabsSelectionConsumed = true;
+      }
       if (appliedFresh && !bootMovedDuringLoad) {
-        initialTabsLoadSucceeded = true;
         pendingExternalBootReconcile = false;
         return loadedTabs;
       }
       if (!bootMovedDuringLoad) {
         throw new Error("Server tab catalog was superseded before startup completed.");
-      }
-      if (appliedFresh && !initialTabsLoadSucceeded) {
-        // The first authoritative load succeeded before a newer boot arrived; do not replay
-        // initial URL/reloadView selection on the follow-up boot fetch.
-        initialTabsLoadSucceeded = true;
       }
     }
     throw new Error("Server restarted repeatedly during tab initialization.");
@@ -25920,7 +25923,6 @@ async function initializeTabs() {
   let startupSucceeded = false;
   try {
     const loadedTabs = await loadTabsForInitialize();
-    startupSucceeded = true;
     // Durable groups can arrive before the initial tab catalog. Rehydrate them
     // after tabs load so valid memberships are not filtered against an empty set,
     // unless workspaceLayout already installed authoritative groups for this activation.
@@ -25940,6 +25942,8 @@ async function initializeTabs() {
     if (!activeTabId && !draftConversations.activeId) draftConversations.ensureBlank();
     resetActiveTabUi({ preserveFileTree: isCurrentProjectTarget(previousProject) });
     startupViewReady = true;
+    initialTabsLoadSucceeded = true;
+    startupSucceeded = true;
     renderTabs();
     restoreActiveDraft();
     if (typeof syncComposerInputOwnership === "function") syncComposerInputOwnership();
@@ -25970,7 +25974,7 @@ async function initializeTabs() {
     refreshSamplingParametersForTabContext(tabContext);
     await refreshThemeCatalog(tabContext).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
   } catch (error) {
-    if (!startupSucceeded && !initialTabsLoadSucceeded) {
+    if (!startupSucceeded && !(startupViewReady && initialTabsLoadSucceeded)) {
       if (typeof setInitialStartupFailure === "function") setInitialStartupFailure(error);
       if (typeof syncComposerInputOwnership === "function") syncComposerInputOwnership();
     }
@@ -53888,7 +53892,7 @@ async function reconcileForegroundState(reason = "resume") {
     renderMobilePhoneExperience();
     pendingExternalBootReconcile = false;
 
-    if (!initialTabsLoadSucceeded) {
+    if (!(startupViewReady && initialTabsLoadSucceeded)) {
       await recoverFailedInitialStartupFromForeground(reason, wasAway);
       return;
     }
@@ -53955,7 +53959,7 @@ async function reconcileForegroundState(reason = "resume") {
     if (foregroundReconcileInFlight === run) foregroundReconcileInFlight = null;
     const queuedReason = pendingForegroundReconcileReason;
     pendingForegroundReconcileReason = null;
-    if (queuedReason && document.visibilityState !== "hidden" && (foregroundTranscriptCatchUpRequired || pendingExternalBootReconcile || !initialTabsLoadSucceeded)) {
+    if (queuedReason && document.visibilityState !== "hidden" && (foregroundTranscriptCatchUpRequired || pendingExternalBootReconcile || !(startupViewReady && initialTabsLoadSucceeded))) {
       scheduleForegroundReconcile(queuedReason, 0);
     }
   }
@@ -53971,6 +53975,7 @@ function noteRecentFullRefresh() {
 
 function scheduleForegroundReconcile(reason = "resume", delay = FOREGROUND_RECONCILE_DELAY_MS) {
   if ((reason === "event stream reconnect" || reason === "page show")
+    && startupViewReady
     && initialTabsLoadSucceeded
     && !pendingExternalBootReconcile
     && performance.now() < recentFullRefreshFreshUntil
@@ -54081,7 +54086,7 @@ function reconcileAfterExternalBootChange() {
   if (externalBootReconcileInFlight || !pendingExternalBootReconcile) return;
   pendingExternalBootReconcile = false;
   externalBootReconcileInFlight = true;
-  const task = !initialTabsLoadSucceeded
+  const task = !(startupViewReady && initialTabsLoadSucceeded)
     ? initializeTabs()
     : refreshTabs({ selectStored: false }).then(() => {
       if (activeTabId) {

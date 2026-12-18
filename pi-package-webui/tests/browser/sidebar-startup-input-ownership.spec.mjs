@@ -101,7 +101,6 @@ test("held initial GET /api/tabs blocks unowned text and attachments, restores ?
             return;
           }
           if (holdReconnectTabs) {
-            holdReconnectTabs = false;
             sawReconnectTabs();
             await reconnectTabsGate;
             await route.continue().catch(() => {});
@@ -140,17 +139,35 @@ test("held initial GET /api/tabs blocks unowned text and attachments, restores ?
           // After initial ownership is established, later reconnect keeps composer editable and keeps edits.
           const liveEdit = `edited ${mode.label} text preserved through reconnect`;
           await page.locator("#promptInput").fill(liveEdit);
+          await expect(page.locator("#promptInput")).toBeFocused();
           holdReconnectTabs = true;
+          const reconnectMarkerTitle = `Reconnect marker ${mode.label}`;
+          const reconnectCreated = await apiJson(server.desktopOrigin, "/api/tabs", {
+            method: "POST",
+            body: { cwd: server.project, title: reconnectMarkerTitle },
+          });
+          const reconnectTab = reconnectCreated.tab;
+          expect(reconnectTab?.id).toBeTruthy();
+
           await page.evaluate(() => window.dispatchEvent(new Event("online")));
           await reconnectTabsSeen;
 
           await expectComposerOwned(page);
           await expect(page.locator("#promptInput")).toHaveValue(liveEdit);
+          await expect(page.locator("#promptInput")).toBeFocused();
+          await expect(page.locator(`#tabBar [data-tab-id="${reconnectTab.id}"]`)).toHaveCount(0);
 
+          holdReconnectTabs = false;
           releaseReconnectTabs();
+          await expect(page.locator(`#tabBar [data-tab-id="${reconnectTab.id}"]`)).toHaveCount(1);
+          await expect(page.locator(`#tabBar [data-tab-id="${reconnectTab.id}"]`)).toContainText(reconnectMarkerTitle);
           await expectComposerOwned(page);
+          await expect(page.locator("#composer")).toHaveAttribute("data-startup-ownership", "ready");
           await expect(page.locator("#promptInput")).toHaveValue(liveEdit);
+          await expect(page.locator(`#tabBar [data-tab-id="${tab2.id}"] .terminal-tab-button`)).toHaveAttribute("aria-selected", "true");
+          await expect(page.locator("#promptInput")).toBeFocused();
         } finally {
+          holdReconnectTabs = false;
           releaseInitialTabs?.();
           releaseReconnectTabs?.();
           await page.close();
