@@ -1,70 +1,133 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "./returning-browser-fixture.mjs";
+import { expect, test as base } from "./returning-browser-fixture.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const serverScript = join(root, "bin", "pi-webui.mjs");
 const fakePi = join(root, "tests", "fixtures", "fake-pi.mjs");
 const storageKey = "pi-webui-composer-action-order-v1";
 const layoutStorageKey = "pi-webui-composer-action-layout-v2";
+const isWindows = process.platform === "win32";
 
 async function freePort() {
   const server = createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
   const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
+  await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   return port;
 }
 
-let child;
-let baseURL;
-let tempRoot;
-let output = "";
-
-test.beforeAll(async () => {
-  const port = await freePort();
-  tempRoot = await mkdtemp(join(tmpdir(), "pi-webui-composer-action-order-"));
-  baseURL = `http://127.0.0.1:${port}`;
-  child = spawn(process.execPath, [serverScript, "--cwd", tempRoot, "--host", "127.0.0.1", "--port", String(port), "--pi", fakePi], {
-    stdio: ["ignore", "pipe", "pipe"],
-    env: {
-      ...process.env,
-      PI_WEBUI_RPC_SUPERVISOR: "0",
-      PI_CODING_AGENT_DIR: join(tempRoot, "agent"),
-      PI_WEBUI_SETTINGS_FILE: join(tempRoot, "settings.json"),
-    },
+function killWindowsTree(pid) {
+  return new Promise((resolve) => {
+    execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: 10_000 }, () => resolve());
   });
-  child.stdout.on("data", (chunk) => { output += String(chunk); });
-  child.stderr.on("data", (chunk) => { output += String(chunk); });
-  for (let attempt = 0; attempt < 80; attempt += 1) {
-    if (child.exitCode !== null) break;
-    try {
-      const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) });
-      if (response.ok) return;
-    } catch {
-      // Wait for the real server and fake Pi fixture to start.
-    }
-    await delay(100);
+}
+
+async function stopServer(child) {
+  if (!child?.pid) return;
+  const exited = child.exitCode !== null || child.signalCode !== null
+    ? Promise.resolve()
+    : new Promise((resolve) => child.once("exit", resolve));
+  if (isWindows) {
+    await killWindowsTree(child.pid);
+    await Promise.race([exited, delay(3_000)]);
+    return;
   }
-  throw new Error(`Pi Web UI did not start:\n${output}`);
+  const signalGroup = (signal) => {
+    try {
+      process.kill(-child.pid, signal);
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  };
+  let timer;
+  try {
+    signalGroup("SIGTERM");
+    await Promise.race([exited, new Promise((resolve) => { timer = setTimeout(resolve, 3_000); })]);
+  } finally {
+    clearTimeout(timer);
+    // Fake-Pi descendants may outlive the HTTP server's exit event.
+    signalGroup("SIGKILL");
+    await Promise.race([exited, delay(1_000)]);
+  }
+}
+
+async function startServer() {
+  const port = await freePort();
+  const tempRoot = await mkdtemp(join(tmpdir(), "pi-webui-composer-action-order-"));
+  const baseURL = `http://127.0.0.1:${port}`;
+  let output = "";
+  let spawnError;
+  let child;
+  try {
+    child = spawn(process.execPath, [serverScript, "--cwd", tempRoot, "--host", "127.0.0.1", "--port", String(port), "--pi", fakePi], {
+      detached: !isWindows,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        PI_WEBUI_RPC_SUPERVISOR: "0",
+        PI_CODING_AGENT_DIR: join(tempRoot, "agent"),
+        PI_WEBUI_SETTINGS_FILE: join(tempRoot, "settings.json"),
+      },
+    });
+    child.on("error", (error) => { spawnError = error; });
+    child.stdout.on("data", (chunk) => { output = (output + String(chunk)).slice(-32_000); });
+    child.stderr.on("data", (chunk) => { output = (output + String(chunk)).slice(-32_000); });
+    for (let attempt = 0; attempt < 80 && child.exitCode === null && !spawnError; attempt += 1) {
+      try {
+        const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) });
+        if (response.ok) return { child, baseURL, tempRoot };
+      } catch {
+        // Wait for the real server and fake Pi fixture to start.
+      }
+      await delay(100);
+    }
+    throw new Error(`Pi Web UI did not start:\n${spawnError?.message || output}`);
+  } catch (error) {
+    try {
+      await stopServer(child);
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+    throw error;
+  }
+}
+
+const test = base.extend({
+  serverURL: async ({}, use) => {
+    const instance = await startServer();
+    try {
+      await use(instance.baseURL);
+    } finally {
+      try {
+        await stopServer(instance.child);
+      } finally {
+        await rm(instance.tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      }
+    }
+  },
+  context: async ({ serverURL, context }, use) => {
+    // Keep each isolated server alive until its browser context finishes closing
+    // so debounced layout writes never cross into another test's settings file.
+    void serverURL;
+    await use(context);
+  },
 });
 
-test.afterAll(async () => {
-  child?.kill("SIGTERM");
-  if (child) await new Promise((resolve) => child.once("exit", resolve));
-  await rm(tempRoot, { recursive: true, force: true });
-});
-
-test.beforeEach(async () => {
-  const currentResponse = await fetch(`${baseURL}/api/interface-preferences`);
+test.beforeEach(async ({ serverURL }) => {
+  const currentResponse = await fetch(`${serverURL}/api/interface-preferences`, { signal: AbortSignal.timeout(5_000) });
   const current = await currentResponse.json();
   expect(currentResponse.ok).toBe(true);
-  const resetResponse = await fetch(`${baseURL}/api/interface-preferences`, {
+  const resetResponse = await fetch(`${serverURL}/api/interface-preferences`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -72,8 +135,10 @@ test.beforeEach(async () => {
       layout: { version: 3, composerActions: null },
       expectedLayoutRevision: current.data.layoutRevision,
     }),
+    signal: AbortSignal.timeout(5_000),
   });
-  expect(resetResponse.ok).toBe(true);
+  const resetBody = await resetResponse.text();
+  expect(resetResponse.ok, `PUT /api/interface-preferences failed (${resetResponse.status}): ${resetBody}`).toBe(true);
 });
 
 async function storedOrder(page) {
@@ -106,9 +171,9 @@ async function resizeControlDeckBy(handle, key, count) {
   }
 }
 
-test("composer actions persist pointer and keyboard grid reordering", async ({ page }) => {
+test("composer actions persist pointer and keyboard grid reordering", async ({ page, serverURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(baseURL);
+  await page.goto(serverURL);
   await expect(page.locator("body")).toHaveClass(/composer-action-grid-enabled/);
 
   const send = page.locator('[data-composer-action-id="send"]');
@@ -195,9 +260,9 @@ test("composer actions persist pointer and keyboard grid reordering", async ({ p
   }).toBe(true);
 });
 
-test("empty composer grid cells retain their space and accept later drops", async ({ page }) => {
+test("empty composer grid cells retain their space and accept later drops", async ({ page, serverURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(baseURL);
+  await page.goto(serverURL);
 
   const options = page.locator('[data-composer-action-id="options"]');
   const appRunner = page.locator('[data-composer-action-id="app-runner"]');
@@ -270,9 +335,9 @@ test("empty composer grid cells retain their space and accept later drops", asyn
   await expect.poll(async () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null")?.positions?.new, layoutStorageKey)).toBe(middleEmptyCellIndex);
 });
 
-test("narrow composer projection preserves the saved order of adjacent actions", async ({ page }) => {
+test("narrow composer projection preserves the saved order of adjacent actions", async ({ page, serverURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(baseURL);
+  await page.goto(serverURL);
 
   const row = page.locator(".composer-row");
   const options = page.locator('[data-composer-action-id="options"]');
@@ -323,9 +388,9 @@ test("narrow composer projection preserves the saved order of adjacent actions",
   expect(await storedLayout(page)).toEqual(savedWideLayout);
 });
 
-test("sparse composer buttons keep fixed widths and stable columns when the Control Deck width changes", async ({ page }) => {
+test("sparse composer buttons keep fixed widths and stable columns when the Control Deck width changes", async ({ page, serverURL }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(baseURL);
+  await page.goto(serverURL);
 
   const row = page.locator(".composer-row");
   const options = page.locator('[data-composer-action-id="options"]');
