@@ -205,7 +205,7 @@ assert.match(app, /case "webui_cwd_changed":[\s\S]{0,950}scopedModelsRequestRevi
 assert.equal(scopeSensitiveRequestKey("/api/commands", { revision: 3, cwd: "/a" }), "", "other endpoints keep their coalescing");
 assert.equal(scopeSensitiveRequestKey("/api/models-extra", { revision: 3 }), "");
 assert.match(app, /function scopedModelsGetKey\(path, tabId\) \{\s*return scopeSensitiveRequestKey\(path, \{\s*revision: scopedModelsRequestRevision,/);
-assert.match(app, /const requestKey = .*\$\{scopedModelsGetKey\(path, scoped \? tabId : null\)\}`;/, "GET coalescing includes the scope revision and tab cwd");
+assert.match(app, /const requestKey = `\$\{scoped \? `\$\{activeTabGeneration\}:\$\{url\}` : url\}\$\{scopedModelsGetKey\(path, scoped \? tabId : null\)\}\$\{healthScopeSuffix\}`;/, "GET coalescing includes the scope revision and tab cwd");
 
 // Clear selection never saves as "all models"; Use all and Inherit are explicit.
 const cleared = { ...visual, selected: [] };
