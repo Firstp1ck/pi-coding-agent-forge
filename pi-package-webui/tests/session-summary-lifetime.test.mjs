@@ -83,6 +83,26 @@ function extractSummaryBundle() {
   ].join('\n\n');
 }
 
+function extractRealNativeDialogBundle() {
+  const stateStart = app.indexOf('let nativeCommandTabId = null;');
+  const stateEnd = app.indexOf('\nconst settingsResources =', stateStart);
+  assert.ok(stateStart >= 0 && stateEnd > stateStart, 'expected native command dialog state declarations');
+
+  const fnStart = app.indexOf('\nfunction openNativeCommandDialog(');
+  const fnEnd = app.indexOf('\nfunction nativeCommandApi(', fnStart);
+  assert.ok(fnStart >= 0 && fnEnd > fnStart, 'expected native command dialog open/close functions');
+
+  const listenerStart = app.indexOf('elements.nativeCommandDialog.addEventListener("cancel",');
+  const listenerEnd = app.indexOf('\nelements.undoToastButton?.addEventListener(', listenerStart);
+  assert.ok(listenerStart >= 0 && listenerEnd > listenerStart, 'expected native command dialog cancel/close listeners');
+
+  return [
+    app.slice(stateStart, stateEnd),
+    app.slice(fnStart, fnEnd),
+    app.slice(listenerStart, listenerEnd),
+  ].join('\n\n');
+}
+
 function deferred() {
   let resolve, reject;
   const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
@@ -163,6 +183,7 @@ function createSummaryHarness({
   },
   apiHandler,
   confirmHandler,
+  useRealNativeDialog = false,
 } = {}) {
   const sessionContext = createSessionContext();
   if (initialActiveTabId) sessionContext.activate(initialActiveTabId);
@@ -229,8 +250,13 @@ function createSummaryHarness({
       if (selector === '[data-group-key]' && this.groupKey) return { dataset: { groupKey: this.groupKey } };
       return null;
     }
+    querySelector() { return null; }
     showModal() { this.open = true; }
-    close() { this.open = false; }
+    close() {
+      const wasOpen = this.open;
+      this.open = false;
+      if (wasOpen && typeof this.onNativeCloseQueued === 'function') this.onNativeCloseQueued();
+    }
   }
 
   const promptInput = new FakeHTMLElement('textarea');
@@ -248,6 +274,12 @@ function createSummaryHarness({
 
   const openExtraDialogs = new Set();
   const nativeCommandDialog = new FakeHTMLElement('dialog');
+  const queuedNativeCloseEvents = [];
+  if (useRealNativeDialog) {
+    nativeCommandDialog.onNativeCloseQueued = () => {
+      queuedNativeCloseEvents.push(() => nativeCommandDialog.dispatch('close', {}));
+    };
+  }
   const sessionSummaryOverlay = new FakeHTMLElement('div');
   sessionSummaryOverlay.hidden = true;
 
@@ -321,9 +353,13 @@ function createSummaryHarness({
     workspaceOrganizationContext: initialWorkspace ? { ...initialWorkspace } : null,
     serverBootIdentity: initialWorkspace?.boot || '',
     retiredBoots: new Set(),
-    nativeCommandTabId: null,
-    nativeCommandDialogGeneration: 0,
-    nativeSettingsDirty: false,
+    settingsResources: { close() {} },
+    handleNativeSelectorSearchKeydown() {},
+    ...(useRealNativeDialog ? {} : {
+      nativeCommandTabId: null,
+      nativeCommandDialogGeneration: 0,
+      nativeSettingsDirty: false,
+    }),
     nativeCommandBusy: false,
     registerTabScoped,
     activeTabContext(tabId = context.activeTabId) {
@@ -363,29 +399,31 @@ function createSummaryHarness({
     hasAvailableCommand(name, { tabId } = {}) {
       return Boolean(tabId && context.tabs.some((tab) => tab.id === tabId));
     },
-    openNativeCommandDialog({ title, message = '' } = {}) {
-      context.nativeCommandDialogGeneration += 1;
-      const gen = context.nativeCommandDialogGeneration;
-      context.nativeCommandBusy = false;
-      context.nativeCommandTabId ||= context.activeTabId;
-      elements.nativeCommandTitle.textContent = title || 'Pi command';
-      elements.nativeCommandMessage.textContent = message;
-      elements.nativeCommandBody.replaceChildren();
-      elements.nativeCommandError.hidden = true;
-      elements.nativeCommandError.textContent = '';
-      elements.nativeCommandActions.replaceChildren();
-      context.addNativeCommandAction('Cancel', context.closeNativeCommandDialog);
-      if (!elements.nativeCommandDialog.open) elements.nativeCommandDialog.showModal();
-      return gen;
-    },
-    closeNativeCommandDialog({ force = false } = {}) {
-      if (context.nativeCommandBusy && !force) return;
-      context.nativeCommandDialogGeneration += 1;
-      if (elements.nativeCommandDialog.open) elements.nativeCommandDialog.close();
-      context.nativeSettingsDirty = false;
-      context.nativeCommandBusy = false;
-      context.nativeCommandTabId = null;
-    },
+    ...(useRealNativeDialog ? {} : {
+      openNativeCommandDialog({ title, message = '' } = {}) {
+        context.nativeCommandDialogGeneration += 1;
+        const gen = context.nativeCommandDialogGeneration;
+        context.nativeCommandBusy = false;
+        context.nativeCommandTabId ||= context.activeTabId;
+        elements.nativeCommandTitle.textContent = title || 'Pi command';
+        elements.nativeCommandMessage.textContent = message;
+        elements.nativeCommandBody.replaceChildren();
+        elements.nativeCommandError.hidden = true;
+        elements.nativeCommandError.textContent = '';
+        elements.nativeCommandActions.replaceChildren();
+        context.addNativeCommandAction('Cancel', context.closeNativeCommandDialog);
+        if (!elements.nativeCommandDialog.open) elements.nativeCommandDialog.showModal();
+        return gen;
+      },
+      closeNativeCommandDialog({ force = false } = {}) {
+        if (context.nativeCommandBusy && !force) return;
+        context.nativeCommandDialogGeneration += 1;
+        if (elements.nativeCommandDialog.open) elements.nativeCommandDialog.close();
+        context.nativeSettingsDirty = false;
+        context.nativeCommandBusy = false;
+        context.nativeCommandTabId = null;
+      },
+    }),
     setNativeCommandError(msg) {
       elements.nativeCommandError.textContent = msg || '';
       elements.nativeCommandError.hidden = !msg;
@@ -467,15 +505,30 @@ function createSummaryHarness({
     },
   };
 
-  vm.runInNewContext(
-    `${extractSummaryBundle()}\nglobalThis.__summaryInternals = { getByTab: () => sessionSummaryByTab, getGenerationByTab: () => sessionSummaryGenerationByTab };`,
-    context,
-  );
+  const vmSource = [
+    useRealNativeDialog ? extractRealNativeDialogBundle() : '',
+    extractSummaryBundle(),
+    'globalThis.__summaryInternals = { getByTab: () => sessionSummaryByTab, getGenerationByTab: () => sessionSummaryGenerationByTab, getDialogGeneration: () => nativeCommandDialogGeneration };',
+  ].filter(Boolean).join('\n\n');
+  vm.runInNewContext(vmSource, context);
 
   return {
     context,
     sessionSummaryByTab: context.__summaryInternals.getByTab(),
     sessionSummaryGenerationByTab: context.__summaryInternals.getGenerationByTab(),
+    getDialogGeneration: () => context.__summaryInternals.getDialogGeneration(),
+    queuedNativeCloseEvents,
+    async flushQueuedNativeCloseEvents() {
+      const pending = queuedNativeCloseEvents.splice(0);
+      for (const run of pending) await run();
+      return pending.length;
+    },
+    async pressNativeDialogEscape() {
+      let prevented = false;
+      await nativeCommandDialog.dispatch('cancel', { preventDefault() { prevented = true; } });
+      if (!prevented && nativeCommandDialog.open) nativeCommandDialog.close();
+      return prevented;
+    },
     elements,
     document,
     requests,
@@ -1027,4 +1080,121 @@ test('draft selection supports intentional inactive summary and rejects draft AB
   assert.equal(h2.elements.nativeCommandDialog.open, true, 'inactive setup should work while staying on launching draft');
   assert.equal(h2.context.activeTabId, null);
   assert.equal(h2.context.draftConversations.activeId, 'draft-1');
+});
+
+for (const closeVia of ['cancel-button', 'escape', 'native-close']) {
+  test(`immediate summary reopen after ${closeVia} survives queued dialog close event while preferences are in flight`, async () => {
+    let prefsCall = 0;
+    const secondPrefs = deferred();
+    const h = createSummaryHarness({
+      useRealNativeDialog: true,
+      apiHandler: async (req) => {
+        if (req.path === '/api/session-summary/preferences' && req.method === 'GET') {
+          prefsCall += 1;
+          if (prefsCall === 1) return { data: makePrefsPayload({ configured: false }) };
+          if (prefsCall === 2) return secondPrefs.promise;
+        }
+        throw new Error(`Unexpected ${req.method} ${req.path}`);
+      },
+    });
+
+    await h.context.openSessionSummaryForTab('tab-active', { focusReturnKey: 'terminal-tab:tab-active:summary' });
+    assert.equal(h.elements.nativeCommandDialog.open, true);
+    assert.equal(h.elements.nativeCommandTitle.textContent, '/summary-setup');
+
+    if (closeVia === 'cancel-button') {
+      const cancelBtn = h.findAction('Cancel');
+      assert.ok(cancelBtn, 'Cancel action should exist');
+      await cancelBtn.click();
+    } else if (closeVia === 'escape') {
+      await h.pressNativeDialogEscape();
+    } else {
+      h.elements.nativeCommandDialog.close();
+    }
+    assert.equal(h.elements.nativeCommandDialog.open, false);
+    assert.equal(h.queuedNativeCloseEvents.length, 1, 'browser queues one async close event after dialog.close()');
+
+    // Second click starts immediately, before the queued close event from the prior dismissal runs.
+    const secondOpen = h.context.openSessionSummaryForTab('tab-active', { focusReturnKey: 'terminal-tab:tab-active:summary' });
+    await flushMicrotasks();
+    assert.equal(prefsCall, 2, 'second click should start a fresh preferences fetch');
+
+    // Now the queued close event fires while the second preferences request is still in flight.
+    assert.equal(await h.flushQueuedNativeCloseEvents(), 1);
+    secondPrefs.resolve({ data: makePrefsPayload({ configured: false }) });
+    await secondOpen;
+    await flushMicrotasks();
+
+    assert.equal(h.elements.nativeCommandDialog.open, true, `second click after ${closeVia} must reopen setup dialog`);
+    assert.equal(h.elements.nativeCommandTitle.textContent, '/summary-setup');
+    assert.equal(h.context.activeTabId, 'tab-active');
+  });
+}
+
+test('real native dialog close ownership still rejects intervening other dialogs and duplicate summary launches', async () => {
+  // 1. Opening and closing another native dialog while preferences are in flight must invalidate the stale summary launch.
+  for (const dismissOther of ['cancel', 'escape']) {
+    const prefs = deferred();
+    const h = createSummaryHarness({
+      useRealNativeDialog: true,
+      apiHandler: async (req) => {
+        if (req.path === '/api/session-summary/preferences' && req.method === 'GET') return prefs.promise;
+        throw new Error(`Unexpected ${req.method} ${req.path}`);
+      },
+    });
+
+    const staleOpen = h.context.openSessionSummaryForTab('tab-inactive', { focusReturnKey: 'terminal-tab:tab-inactive:summary' });
+    await flushMicrotasks();
+
+    h.context.openNativeCommandDialog({ title: '/model' });
+    assert.equal(h.elements.nativeCommandDialog.open, true);
+    if (dismissOther === 'cancel') {
+      await h.findAction('Cancel').click();
+    } else {
+      await h.pressNativeDialogEscape();
+    }
+    await h.flushQueuedNativeCloseEvents();
+    assert.equal(h.elements.nativeCommandDialog.open, false);
+
+    prefs.resolve({ data: makePrefsPayload({ configured: false }) });
+    await staleOpen;
+    await flushMicrotasks();
+
+    assert.equal(h.elements.nativeCommandDialog.open, false, `intervening /model (${dismissOther}) must still reject stale summary launch`);
+    assert.equal(h.sessionSummaryByTab.has('tab-inactive'), false);
+    assert.equal(h.context.activeTabId, 'tab-active');
+  }
+
+  // 2. Rapid duplicate summary clicks: first launch is superseded; only the second opens for its target.
+  const firstPrefs = deferred();
+  const secondPrefs = deferred();
+  let call = 0;
+  const hDup = createSummaryHarness({
+    useRealNativeDialog: true,
+    apiHandler: async (req) => {
+      if (req.path === '/api/session-summary/preferences' && req.method === 'GET') {
+        call += 1;
+        return call === 1 ? firstPrefs.promise : secondPrefs.promise;
+      }
+      throw new Error(`Unexpected ${req.method} ${req.path}`);
+    },
+  });
+
+  const first = hDup.context.openSessionSummaryForTab('tab-inactive', { focusReturnKey: 'terminal-tab:tab-inactive:summary' });
+  await flushMicrotasks();
+  const second = hDup.context.openSessionSummaryForTab('tab-active', { focusReturnKey: 'terminal-tab:tab-active:summary' });
+  await flushMicrotasks();
+
+  firstPrefs.resolve({ data: makePrefsPayload({ configured: false }) });
+  await first;
+  await flushMicrotasks();
+  assert.equal(hDup.elements.nativeCommandDialog.open, false, 'superseded first click must not open setup');
+  assert.equal(hDup.sessionSummaryByTab.has('tab-inactive'), false);
+
+  secondPrefs.resolve({ data: makePrefsPayload({ configured: false }) });
+  await second;
+  await flushMicrotasks();
+  assert.equal(hDup.elements.nativeCommandDialog.open, true, 'latest click must open setup');
+  assert.equal(hDup.elements.nativeCommandTitle.textContent, '/summary-setup');
+  assert.equal(hDup.context.activeTabId, 'tab-active');
 });
