@@ -363,6 +363,8 @@ The sidebar's **Suggest with AI** button uses the same model and reasoning setti
 
 The Files panel opens UTF-8 text in Source mode, renders Markdown in Preview mode, and displays supported raster images as read-only previews. Image support covers PNG, JPEG, GIF, WebP, and AVIF. SVG, PDF, video, audio, and other binary formats are not rendered in the viewer; use **Open in Default Editor** from the file row instead.
 
+In Compact, the file viewer appears below the conversation when there is too little room beside it. The composer and Inspector remain available, and your unsent message stays in place. With more space, the viewer returns beside the conversation. Its width is limited to keep the composer readable without changing your saved width; the width resize handle is available while the panes are side by side.
+
 Text and image reads remain scoped to the active tab's working directory and its existing path-confinement checks. The viewer limits each file to 2 MiB. Image previews cannot be edited, searched as text, or sent as text selections. Git-originated image opens still begin in Changes mode when a bounded Git snapshot is available, with Preview available alongside it.
 
 ## Optional features

@@ -19158,7 +19158,11 @@ function syncFileViewerWidthForViewport() {
     updateFileViewerResizeHandle();
     return;
   }
-  applyFileViewerWidth(currentFileViewerWidth());
+  // Compact may stack or constrain the pane; its rendered width is not a preference.
+  const width = isFocusedShellRequested() && !document.body.classList.contains("terminal-split-open")
+    ? fileViewerResizeState?.width ?? readStoredFileViewerWidth() ?? FILE_VIEWER_WIDTH_DEFAULT_PX
+    : currentFileViewerWidth();
+  applyFileViewerWidth(width);
 }
 
 let resizablePanelWidthsSyncFrame = null;
@@ -19233,7 +19237,7 @@ function updateFileViewerUi() {
     closeFileViewerSearch({ restoreFocus: false });
     return;
   }
-  if (!isSidePanelOverlayView()) applyFileViewerWidth(currentFileViewerWidth());
+  syncFileViewerWidthForViewport();
   const viewer = projectFiles.viewer;
   captureFileViewerEditorContinuity(viewer);
   const isMarkdown = viewer.language === "markdown";
