@@ -1342,6 +1342,7 @@ let gitChangesRequestSerial = 0;
 const gitChangesUntrackedContentRequests = new Set();
 let nativeCommandTabId = null;
 let nativeCommandDialogGeneration = 0;
+let nativeCommandDialogOpenGeneration = 0;
 let nativeSettingsDirty = false;
 const settingsResources = createSettingsResourceController({
   read: async (kind, selection, target) => (await api(`/api/${kind}?${nativeResourceSelectionQuery(selection)}`, { tabId: target.tabId })).data,
@@ -48409,6 +48410,7 @@ function isSessionSummaryLaunchContextCurrent(launchContext) {
 }
 
 function captureSessionSummaryLaunch(tabId, { target = null, allowInactive = false, bumpRequestSerial = true } = {}) {
+  if (typeof finalizeClosedNativeCommandDialog === "function") finalizeClosedNativeCommandDialog();
   if (bumpRequestSerial) sessionSummaryOpenRequestSerial += 1;
   const resolvedTarget = target || projectTargetFromContext(activeTabContext(tabId));
   return {
@@ -48695,8 +48697,21 @@ function openNativeCommandDialog({ title, message = "", searchPlaceholder = "" }
   elements.nativeCommandActions.replaceChildren();
   addNativeCommandAction("Cancel", closeNativeCommandDialog);
   if (!elements.nativeCommandDialog.open) elements.nativeCommandDialog.showModal();
+  nativeCommandDialogOpenGeneration = elements.nativeCommandDialog.open ? dialogGeneration : 0;
   if (searchPlaceholder) queueMicrotask(() => elements.nativeCommandSearch.focus());
   return dialogGeneration;
+}
+
+function finalizeClosedNativeCommandDialog() {
+  if (elements.nativeCommandDialog?.open || !nativeCommandDialogOpenGeneration) return false;
+  nativeCommandDialogOpenGeneration = 0;
+  settingsResources.close();
+  nativeCommandDialogGeneration += 1;
+  if (elements.nativeCommandSearch) elements.nativeCommandSearch.oninput = null;
+  nativeSettingsDirty = false;
+  nativeCommandBusy = false;
+  nativeCommandTabId = null;
+  return true;
 }
 
 function closeNativeCommandDialog({ force = false } = {}) {
@@ -48716,8 +48731,10 @@ function closeNativeCommandDialog({ force = false } = {}) {
     });
     return;
   }
+  const hadOpenDialog = Boolean(nativeCommandDialogOpenGeneration || elements.nativeCommandDialog.open);
+  nativeCommandDialogOpenGeneration = 0;
   settingsResources.close();
-  nativeCommandDialogGeneration += 1;
+  if (hadOpenDialog) nativeCommandDialogGeneration += 1;
   if (elements.nativeCommandDialog.open) elements.nativeCommandDialog.close();
   elements.nativeCommandSearch.oninput = null;
   nativeSettingsDirty = false;
@@ -57256,12 +57273,8 @@ elements.gitPrDialog?.addEventListener("close", () => {
   if (activeGitPrDialogResolve) resolveGitPrDialog(null);
 });
 elements.nativeCommandDialog.addEventListener("cancel", (event) => {
-  if (nativeCommandBusy) {
-    event.preventDefault();
-    return;
-  }
-  if (!nativeSettingsDirty) return;
   event.preventDefault();
+  if (nativeCommandBusy) return;
   closeNativeCommandDialog();
 });
 // The dialog form uses method="dialog"; without this, Enter inside the filter box (or any
@@ -57272,13 +57285,7 @@ elements.nativeCommandDialog.querySelector("form")?.addEventListener("submit", (
 });
 elements.nativeCommandSearch.addEventListener("keydown", handleNativeSelectorSearchKeydown);
 elements.nativeCommandDialog.addEventListener("close", () => {
-  if (elements.nativeCommandDialog.open) return;
-  settingsResources.close();
-  nativeCommandDialogGeneration += 1;
-  elements.nativeCommandSearch.oninput = null;
-  nativeSettingsDirty = false;
-  nativeCommandBusy = false;
-  nativeCommandTabId = null;
+  finalizeClosedNativeCommandDialog();
 });
 elements.undoToastButton?.addEventListener("click", () => runOfferedUndo());
 elements.undoToastDismissButton?.addEventListener("click", dismissUndoToast);

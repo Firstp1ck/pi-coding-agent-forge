@@ -67,7 +67,19 @@ for (const [outcome, navigation] of [['success', 'top'], ['failure', 'top'], ['s
       await page.goto(`${ownership.baseURL}/?tab=${tabId}`);
       await expect(page.locator('#chat')).toContainText('fake answer');
       await expect(page.locator('#eventLog')).toContainText('connected to');
-      const initial = (await ownership.api(`/api/state?tab=${tabId}`)).sessionId;
+      const initialState = await ownership.api(`/api/state?tab=${tabId}`);
+      const initial = initialState.sessionId;
+      const initialTabCount = await page.locator('#tabBar [role="tab"]').count();
+      let injectedParentSession = null;
+      await page.route('**/api/new-session*', async route => {
+        if (route.request().method() !== 'POST') return route.continue();
+        const body = JSON.parse(route.request().postData() || '{}');
+        // Ordinary New session opens a separate tab; inject explicit parentSession to exercise real in-place replacement.
+        injectedParentSession = initialState.sessionFile || 'explicit-parent-session';
+        await route.continue({
+          postData: JSON.stringify({ ...body, parentSession: injectedParentSession }),
+        });
+      });
       const inline = page.locator(`#tabBar [data-tab-id="${tabId}"] .terminal-tab-summary-button`);
       const menuItem = page.getByRole('menu').getByRole('menuitem', { name: 'Session summary', exact: true });
       const openMenu = async () => {
@@ -101,7 +113,14 @@ for (const [outcome, navigation] of [['success', 'top'], ['failure', 'top'], ['s
       await expect(page.locator('#confirmationDialog')).toBeVisible();
       const replacement = page.waitForResponse(response => new URL(response.url()).pathname === '/api/new-session');
       await page.locator('#confirmationConfirmButton').click();
-      expect((await replacement).ok()).toBe(true);
+      const replacementResponse = await replacement;
+      expect(replacementResponse.ok()).toBe(true);
+      const replacementPayload = await replacementResponse.json();
+      expect(injectedParentSession).toBeTruthy();
+      expect(replacementPayload.data?.nextTabId).toBeUndefined();
+      expect(replacementPayload.tab?.id ?? replacementPayload.data?.tab?.id).toBe(tabId);
+      await expect(page.locator('#tabBar [role="tab"]')).toHaveCount(initialTabCount);
+      await expect(page.locator(`#tabBar [data-tab-id="${tabId}"] [role="tab"]`)).toHaveAttribute('aria-selected', 'true');
       await expect.poll(async () => (await ownership.api(`/api/state?tab=${tabId}`)).sessionId).not.toBe(initial);
       await expect(page.locator('#confirmationDialog')).toBeHidden();
       const completion = page.waitForResponse(response => new URL(response.url()).pathname === '/api/session-summary/generate');

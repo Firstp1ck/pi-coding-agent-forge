@@ -489,3 +489,103 @@ test("inactive setup rejects delayed preferences after navigation and aborts whe
   expect(requests.put).toHaveLength(0);
   expect(requests.generate).toHaveLength(0);
 });
+
+test("immediate reopen after cancel survives queued dialog close while intervening native dialog still aborts stale setup", async ({ page }) => {
+  const requests = { get: 0, put: [], generate: [] };
+  await installSummaryRoutes(page, requests, { configured: false });
+
+  let holdCall = 0;
+  let resolveSecondSeen;
+  const secondSeen = new Promise((resolve) => { resolveSecondSeen = resolve; });
+  let releaseSecond;
+  const secondReleased = new Promise((resolve) => { releaseSecond = resolve; });
+  let resolveThirdSeen;
+  const thirdSeen = new Promise((resolve) => { resolveThirdSeen = resolve; });
+  let releaseThird;
+  const thirdReleased = new Promise((resolve) => { releaseThird = resolve; });
+
+  await page.route("**/api/session-summary/preferences?*", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    holdCall += 1;
+    if (holdCall === 2) {
+      requests.get += 1;
+      requests.getTabs.push(new URL(route.request().url()).searchParams.get("tab"));
+      resolveSecondSeen();
+      await secondReleased;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: preferencesData({ configured: false }) }) });
+      return;
+    }
+    if (holdCall === 3) {
+      requests.get += 1;
+      requests.getTabs.push(new URL(route.request().url()).searchParams.get("tab"));
+      resolveThirdSeen();
+      await thirdReleased;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: preferencesData({ configured: false }) }) });
+      return;
+    }
+    await route.fallback();
+  });
+
+  try {
+    await page.goto(baseURL);
+    await page.evaluate(() => {
+      window.__nativeDialogCloseCount = 0;
+      document.querySelector("#nativeCommandDialog")?.addEventListener("close", () => {
+        window.__nativeDialogCloseCount += 1;
+      });
+    });
+
+    const summaryButton = page.locator(".terminal-tab.active[data-tab-id] > .terminal-tab-actions > .terminal-tab-summary-button");
+    await expect(summaryButton).toBeVisible();
+    await summaryButton.evaluate((button) => button.click());
+    await expect(page.locator("#nativeCommandDialog")).toBeVisible();
+    await expect(page.locator("#nativeCommandTitle")).toHaveText("/summary-setup");
+
+    // Click Cancel and immediately click Summary in the same JS turn, before Chromium dispatches the queued close event.
+    const sameTurnState = await page.evaluate(() => {
+      const dialog = document.querySelector("#nativeCommandDialog");
+      const cancel = [...document.querySelectorAll("#nativeCommandActions button")].find((button) => button.textContent?.trim() === "Cancel");
+      const trigger = document.querySelector(".terminal-tab.active[data-tab-id] > .terminal-tab-actions > .terminal-tab-summary-button");
+      cancel.click();
+      const openAfterCancel = dialog.open;
+      const closeCountBeforeReopen = window.__nativeDialogCloseCount;
+      trigger.click();
+      return { openAfterCancel, closeCountBeforeReopen };
+    });
+    expect(sameTurnState).toEqual({ openAfterCancel: false, closeCountBeforeReopen: 0 });
+
+    await secondSeen;
+    await expect.poll(() => page.evaluate(() => window.__nativeDialogCloseCount)).toBe(1);
+    releaseSecond();
+    await expect(page.locator("#nativeCommandDialog")).toBeVisible();
+    await expect(page.locator("#nativeCommandTitle")).toHaveText("/summary-setup");
+
+    await page.locator("#nativeCommandActions").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.locator("#nativeCommandDialog")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => window.__nativeDialogCloseCount)).toBe(2);
+
+    // An intervening native command dialog that opens and closes while preferences are in flight must still abort the stale launch.
+    await summaryButton.evaluate((button) => button.click());
+    await thirdSeen;
+    const prompt = page.locator("#promptInput");
+    await prompt.fill("/theme");
+    await prompt.press("Enter");
+    await expect(page.locator("#nativeCommandDialog")).toBeVisible();
+    await expect(page.locator("#nativeCommandTitle")).toHaveText("/theme");
+    await page.locator("#nativeCommandActions").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.locator("#nativeCommandDialog")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => window.__nativeDialogCloseCount)).toBe(3);
+
+    const thirdResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/session-summary/preferences");
+    releaseThird();
+    await thirdResponse;
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(page.locator("#nativeCommandDialog")).toBeHidden();
+    await expect(page.locator("#sessionSummaryOverlay")).toBeHidden();
+    expect(requests.put).toHaveLength(0);
+    expect(requests.generate).toHaveLength(0);
+  } finally {
+    releaseSecond();
+    releaseThird();
+  }
+});
