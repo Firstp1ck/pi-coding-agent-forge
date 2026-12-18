@@ -208,9 +208,12 @@ Run focused Node and Playwright checks during development, package and repositor
 
 The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. Integrated checks exposed these remaining cases.
 
-- Before the first tab list arrives, the phone and desktop composers accept text that disappears when the workspace loads. Prevent input until the browser knows which thread or draft owns it. Check startup failure and Retry, zero tabs and later reconnects.
+- The composer now waits for a thread or draft before accepting input. Seventeen Chromium cases passed, including zero tabs and failed startup. Review found one remaining sequence. When the first server responds but a newer server's tab request fails before the view is ready, Retry must remain available. The reconnect test also needs to observe the new tab list before checking that edits survived.
 - Searching for one member of a phone group can leave the menu acting on every member, including hidden threads. Limit Open, Pin, Settle and Close to the displayed results. Selecting a subagent should also leave Sessions and show its output in Chat.
-- The mobile static check stops at the old startup call. Comparing all assertions against the baseline identified thirteen mismatches, six of them also present on the baseline. Check the underlying behavior and preserve each assertion's purpose.
+- The mobile static check stops at the old startup call. Comparing all assertions against the baseline identified fifteen mismatches after the composer change, six of them also present on the baseline. Check the underlying behavior and preserve each assertion's purpose.
+- A background thread with a pending approval moved to the top within 87 ms, but Settle remained enabled until the next tab refresh about ten seconds later. Fetch current activity promptly when a thread wakes. Avoid extra polling for ordinary pin changes.
+- Pressing Shift+F10 while a sidebar update arrives can close the newly opened desktop menu. The phone drawer cleanup runs on desktop redraws even when the drawer was already closed.
+- The first browser benchmark hit its deadline while closing the remote sign-in page during a redirect. Waiting for the redirect before closing the page let an isolated trial finish in 7.2 seconds. Keep this setup outside the timed steps and repeat the measurements on the integrated build.
 
 Focused checks confirmed these corrections.
 
