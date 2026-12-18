@@ -703,3 +703,332 @@ test('phone mobile-v2 Sessions route supports saved shelves, independent expansi
   expect(historyPosts).toHaveLength(1);
   expect(historyPosts[0]).toMatchObject({ sessionPath: ownership.sessionPath, includeSnapshot: true });
 });
+
+test('phone mobile-v2 filtered group menu and actions only affect visible shelf fragment while protecting hidden members', async ({ page, ownership }) => {
+  test.setTimeout(60_000);
+  const [first, second] = ownership.tabs;
+  // Create a real custom group containing active A (first) and B (second).
+  await ready(page, ownership);
+  await row(page, first.id).dragTo(row(page, second.id));
+  await expect(page.locator('#tabBar [data-custom-group-id]')).toHaveCount(1);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(ownership.baseURL + '/?mobileShell=v2');
+  await expect(page.locator('#promptInput')).toBeVisible();
+  await expect(page.locator('#mobileSessionTitle')).toContainText(first.title);
+
+  const openSessions = async () => {
+    await page.getByRole('navigation', { name: 'Phone destinations' }).getByRole('button', { name: 'Sessions', exact: true }).click();
+    await expect(page.locator('#mobileSessionsRoute')).toBeVisible();
+    await expect(page.locator('#mobileSessionsList .session-shelves')).toBeVisible();
+  };
+  const v2Body = section => page.locator(`#mobileSessionsList [data-session-shelf-body="${section}"]`);
+  const v2Header = section => page.locator(`#mobileSessionsList [data-session-shelf-toggle="${section}"]`);
+  const v2TopGroup = () => v2Body('top').locator('.terminal-tab-group[data-custom-group-id]').first();
+  const v2TopGroupTrigger = () => v2TopGroup().locator('> .terminal-tab-group-actions [data-sidebar-menu-trigger]');
+
+  await openSessions();
+
+  // Search only B (second), hiding active A (first) from the visible shelf fragment.
+  await page.locator('#mobileSessionsSearchInput').fill(second.title);
+  await expect(v2TopGroup()).toHaveCount(1);
+  await expect(page.locator(`#mobileSessionsList [data-tab-id="${first.id}"]`)).toHaveCount(0);
+  await expect(page.locator(`#mobileSessionsList [data-tab-id="${second.id}"]`)).toHaveCount(1);
+
+  // Rerenders must keep mobile-v2 surface ownership separate from hidden Classic shelves.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await v2TopGroupTrigger().click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  await expect(menu).toHaveAttribute('aria-label', /1 thread$/);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Open thread', 'Pin all', 'Settle all', 'Close terminal']);
+
+  // Clearing search restores both members on the mobile-v2 fragment; re-filtering narrows it again.
+  await page.keyboard.press('Escape');
+  await page.locator('#mobileSessionsSearchInput').fill('');
+  await v2TopGroupTrigger().click();
+  await expect(menu).toHaveAttribute('aria-label', /2 threads$/);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Open thread', 'Pin all', 'Settle all', 'Close 2 terminals']);
+  await page.keyboard.press('Escape');
+  await page.locator('#mobileSessionsSearchInput').fill(second.title);
+
+  // Open selects visible B rather than hidden active A.
+  await v2TopGroupTrigger().click();
+  await menu.getByRole('menuitem', { name: 'Open thread', exact: true }).click();
+  await expect(page.locator('#mobileSessionsRoute')).toBeHidden();
+  await expect(page.locator('#mobileSessionTitle')).toContainText(second.title);
+
+  // Make A active again, return to Sessions, and search only B.
+  await openSessions();
+  await page.locator('#mobileSessionsSearchInput').fill('');
+  await v2TopGroup().locator('.terminal-tab-group-button').click();
+  await page.locator(`#mobileSessionsList [data-tab-id="${first.id}"] .terminal-tab-button`).click();
+  await expect(page.locator('#mobileSessionTitle')).toContainText(first.title);
+  await openSessions();
+  await page.locator('#mobileSessionsSearchInput').fill(second.title);
+
+  const orgPuts = [];
+  page.on('request', req => {
+    if (req.method() === 'PUT' && new URL(req.url()).pathname === '/api/session-organization') {
+      orgPuts.push(req.postDataJSON());
+    }
+  });
+
+  // Pin all mutates only visible B, never hidden A.
+  const putsBeforePin = orgPuts.length;
+  await v2TopGroupTrigger().click();
+  await menu.getByRole('menuitem', { name: 'Pin all', exact: true }).click();
+  await expect.poll(() => orgPuts.length).toBeGreaterThan(putsBeforePin);
+  expect(orgPuts[putsBeforePin].actions).toHaveLength(1);
+  expect(orgPuts[putsBeforePin].actions[0]).toMatchObject({ action: 'pin' });
+  await page.locator('#mobileSessionsSearchInput').fill('');
+  await expect(page.locator(`#mobileSessionsList [data-tab-id="${second.id}"] .terminal-tab-pin-marker`)).toBeVisible();
+  await expect(page.locator(`#mobileSessionsList [data-tab-id="${first.id}"] .terminal-tab-pin-marker`)).toHaveCount(0);
+
+  // Unpin B so both return to the unpinned top group fragment.
+  await page.locator(`#mobileSessionsList [data-sidebar-menu-trigger="tab:${second.id}"]`).click();
+  await menu.getByRole('menuitem', { name: 'Unpin', exact: true }).click();
+  await expect(page.locator('#mobileSessionsList .terminal-tab-pin-marker')).toHaveCount(0);
+
+  // Settle all mutates only visible B, leaving hidden A in top (group split across shelves).
+  await page.locator('#mobileSessionsSearchInput').fill(second.title);
+  const putsBeforeSettle = orgPuts.length;
+  await v2TopGroupTrigger().click();
+  await menu.getByRole('menuitem', { name: 'Settle all', exact: true }).click();
+  await expect.poll(() => orgPuts.length).toBeGreaterThan(putsBeforeSettle);
+  expect(orgPuts[putsBeforeSettle].actions).toHaveLength(1);
+  expect(orgPuts[putsBeforeSettle].actions[0]).toMatchObject({ action: 'settle' });
+  await page.locator('#mobileSessionsSearchInput').fill('');
+  await expect(v2Body('top').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+  await expect(v2Body('settled').locator(`[data-tab-id="${second.id}"]`)).toHaveCount(1);
+
+  // Split-shelf group fragment in Settled can Unsettle only B back to Top.
+  if ((await v2Header('settled').getAttribute('aria-expanded')) !== 'true') await v2Header('settled').click();
+  const settledGroupTrigger = v2Body('settled').locator('.terminal-tab-group[data-custom-group-id] > .terminal-tab-group-actions [data-sidebar-menu-trigger]').first();
+  await settledGroupTrigger.click();
+  await expect(menu.getByRole('menuitem')).toHaveText(['Open thread', 'Pin all', 'Unsettle all', 'Close terminal']);
+  await menu.getByRole('menuitem', { name: 'Unsettle all', exact: true }).click();
+  await expect(v2Body('top').locator(`[data-tab-id="${second.id}"]`)).toHaveCount(1);
+
+  // Preserve unfiltered Classic surface with both members before destructive close check.
+  await page.goto(ownership.baseURL + '/');
+  await page.locator('#terminalTabsToggleButton').click();
+  await expect(page.locator('#terminalTabsDrawerContent')).toBeVisible();
+  const classicGroupTrigger = page.locator('#tabBar .terminal-tab-group[data-custom-group-id] > .terminal-tab-group-actions [data-sidebar-menu-trigger]').first();
+  await classicGroupTrigger.click();
+  await expect(menu).toHaveAttribute('aria-label', /2 threads$/);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Open thread', 'Pin all', 'Settle all', 'Close 2 terminals']);
+  await page.keyboard.press('Escape');
+
+  // Return to mobile-v2, search only B, and Close: only B closes while hidden active A stays protected.
+  await page.goto(ownership.baseURL + '/?mobileShell=v2');
+  await expect(page.locator('#mobileSessionTitle')).toContainText(first.title);
+  await openSessions();
+  await page.locator('#mobileSessionsSearchInput').fill(second.title);
+  const closeRequest = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === '/api/tabs/close');
+  await v2TopGroupTrigger().click();
+  await expect(menu.getByRole('menuitem')).toHaveText(['Open thread', 'Pin all', 'Settle all', 'Close terminal']);
+  await menu.getByRole('menuitem', { name: 'Close terminal', exact: true }).click();
+  expect((await closeRequest).postDataJSON().ids).toEqual([second.id]);
+  await expect(page.locator(`#mobileSessionsList [data-tab-id="${second.id}"]`)).toHaveCount(0);
+  await page.locator('#mobileSessionsSearchInput').fill('');
+  await expect(page.locator(`#mobileSessionsList [data-tab-id="${first.id}"]`)).toHaveCount(1);
+  expect((await ownership.api('/api/tabs')).tabs.map(tab => tab.id)).toEqual([first.id]);
+});
+
+test('phone mobile-v2 subagent output rows navigate to Chat for standalone and grouped views without stale focus theft', async ({ page, ownership }) => {
+  test.setTimeout(60_000);
+  const [first, second] = ownership.tabs;
+  await page.addInitScript(() => {
+    localStorage.setItem('pi-webui-subagent-open-mode', 'tab');
+  });
+
+  const overviewPayload = {
+    version: 2,
+    available: true,
+    updatedAt: Date.now(),
+    tabs: [
+      { tabId: first.id, tabIndex: 1, tabTitle: first.title, available: true, runs: [], gates: [] },
+      { tabId: second.id, tabIndex: 2, tabTitle: second.title, available: true, runs: [], gates: [] },
+    ],
+    groups: [
+      {
+        id: `tab:${first.id}`,
+        kind: 'tab',
+        tabId: first.id,
+        tabIndex: 1,
+        title: first.title,
+        gates: [],
+        runs: [{
+          id: 'solo-run',
+          status: 'done',
+          mode: 'single',
+          source: 'foreground',
+          provider: 'pi-subagents',
+          capabilities: { open: true, refresh: true, cancel: false, dismiss: true },
+          agents: [{ id: 'solo-agent', name: 'Solo Scout', status: 'done', model: 'fixture/model' }],
+        }],
+      },
+      {
+        id: `tab:${second.id}`,
+        kind: 'tab',
+        tabId: second.id,
+        tabIndex: 2,
+        title: second.title,
+        gates: [],
+        runs: [{
+          id: 'group-run',
+          status: 'done',
+          mode: 'parallel',
+          source: 'foreground',
+          provider: 'pi-subagents',
+          capabilities: { open: true, refresh: true, cancel: false, dismiss: true },
+          agents: [
+            { id: 'group-agent-1', name: 'Group Alpha', status: 'done', model: 'fixture/model' },
+            { id: 'group-agent-2', name: 'Group Beta', status: 'done', model: 'fixture/model' },
+          ],
+        }],
+      },
+    ],
+  };
+
+  const outputsByAgent = {
+    'solo-agent': 'Solo scout transcript output',
+    'group-agent-1': 'Grouped alpha transcript output',
+    'group-agent-2': 'Grouped beta transcript output',
+  };
+
+  await page.route('**/api/subagents/output*', async (route) => {
+    const url = new URL(route.request().url());
+    const agentId = url.searchParams.get('agent') || '';
+    const text = outputsByAgent[agentId] || 'Subagent output';
+    await route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          source: 'foreground',
+          updatedAt: Date.now(),
+          agent: { id: agentId, name: agentId, status: 'done', recentOutput: [text] },
+        },
+      },
+    });
+  });
+  await page.route('**/api/subagents', async (route) => {
+    if (route.request().method() !== 'GET') { await route.continue(); return; }
+    await route.fulfill({ json: { ok: true, data: overviewPayload } });
+  });
+
+  const openSessions = async () => {
+    await page.getByRole('navigation', { name: 'Phone destinations' }).getByRole('button', { name: 'Sessions', exact: true }).click();
+    await expect(page.locator('#mobileSessionsRoute')).toBeVisible();
+    await expect(page.locator('#mobileSessionsList .session-shelves')).toBeVisible();
+  };
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(ownership.baseURL + '/?mobileShell=v2');
+  await expect(page.locator('#promptInput')).toBeVisible();
+  await openSessions();
+
+  // Standalone subagent row navigates from Sessions to Chat, makes .layout interactive, and preserves parent identity.
+  const soloRow = page.locator('#mobileSessionsList .terminal-tab.terminal-tab-subagent:not(.terminal-tab-subagent-group)').first();
+  await expect(soloRow).toBeVisible();
+  await soloRow.locator('.terminal-tab-button').click();
+  await expect(page.locator('#mobileSessionsRoute')).toBeHidden();
+  await expect.poll(() => page.locator('.layout').evaluate(node => node.inert)).toBe(false);
+  await expect(page.locator('#subagentTerminalView')).toBeVisible();
+  await expect(page.locator('#subagentTerminalTitle')).toContainText('Solo Scout');
+  await expect(page.locator('#subagentTerminalMeta')).toContainText(`parent ${first.title}`);
+  await expect(page.locator('#subagentTerminalTranscript')).toContainText('Solo scout transcript output');
+  await expect(page.locator('#mobileSessionTitle')).toContainText(first.title);
+
+  // Grouped subagent row expands in Sessions and tapping a member navigates to Chat with the member's parent identity.
+  await openSessions();
+  const subagentGroup = page.locator('#mobileSessionsList .terminal-tab-subagent-group').first();
+  await expect(subagentGroup).toBeVisible();
+  await subagentGroup.locator('.terminal-tab-group-button').click();
+  const groupMember = subagentGroup.locator('.terminal-tab-group-item.terminal-tab-subagent', { hasText: 'Group Beta' });
+  await expect(groupMember).toBeVisible();
+  await groupMember.locator('.terminal-tab-group-item-button').click();
+  await expect(page.locator('#mobileSessionsRoute')).toBeHidden();
+  await expect.poll(() => page.locator('.layout').evaluate(node => node.inert)).toBe(false);
+  await expect(page.locator('#subagentTerminalView')).toBeVisible();
+  await expect(page.locator('#subagentTerminalTitle')).toContainText('Group Beta');
+  await expect(page.locator('#subagentTerminalMeta')).toContainText(`parent ${second.title}`);
+  await expect(page.locator('#subagentTerminalTranscript')).toContainText('Grouped beta transcript output');
+  await expect(page.locator('#mobileSessionTitle')).toContainText(second.title);
+
+  // Stale operation guard: hold parent switch for first.id, switch to second.id Chat and focus composer, then release.
+  let activeHold = null;
+  const armHold = () => {
+    let resolveEntered;
+    let resolveGate;
+    const entered = new Promise(resolve => { resolveEntered = resolve; });
+    const gate = new Promise(resolve => { resolveGate = resolve; });
+    activeHold = { entered, gate, resolveEntered, resolveGate };
+    return activeHold;
+  };
+  await page.route('**/api/state*', async (route) => {
+    const url = new URL(route.request().url());
+    if (activeHold && url.searchParams.get('tab') === first.id) {
+      const hold = activeHold;
+      activeHold = null;
+      hold.resolveEntered();
+      await hold.gate;
+    }
+    await route.continue();
+  });
+
+  // Case A: stale subagent click while user switches to second.id Chat and focuses composer.
+  const holdChat = armHold();
+  await openSessions();
+  await soloRow.locator('.terminal-tab-button').click();
+  await holdChat.entered;
+  await page.locator(`#mobileSessionsList [data-tab-id="${second.id}"] .terminal-tab-button`).click();
+  await expect(page.locator('#mobileSessionsRoute')).toBeHidden();
+  await expect(page.locator('#subagentTerminalView')).toBeHidden();
+  await expect(page.locator('#mobileSessionTitle')).toContainText(second.title);
+  await page.locator('#promptInput').focus();
+  await expect(page.locator('#promptInput')).toBeFocused();
+  const staleStateDone = page.waitForResponse(resp => new URL(resp.url()).pathname === '/api/state' && new URL(resp.url()).searchParams.get('tab') === first.id);
+  holdChat.resolveGate();
+  await staleStateDone;
+  await expect(page.locator('#subagentTerminalView')).toBeHidden();
+  await expect(page.locator('#mobileSessionTitle')).toContainText(second.title);
+  await expect(page.locator('#promptInput')).toBeFocused();
+
+  // Case B: stale subagent click while user navigates to Activity route.
+  const holdActivity = armHold();
+  await openSessions();
+  await soloRow.locator('.terminal-tab-button').click();
+  await holdActivity.entered;
+  await page.getByRole('navigation', { name: 'Phone destinations' }).getByRole('button', { name: 'Activity', exact: true }).click();
+  await expect(page.locator('#mobileActivityRoute')).toBeVisible();
+  const staleActivityDone = page.waitForResponse(resp => new URL(resp.url()).pathname === '/api/state' && new URL(resp.url()).searchParams.get('tab') === first.id);
+  holdActivity.resolveGate();
+  await staleActivityDone;
+  await expect(page.locator('#mobileActivityRoute')).toBeVisible();
+  await expect(page.locator('#subagentTerminalView')).toBeHidden();
+  await page.unroute('**/api/state*');
+
+  // Classic phone and desktop keep opening subagent views directly without mobile-v2 routing.
+  await page.goto(ownership.baseURL + '/');
+  await page.locator('#terminalTabsToggleButton').click();
+  await expect(page.locator('#terminalTabsDrawerContent')).toBeVisible();
+  const classicSubGroup = page.locator('#tabBar .terminal-tab-subagent-group').first();
+  await expect(classicSubGroup).toBeVisible();
+  await classicSubGroup.locator('.terminal-tab-group-button').click();
+  await classicSubGroup.locator('.terminal-tab-group-item.terminal-tab-subagent', { hasText: 'Group Alpha' }).locator('.terminal-tab-group-item-button').click();
+  await expect(page.locator('#terminalTabsDrawerContent')).toBeHidden();
+  await expect(page.locator('#subagentTerminalView')).toBeVisible();
+  await expect(page.locator('#subagentTerminalTitle')).toContainText('Group Alpha');
+  await expect(page.locator('#subagentTerminalMeta')).toContainText(`parent ${second.title}`);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(ownership.baseURL + '/');
+  const desktopSolo = page.locator('#tabBar .terminal-tab.terminal-tab-subagent:not(.terminal-tab-subagent-group)').first();
+  await expect(desktopSolo).toBeVisible();
+  await desktopSolo.locator('.terminal-tab-button').click();
+  await expect(page.locator('#subagentTerminalView')).toBeVisible();
+  await expect(page.locator('#subagentTerminalTitle')).toContainText('Solo Scout');
+  await expect(page.locator('#subagentTerminalMeta')).toContainText(`parent ${first.title}`);
+});

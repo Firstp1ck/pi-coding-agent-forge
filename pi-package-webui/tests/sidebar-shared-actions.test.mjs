@@ -65,7 +65,8 @@ const extractedFunctions = [
   'unsettleSavedSidebarRow', 'settleSidebarTab', 'createUnsettleButton', 'createTerminalTabSettlementButton',
   'loadSavedSessions', 'newerHistoryVersion', 'pruneSessionOrganization', 'resumeSavedSession',
   'renderSavedSessionRow', 'savedSessionDeletable', 'liveOwnersOfSession', 'noteTitleRouteRefusal',
-  'sidebarTargetFor', 'sidebarOrganizationMenuItemState', 'describeSidebarMenu', 'liveRowMenuState',
+  'sidebarTargetFor', 'sidebarOrganizationMenuItemState', 'sidebarGroupMapForSurface',
+  'defaultSidebarSurface', 'sidebarGroupFragment', 'describeSidebarMenu', 'liveRowMenuState',
   'describeSidebarGroupMenu', 'collectUniqueSharedActions', 'runSidebarGroupAction',
   'runSidebarAction', 'settleFromMenu', 'deleteFailureClosures', 'DELETE_CONFLICT_MESSAGES',
   'refreshDeleteState', 'currentDeleteState', 'deleteSidebarSession',
@@ -171,6 +172,7 @@ const retiredWorkspaceOrganizationBoots = new Set();
 const deletedSessionPaths = new Set();
 const closingTerminalTabIds = new Set();
 const sidebarGroups = new Map();
+const sidebarGroupsBySurface = new Map([['default', sidebarGroups]]);
 const remoteTitleSupport = { rename: null, suggest: null };
 const provisionalTranscripts = new WeakSet();
 const provisionalTranscriptDigests = new WeakMap();
@@ -1487,4 +1489,61 @@ test('phone shelves enable on phone viewports while preserving desktop Classic, 
   assert.deepEqual(evaluate({ embeddedSplitMode: false, mobileShellState: { viewportMode: 'desktop' }, focusedShell: { active: true }, shellPreferenceState: { value: { navigation: 'top' } } }), { phone: false, shelves: false });
   assert.deepEqual(evaluate({ embeddedSplitMode: true, mobileShellState: { viewportMode: 'phone' }, focusedShell: { active: false }, shellPreferenceState: { value: { navigation: 'left' } } }), { phone: false, shelves: false });
   assert.deepEqual(evaluate({ embeddedSplitMode: false, mobileShellState: { viewportMode: 'tablet' }, focusedShell: { active: false }, shellPreferenceState: { value: { navigation: 'left' } } }), { phone: false, shelves: false });
+});
+
+test('group menu description and actions stay scoped to their owning surface without falling back to hidden Classic fragments', async () => {
+  await createFixture()(`
+    const t1Target = { kind: 'saved', path: '/s/1.jsonl', sessionId: 's1' };
+    const t2Target = { kind: 'saved', path: '/s/2.jsonl', sessionId: 's2' };
+    tabs = [
+      { id: 't1', createdAt: 'c1', title: 'Alpha', sessionId: 's1', sessionFile: '/s/1.jsonl', organizationTarget: t1Target },
+      { id: 't2', createdAt: 'c2', title: 'Beta', sessionId: 's2', sessionFile: '/s/2.jsonl', organizationTarget: t2Target },
+    ];
+    activeTabId = 't1';
+    const mobileSwitched = [];
+    const closedGroups = [];
+    globalThis.isMobileSessionsRouteVisible = () => true;
+    globalThis.mobileSwitchToTab = (tabId, opts) => mobileSwitched.push({ tabId, opts });
+    globalThis.terminalTabGroupRepresentedTab = members => members.find(tab => tab.id === activeTabId) || members[0] || null;
+    globalThis.closeTerminalTabs = async (ids, opts) => closedGroups.push({ ids, opts });
+
+    handleWorkspaceOrganizationChanged({ previous: null, current: { ...workspaceOrg }, tabs });
+    await flushMicrotasks();
+    renderTabs();
+
+    // Hidden Classic surface holds unfiltered [t1, t2]; mobile-v2 holds filtered [t2].
+    sidebarGroupMapForSurface('default').set('group:top:custom:g1', { key: 'top:custom:g1', shelfSection: 'top', shelfLabel: '', tabs: [tabs[0], tabs[1]] });
+    sidebarGroupMapForSurface('mobile-v2').set('group:top:custom:g1', { key: 'top:custom:g1', shelfSection: 'top', shelfLabel: '', tabs: [tabs[1]] });
+
+    const mobileMenu = describeSidebarMenu('group:top:custom:g1', { surface: 'mobile-v2' });
+    assert.match(mobileMenu.heading, /1 thread$/);
+    assert.deepEqual(mobileMenu.items.filter(i => !i.separator).map(i => i.label), ['Open thread', 'Pin all', 'Settle all', 'Close terminal']);
+
+    const defaultMenu = describeSidebarMenu('group:top:custom:g1', { surface: 'default' });
+    assert.match(defaultMenu.heading, /2 threads$/);
+    assert.deepEqual(defaultMenu.items.filter(i => !i.separator).map(i => i.label), ['Open thread', 'Pin all', 'Settle all', 'Close 2 terminals']);
+
+    // Open, Pin all, Settle all, and Close on mobile-v2 only affect visible t2.
+    await runSidebarGroupAction('open', 'group:top:custom:g1', { surface: 'mobile-v2' });
+    assert.deepEqual(mobileSwitched.map(entry => entry.tabId), ['t2']);
+
+    await runSidebarGroupAction('pin-all', 'group:top:custom:g1', { focus: false, surface: 'mobile-v2' });
+    await flushMicrotasks();
+    const pinPut = apiCalls.filter(c => c.method === 'PUT' && c.path === '/api/session-organization').at(-1);
+    assert.deepEqual(pinPut.body.actions.map(a => [a.action, a.target.sessionId]), [['pin', 's2']]);
+
+    await runSidebarGroupAction('settle-all', 'group:top:custom:g1', { focus: false, surface: 'mobile-v2' });
+    await flushMicrotasks();
+    const settlePut = apiCalls.filter(c => c.method === 'PUT' && c.path === '/api/session-organization').at(-1);
+    assert.deepEqual(settlePut.body.actions.map(a => [a.action, a.target.sessionId]), [['settle', 's2']]);
+
+    await runSidebarGroupAction('close-all', 'group:top:custom:g1', { focus: false, surface: 'mobile-v2' });
+    assert.deepEqual(closedGroups.map(entry => entry.ids), [['t2']]);
+
+    // When mobile-v2 search hides the group completely, it never falls back to hidden Classic fragments.
+    sidebarGroupMapForSurface('mobile-v2').clear();
+    assert.equal(describeSidebarMenu('group:top:custom:g1', { surface: 'mobile-v2' }), null);
+    await runSidebarGroupAction('close-all', 'group:top:custom:g1', { focus: false, surface: 'mobile-v2' });
+    assert.equal(closedGroups.length, 1);
+  `);
 });
