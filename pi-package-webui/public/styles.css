@@ -1045,6 +1045,8 @@ body.terminal-tabs-resizing * {
 }
 .file-viewer-editor {
   position: relative;
+  /* Browser anchoring must not override the editor's saved scroll position. */
+  overflow-anchor: none;
   z-index: 1;
   resize: none;
   padding: 0.72rem;
