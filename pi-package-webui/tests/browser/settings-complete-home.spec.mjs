@@ -1,6 +1,7 @@
 import { navigateFocused } from './focused-navigation-fixture.mjs';
 import { expect } from '@playwright/test';
 import { test } from './session-fixture.mjs';
+import { routeMatchedScopedModels } from './scoped-models-fixture.mjs';
 
 test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
 test.setTimeout(45_000);
@@ -71,8 +72,9 @@ test('all six homes and Runtime aliases are discoverable; navigation preserves c
   page.on('request', request => {
     const url = new URL(request.url());
     if (/sampling-parameters|codex-fast-mode/.test(url.pathname) && request.method() === 'GET') reads.push(url.pathname);
-    if (/sampling-parameters|codex-fast-mode|session-summary\/(preferences|generate)|app-runner(?:-config)?$|\/prompt$/.test(url.pathname) && request.method() !== 'GET') writes.push(url.pathname);
+    if (/sampling-parameters|codex-fast-mode|scoped-models|session-summary\/(preferences|generate)|app-runner(?:-config)?$|\/prompt$/.test(url.pathname) && request.method() !== 'GET') writes.push(url.pathname);
   });
+  await routeMatchedScopedModels(page);
   await open(page, ownership);
   await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
   await page.locator('#promptInput').fill('Keep this unsent draft');
