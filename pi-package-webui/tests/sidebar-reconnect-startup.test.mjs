@@ -71,6 +71,7 @@ const extracted = [
   "startStartupTabsCatalog",
   "waitForActiveStartupTabs",
   "loadTabsForInitialize",
+  "hasDistinctInteractiveFocus",
   "initializeTabs",
   "recoverFailedInitialStartupFromForeground",
   "reconcileForegroundState",
@@ -121,6 +122,28 @@ async function flushMicrotasks(rounds = 8) {
   for (let i = 0; i < rounds; i += 1) await Promise.resolve();
 }
 
+class FakeHTMLElement {
+  constructor({ tagName = "DIV", isConnected = true, hidden = false, inert = false, parentElement = null } = {}) {
+    this.tagName = tagName;
+    this.isConnected = isConnected;
+    this.hidden = hidden;
+    this.inert = inert;
+    this.parentElement = parentElement;
+    this.dataset = {};
+  }
+
+  closest(selector) {
+    const checksHidden = selector.includes("[hidden]");
+    const checksInert = selector.includes("[inert]");
+    let node = this;
+    while (node) {
+      if ((checksHidden && node.hidden) || (checksInert && node.inert)) return node;
+      node = node.parentElement || null;
+    }
+    return null;
+  }
+}
+
 function createHarness(t, {
   urlTabId = null,
   storedTabId = null,
@@ -139,6 +162,25 @@ function createHarness(t, {
   const connectEventsLog = [];
   const refreshAllLog = [];
   const savedWorkspacesRefreshes = [];
+  const focusPromptInputCalls = [];
+  const documentElement = new FakeHTMLElement({ tagName: "HTML" });
+  const documentBody = new FakeHTMLElement({ tagName: "BODY", parentElement: documentElement });
+  documentBody.classList = (() => {
+    const set = new Set();
+    return {
+      add: (name) => set.add(name),
+      remove: (name) => set.delete(name),
+      contains: (name) => set.has(name),
+      toggle: (name, force) => {
+        if (force === undefined) {
+          if (set.has(name)) { set.delete(name); return false; }
+          set.add(name); return true;
+        }
+        if (force) { set.add(name); return true; }
+        set.delete(name); return false;
+      },
+    };
+  })();
   const server = {
     health: { bootIdentity: "boot-1" },
     tabs: [
@@ -181,26 +223,12 @@ function createHarness(t, {
     clearTimeout: clock.clearTimeout,
     performance: { now: () => clock.now },
     navigator: { onLine: true },
+    HTMLElement: FakeHTMLElement,
     document: {
       visibilityState: initialVisible ? "visible" : "hidden",
-      body: {
-        classList: (() => {
-          const set = new Set();
-          return {
-            add: (name) => set.add(name),
-            remove: (name) => set.delete(name),
-            contains: (name) => set.has(name),
-            toggle: (name, force) => {
-              if (force === undefined) {
-                if (set.has(name)) { set.delete(name); return false; }
-                set.add(name); return true;
-              }
-              if (force) { set.add(name); return true; }
-              set.delete(name); return false;
-            },
-          };
-        })(),
-      },
+      documentElement,
+      body: documentBody,
+      activeElement: documentBody,
     },
     createAttentionScheduler,
     createHistoryVersionWatcher,
@@ -224,6 +252,7 @@ function createHarness(t, {
     connectEventsLog,
     refreshAllLog,
     savedWorkspacesRefreshes,
+    __recordFocusPromptInput: (defer) => { focusPromptInputCalls.push({ defer: Boolean(defer) }); },
     __urlTabId: urlTabId,
     __storedTabId: storedTabId,
     __reloadView: reloadView,
@@ -335,7 +364,7 @@ function makeClassList() {
 }
 const elements = {
   composer: { dataset: {} },
-  promptInput: { disabled: true, value: "" },
+  promptInput: Object.assign(new HTMLElement({ tagName: "TEXTAREA", parentElement: document.body }), { disabled: true, value: "" }),
   citationEditor: {
     contentEditable: "false",
     attrs: { "aria-disabled": "true" },
@@ -394,7 +423,7 @@ function restoreActiveDraft() {
 }
 function restoreActiveTabTranscript() {}
 function reportDraftStorageError() {}
-function focusPromptInput() {}
+function focusPromptInput(options = {}) { __recordFocusPromptInput(options?.defer); }
 function refreshDraftContext() { return Promise.resolve(); }
 function refreshThemeCatalog() { return Promise.resolve(); }
 function markTabOutputSeen() {}
@@ -651,6 +680,7 @@ ${extracted}
     serverActionResets,
     connectEventsLog,
     refreshAllLog,
+    focusPromptInputCalls,
     run: (code) => vm.runInContext(code, context),
   };
 }
@@ -1374,4 +1404,88 @@ test("boot hop after initial A apply with reloadView followed by failed B fetch 
   await h.run("initializeTabs()");
   await flushMicrotasks();
   assert.equal(h.run("draftConversations.getBlankCount()"), 1);
+});
+
+test("delayed startup focus is suppressed while a distinct interactive user control is active, while normal prompt focus is still requested", async (t) => {
+  // 1. Active-tab delayed startup: user focuses a distinct interactive control before /api/tabs resolves.
+  {
+    const h = createHarness(t);
+    let resolveTabs;
+    h.server.tabsHandler = () => new Promise((resolve) => { resolveTabs = resolve; });
+
+    h.run("startStartupTabsCatalog()");
+    const initPromise = h.run("initializeTabs()");
+    await flushMicrotasks();
+    assert.equal(typeof resolveTabs, "function");
+
+    h.run("globalThis.activeControl = new HTMLElement({ tagName: 'BUTTON', parentElement: document.body }); document.activeElement = globalThis.activeControl;");
+    resolveTabs({
+      data: {
+        tabs: h.server.tabs.map((tab) => ({ ...tab })),
+        historyBoot: h.server.historyBoot,
+        historyVersion: h.server.historyVersion,
+        organization: { ...h.server.organization },
+      },
+    });
+    await initPromise;
+    await flushMicrotasks();
+
+    assert.equal(h.run("activeTabId"), "t1");
+    assert.equal(h.run("document.activeElement === globalThis.activeControl"), true);
+    assert.deepEqual(h.focusPromptInputCalls, [], "distinct focused user control suppresses delayed startup prompt focus");
+  }
+
+  // 2. Zero-tab delayed startup: distinct interactive user control also suppresses delayed startup prompt focus.
+  {
+    const h = createHarness(t);
+    h.server.tabs = [];
+    let resolveTabs;
+    h.server.tabsHandler = () => new Promise((resolve) => { resolveTabs = resolve; });
+
+    h.run("startStartupTabsCatalog()");
+    const initPromise = h.run("initializeTabs()");
+    await flushMicrotasks();
+    assert.equal(typeof resolveTabs, "function");
+
+    h.run("globalThis.activeControl = new HTMLElement({ tagName: 'INPUT', parentElement: document.body }); document.activeElement = globalThis.activeControl;");
+    resolveTabs({
+      data: {
+        tabs: [],
+        historyBoot: h.server.historyBoot,
+        historyVersion: h.server.historyVersion,
+        organization: { ...h.server.organization },
+      },
+    });
+    await initPromise;
+    await flushMicrotasks();
+
+    assert.equal(h.run("activeTabId"), null);
+    assert.deepEqual(h.focusPromptInputCalls, [], "distinct focused user control suppresses zero-tab delayed startup prompt focus");
+  }
+
+  // 3. Normal active-tab and zero-tab startup still request deferred prompt focus when body, documentElement,
+  // promptInput itself, or a detached/hidden/inert element is active.
+  for (const scenario of [
+    { name: "active tab with body focus", zeroTabs: false, setupFocus: "document.activeElement = document.body;" },
+    { name: "zero tabs with body focus", zeroTabs: true, setupFocus: "document.activeElement = document.body;" },
+    { name: "active tab with documentElement focus", zeroTabs: false, setupFocus: "document.activeElement = document.documentElement;" },
+    { name: "active tab with promptInput focus", zeroTabs: false, setupFocus: "document.activeElement = elements.promptInput;" },
+    { name: "active tab with detached element focus", zeroTabs: false, setupFocus: "document.activeElement = new HTMLElement({ tagName: 'BUTTON', isConnected: false });" },
+    { name: "active tab with hidden ancestor focus", zeroTabs: false, setupFocus: "const host = new HTMLElement({ tagName: 'DIV', hidden: true, parentElement: document.body }); document.activeElement = new HTMLElement({ tagName: 'BUTTON', parentElement: host });" },
+    { name: "active tab with inert ancestor focus", zeroTabs: false, setupFocus: "const host = new HTMLElement({ tagName: 'DIV', inert: true, parentElement: document.body }); document.activeElement = new HTMLElement({ tagName: 'BUTTON', parentElement: host });" },
+  ]) {
+    const h = createHarness(t);
+    if (scenario.zeroTabs) h.server.tabs = [];
+    h.run(scenario.setupFocus);
+
+    h.run("startStartupTabsCatalog()");
+    await h.run("initializeTabs()");
+    await flushMicrotasks();
+
+    assert.deepEqual(
+      h.focusPromptInputCalls,
+      [{ defer: true }],
+      `${scenario.name} should still request deferred prompt focus`,
+    );
+  }
 });
