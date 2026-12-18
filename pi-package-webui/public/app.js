@@ -1553,6 +1553,7 @@ const subagentTerminalRestoredParentTabs = new Set();
 registerTabScoped((tabId) => removeSubagentTerminalViewsForParent(tabId));
 let activeSubagentTerminalId = null;
 let subagentTerminalRefreshTimer = null;
+let subagentTerminalActivationSerial = 0;
 let subagentLaunchSlotConfig = null;
 let subagentLaunchSlotConfigTabId = null;
 let subagentLaunchSlotDraft = null;
@@ -2061,6 +2062,8 @@ function readTabletShellPreference() {
   }
 }
 
+let mobileNavigationSerial = 0;
+
 let mobileShellState = createMobileShellState({
   viewport: mobileShellViewport(),
   route: reloadView?.mobileRoute,
@@ -2123,7 +2126,9 @@ registerTabScoped((tabId) => {
 });
 
 function applyMobileShellEvent(event) {
+  const previous = mobileShellState;
   mobileShellState = reduceMobileShellState(mobileShellState, event);
+  if (mobileShellState.route !== previous.route || mobileShellState.surface !== previous.surface) mobileNavigationSerial += 1;
   syncMobileShellRoot();
   if (mobilePhoneExperienceInstalled) renderMobilePhoneExperience();
   return mobileShellState;
@@ -3302,11 +3307,13 @@ function initializeFocusedShell() {
 function restoreMobileNavigation(event) {
   const state = event.state?.mobileShellState;
   if (!event.state?.piMobileShellV2 || !state || !isMobileShellV2Active()) return;
-  const previousSurface = mobileShellState.surface;
+  const previous = mobileShellState;
+  const previousSurface = previous.surface;
   let restored = createMobileShellState({ viewport: mobileShellViewport(), featureMode: mobileShellState.featureMode, tabletFeatureMode: mobileShellState.tabletFeatureMode, route: state.route });
   restored = reduceMobileShellState({ ...restored, routeHistory: state.routeHistory }, {});
   if (state.surface && state.surface !== "none") restored = reduceMobileShellState(restored, { type: "surface", surface: state.surface, page: state.surfacePage });
   mobileShellState = restored;
+  if (mobileShellState.route !== previous.route || mobileShellState.surface !== previous.surface) mobileNavigationSerial += 1;
   syncMobileShellRoot();
   renderMobilePhoneExperience({ focus: previousSurface === "none" });
   if (previousSurface !== "none" && mobileShellState.surface === "none") restoreMobileSurfaceFocus();
@@ -3318,6 +3325,7 @@ function mobileShellHistoryState(state = mobileShellState) {
 }
 
 function commitMobileNavigation(next, { replace = false } = {}) {
+  const previous = mobileShellState;
   try {
     shellHistory.write({ state: { piMobileShellV2: true, mobileShellState: mobileShellHistoryState(next) }, replace });
   } catch (error) {
@@ -3325,6 +3333,7 @@ function commitMobileNavigation(next, { replace = false } = {}) {
     return false;
   }
   mobileShellState = next;
+  if (mobileShellState.route !== previous.route || mobileShellState.surface !== previous.surface) mobileNavigationSerial += 1;
   syncMobileShellRoot();
   return true;
 }
@@ -3473,7 +3482,7 @@ function mobileRenderSessions() {
       expanded,
       surface: "mobile-v2",
       filterItem,
-      populateGroups: !renderedSessionShelves,
+      populateGroups: true,
     });
   } finally {
     activeSidebarRenderCatalogIndex = null;
@@ -3499,6 +3508,7 @@ function mobileRenderSessions() {
     if (result.counts.working) parts.push(`${result.counts.working} working`);
     mobileSetText(status, `${parts.join(" · ")}.`);
   }
+  if (openTerminalTabGroupKey && isMobileSessionsRouteVisible() && !result.groupKeys.has(openTerminalTabGroupKey)) openTerminalTabGroupKey = null;
   updateTerminalTabGroupOpenState();
   restoreScopedControlContinuity(list, continuityContextKey, focusSnapshot, (key) => [...list.querySelectorAll("button")].find((node) => terminalTabControlKey(node) === key));
   mobileSessionShelves.restoreScrollPositions(previousShelfScroll);
@@ -3956,6 +3966,7 @@ function renderMobilePhoneExperience({ focus = false } = {}) {
   const active = isMobileShellV2Active();
   if (!active) {
     mobileSidebarMenu?.close();
+    sidebarGroupMapForSurface("mobile-v2").clear();
     // Restore into an interactive Classic host before hiding the focused source.
     syncMobileShellInteractivity();
     if (mobileCanonicalMount || mobileWidgetAreaMount) {
@@ -4016,11 +4027,14 @@ function renderMobilePhoneExperience({ focus = false } = {}) {
   destination?.classList.toggle("mobile-chat-route", route === "chat");
   if (route !== "sessions" || mobileShellState.surface !== "none") mobileSidebarMenu?.close();
   if (route === "sessions") mobileRenderSessions();
-  else if (route === "activity") mobileRenderActivity();
-  else if (route === "project") mobileRenderProject();
   else {
-    mobileWidgetAreaUnmount();
-    mobileCanonicalUnmount();
+    sidebarGroupMapForSurface("mobile-v2").clear();
+    if (route === "activity") mobileRenderActivity();
+    else if (route === "project") mobileRenderProject();
+    else {
+      mobileWidgetAreaUnmount();
+      mobileCanonicalUnmount();
+    }
   }
   if (mobileShellState.surface === "none") mobileSurfaceRenderFocus = null;
   if (surface) {
@@ -23382,6 +23396,29 @@ function renderPinnedSidebarItem(item, { surface = "default" } = {}) {
 
 const SIDEBAR_SECTION_LABELS = { top: "", working: "Working", settled: "Settled" };
 const sidebarGroups = new Map();
+const sidebarGroupsBySurface = new Map([["default", sidebarGroups]]);
+
+function sidebarGroupMapForSurface(surface = "default") {
+  const normalized = surface === "mobile-v2" ? "mobile-v2" : "default";
+  if (normalized === "default") return sidebarGroups;
+  let map = sidebarGroupsBySurface.get(normalized);
+  if (!map) {
+    map = new Map();
+    sidebarGroupsBySurface.set(normalized, map);
+  }
+  return map;
+}
+
+function defaultSidebarSurface() {
+  return typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible() ? "mobile-v2" : "default";
+}
+
+function sidebarGroupFragment(key, surface = defaultSidebarSurface()) {
+  if (surface === "mobile-v2") {
+    return sidebarGroupsBySurface.get("mobile-v2")?.get(key) || null;
+  }
+  return sidebarGroups.get(key) || null;
+}
 
 function populateSessionShelves(shelvesInstance, { groups, subagentGroups, projection, expanded, surface = "default", filterItem = null, populateGroups = true } = {}) {
   const previousSurface = activeSidebarRenderSurface;
@@ -23390,7 +23427,8 @@ function populateSessionShelves(shelvesInstance, { groups, subagentGroups, proje
     const counts = { working: 0, settled: 0 };
     const groupKeys = new Set();
     const matches = filterItem || (() => true);
-    if (populateGroups) sidebarGroups.clear();
+    const surfaceGroups = populateGroups ? sidebarGroupMapForSurface(surface) : null;
+    if (surfaceGroups) surfaceGroups.clear();
     for (const section of ["top", "working", "settled"]) shelvesInstance.slots[section].replaceChildren();
     const top = shelvesInstance.slots.top;
     for (const item of projection.pinned) {
@@ -23409,7 +23447,7 @@ function populateSessionShelves(shelvesInstance, { groups, subagentGroups, proje
         const fragment = { ...group, key: `${section}:${group.key}`, tabs: members, shelfSection: section, shelfLabel: SIDEBAR_SECTION_LABELS[section] };
         if (shouldRenderTerminalTabGroup(group, groups.length)) {
           groupKeys.add(fragment.key);
-          if (populateGroups || !sidebarGroups.has(`group:${fragment.key}`)) sidebarGroups.set(`group:${fragment.key}`, fragment);
+          if (surfaceGroups) surfaceGroups.set(`group:${fragment.key}`, fragment);
           slot.append(renderTerminalTabGroup(fragment, groups.length, { surface }));
         } else {
           for (const tab of members) {
@@ -23482,7 +23520,7 @@ function installSidebarMenu() {
   sidebarMenu = createSessionContextMenu({
     document,
     root: elements.tabBar,
-    describe: describeSidebarMenu,
+    describe: key => describeSidebarMenu(key, { surface: "default" }),
     findControl: key => sidebarControl(key, elements.tabBar),
     findTrigger: key => sidebarMenuTrigger(key, elements.tabBar),
     fallbackFocus: key => sidebarFallbackFocus.get(key)?.() || sessionShelves?.element.querySelector('[data-session-shelf-toggle="settled"]'),
@@ -23509,7 +23547,7 @@ function installMobileSidebarMenu() {
   mobileSidebarMenu = createSessionContextMenu({
     document,
     root: list,
-    describe: describeSidebarMenu,
+    describe: key => describeSidebarMenu(key, { surface: "mobile-v2" }),
     findControl: key => sidebarControl(key, list),
     findTrigger: key => sidebarMenuTrigger(key, list),
     fallbackFocus: key => sidebarFallbackFocus.get(key)?.() || mobileSessionShelves?.element.querySelector('[data-session-shelf-toggle="settled"]') || mobileShellElement("mobileNewCurrentDirectoryButton"),
@@ -23631,8 +23669,8 @@ function sidebarOrganizationMenuItemState(id, row) {
   return {};
 }
 
-function describeSidebarMenu(key, { focus = true } = {}) {
-  if (key.startsWith("group:")) return describeSidebarGroupMenu(key, { focus });
+function describeSidebarMenu(key, { focus = true, surface = defaultSidebarSurface() } = {}) {
+  if (key.startsWith("group:")) return describeSidebarGroupMenu(key, { focus, surface });
   const item = sidebarItem(key);
   if (!item) return null;
   const target = sidebarTargetFor(item);
@@ -23666,10 +23704,11 @@ function liveRowMenuState(id, row) {
   return {};
 }
 
-function describeSidebarGroupMenu(key, { focus = true } = {}) {
-  const fragment = sidebarGroups.get(key);
+function describeSidebarGroupMenu(key, { focus = true, surface = defaultSidebarSurface() } = {}) {
+  const fragment = sidebarGroupFragment(key, surface);
   if (!fragment) return null;
   const members = fragment.tabs.map(tab => sidebarItem(`tab:${tab.id}`)).filter(Boolean);
+  if (!members.length) return null;
   const targets = members.map(sidebarTargetFor);
   const entries = sessionGroupMenuEntries({ section: fragment.shelfSection, members: targets });
   const title = terminalDisplayGroupTitle(fragment, threadDisplayTitle(fragment.tabs[0]?.title) || "group");
@@ -23682,7 +23721,7 @@ function describeSidebarGroupMenu(key, { focus = true } = {}) {
       ...entry,
       ...(sharedReadOnly && orgActions.has(entry.id) ? { disabled: true, title: "Sidebar storage is read-only right now." } : {}),
       ...(!sharedReadOnly && sharedStale && orgActions.has(entry.id) ? { disabled: true, title: "Sidebar workspace is refreshing." } : {}),
-      run: () => void runSidebarGroupAction(entry.id, key, { focus }),
+      run: () => void runSidebarGroupAction(entry.id, key, { focus, surface }),
     }),
   };
 }
@@ -23701,14 +23740,15 @@ function collectUniqueSharedActions(rowsOrTabs, action, { resolveTarget = organi
   return actions;
 }
 
-async function runSidebarGroupAction(action, key, { focus = true } = {}) {
-  const fragment = sidebarGroups.get(key);
+async function runSidebarGroupAction(action, key, { focus = true, surface = defaultSidebarSurface() } = {}) {
+  const fragment = sidebarGroupFragment(key, surface);
   if (!fragment) return;
   const members = fragment.tabs.filter(tab => tabs.some(item => item.id === tab.id));
+  if (!members.length) return;
   if (action === "open") {
     const represented = terminalTabGroupRepresentedTab(members);
     if (represented) {
-      if (typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible()) mobileSwitchToTab(represented.id, { focus: true });
+      if (surface === "mobile-v2" || (typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible())) mobileSwitchToTab(represented.id, { focus: true });
       else await switchTab(represented.id);
     }
     return;
@@ -24399,6 +24439,7 @@ function renderTabs() {
   if (renderedSessionShelves) {
     renderedGroupKeys = renderSessionShelves(groups, subagentGroups);
   } else {
+    sidebarGroups.clear();
     renderedGroupKeys = new Set([
       ...groups.filter((group) => shouldRenderTerminalTabGroup(group, groups.length)).map((group) => group.key),
       ...subagentGroups.filter((group) => group.views.length > 1).map((group) => group.key),
@@ -24783,6 +24824,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
 async function switchTab(tabId) {
   if (!tabId || !tabs.some((tab) => tab.id === tabId)) return;
   if (tabId === activeTabId) {
+    subagentTerminalActivationSerial += 1;
     clearOpenTerminalTabGroup(null, { force: true });
     setMobileTabsExpanded(false);
     if (activeSubagentTerminalId) deactivateSubagentTerminalView({ focusParent: true });
@@ -32063,16 +32105,52 @@ function deactivateSubagentTerminalView({ render = true, focusParent = false } =
 async function activateSubagentTerminalView(viewId) {
   const view = subagentTerminalViews.get(viewId);
   if (!view) return;
+  const expectedParent = tabs.find((tab) => tab.id === view.parentTabId) || null;
+  const allowExternal = !expectedParent && view.tab?.groupKind === "external";
+  if (!expectedParent && !allowExternal) return;
+  const activationSerial = ++subagentTerminalActivationSerial;
+  const startingActiveTabId = activeTabId;
+  const startingScopeKey = typeof currentSidebarOrganizationScopeKey === "function" ? currentSidebarOrganizationScopeKey() : null;
+  const startingMobileV2 = typeof isMobileShellV2Active === "function" && isMobileShellV2Active();
+  const startingMobileNav = mobileNavigationSerial;
+  const startingNavRevision = draftNavigationRevision;
+  const needsParentSwitch = Boolean(expectedParent && activeTabId !== view.parentTabId);
   clearOpenTerminalTabGroup(null, { force: true });
   setMobileTabsExpanded(false);
-  if (activeTabId !== view.parentTabId) await switchTab(view.parentTabId);
+  let expectedTabGeneration = !needsParentSwitch ? activeTabGeneration : null;
+  if (needsParentSwitch) {
+    const switchPromise = switchTab(view.parentTabId);
+    if (activeTabId === view.parentTabId) expectedTabGeneration = activeTabGeneration;
+    await switchPromise;
+  }
+  const currentScopeKey = typeof currentSidebarOrganizationScopeKey === "function" ? currentSidebarOrganizationScopeKey() : null;
+  const currentParent = expectedParent ? (tabs.find((tab) => tab.id === view.parentTabId) || null) : null;
+  const parentIdentityIntact = allowExternal
+    ? activeTabId === startingActiveTabId
+    : Boolean(currentParent)
+      && currentParent.createdAt === expectedParent.createdAt
+      && (!expectedParent.sessionFile || !currentParent.sessionFile || currentParent.sessionFile === expectedParent.sessionFile)
+      && activeTabId === view.parentTabId;
+  const stillCurrent = subagentTerminalActivationSerial === activationSerial
+    && subagentTerminalViews.get(viewId) === view
+    && parentIdentityIntact
+    && (expectedTabGeneration === null || activeTabGeneration === expectedTabGeneration)
+    && (!needsParentSwitch ? draftNavigationRevision === startingNavRevision : draftNavigationRevision <= startingNavRevision + 1)
+    && currentScopeKey === startingScopeKey
+    && (!startingMobileV2 || mobileNavigationSerial === startingMobileNav);
+  if (!stillCurrent) return;
   closeSubagentOverlay();
   activeSubagentTerminalId = view.id;
   renderSubagentTerminalView();
+  if (typeof isMobileShellV2Active === "function" && isMobileShellV2Active()
+    && (mobileShellState.route !== "chat" || mobileShellState.surface !== "none")) {
+    mobileNavigate("chat", { focus: false });
+  }
   renderTabs();
   updateDocumentTitle();
   if (isSidePanelOverlayView()) setSidePanelCollapsed(true, { persist: false });
   await refreshSubagentTerminalView(view.id);
+  if (subagentTerminalActivationSerial !== activationSerial || activeSubagentTerminalId !== view.id) return;
   scheduleSubagentTerminalRefresh();
 }
 
