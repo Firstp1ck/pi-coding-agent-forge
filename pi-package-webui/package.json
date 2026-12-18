@@ -59,6 +59,7 @@
     "public",
     "images",
     "tests",
+    "docs/gui-workflows.md",
     "lib/WEBUI_TUI_NATIVE_PARITY.json",
     "README.md",
     "TECHNICAL.md",

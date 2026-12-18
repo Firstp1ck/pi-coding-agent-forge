@@ -1259,6 +1259,8 @@ The `--dev` helper checks this checkout's local npm dependencies before launch, 
 
 ### Browser checks
 
+Use the [shared GUI workflows](docs/gui-workflows.md) to repeat the draft and file-editing journeys. Record new variations and verified outcomes there under the same workflow IDs.
+
 The package-owned Playwright/axe harness starts the real `pi-webui` server with the hermetic fake-Pi fixture. Provision the pinned engines once, then run the suite:
 
 ```bash
