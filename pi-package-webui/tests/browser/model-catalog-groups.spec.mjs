@@ -16,9 +16,11 @@ async function openCatalog(page, ownership, models = catalog) {
   await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
   await page.route('**/api/models?*', route => route.fulfill({ json: { ok: true, data: { models } } }));
   await page.goto(ownership.baseURL);
-  await expect(page.locator('.focused-composer-model-value')).toContainText('fake-model');
+  await expect(page.locator('#modelSelect')).not.toBeEmpty();
+  const footerModel = page.locator('#statusBar .footer-model.footer-meta-action, #statusBar .footer-tui-model');
+  await expect(footerModel).toContainText('fake-model');
   await page.locator('#promptInput').fill('Keep this model-picker draft');
-  await page.locator('.focused-composer-controls').getByRole('button', { name: /^Model:/ }).click();
+  await footerModel.click();
   await expect(page.locator('#nativeCommandTitle')).toHaveText('Choose model');
   await expect(page.locator('#nativeSelectorList').getByRole('option')).toHaveCount(models.length);
 }
