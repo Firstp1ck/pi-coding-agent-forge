@@ -221,6 +221,8 @@ function createSharedSendPane({
   mobile = false,
   clockRef = { now: 10_000 },
   createTabImpl = null,
+  realFollow = false,
+  followError = null,
 }) {
   const storage = {
     getItem(key) { return memMap.has(key) ? memMap.get(key) : null; },
@@ -270,6 +272,7 @@ function createSharedSendPane({
       sharedFnNames.push(optionalName);
     }
   }
+  if (realFollow) sharedFnNames.push('followFreshConversationResponse');
   const extracted = extractFunctions(sharedFnNames);
   const sandbox = {
     assert,
@@ -296,6 +299,7 @@ function createSharedSendPane({
     initialActiveTabId,
     initialOrg: structuredClone(org),
     isMobile: mobile,
+    followError,
   };
   const ctx = vm.createContext(sandbox);
   vm.runInContext(`
@@ -309,6 +313,7 @@ function createSharedSendPane({
     let serverBootIdentity = initialOrg.boot;
     let historyBoot = initialOrg.boot;
     let draftNavigationRevision = 0;
+    let mobileNavigationSerial = 0;
     let focusedShellState = { view: 'chat' };
     let promptInputOwner = null;
     let mobileFailedSend = null;
@@ -329,9 +334,14 @@ function createSharedSendPane({
     const elements = { promptInput: { value: '' } };
     const network = [];
     const followedResponses = [];
+    const appliedResponseTabs = [];
+    const foregroundReconciles = [];
+    const focusCalls = [];
+    const navigatedCalls = [];
     const events = [];
     const noop = () => {};
     const isWorkspaceOrganizationSupported = () => Boolean(workspaceOrganizationContext);
+    const isSidebarOrganizationShared = () => false;
     const isMobileShellV2Active = () => Boolean(isMobile);
     const currentExcludedSettledTabIds = () => new Set();
     const currentPinnedTabIds = () => new Set();
@@ -343,7 +353,7 @@ function createSharedSendPane({
     const mobileAttachmentMetadata = (a) => a;
     const renderMobileFailedSendRecovery = noop;
     const recordMobileDiagnostic = noop;
-    const scheduleForegroundReconcile = noop;
+    const scheduleForegroundReconcile = (...args) => foregroundReconciles.push(args);
     const sidebarItem = () => null;
     const sessionOrganization = { entry: () => null, transfer: () => ({ ok: true }) };
     const reportSessionShelfResult = noop;
@@ -382,14 +392,29 @@ function createSharedSendPane({
     const rememberPromptHistory = noop;
     const rememberLastUserPrompt = noop;
     const forgetLastUserPrompt = noop;
-    const applyResponseTab = () => true;
+    const applyResponseTab = (res) => { appliedResponseTabs.push(res); return true; };
     const applyNativeSlashCommandEffects = noop;
     const scheduleRefreshState = noop;
     const scheduleRefreshTabs = noop;
     const slashCommandName = (m) => m.trim().startsWith('/') ? m.trim().slice(1).split(/\\s+/, 1)[0] : '';
     const threadDisplayTitle = (t) => t || '';
-    const followFreshConversationResponse = async (res, ctxArg, opts) => { followedResponses.push({ res, ctxArg, opts }); return true; };
+    const syncResponseTabs = (res) => {
+      if (Array.isArray(res?.data?.tabs)) tabs = res.data.tabs;
+      return res?.data?.tab || res?.tab || null;
+    };
+    const refreshTabs = async () => tabs;
+    const navigateFocusedShell = (...args) => navigatedCalls.push(args);
+    const focusPromptInput = (...args) => focusCalls.push(args);
+    const isBrowserBootRetired = () => false;
+    const evaluateIncomingBrowserOrganizationContext = () => ({ accept: true, drift: false, reason: 'ok' });
+    ${realFollow ? '' : `const followFreshConversationResponse = async (res, ctxArg, opts) => {
+      followedResponses.push({ res, ctxArg, opts });
+      if (followError) throw followError;
+      return true;
+    };`}
     const switchTab = async (tabId) => {
+      if (activeTabId) composerStore.setDraft(activeTabId, elements.promptInput.value || '');
+      draftNavigationRevision += 1;
       activeTabId = tabId;
       sessionContext.activate(tabId);
       activeTabGeneration = sessionContext.generation;
@@ -645,4 +670,258 @@ test('shared failed send and explicit mobile retry preserve newer peer edit and 
 
   const fresh = createSharedSendPane({ memMap, org, tabs: [liveTab], activeTabId: 'tab-a', instanceId: 'mob-fresh', clockRef });
   assert.equal(fresh.run(`elements.promptInput.value`), 'peer newer before mobile retry', 'explicit mobile retry must not erase newer peer edit');
+});
+
+test('mobile /new retry routes through followFreshConversationResponse, preserves source, retires original, and guards intervening navigation/scope/lifetime', async () => {
+  const baseOrg = {
+    boot: 'boot-1', catalogId: 'cat-1', workspaceId: 'ws-a', initialWorkspaceId: 'ws-a',
+    activationGeneration: 1, revision: 1, status: 'ready', readOnly: false, errorCode: null,
+    sourceNamedWorkspaceId: null, sourceNamedRevisionId: null, loadedRevisionId: null, loadedOriginActivationGeneration: null,
+  };
+  const tabA = { id: 'tab-a', organizationTarget: { kind: 'saved', path: '/proj/session-a.jsonl', sessionId: 'sess-a' } };
+  const tabB = { id: 'tab-b', organizationTarget: { kind: 'saved', path: '/proj/session-b.jsonl', sessionId: 'sess-b' } };
+  const tabNew = { id: 'tab-new', organizationTarget: { kind: 'transient', token: 'tok-new' } };
+
+  // 1. Happy path: /new retry selects nextTabId, keeps source tab open, clears recovery, and retires /new.
+  {
+    const memMap = new Map();
+    const clockRef = { now: 100_000 };
+    const mobile = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA], activeTabId: 'tab-a', instanceId: 'm-happy', mobile: true, clockRef, realFollow: true });
+    mobile.run(`
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-a', '/new');
+      persistMobileContinuityState();
+    `);
+    const first = mobile.run(`sendPrompt('prompt')`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) === 0; i++) await Promise.resolve();
+    const reqId = mobile.run(`network[0].options.body.requestId`);
+    mobile.run(`network[0].reject(Object.assign(new Error('offline'), { backendOffline: true }))`);
+    await first;
+    assert.ok(mobile.run(`mobileFailedSend`));
+
+    const retry = mobile.run(`retryMobileFailedSend()`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) < 2; i++) await Promise.resolve();
+    assert.equal(mobile.run(`network[1].options.body.requestId`), reqId, 'retry must preserve original requestId');
+    assertNoLocalRefsInPayload(mobile.run(`network[1].options.body`), 'mobile /new retry');
+    mobile.run(`network[1].resolve({ data: { nextTabId: 'tab-new', tab: ${JSON.stringify(tabNew)}, sourceTab: ${JSON.stringify(tabA)}, tabs: [${JSON.stringify(tabA)}, ${JSON.stringify(tabNew)}], historyBoot: 'boot-1', organization: ${JSON.stringify(baseOrg)} } })`);
+    await retry;
+
+    assert.equal(mobile.run(`activeTabId`), 'tab-new', 'retry of /new must switch to nextTabId when still on source');
+    assert.deepEqual(Array.from(mobile.run(`tabs.map(t => t.id)`)), ['tab-a', 'tab-new']);
+    assert.equal(mobile.run(`mobileFailedSend`), null);
+    assert.equal(mobile.run(`elements.promptInput.value`), '');
+    assert.equal(mobile.run(`appliedResponseTabs.length`), 0, 'nextTabId response should route through followFreshConversationResponse');
+    const fresh = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA, tabNew], activeTabId: 'tab-a', instanceId: 'm-happy-fresh', clockRef });
+    assert.equal(fresh.run(`elements.promptInput.value`), '', 'original /new draft must retire');
+  }
+
+  // 2. Intervening tab switch during held retry: syncs tabs without stealing focus or clearing target tab draft.
+  {
+    const memMap = new Map();
+    const clockRef = { now: 110_000 };
+    const mobile = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA, tabB], activeTabId: 'tab-a', instanceId: 'm-tabswitch', mobile: true, clockRef, realFollow: true });
+    mobile.run(`
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-a', '/new');
+      composerStore.setDraft('tab-b', 'keep tab b edit');
+      persistMobileContinuityState();
+    `);
+    const first = mobile.run(`sendPrompt('prompt')`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) === 0; i++) await Promise.resolve();
+    mobile.run(`network[0].reject(Object.assign(new Error('offline'), { backendOffline: true }))`);
+    await first;
+
+    const retry = mobile.run(`retryMobileFailedSend()`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) < 2; i++) await Promise.resolve();
+    await mobile.run(`switchTab('tab-b')`);
+    assert.equal(mobile.run(`activeTabId`), 'tab-b');
+    assert.equal(mobile.run(`elements.promptInput.value`), 'keep tab b edit');
+
+    mobile.run(`network[1].resolve({ data: { nextTabId: 'tab-new', tab: ${JSON.stringify(tabNew)}, sourceTab: ${JSON.stringify(tabA)}, tabs: [${JSON.stringify(tabA)}, ${JSON.stringify(tabB)}, ${JSON.stringify(tabNew)}], historyBoot: 'boot-1', organization: ${JSON.stringify(baseOrg)} } })`);
+    await retry;
+
+    assert.equal(mobile.run(`activeTabId`), 'tab-b', 'intervening tab switch must prevent focus theft');
+    assert.equal(mobile.run(`elements.promptInput.value`), 'keep tab b edit', 'must not clear active tab draft');
+    assert.deepEqual(Array.from(mobile.run(`tabs.map(t => t.id)`)), ['tab-a', 'tab-b', 'tab-new']);
+    assert.equal(mobile.run(`composerStore.getDraft('tab-a')`), '', 'retired /new draft on source tab should clear');
+    assert.equal(mobile.run(`mobileFailedSend`), null);
+  }
+
+  // 3. Intervening mobile route change (Chat -> Sessions) without tab switch: syncs tabs without stealing focus.
+  {
+    const memMap = new Map();
+    const clockRef = { now: 120_000 };
+    const mobile = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA], activeTabId: 'tab-a', instanceId: 'm-route', mobile: true, clockRef, realFollow: true });
+    mobile.run(`
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-a', '/new');
+      persistMobileContinuityState();
+    `);
+    const first = mobile.run(`sendPrompt('prompt')`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) === 0; i++) await Promise.resolve();
+    mobile.run(`network[0].reject(Object.assign(new Error('offline'), { backendOffline: true }))`);
+    await first;
+
+    const retry = mobile.run(`retryMobileFailedSend()`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) < 2; i++) await Promise.resolve();
+    mobile.run(`mobileShellState.route = 'sessions'; mobileNavigationSerial += 1;`);
+
+    mobile.run(`network[1].resolve({ data: { nextTabId: 'tab-new', tab: ${JSON.stringify(tabNew)}, sourceTab: ${JSON.stringify(tabA)}, tabs: [${JSON.stringify(tabA)}, ${JSON.stringify(tabNew)}], historyBoot: 'boot-1', organization: ${JSON.stringify(baseOrg)} } })`);
+    await retry;
+
+    assert.equal(mobile.run(`activeTabId`), 'tab-a', 'intervening mobile navigation must prevent switching tabs');
+    assert.deepEqual(Array.from(mobile.run(`tabs.map(t => t.id)`)), ['tab-a', 'tab-new']);
+    assert.equal(mobile.run(`focusCalls.length`), 0);
+  }
+
+  // 4. Intervening workspace/boot change or tab lifetime invalidation: retires original submission and clears recovery without touching newer state.
+  {
+    const memMap = new Map();
+    const clockRef = { now: 130_000 };
+    const mobile = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA], activeTabId: 'tab-a', instanceId: 'm-life', mobile: true, clockRef, realFollow: true });
+    mobile.run(`
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-a', '/new');
+      persistMobileContinuityState();
+    `);
+    const first = mobile.run(`sendPrompt('prompt')`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) === 0; i++) await Promise.resolve();
+    mobile.run(`network[0].reject(Object.assign(new Error('offline'), { backendOffline: true }))`);
+    await first;
+
+    const retry = mobile.run(`retryMobileFailedSend()`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) < 2; i++) await Promise.resolve();
+    // Simulate session replacement + newer failedSend + newer edit on tab-a.
+    mobile.run(`
+      sessionContext.invalidate('tab-a');
+      elements.promptInput.value = 'replacement draft';
+      composerStore.setDraft('tab-a', 'replacement draft');
+      mobileFailedSend = { kind: 'prompt', tabId: 'tab-b', inputMessage: 'newer failed', body: { message: 'newer failed', requestId: 'req-newer' }, retrying: false };
+    `);
+
+    mobile.run(`network[1].resolve({ data: { nextTabId: 'tab-new', tab: ${JSON.stringify(tabNew)}, sourceTab: ${JSON.stringify(tabA)}, tabs: [${JSON.stringify(tabA)}, ${JSON.stringify(tabNew)}], historyBoot: 'boot-1', organization: ${JSON.stringify(baseOrg)} } })`);
+    await retry;
+
+    assert.equal(mobile.run(`activeTabId`), 'tab-a', 'invalidated lifetime must not switch to nextTabId');
+    assert.equal(mobile.run(`elements.promptInput.value`), 'replacement draft', 'must not clear replacement draft');
+    assert.equal(mobile.run(`mobileFailedSend?.body?.requestId`), 'req-newer', 'must not clear newer failed-send recovery');
+    assert.deepEqual(Array.from(mobile.run(`tabs.map(t => t.id)`)), ['tab-a'], 'invalidated lifetime must not apply late tabs');
+  }
+
+  // 5. Navigation failure AFTER successful /api/prompt: request must NOT remain retryable.
+  {
+    const memMap = new Map();
+    const clockRef = { now: 140_000 };
+    const mobile = createSharedSendPane({
+      memMap,
+      org: baseOrg,
+      tabs: [tabA],
+      activeTabId: 'tab-a',
+      instanceId: 'm-navfail',
+      mobile: true,
+      clockRef,
+      followError: new Error('navigation refresh failed'),
+    });
+    mobile.run(`
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-a', '/new');
+      persistMobileContinuityState();
+    `);
+    const first = mobile.run(`sendPrompt('prompt')`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) === 0; i++) await Promise.resolve();
+    mobile.run(`network[0].reject(Object.assign(new Error('offline'), { backendOffline: true }))`);
+    await first;
+    assert.ok(mobile.run(`mobileFailedSend`));
+
+    const retry = mobile.run(`retryMobileFailedSend()`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) < 2; i++) await Promise.resolve();
+    mobile.run(`network[1].resolve({ data: { nextTabId: 'tab-new', tab: ${JSON.stringify(tabNew)}, sourceTab: ${JSON.stringify(tabA)}, tabs: [${JSON.stringify(tabA)}, ${JSON.stringify(tabNew)}] } })`);
+    await retry;
+
+    assert.equal(mobile.run(`followedResponses.length`), 1, 'must invoke followFreshConversationResponse');
+    assert.equal(mobile.run(`mobileFailedSend`), null, 'succeeded request must not remain retryable when follow fails');
+    const persisted = mobile.run(`readMobileContinuityState()`);
+    assert.equal(persisted?.failedSend ?? null, null, 'persisted failedSend must be cleared after server success');
+    assert.equal(mobile.run(`elements.promptInput.value`), '', 'original /new input must stay cleared');
+    assert.ok(mobile.run(`foregroundReconciles.length`) >= 1, 'must schedule foreground reconcile after navigation error');
+    const fresh = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA], activeTabId: 'tab-a', instanceId: 'm-navfail-fresh', clockRef });
+    assert.equal(fresh.run(`elements.promptInput.value`), '', 'original submitted version must stay retired after server success');
+  }
+
+  // 6. Intervening draft navigation during held retry: keeps draft selected and its text intact while retiring /new on source tab.
+  {
+    const memMap = new Map();
+    const clockRef = { now: 150_000 };
+    const mobile = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA], activeTabId: 'tab-a', instanceId: 'm-draft', mobile: true, clockRef, realFollow: true });
+    mobile.run(`
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-a', '/new');
+      persistMobileContinuityState();
+    `);
+    const first = mobile.run(`sendPrompt('prompt')`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) === 0; i++) await Promise.resolve();
+    mobile.run(`network[0].reject(Object.assign(new Error('offline'), { backendOffline: true }))`);
+    await first;
+
+    const retry = mobile.run(`retryMobileFailedSend()`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) < 2; i++) await Promise.resolve();
+    mobile.run(`
+      const draftId = draftConversations.create();
+      draftConversations.edit(draftId, 'standalone draft text');
+      draftConversations.select(draftId);
+      draftNavigationRevision += 1;
+      activeTabId = null;
+      sessionContext.activate(null);
+      activeTabGeneration = sessionContext.generation;
+      restoreActiveDraft();
+    `);
+    assert.equal(mobile.run(`elements.promptInput.value`), 'standalone draft text');
+
+    mobile.run(`network[1].resolve({ data: { nextTabId: 'tab-new', tab: ${JSON.stringify(tabNew)}, sourceTab: ${JSON.stringify(tabA)}, tabs: [${JSON.stringify(tabA)}, ${JSON.stringify(tabNew)}], historyBoot: 'boot-1', organization: ${JSON.stringify(baseOrg)} } })`);
+    await retry;
+
+    assert.equal(mobile.run(`activeTabId`), null, 'intervening draft navigation must prevent switching to nextTabId');
+    assert.equal(mobile.run(`elements.promptInput.value`), 'standalone draft text', 'standalone draft text must stay intact');
+    assert.deepEqual(Array.from(mobile.run(`tabs.map(t => t.id)`)), ['tab-a', 'tab-new']);
+    assert.equal(mobile.run(`composerStore.getDraft('tab-a')`), '', 'retired /new on source tab should clear');
+  }
+
+  // 7. Intervening workspace switch during held retry: ignores stale tabs, preserves new workspace input, and clears recovery.
+  {
+    const memMap = new Map();
+    const clockRef = { now: 160_000 };
+    const orgWsB = { ...baseOrg, workspaceId: 'ws-b', activationGeneration: 2, revision: 2 };
+    const tabWsB = { id: 'tab-ws-b', organizationTarget: { kind: 'saved', path: '/proj/session-wsb.jsonl', sessionId: 'sess-wsb' } };
+    const mobile = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA], activeTabId: 'tab-a', instanceId: 'm-ws', mobile: true, clockRef, realFollow: true });
+    mobile.run(`
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-a', '/new');
+      persistMobileContinuityState();
+    `);
+    const first = mobile.run(`sendPrompt('prompt')`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) === 0; i++) await Promise.resolve();
+    mobile.run(`network[0].reject(Object.assign(new Error('offline'), { backendOffline: true }))`);
+    await first;
+
+    const retry = mobile.run(`retryMobileFailedSend()`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) < 2; i++) await Promise.resolve();
+    mobile.run(`
+      workspaceOrganizationContext = ${JSON.stringify(orgWsB)};
+      tabs = [${JSON.stringify(tabWsB)}];
+      activeTabId = 'tab-ws-b';
+      sessionContext.activate('tab-ws-b');
+      activeTabGeneration = sessionContext.generation;
+      elements.promptInput.value = 'workspace b draft';
+      composerStore.setDraft('tab-ws-b', 'workspace b draft');
+      syncPromptInputOwner();
+    `);
+
+    mobile.run(`network[1].resolve({ data: { nextTabId: 'tab-new', tab: ${JSON.stringify(tabNew)}, sourceTab: ${JSON.stringify(tabA)}, tabs: [${JSON.stringify(tabA)}, ${JSON.stringify(tabNew)}], historyBoot: 'boot-1', organization: ${JSON.stringify(baseOrg)} } })`);
+    await retry;
+
+    assert.equal(mobile.run(`activeTabId`), 'tab-ws-b', 'workspace switch must prevent stale nextTabId selection');
+    assert.equal(mobile.run(`elements.promptInput.value`), 'workspace b draft', 'must not clear new workspace input');
+    assert.deepEqual(Array.from(mobile.run(`tabs.map(t => t.id)`)), ['tab-ws-b'], 'must not overwrite new workspace tabs with stale payload');
+    assert.equal(mobile.run(`mobileFailedSend`), null, 'succeeded request must still clear recovery');
+  }
 });
