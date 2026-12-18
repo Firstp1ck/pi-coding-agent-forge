@@ -272,3 +272,148 @@ test("a quote spanning paragraphs keeps its source and can be removed without a 
   await expect(page.locator("#citationEditor")).toBeHidden();
   await expect(page.locator("#promptInput")).toHaveValue("");
 });
+
+for (const navigation of ["left", "top"]) {
+  test(`returning with keyboard Enter to a live tab with a citation draft focuses #citationEditor (${navigation} navigation)`, async ({ page, ownership }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript((nav) => {
+      localStorage.setItem("pi-webui-shell-preferences-v1", JSON.stringify({
+        v: 1,
+        desktopLayout: "focused",
+        navigation: nav,
+      }));
+    }, navigation);
+    await open(page, ownership);
+    await expect(page.locator("#focusedWorkspace")).toHaveAttribute("data-navigation", navigation);
+
+    const input = page.locator("#promptInput");
+    const editor = page.locator("#citationEditor");
+    const tabButton = (id) => page.locator(`#tabBar [data-tab-id="${id}"] .terminal-tab-button`);
+
+    await input.fill("Check ");
+    await cite(page);
+    const comment = page.getByRole("textbox", { name: "Comment on selected text" });
+    await comment.fill("Clarify this");
+    await comment.press("Enter");
+    await expect(editor).toBeVisible();
+    await expect(editor).toBeFocused();
+    await page.keyboard.type("please");
+    await expect(editor).toContainText("Check");
+    await expect(editor).toContainText("please");
+    await expect(editor.locator(".citation-link")).toHaveText("❞ Clarify this");
+    await expect(input).toBeHidden();
+
+    // Switch away to Tab 1 via real keyboard navigation and enter a plain-text draft.
+    await tabButton(ownership.tabs[0].id).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabButton(ownership.tabs[1].id)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(tabButton(ownership.tabs[1].id)).toHaveAttribute("aria-selected", "true");
+    await expect(editor).toBeHidden();
+    await expect(input).toBeVisible();
+    await expect(input).toBeFocused();
+    await input.fill("Other tab plain draft");
+
+    // Return to Tab 0 via real keyboard navigation + Enter.
+    await tabButton(ownership.tabs[1].id).focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(tabButton(ownership.tabs[0].id)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(tabButton(ownership.tabs[0].id)).toHaveAttribute("aria-selected", "true");
+    await expect(input).toBeHidden();
+    await expect(editor).toBeVisible();
+    await expect(editor).toBeFocused();
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("citationEditor");
+    await expect(editor).toContainText("Check");
+    await expect(editor).toContainText("please");
+    await expect(editor.locator(".citation-link")).toHaveText("❞ Clarify this");
+
+    // Typing goes directly into the restored citation editor without losing the chip.
+    await page.keyboard.type("Note: ");
+    await expect(editor).toContainText("Note:");
+    await expect(editor.locator(".citation-link")).toHaveText("❞ Clarify this");
+
+    // Switching back to Tab 1 still focuses the plain-text composer and keeps its draft.
+    await tabButton(ownership.tabs[0].id).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabButton(ownership.tabs[1].id)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(tabButton(ownership.tabs[1].id)).toHaveAttribute("aria-selected", "true");
+    await expect(editor).toBeHidden();
+    await expect(input).toBeVisible();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("Other tab plain draft");
+  });
+}
+
+test("deferred citation composer focus respects later Stop focus and open modal dialogs", async ({ page, ownership }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    localStorage.setItem("pi-webui-shell-preferences-v1", JSON.stringify({
+      v: 1,
+      desktopLayout: "focused",
+      navigation: "left",
+    }));
+  });
+  await open(page, ownership);
+
+  const input = page.locator("#promptInput");
+  const editor = page.locator("#citationEditor");
+  const tabButton = (id) => page.locator(`#tabBar [data-tab-id="${id}"] .terminal-tab-button`);
+
+  await input.fill("Keep ");
+  await cite(page);
+  const comment = page.getByRole("textbox", { name: "Comment on selected text" });
+  await comment.fill("Protected chip");
+  await comment.press("Enter");
+  await expect(editor).toBeVisible();
+  await expect(editor.locator(".citation-link")).toHaveText("❞ Protected chip");
+
+  // Start a held stream on Tab 0 so the Stop button is active when returning.
+  await ownership.api(`/api/prompt?tab=${ownership.tabs[0].id}`, {
+    message: "fixture continuity held stream",
+    requestId: "citation-focus-stop-protection",
+  });
+  const abortButton = page.locator(".focused-run-controls #abortButton");
+  await expect(abortButton).toBeVisible();
+  await expect(abortButton).toBeEnabled();
+
+  // Switch away to Tab 1.
+  await tabButton(ownership.tabs[1].id).click();
+  await expect(tabButton(ownership.tabs[1].id)).toHaveAttribute("aria-selected", "true");
+  await expect(editor).toBeHidden();
+
+  // Move focus to Stop before deferred focus runs when returning to Tab 0.
+  await page.evaluate(() => {
+    document.addEventListener("click", () => {
+      document.querySelector(".focused-run-controls #abortButton")?.focus();
+    }, { once: true });
+  });
+  await tabButton(ownership.tabs[0].id).click();
+  await expect(editor).toBeVisible();
+  await expect(editor.locator(".citation-link")).toHaveText("❞ Protected chip");
+  await expect(abortButton).toBeVisible();
+  await expect(abortButton).toBeEnabled();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(abortButton).toBeFocused();
+
+  // Stop the held stream cleanly before checking modal protection.
+  await ownership.api(`/api/abort?tab=${ownership.tabs[0].id}`, {});
+  await expect.poll(async () => (await ownership.api(`/api/state?tab=${ownership.tabs[0].id}`)).isStreaming).toBe(false);
+
+  // Switch away and back while opening the tools/command palette modal; the dialog must keep focus.
+  await tabButton(ownership.tabs[1].id).click();
+  await expect(tabButton(ownership.tabs[1].id)).toHaveAttribute("aria-selected", "true");
+  await page.evaluate(() => {
+    document.addEventListener("click", () => {
+      document.querySelector("#commandPaletteButton")?.click();
+    }, { once: true });
+  });
+  await tabButton(ownership.tabs[0].id).click();
+  const openDialog = page.locator("dialog[open]");
+  await expect(openDialog).toBeVisible();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await page.evaluate(() => document.querySelector("dialog[open]")?.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(openDialog).toHaveCount(0);
+});

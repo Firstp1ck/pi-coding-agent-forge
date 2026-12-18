@@ -20735,14 +20735,25 @@ function focusPromptInput({ defer = false } = {}) {
   const scheduledDraftRevision = draftNavigationRevision;
   const scheduledMobileNavSerial = mobileNavigationSerial;
   const scheduledSwitchFocus = defer ? captureSelectedTabSwitchFocus(scheduledActiveElement, scheduledTabId, scheduledDraftId) : null;
+  const resolveComposerFocusTarget = () => (
+    elements.citationEditor && !elements.citationEditor.hidden
+      ? elements.citationEditor
+      : elements.promptInput
+  );
   const focus = () => {
+    const focusTarget = resolveComposerFocusTarget();
     if (
       (typeof isComposerInputOwned === "function" && !isComposerInputOwned())
       || activeSubagentTerminalId
       || isAbortLongPressActive()
       || !elements.promptInput
       || elements.promptInput.disabled
-      || elements.promptInput.closest?.("[hidden], [inert]")
+      || !focusTarget
+      || (focusTarget === elements.citationEditor && (
+        focusTarget.contentEditable === "false"
+        || focusTarget.getAttribute?.("aria-disabled") === "true"
+      ))
+      || focusTarget.closest?.("[hidden], [inert]")
       || (elements.serverOfflinePanel && !elements.serverOfflinePanel.hidden)
       || elements.dialog.open
       || elements.issueWizardDialog?.open
@@ -20771,7 +20782,7 @@ function focusPromptInput({ defer = false } = {}) {
         || draftNavigationRevision !== scheduledDraftRevision
         || mobileNavigationSerial !== scheduledMobileNavSerial
         || (
-          hasDistinctInteractiveFocus(scheduledActiveElement, elements.promptInput)
+          hasDistinctInteractiveFocus(scheduledActiveElement, focusTarget)
           && !isRedrawnSelectedTabSwitchFocus(scheduledSwitchFocus)
         )
       ) return;
@@ -20783,7 +20794,7 @@ function focusPromptInput({ defer = false } = {}) {
       try {
         citations.focus();
       } catch {
-        elements.promptInput.focus();
+        focusTarget.focus();
       }
       if (!preservePausedMobileScroll) syncMobileChatToBottomForInput();
     } finally {
@@ -20797,7 +20808,7 @@ function focusPromptInput({ defer = false } = {}) {
       if (typeof document.addEventListener === "function") {
         const onFocusIn = (event) => {
           if (restoringScopedControlContinuity) return;
-          if (event?.target === elements.promptInput) return;
+          if (event?.target === resolveComposerFocusTarget()) return;
           scheduledSwitchFocus.invalidated = true;
           clearPendingPromptInputFocusTracking();
         };
