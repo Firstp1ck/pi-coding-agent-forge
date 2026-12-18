@@ -58579,14 +58579,46 @@ function updateChatSearchCount() {
 }
 
 function focusChatSearchMatch() {
-  const match = chatSearchMatches[chatSearchIndex];
-  const bubble = match?.bubble;
+  let match = chatSearchMatches[chatSearchIndex];
+  let bubble = match?.bubble;
   if (!bubble) return;
   if (!bubble.isConnected) {
     runChatSearch({ navigate: false });
     return;
   }
   const query = chatSearchQueryText();
+  if (bubble.dataset?.deferredHydrate) {
+    // Hydrate the matched deferred shell before rendering CSS highlights and scrolling
+    // so IntersectionObserver replacement does not invalidate the highlight range.
+    const root = chatSearchRoot();
+    const itemKey = bubble.dataset.itemKey || "";
+    let matchOrdinalInBubble = 0;
+    for (let index = 0; index < chatSearchIndex; index += 1) {
+      if (chatSearchMatches[index]?.bubble === bubble) matchOrdinalInBubble += 1;
+    }
+    const prev = bubble.previousElementSibling;
+    const next = bubble.nextElementSibling;
+    hydrateDeferredTranscriptNode(bubble);
+    if (prev?.dataset?.deferredHydrate) hydrateDeferredTranscriptNode(prev);
+    if (next?.dataset?.deferredHydrate) hydrateDeferredTranscriptNode(next);
+    const hydrated = itemKey ? root?.querySelector(`.message[data-item-key="${CSS.escape(itemKey)}"]`) : null;
+    if (!hydrated?.isConnected) {
+      runChatSearch({ navigate: false });
+      return;
+    }
+    chatSearchMatches = collectChatSearchMatches(query);
+    const hydratedIndexes = [];
+    for (let index = 0; index < chatSearchMatches.length; index += 1) {
+      if (chatSearchMatches[index].bubble === hydrated) hydratedIndexes.push(index);
+    }
+    if (hydratedIndexes.length) {
+      chatSearchIndex = hydratedIndexes[Math.min(matchOrdinalInBubble, hydratedIndexes.length - 1)];
+      match = chatSearchMatches[chatSearchIndex];
+      bubble = match?.bubble || hydrated;
+    } else {
+      bubble = hydrated;
+    }
+  }
   for (const details of bubble.querySelectorAll("details")) {
     if (!details.open && (details.textContent || "").toLowerCase().includes(query)) details.open = true;
   }
@@ -58611,6 +58643,12 @@ function runChatSearch({ navigate = false } = {}) {
 }
 
 function stepChatSearch(step) {
+  if (chatSearchTimer !== null) {
+    clearTimeout(chatSearchTimer);
+    chatSearchTimer = null;
+    chatSearchIndex = -1;
+    runChatSearch({ navigate: false });
+  }
   if (chatSearchMatches.some((match) => !match.bubble.isConnected)) runChatSearch();
   if (!chatSearchMatches.length) {
     runChatSearch();
@@ -58638,6 +58676,10 @@ function openChatSearch() {
 }
 
 function closeChatSearch() {
+  clearTimeout(chatSearchTimer);
+  chatSearchTimer = null;
+  clearTimeout(chatSearchRefreshTimer);
+  chatSearchRefreshTimer = null;
   if (!elements.chatSearchBar || elements.chatSearchBar.hidden) return;
   elements.chatSearchBar.hidden = true;
   clearChatSearchHighlights();
@@ -58647,17 +58689,26 @@ function closeChatSearch() {
 }
 
 const chatSearchObserver = typeof MutationObserver === "function" ? new MutationObserver(() => {
-  if (elements.chatSearchBar?.hidden || !chatSearchQueryText()) return;
+  // Never let a passive DOM refresh publish counts/highlights ahead of a pending
+  // user input debounce that still needs to navigate to the match.
+  if (elements.chatSearchBar?.hidden || !chatSearchQueryText() || chatSearchTimer !== null) return;
   clearTimeout(chatSearchRefreshTimer);
-  chatSearchRefreshTimer = setTimeout(() => runChatSearch({ navigate: false }), 50);
+  chatSearchRefreshTimer = setTimeout(() => {
+    chatSearchRefreshTimer = null;
+    if (elements.chatSearchBar?.hidden || !chatSearchQueryText() || chatSearchTimer !== null) return;
+    runChatSearch({ navigate: false });
+  }, 50);
 }) : null;
 for (const root of [elements.chat, elements.subagentTerminalTranscript]) {
   if (root && chatSearchObserver) chatSearchObserver.observe(root, { childList: true, subtree: true, characterData: true });
 }
 
 elements.chatSearchInput?.addEventListener("input", () => {
+  clearTimeout(chatSearchRefreshTimer);
+  chatSearchRefreshTimer = null;
   clearTimeout(chatSearchTimer);
   chatSearchTimer = setTimeout(() => {
+    chatSearchTimer = null;
     chatSearchIndex = -1;
     runChatSearch({ navigate: true });
   }, 150);
