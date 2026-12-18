@@ -1564,3 +1564,173 @@ test("failed custom group write on workspace A cannot erase workspace B saved gr
 
   await context.close();
 });
+
+test("width-only server sidePanel hydration keeps cache sparse without echo writes across reloads and online reconcile", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const resetCurrent = await serverApi("/api/interface-preferences");
+  await serverApi("/api/interface-preferences", {
+    method: "PUT",
+    body: {
+      expectedLayoutRevision: resetCurrent.data.layoutRevision,
+      layout: { version: 3, sidePanel: null },
+    },
+  });
+  const emptySidePanel = await serverApi("/api/interface-preferences");
+  await serverApi("/api/interface-preferences", {
+    method: "PUT",
+    body: {
+      expectedLayoutRevision: emptySidePanel.data.layoutRevision,
+      layout: { version: 3, sidePanel: { panelWidths: { left: 399, right: 445 } } },
+    },
+  });
+  const seeded = await serverApi("/api/interface-preferences");
+  assert.equal(seeded.data.layout.sidePanel.placement, null);
+  assert.deepEqual(seeded.data.layout.sidePanel.collapsedPanels, { left: null, right: null });
+  assert.deepEqual(seeded.data.layout.sidePanel.panelWidths, { left: 399, right: 445 });
+
+  const context = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  const page = await context.newPage();
+  const layoutPuts = [];
+  await page.route("**/api/interface-preferences*", async (route) => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      layoutPuts.push(request.postDataJSON());
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const json = await response.json();
+    // Simulate a server whose layout carries panelWidths only (and no legacy sidePanelWidth).
+    if (json?.data?.preferences) json.data.preferences.sidePanelWidth = null;
+    await route.fulfill({ response, json });
+  });
+
+  // Load 1 and Load 2 from initially empty storage.
+  for (let load = 0; load < 2; load += 1) {
+    const prefsDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+    await page.goto(baseURL);
+    await prefsDone;
+    await expect(page.locator("#promptInput")).toBeEditable();
+    await expect(page.locator("#sidePanelResizeHandle")).toHaveAttribute("aria-valuenow", "445");
+    const cachedRecord = await page.evaluate(() => JSON.parse(localStorage.getItem("pi-webui-control-deck-layout-v2") || "null"));
+    expect(cachedRecord).toEqual({ panelWidths: { left: 399, right: 445 } });
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  }
+
+  // Trigger online reconciliation and confirm zero dirty journal entries or PUTs.
+  const onlinePrefsDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await onlinePrefsDone;
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pi-webui-control-deck-layout-v2") || "null"))).toEqual({
+    panelWidths: { left: 399, right: 445 },
+  });
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(layoutPuts).toEqual([]);
+
+  // Same-origin sibling tab adopting width updates must keep the cache sparse without writing defaults.
+  const siblingPage = await context.newPage();
+  const siblingPuts = [];
+  await siblingPage.route("**/api/interface-preferences*", async (route) => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      siblingPuts.push(request.postDataJSON());
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const json = await response.json();
+    if (json?.data?.preferences) json.data.preferences.sidePanelWidth = null;
+    await route.fulfill({ response, json });
+  });
+  const siblingPrefsDone = siblingPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  await siblingPage.goto(baseURL);
+  await siblingPrefsDone;
+  await expect(siblingPage.locator("#sidePanelResizeHandle")).toHaveAttribute("aria-valuenow", "445");
+
+  const widthPutDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "PUT");
+  await page.locator("#sidePanelResizeHandle").focus();
+  await page.locator("#sidePanelResizeHandle").press("ArrowLeft");
+  await widthPutDone;
+  await expect(siblingPage.locator("#sidePanelResizeHandle")).toHaveAttribute("aria-valuenow", "469");
+  expect(await siblingPage.evaluate(() => JSON.parse(localStorage.getItem("pi-webui-control-deck-layout-v2") || "null"))).toEqual({
+    panelWidths: { left: 399, right: 469 },
+  });
+  expect(siblingPuts).toEqual([]);
+  const afterResizeServer = (await serverApi("/api/interface-preferences")).data.layout.sidePanel;
+  assert.equal(afterResizeServer.placement, null, "resizing width must not migrate unstored placement");
+  assert.deepEqual(afterResizeServer.collapsedPanels, { left: null, right: null }, "resizing width must not migrate unstored collapsedPanels");
+  await siblingPage.close();
+
+  // Explicit default edit (collapse then expand back to default false) persists and retries offline without migrating placement.
+  let allowCollapseWrites = false;
+  let blockedCollapseWrites = 0;
+  await page.unroute("**/api/interface-preferences*");
+  await page.route("**/api/interface-preferences*", async (route) => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      const payload = request.postDataJSON();
+      if (!allowCollapseWrites && payload?.layout?.sidePanel?.collapsedPanels) {
+        blockedCollapseWrites += 1;
+        await route.abort("failed");
+        return;
+      }
+    }
+    await route.continue();
+  });
+  await page.locator("#toggleSidePanelButton").evaluate((button) => button.click());
+  await expect(page.locator("body")).toHaveClass(/side-panel-right-collapsed/);
+  await page.locator("#sidePanelExpandButton").evaluate((button) => button.click());
+  await expect(page.locator("body")).not.toHaveClass(/side-panel-right-collapsed/);
+  await expect.poll(() => blockedCollapseWrites).toBeGreaterThan(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pi-webui-control-deck-layout-v2") || "null"))).toEqual({
+    collapsedPanels: { left: false, right: false },
+    panelWidths: { left: 399, right: 469 },
+  });
+
+  const retryReloadPrefs = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  await page.reload();
+  await retryReloadPrefs;
+  allowCollapseWrites = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.layout.sidePanel.collapsedPanels).toEqual({ left: false, right: false });
+  const afterDefaultCollapse = (await serverApi("/api/interface-preferences")).data.layout.sidePanel;
+  assert.equal(afterDefaultCollapse.placement, null, "retrying explicit default collapse must not migrate unstored placement");
+  assert.equal(afterDefaultCollapse.sectionLayout.order, null, "retrying explicit default collapse must not migrate unstored sectionLayout");
+  await context.close();
+
+  // Legacy migration still migrates stored legacy collapse alongside width-only server state without migrating placement.
+  const resetForLegacy = await serverApi("/api/interface-preferences");
+  await serverApi("/api/interface-preferences", {
+    method: "PUT",
+    body: {
+      expectedLayoutRevision: resetForLegacy.data.layoutRevision,
+      layout: { version: 3, sidePanel: null },
+    },
+  });
+  const seedForLegacy = await serverApi("/api/interface-preferences");
+  await serverApi("/api/interface-preferences", {
+    method: "PUT",
+    body: {
+      expectedLayoutRevision: seedForLegacy.data.layoutRevision,
+      sidePanelWidth: 445,
+      layout: { version: 3, sidePanel: { panelWidths: { left: 399, right: 445 } } },
+    },
+  });
+  const legacyContext = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  await legacyContext.addInitScript(({ sideCollapsed }) => {
+    localStorage.setItem(sideCollapsed, "1");
+  }, layoutKeys);
+  const legacyPage = await legacyContext.newPage();
+  const legacyPuts = [];
+  await legacyPage.route("**/api/interface-preferences*", async (route) => {
+    if (route.request().method() === "PUT") legacyPuts.push(route.request().postDataJSON());
+    await route.continue();
+  });
+  await legacyPage.goto(baseURL);
+  await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.layout.sidePanel.collapsedPanels).toEqual({ left: null, right: true });
+  const legacyServer = (await serverApi("/api/interface-preferences")).data.layout.sidePanel;
+  assert.equal(legacyServer.placement, null, "legacy collapse migration must not fabricate placement");
+  assert.deepEqual(legacyServer.panelWidths, { left: 399, right: 445 }, "legacy collapse migration must preserve server panelWidths");
+  expect(legacyPuts.some((body) => Object.hasOwn(body?.layout?.sidePanel || {}, "placement"))).toBe(false);
+  await legacyContext.close();
+});

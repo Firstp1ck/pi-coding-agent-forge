@@ -17458,53 +17458,6 @@ function defaultControlDeckLayout() {
   };
 }
 
-function readStoredControlDeckLayout() {
-  const fallback = defaultControlDeckLayout();
-  try {
-    const raw = localStorage.getItem(CONTROL_DECK_LAYOUT_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        ...fallback,
-        ...parsed,
-        placement: normalizeControlDeckPlacement(parsed?.placement),
-        sectionLayout: parsed?.sectionLayout || fallback.sectionLayout,
-        collapsedPanels: { ...fallback.collapsedPanels, ...(parsed?.collapsedPanels || {}) },
-        panelWidths: { ...fallback.panelWidths, ...(parsed?.panelWidths || {}) },
-      };
-    }
-  } catch { /* fall through to legacy cache */ }
-  const order = durableLayoutStoredIdList(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY);
-  const collapsed = readStoredSidePanelCollapsed();
-  const width = readStoredSidePanelWidth();
-  const migrated = { ...fallback, sectionLayout: { order, leftSectionIds: [] } };
-  if (typeof collapsed === "boolean") migrated.collapsedPanels.right = collapsed;
-  if (width) migrated.panelWidths.right = width;
-  return migrated;
-}
-
-let controlDeckLayout = readStoredControlDeckLayout();
-
-function normalizedControlDeckLayout(next = {}) {
-  return {
-    ...defaultControlDeckLayout(),
-    ...next,
-    placement: normalizeControlDeckPlacement(next?.placement),
-    sectionLayout: next?.sectionLayout || { order: null, leftSectionIds: [] },
-    collapsedPanels: { left: false, right: false, ...(next?.collapsedPanels || {}) },
-    panelWidths: { left: SIDE_PANEL_WIDTH_DEFAULT_PX, right: SIDE_PANEL_WIDTH_DEFAULT_PX, ...(next?.panelWidths || {}) },
-  };
-}
-
-function cacheControlDeckLayout(next = controlDeckLayout, subfield = null) {
-  const incoming = normalizedControlDeckLayout(next);
-  const current = readStoredControlDeckLayout();
-  const cached = subfield ? normalizedControlDeckLayout({ ...current, [subfield]: incoming[subfield] }) : incoming;
-  writeDurableLayoutCache(CONTROL_DECK_LAYOUT_STORAGE_KEY, JSON.stringify(cached));
-  controlDeckLayout = subfield ? normalizedControlDeckLayout({ ...incoming, [subfield]: cached[subfield] }) : cached;
-  return controlDeckLayout;
-}
-
 function readStoredControlDeckLayoutRecord() {
   try {
     const raw = readDurableLayoutCache(CONTROL_DECK_LAYOUT_STORAGE_KEY);
@@ -17516,6 +17469,129 @@ function readStoredControlDeckLayoutRecord() {
   }
 }
 
+function sanitizeControlDeckLayoutRecord(record) {
+  if (!record || typeof record !== "object" || Array.isArray(record)) return {};
+  const cleaned = {};
+  if (typeof record.placement === "string" && ["right", "left", "both"].includes(record.placement)) {
+    cleaned.placement = record.placement;
+  }
+  if (Array.isArray(record.sectionLayout?.order)) {
+    const order = record.sectionLayout.order;
+    const leftSectionIds = Array.isArray(record.sectionLayout.leftSectionIds)
+      ? record.sectionLayout.leftSectionIds.filter((id) => order.includes(id))
+      : [];
+    cleaned.sectionLayout = { order, leftSectionIds };
+  }
+  if (record.collapsedPanels && typeof record.collapsedPanels === "object" && !Array.isArray(record.collapsedPanels)) {
+    const collapsedPanels = {};
+    if (typeof record.collapsedPanels.left === "boolean") collapsedPanels.left = record.collapsedPanels.left;
+    if (typeof record.collapsedPanels.right === "boolean") collapsedPanels.right = record.collapsedPanels.right;
+    if (Object.keys(collapsedPanels).length) cleaned.collapsedPanels = collapsedPanels;
+  }
+  if (record.panelWidths && typeof record.panelWidths === "object" && !Array.isArray(record.panelWidths)) {
+    const panelWidths = {};
+    if (Number.isFinite(record.panelWidths.left) && record.panelWidths.left >= SIDE_PANEL_WIDTH_MIN_PX && record.panelWidths.left <= SIDE_PANEL_WIDTH_MAX_PX) {
+      panelWidths.left = record.panelWidths.left;
+    }
+    if (Number.isFinite(record.panelWidths.right) && record.panelWidths.right >= SIDE_PANEL_WIDTH_MIN_PX && record.panelWidths.right <= SIDE_PANEL_WIDTH_MAX_PX) {
+      panelWidths.right = record.panelWidths.right;
+    }
+    if (Object.keys(panelWidths).length) cleaned.panelWidths = panelWidths;
+  }
+  return cleaned;
+}
+
+function readStoredControlDeckLayout() {
+  const fallback = defaultControlDeckLayout();
+  const parsed = sanitizeControlDeckLayoutRecord(readStoredControlDeckLayoutRecord());
+  const legacyOrder = durableLayoutStoredIdList(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY);
+  const legacyCollapsed = readStoredSidePanelCollapsed();
+  const legacyWidth = readStoredSidePanelWidth();
+  return {
+    ...fallback,
+    placement: normalizeControlDeckPlacement(parsed.placement),
+    sectionLayout: Object.hasOwn(parsed, "sectionLayout")
+      ? parsed.sectionLayout
+      : { order: legacyOrder, leftSectionIds: [] },
+    collapsedPanels: {
+      left: Object.hasOwn(parsed.collapsedPanels || {}, "left")
+        ? parsed.collapsedPanels.left
+        : fallback.collapsedPanels.left,
+      right: Object.hasOwn(parsed.collapsedPanels || {}, "right")
+        ? parsed.collapsedPanels.right
+        : typeof legacyCollapsed === "boolean"
+          ? legacyCollapsed
+          : fallback.collapsedPanels.right,
+    },
+    panelWidths: {
+      left: Object.hasOwn(parsed.panelWidths || {}, "left")
+        ? parsed.panelWidths.left
+        : fallback.panelWidths.left,
+      right: Object.hasOwn(parsed.panelWidths || {}, "right")
+        ? parsed.panelWidths.right
+        : legacyWidth ?? fallback.panelWidths.right,
+    },
+  };
+}
+
+let controlDeckLayout = readStoredControlDeckLayout();
+
+function normalizedControlDeckLayout(next = {}) {
+  const fallback = defaultControlDeckLayout();
+  return {
+    ...fallback,
+    ...next,
+    placement: normalizeControlDeckPlacement(next?.placement),
+    sectionLayout: next?.sectionLayout && typeof next.sectionLayout === "object"
+      ? {
+        order: Array.isArray(next.sectionLayout.order) ? next.sectionLayout.order : null,
+        leftSectionIds: Array.isArray(next.sectionLayout.leftSectionIds) ? next.sectionLayout.leftSectionIds : [],
+      }
+      : fallback.sectionLayout,
+    collapsedPanels: {
+      left: typeof next?.collapsedPanels?.left === "boolean" ? next.collapsedPanels.left : fallback.collapsedPanels.left,
+      right: typeof next?.collapsedPanels?.right === "boolean" ? next.collapsedPanels.right : fallback.collapsedPanels.right,
+    },
+    panelWidths: {
+      left: Number.isFinite(next?.panelWidths?.left) ? next.panelWidths.left : fallback.panelWidths.left,
+      right: Number.isFinite(next?.panelWidths?.right) ? next.panelWidths.right : fallback.panelWidths.right,
+    },
+  };
+}
+
+function cacheControlDeckLayout(next = controlDeckLayout, subfield = null) {
+  const incoming = normalizedControlDeckLayout(next);
+  const current = readStoredControlDeckLayout();
+  const storedRecord = sanitizeControlDeckLayoutRecord(readStoredControlDeckLayoutRecord());
+  const rawPatch = subfield
+    ? sanitizeControlDeckLayoutRecord({ [subfield]: next?.[subfield] })
+    : sanitizeControlDeckLayoutRecord(next);
+  const cachedRecord = subfield
+    ? {
+      ...storedRecord,
+      ...(Object.hasOwn(rawPatch, subfield)
+        ? {
+          [subfield]: subfield === "collapsedPanels" || subfield === "panelWidths"
+            ? { ...(storedRecord[subfield] || {}), ...rawPatch[subfield] }
+            : rawPatch[subfield],
+        }
+        : {}),
+    }
+    : rawPatch;
+  if (Object.keys(cachedRecord).length) {
+    const serialized = JSON.stringify(cachedRecord);
+    if (readDurableLayoutCache(CONTROL_DECK_LAYOUT_STORAGE_KEY) !== serialized) {
+      writeDurableLayoutCache(CONTROL_DECK_LAYOUT_STORAGE_KEY, serialized);
+    }
+  }
+  const merged = subfield ? { ...current, ...controlDeckLayout, [subfield]: incoming[subfield] } : incoming;
+  if (subfield && (subfield === "collapsedPanels" || subfield === "panelWidths") && Object.hasOwn(rawPatch, subfield)) {
+    merged[subfield] = { ...current[subfield], ...controlDeckLayout[subfield], ...rawPatch[subfield] };
+  }
+  controlDeckLayout = normalizedControlDeckLayout(merged);
+  return controlDeckLayout;
+}
+
 function collectDurableSidePanelLayout(includeSubfields = null) {
   const forced = includeSubfields instanceof Set
     ? includeSubfields
@@ -17524,28 +17600,52 @@ function collectDurableSidePanelLayout(includeSubfields = null) {
       : typeof includeSubfields === "string"
         ? new Set([includeSubfields])
         : null;
-  const stored = readStoredControlDeckLayoutRecord();
-  const hasPlacement = forced?.has("placement")
-    || (typeof stored?.placement === "string" && ["right", "left", "both"].includes(stored.placement));
-  const hasSectionLayout = forced?.has("sectionLayout")
-    || Array.isArray(stored?.sectionLayout?.order)
-    || durableLayoutStoredIdList(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY) !== null;
+  const stored = sanitizeControlDeckLayoutRecord(readStoredControlDeckLayoutRecord());
+  const legacyOrder = durableLayoutStoredIdList(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY);
+  const legacyCollapsed = readStoredSidePanelCollapsed();
+  const legacyWidth = readStoredSidePanelWidth();
+  const hasPlacement = forced?.has("placement") || Object.hasOwn(stored, "placement");
+  const hasSectionLayout = forced?.has("sectionLayout") || Object.hasOwn(stored, "sectionLayout") || legacyOrder !== null;
   const hasCollapsedPanels = forced?.has("collapsedPanels")
-    || Boolean(stored?.collapsedPanels && (typeof stored.collapsedPanels.left === "boolean" || typeof stored.collapsedPanels.right === "boolean"))
-    || typeof readStoredSidePanelCollapsed() === "boolean";
+    || Object.hasOwn(stored, "collapsedPanels")
+    || typeof legacyCollapsed === "boolean";
   const hasPanelWidths = forced?.has("panelWidths")
-    || Boolean(stored?.panelWidths && (Number.isFinite(stored.panelWidths.left) || Number.isFinite(stored.panelWidths.right)))
-    || readStoredSidePanelWidth() !== null;
+    || Object.hasOwn(stored, "panelWidths")
+    || legacyWidth !== null;
   const records = typeof controlDeckSectionRecords === "function" ? controlDeckSectionRecords() : [];
   const order = controlDeckLayout.sectionLayout?.order || records.map(({ id }) => id);
   const left = controlDeckLayout.sectionLayout?.leftSectionIds || [];
+  let collapsedPanels = null;
+  if (hasCollapsedPanels) {
+    if (forced?.has("collapsedPanels") && (Object.hasOwn(stored, "collapsedPanels") || typeof legacyCollapsed !== "boolean" || controlDeckLayout.collapsedPanels.left !== false)) {
+      collapsedPanels = controlDeckLayout.collapsedPanels;
+    } else {
+      collapsedPanels = { ...(stored.collapsedPanels || {}) };
+      if (!Object.hasOwn(collapsedPanels, "right") && typeof legacyCollapsed === "boolean") {
+        collapsedPanels.right = legacyCollapsed;
+      }
+      if (!Object.keys(collapsedPanels).length) collapsedPanels = controlDeckLayout.collapsedPanels;
+    }
+  }
+  let panelWidths = null;
+  if (hasPanelWidths) {
+    if (forced?.has("panelWidths") && (Object.hasOwn(stored, "panelWidths") || legacyWidth === null || controlDeckLayout.panelWidths.left !== SIDE_PANEL_WIDTH_DEFAULT_PX)) {
+      panelWidths = controlDeckLayout.panelWidths;
+    } else {
+      panelWidths = { ...(stored.panelWidths || {}) };
+      if (!Object.hasOwn(panelWidths, "right") && legacyWidth !== null) {
+        panelWidths.right = legacyWidth;
+      }
+      if (!Object.keys(panelWidths).length) panelWidths = controlDeckLayout.panelWidths;
+    }
+  }
   return {
     placement: hasPlacement ? normalizeControlDeckPlacement(controlDeckLayout.placement) : null,
     sectionLayout: hasSectionLayout ? { order, leftSectionIds: left.filter((id) => order.includes(id)) } : null,
     collapsedSectionIds: durableLayoutStoredIdList(SIDE_PANEL_SECTION_STORAGE_KEY),
     hiddenSectionIds: durableLayoutStoredIdList(SIDE_PANEL_SECTION_VISIBILITY_STORAGE_KEY),
-    collapsedPanels: hasCollapsedPanels ? controlDeckLayout.collapsedPanels : null,
-    panelWidths: hasPanelWidths ? controlDeckLayout.panelWidths : null,
+    collapsedPanels,
+    panelWidths,
   };
 }
 
@@ -18247,13 +18347,21 @@ function restoreDurableUiLayoutPendingJournal() {
 function applyDurableSidePanelLayout(value) {
   if (!value) return;
   const adoptedSubfields = [];
-  if (value.placement) {
-    controlDeckLayout.placement = normalizeControlDeckPlacement(value.placement);
+  const adoptedPatch = {};
+  if (typeof value.placement === "string" && ["right", "left", "both"].includes(value.placement)) {
+    const placement = normalizeControlDeckPlacement(value.placement);
+    controlDeckLayout.placement = placement;
+    adoptedPatch.placement = placement;
     adoptedSubfields.push("placement");
   }
-  if (value.sectionLayout) {
-    controlDeckLayout.sectionLayout = value.sectionLayout;
-    if (Array.isArray(value.sectionLayout.order)) writeDurableLayoutCache(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY, JSON.stringify(value.sectionLayout.order));
+  if (Array.isArray(value.sectionLayout?.order)) {
+    const sectionLayout = {
+      order: value.sectionLayout.order,
+      leftSectionIds: Array.isArray(value.sectionLayout.leftSectionIds) ? value.sectionLayout.leftSectionIds : [],
+    };
+    controlDeckLayout.sectionLayout = sectionLayout;
+    writeDurableLayoutCache(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY, JSON.stringify(sectionLayout.order));
+    adoptedPatch.sectionLayout = sectionLayout;
     adoptedSubfields.push("sectionLayout");
   }
   if (Array.isArray(value.hiddenSectionIds)) {
@@ -18265,14 +18373,30 @@ function applyDurableSidePanelLayout(value) {
     restoreSidePanelSectionState();
   }
   if (value.collapsedPanels && typeof value.collapsedPanels === "object") {
-    controlDeckLayout.collapsedPanels = { ...controlDeckLayout.collapsedPanels, ...value.collapsedPanels };
-    adoptedSubfields.push("collapsedPanels");
+    const nextCollapsed = {};
+    if (typeof value.collapsedPanels.left === "boolean") nextCollapsed.left = value.collapsedPanels.left;
+    if (typeof value.collapsedPanels.right === "boolean") nextCollapsed.right = value.collapsedPanels.right;
+    if (Object.keys(nextCollapsed).length) {
+      controlDeckLayout.collapsedPanels = { ...controlDeckLayout.collapsedPanels, ...nextCollapsed };
+      adoptedPatch.collapsedPanels = nextCollapsed;
+      adoptedSubfields.push("collapsedPanels");
+    }
   }
   if (value.panelWidths && typeof value.panelWidths === "object") {
-    controlDeckLayout.panelWidths = { ...controlDeckLayout.panelWidths, ...value.panelWidths };
-    adoptedSubfields.push("panelWidths");
+    const nextWidths = {};
+    if (Number.isFinite(value.panelWidths.left) && value.panelWidths.left >= SIDE_PANEL_WIDTH_MIN_PX && value.panelWidths.left <= SIDE_PANEL_WIDTH_MAX_PX) {
+      nextWidths.left = value.panelWidths.left;
+    }
+    if (Number.isFinite(value.panelWidths.right) && value.panelWidths.right >= SIDE_PANEL_WIDTH_MIN_PX && value.panelWidths.right <= SIDE_PANEL_WIDTH_MAX_PX) {
+      nextWidths.right = value.panelWidths.right;
+    }
+    if (Object.keys(nextWidths).length) {
+      controlDeckLayout.panelWidths = { ...controlDeckLayout.panelWidths, ...nextWidths };
+      adoptedPatch.panelWidths = nextWidths;
+      adoptedSubfields.push("panelWidths");
+    }
   }
-  for (const subfield of adoptedSubfields) cacheControlDeckLayout(controlDeckLayout, subfield);
+  for (const subfield of adoptedSubfields) cacheControlDeckLayout(adoptedPatch, subfield);
   restoreSidePanelSectionOrder();
   reconcileControlDeckHosts();
   if (!isControlDeckOverlayPresentation()) restoreSidePanelState();
@@ -58846,10 +58970,8 @@ window.addEventListener("offline", () => {
 window.addEventListener("beforeunload", persistMobileContinuityState);
 window.addEventListener("storage", (event) => {
   const sidePanelDirty = durableLayoutDirtyFields.get("sidePanel")?.subfields || new Set();
-  const hasControlDeckV2Cache = (() => {
-    try { return localStorage.getItem(CONTROL_DECK_LAYOUT_STORAGE_KEY) !== null; } catch { return false; }
-  })();
-  const ignoreLegacySidePanelEvent = (subfield, active = false) => hasControlDeckV2Cache || sidePanelDirty.has(subfield) || active;
+  const storedControlDeckRecord = sanitizeControlDeckLayoutRecord(readStoredControlDeckLayoutRecord());
+  const ignoreLegacySidePanelEvent = (subfield, active = false) => Object.hasOwn(storedControlDeckRecord, subfield) || sidePanelDirty.has(subfield) || active;
   if (event.key === WORKSPACE_DRAFT_STORAGE_KEY && isWorkspaceOrganizationSupported()) {
     const merged = workspaceDraftStore.mergeExternalStorageChange();
     if (merged) {
@@ -58880,16 +59002,18 @@ window.addEventListener("storage", (event) => {
     restoreSidePanelSectionOrder();
   }
   if (event.key === CONTROL_DECK_LAYOUT_STORAGE_KEY) {
-    const incoming = readStoredControlDeckLayout();
+    const incoming = storedControlDeckRecord;
     const dirty = sidePanelDirty;
     const sectionActive = Boolean(sidePanelSectionPointerDrag?.active);
     const widthActive = Boolean(sidePanelResizeState);
     const cleanSiblings = {};
     for (const subfield of UI_LAYOUT_SIDE_PANEL_FIELDS) {
       const activelyManipulated = (subfield === "sectionLayout" && sectionActive) || (subfield === "panelWidths" && widthActive);
-      if (!dirty.has(subfield) && !activelyManipulated && durableUiLayoutValuePresent(incoming?.[subfield])) cleanSiblings[subfield] = incoming[subfield];
+      if (!dirty.has(subfield) && !activelyManipulated && Object.hasOwn(incoming, subfield) && durableUiLayoutSubfieldValuePresent("sidePanel", subfield, incoming[subfield])) {
+        cleanSiblings[subfield] = incoming[subfield];
+      }
     }
-    applyDurableSidePanelLayout(cleanSiblings);
+    if (Object.keys(cleanSiblings).length) applyDurableSidePanelLayout(cleanSiblings);
   }
   if (event.key === COMPOSER_ACTION_ORDER_STORAGE_KEY) restoreComposerActionOrder();
   if (event.key === COMPOSER_ACTION_LAYOUT_STORAGE_KEY) restoreComposerActionSlotLayout();
