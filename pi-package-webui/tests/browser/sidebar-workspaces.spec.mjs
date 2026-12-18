@@ -7,6 +7,7 @@ import {
   apiRaw,
   assertNoPrivateTextOnWire,
   createDisposableWorkspaceServer,
+  expectedSettledBadge,
   installTrafficMonitor,
   openDesktopAndPhoneClients,
   roundMs,
@@ -138,20 +139,43 @@ async function selectPhoneLiveTab(phonePage, tabId) {
   await closePhoneTabsDrawer(phonePage);
 }
 
-async function reloadDesktopPage(desktopPage, desktopMonitor) {
-  const mark = desktopMonitor.mark();
-  await desktopPage.reload({ waitUntil: "domcontentloaded" });
+async function waitForDesktopSidebarReady(desktopPage, desktopMonitor, mark, { label, expectedSettledCount } = {}) {
   await Promise.all([
     desktopMonitor.waitForResponse(
       (res) => res.method === "GET" && res.pathname === "/api/tabs" && res.status === 200,
-      { after: mark, timeoutMs: 15_000, description: "desktop reload GET /api/tabs" },
+      { after: mark, timeoutMs: 15_000, description: `${label} GET /api/tabs` },
     ),
     desktopMonitor.waitForResponse(
       (res) => res.method === "GET" && res.pathname === "/api/session-organization" && res.status === 200,
-      { after: mark, timeoutMs: 15_000, description: "desktop reload GET /api/session-organization" },
+      { after: mark, timeoutMs: 15_000, description: `${label} GET /api/session-organization` },
+    ),
+    desktopMonitor.waitForResponse(
+      (res) => res.method === "GET" && res.pathname === "/api/tabs/history" && res.status === 200,
+      { after: mark, timeoutMs: 15_000, description: `${label} GET /api/tabs/history` },
     ),
   ]);
   await expect(desktopPage.locator("#tabBar .session-shelves")).toBeVisible({ timeout: 15_000 });
+  if (typeof expectedSettledCount === "number") {
+    await expect(shelfCount(desktopPage, "settled")).toHaveText(expectedSettledBadge(expectedSettledCount), { timeout: 15_000 });
+  }
+}
+
+async function gotoDesktopAndWaitReady(desktopPage, desktopMonitor, origin, { expectedSettledCount } = {}) {
+  const mark = desktopMonitor.mark();
+  await desktopPage.goto(`${origin}/`, { waitUntil: "domcontentloaded" });
+  await waitForDesktopSidebarReady(desktopPage, desktopMonitor, mark, {
+    label: "desktop initial",
+    expectedSettledCount,
+  });
+}
+
+async function reloadDesktopPage(desktopPage, desktopMonitor, { expectedSettledCount } = {}) {
+  const mark = desktopMonitor.mark();
+  await desktopPage.reload({ waitUntil: "domcontentloaded" });
+  await waitForDesktopSidebarReady(desktopPage, desktopMonitor, mark, {
+    label: "desktop reload",
+    expectedSettledCount,
+  });
 }
 
 async function reloadPhonePage(phonePage, phoneMonitor) {
@@ -648,8 +672,10 @@ test("A -> B -> named A -> automatic draft on same cwd preserves named vs dirty 
     // 7. Fresh page reload (desktop + phone) AND fresh empty-storage browser.
     // ------------------------------------------------------------------
     const startsBeforeReload = (await server.starts()).length;
-    await reloadDesktopPage(desktopPage, desktopMonitor);
+    await reloadDesktopPage(desktopPage, desktopMonitor, { expectedSettledCount: 5 });
     await expect(desktopPage.locator("#tabBar .terminal-tab-custom-group")).toHaveCount(1);
+    await expect(rowInSection(desktopPage, "top", sSavedUnsettledA.path)).toHaveCount(1);
+    await expect(rowInSection(desktopPage, "top", sDirtySavedUnsettledA.path)).toHaveCount(1);
     await selectDesktopLiveTab(desktopPage, tabA1Auto.id);
     await expect(desktopPage.locator("#promptInput")).toHaveValue(DESKTOP_DIRTY_A_COMPOSER);
     expect(await pinnedKeys(desktopPage)).toEqual([
@@ -665,6 +691,8 @@ test("A -> B -> named A -> automatic draft on same cwd preserves named vs dirty 
     expect((await server.starts()).length).toBe(startsBeforeReload);
 
     // Fresh browser context with completely empty storage sees shared choices + group, ZERO private drafts.
+    // Deterministically hold the real history and organization requests so initial group layout renders first,
+    // then release each real response in turn to prove final convergence once both catalogs are ready.
     freshContext = await browser.newContext({
       viewport: DESKTOP_VIEWPORT,
       serviceWorkers: "block",
@@ -672,19 +700,97 @@ test("A -> B -> named A -> automatic draft on same cwd preserves named vs dirty 
     });
     expect((await freshContext.storageState()).origins).toEqual([]);
     const freshPage = await freshContext.newPage();
+    const freshMonitor = installTrafficMonitor(freshPage);
+    const freshWireStart = freshMonitor.mark();
     await seedFocusedDesktopLayout(freshPage);
-    await freshPage.goto(`${server.desktopOrigin}/`, { waitUntil: "domcontentloaded" });
-    await expect(freshPage.locator("#tabBar .session-shelves")).toBeVisible({ timeout: 15_000 });
-    await expect(freshPage.locator("#tabBar .terminal-tab-custom-group")).toHaveCount(1);
-    expect(await pinnedKeys(freshPage)).toEqual([
-      `saved:${sDirtyPinnedA.path}`,
-      `saved:${sPinOverSettledA.path}`,
-      `saved:${sPinnedUnsettledA.path}`,
-    ]);
-    await expect(rowInSection(freshPage, "top", sSavedUnsettledA.path)).toHaveCount(1);
-    await expect(rowInSection(freshPage, "top", sDirtySavedUnsettledA.path)).toHaveCount(1);
-    await expect(freshPage.locator("#tabBar [data-draft-id]")).toHaveCount(0);
-    await expect(freshPage.locator("#promptInput")).toHaveValue("");
+
+    let releaseFreshHistory = () => {};
+    let releaseFreshOrg = () => {};
+    const freshHistoryGate = new Promise((resolve) => { releaseFreshHistory = resolve; });
+    const freshOrgGate = new Promise((resolve) => { releaseFreshOrg = resolve; });
+    let resolveFreshHistorySeen;
+    const freshHistorySeen = new Promise((resolve) => { resolveFreshHistorySeen = resolve; });
+    let resolveFreshOrgSeen;
+    const freshOrgSeen = new Promise((resolve) => { resolveFreshOrgSeen = resolve; });
+    let heldFreshHistory = false;
+    let heldFreshOrg = false;
+
+    const holdFreshHistoryRoute = async (route) => {
+      if (route.request().method() === "GET" && new URL(route.request().url()).pathname === "/api/tabs/history" && !heldFreshHistory) {
+        heldFreshHistory = true;
+        resolveFreshHistorySeen();
+        await freshHistoryGate;
+      }
+      await route.continue();
+    };
+    const holdFreshOrgRoute = async (route) => {
+      if (route.request().method() === "GET" && new URL(route.request().url()).pathname === "/api/session-organization" && !heldFreshOrg) {
+        heldFreshOrg = true;
+        resolveFreshOrgSeen();
+        await freshOrgGate;
+      }
+      await route.continue();
+    };
+
+    try {
+      await freshPage.route("**/api/tabs/history", holdFreshHistoryRoute);
+      await freshPage.route("**/api/session-organization*", holdFreshOrgRoute);
+
+      const freshLoadMark = freshMonitor.mark();
+      await freshPage.goto(`${server.desktopOrigin}/`, { waitUntil: "domcontentloaded" });
+      await freshMonitor.waitForResponse(
+        (res) => res.method === "GET" && res.pathname === "/api/tabs" && res.status === 200,
+        { after: freshLoadMark, timeoutMs: 15_000, description: "fresh desktop GET /api/tabs" },
+      );
+      await expect(freshPage.locator("#tabBar .session-shelves")).toBeVisible({ timeout: 15_000 });
+      await expect(freshPage.locator("#tabBar .terminal-tab-custom-group")).toHaveCount(1);
+      await Promise.all([freshHistorySeen, freshOrgSeen]);
+
+      // Before real history and organization responses arrive, the initial group is already rendered
+      // while saved pins are still empty and Settled reports loading.
+      await expect(shelfCount(freshPage, "settled")).toHaveText("…");
+      expect(await pinnedKeys(freshPage)).toEqual([]);
+
+      // Release real history first while keeping organization held: all 10 non-live saved rows
+      // render in Settled by default and saved pins remain empty until organization resolves.
+      const historyReleaseMark = freshMonitor.mark();
+      releaseFreshHistory();
+      await freshMonitor.waitForResponse(
+        (res) => res.method === "GET" && res.pathname === "/api/tabs/history" && res.status === 200,
+        { after: historyReleaseMark, timeoutMs: 15_000, description: "fresh desktop GET /api/tabs/history" },
+      );
+      await expect(shelfCount(freshPage, "settled")).toHaveText(expectedSettledBadge(10), { timeout: 15_000 });
+      expect(await pinnedKeys(freshPage)).toEqual([]);
+      await expect(rowInSection(freshPage, "top", sSavedUnsettledA.path)).toHaveCount(0);
+      await expect(rowInSection(freshPage, "top", sDirtySavedUnsettledA.path)).toHaveCount(0);
+
+      // Release real organization response: shared pins, top rows, and workspace exclusions converge.
+      const orgReleaseMark = freshMonitor.mark();
+      releaseFreshOrg();
+      await freshMonitor.waitForResponse(
+        (res) => res.method === "GET" && res.pathname === "/api/session-organization" && res.status === 200,
+        { after: orgReleaseMark, timeoutMs: 15_000, description: "fresh desktop GET /api/session-organization" },
+      );
+      await freshPage.unroute("**/api/tabs/history", holdFreshHistoryRoute);
+      await freshPage.unroute("**/api/session-organization*", holdFreshOrgRoute);
+
+      await expect(shelfCount(freshPage, "settled")).toHaveText(expectedSettledBadge(5), { timeout: 15_000 });
+      await expect(freshPage.locator("#tabBar .terminal-tab-custom-group")).toHaveCount(1);
+      await expect(rowInSection(freshPage, "top", sSavedUnsettledA.path)).toHaveCount(1);
+      await expect(rowInSection(freshPage, "top", sDirtySavedUnsettledA.path)).toHaveCount(1);
+      expect(await pinnedKeys(freshPage)).toEqual([
+        `saved:${sDirtyPinnedA.path}`,
+        `saved:${sPinOverSettledA.path}`,
+        `saved:${sPinnedUnsettledA.path}`,
+      ]);
+      await expect(freshPage.locator("#tabBar [data-draft-id]")).toHaveCount(0);
+      await expect(freshPage.locator("#promptInput")).toHaveValue("");
+      expect((await server.starts()).length).toBe(startsBeforeReload);
+      assertNoPrivateTextOnWire(freshMonitor, freshWireStart, { label: "fresh desktop", privateMarkers });
+    } finally {
+      releaseFreshHistory();
+      releaseFreshOrg();
+    }
     await freshContext.close();
     freshContext = null;
 
@@ -697,7 +803,7 @@ test("A -> B -> named A -> automatic draft on same cwd preserves named vs dirty 
     await server.restart({ signal: "SIGINT", includeCwd: false });
     expect((await server.starts()).length).toBe(startsBeforeRestart);
 
-    await reloadDesktopPage(desktopPage, desktopMonitor);
+    await reloadDesktopPage(desktopPage, desktopMonitor, { expectedSettledCount: 5 });
     await expect(rowInSection(desktopPage, "top", sSavedUnsettledA.path)).toHaveCount(1);
     await expect(rowInSection(desktopPage, "top", sDirtySavedUnsettledA.path)).toHaveCount(1);
     await expect(rowInSection(desktopPage, "top", sOpenA1.path)).toHaveCount(1);
@@ -800,8 +906,7 @@ test("zero-tab dashboard saves and restores draft-only and saved-unsettled works
     const page = await desktopContext.newPage();
     const monitor = installTrafficMonitor(page);
     await seedFocusedDesktopLayout(page);
-    await page.goto(`${server.desktopOrigin}/`, { waitUntil: "domcontentloaded" });
-    await expect(page.locator("#tabBar .session-shelves")).toBeVisible({ timeout: 15_000 });
+    await gotoDesktopAndWaitReady(page, monitor, server.desktopOrigin, { expectedSettledCount: 8 });
     await expandSettled(page);
 
     const ZERO_ALPHA_DRAFT = "PRIVATE_ZERO_TAB_ALPHA_DRAFT_301";
@@ -1272,8 +1377,7 @@ test("viewing an unchanged standalone draft in a loaded named workspace must not
     const page = await desktopContext.newPage();
     const monitor = installTrafficMonitor(page);
     await seedFocusedDesktopLayout(page);
-    await page.goto(`${server.desktopOrigin}/`, { waitUntil: "domcontentloaded" });
-    await expect(page.locator("#tabBar .session-shelves")).toBeVisible({ timeout: 15_000 });
+    await gotoDesktopAndWaitReady(page, monitor, server.desktopOrigin, { expectedSettledCount: 6 });
     await expandSettled(page);
 
     // Save zero-tab Workspace B, then build Named A with one live tab + one standalone draft.
