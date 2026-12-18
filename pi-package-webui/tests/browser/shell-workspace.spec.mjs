@@ -238,14 +238,25 @@ test('inspector bounds, safe labels and disposal preserve parent-owned views', a
   await page.setViewportSize({ width: 1920, height: 900 });
   const result = await page.evaluate(() => {
     const label = '<img src=x onerror="window.injected=true">';
+    const expectedImages = [...shell.element.querySelectorAll('img')];
+    const hasExpectedLogoOnly = expectedImages.length === 1
+      && expectedImages[0].parentElement?.classList.contains('focused-brand')
+      && expectedImages[0].getAttribute('src') === '/favicon.svg'
+      && expectedImages[0].getAttribute('alt') === '';
     shell.update({ destination: 'project', title: label, context: label, inspectorTitle: label, inspectorWidth: 900, attentionCount: 123 });
     const maximum = shell.element.style.getPropertyValue('--focused-inspector-width');
     shell.update({ inspectorWidth: 10 });
     const minimum = shell.element.style.getPropertyValue('--focused-inspector-width');
     shell.update({ inspectorWidth: Number.NaN });
     const fallback = shell.element.style.getPropertyValue('--focused-inspector-width');
-    const safe = !shell.element.querySelector('img') && !window.injected;
+    const actualImages = [...shell.element.querySelectorAll('img')];
+    const safe = hasExpectedLogoOnly
+      && actualImages.length === expectedImages.length
+      && actualImages.every((image, index) => image === expectedImages[index])
+      && !window.injected;
     const title = shell.element.querySelector('.focused-title').textContent;
+    const context = shell.element.querySelector('.focused-context').textContent;
+    const inspectorTitle = shell.element.querySelector('#focusedWorkspaceInspectorTitle').textContent;
     const badge = shell.element.querySelector('.focused-attention').textContent;
     const children = ['roster', 'canonicalConversation', 'homeView', 'settingsView', 'inspectorView', 'runView'].map(id => document.getElementById(id));
     host.restoreAll();
@@ -254,9 +265,9 @@ test('inspector bounds, safe labels and disposal preserve parent-owned views', a
     shell.dispose();
     shell.element.querySelectorAll('button').forEach((button) => button.click());
     shell.update({ destination: 'home' });
-    return { maximum, minimum, fallback, safe, title, badge, callbackCount: events.length - eventsBefore, destination: shell.element.dataset.destination, restored: children.every((child) => child.parentElement.id === 'original'), connected: shell.element.isConnected };
+    return { maximum, minimum, fallback, safe, title, context, inspectorTitle, badge, callbackCount: events.length - eventsBefore, destination: shell.element.dataset.destination, restored: children.every((child) => child.parentElement.id === 'original'), connected: shell.element.isConnected };
   });
-  expect(result).toEqual({ maximum: '640px', minimum: '240px', fallback: '320px', safe: true, title: '<img src=x onerror="window.injected=true">', badge: '99+', callbackCount: 0, destination: 'project', restored: true, connected: true });
+  expect(result).toEqual({ maximum: '640px', minimum: '240px', fallback: '320px', safe: true, title: '<img src=x onerror="window.injected=true">', context: '<img src=x onerror="window.injected=true">', inspectorTitle: '<img src=x onerror="window.injected=true">', badge: '99+', callbackCount: 0, destination: 'project', restored: true, connected: true });
 });
 
 test('Pi brand uses onHome when supplied and keeps navigation fallback for existing callers', async ({ page }) => {
