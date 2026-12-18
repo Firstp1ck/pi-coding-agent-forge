@@ -1968,3 +1968,114 @@ test("noteTabActivityEvent broadcasts sanitized activity_wake reason only when w
   h.identity.broadcastRevision(999, { reason: "private_detail" });
   assert.equal(Object.hasOwn(h.events.at(-1), "reason"), false);
 });
+
+test("already-saved tab notifies once per verified absent->present transition, rejects replacements, and avoids steady-state reads", async (t) => {
+  const h = await createTestHarness(t);
+  const file = path.join(h.sessionsDir, "reappear-unit.jsonl");
+  const originalContent = makeSessionContent({ id: "sess-reappear-1", cwd: h.projectDir, prompt: "Original" });
+  await writeFile(file, originalContent);
+
+  let validateCalls = 0;
+  const realValidateTarget = h.sessionHistory.validateTarget;
+  h.sessionHistory.validateTarget = async (...args) => {
+    validateCalls += 1;
+    return realValidateTarget(...args);
+  };
+
+  const tab = h.addTab({
+    id: "tab-reappear-1",
+    sessionFile: file,
+    sessionId: "sess-reappear-1",
+    identityOptions: { verifiedSaved: { path: file, sessionId: "sess-reappear-1" } },
+  });
+
+  // Steady-state saved tab: reconcileTabIdentity performs zero disk validations and zero notifications.
+  assert.equal(h.identity.isSavedFileObservedAbsent(tab, file), false);
+  const steady1 = await h.identity.reconcileTabIdentity(tab);
+  assert.equal(steady1.ok, true);
+  assert.equal(steady1.reappeared, undefined);
+  assert.equal(validateCalls, 0, "steady-state saved tab must not run validateTarget every event");
+  assert.equal(h.firstSaves.length, 0);
+
+  // Wrong file path does not mark this saved tab absent.
+  assert.equal(h.identity.noteTabSavedFileAbsent(tab, path.join(h.sessionsDir, "other.jsonl")), false);
+  assert.equal(h.identity.isSavedFileObservedAbsent(tab, file), false);
+
+  // Removing the file and observing absence marks only the matching saved tab.
+  await rm(file);
+  assert.equal(h.identity.noteTabSavedFileAbsent(tab, file), true);
+  assert.equal(h.identity.isSavedFileObservedAbsent(tab, file), true);
+
+  // Still missing -> does not notify or clear absent flag.
+  const whileMissing = await h.identity.reconcileTabIdentity(tab);
+  assert.equal(whileMissing.ok, true);
+  assert.equal(whileMissing.reappeared, undefined);
+  assert.equal(h.identity.isSavedFileObservedAbsent(tab, file), true);
+  assert.equal(h.firstSaves.length, 0);
+
+  // Replacement file with different session ID at the same path -> rejected, never bound, no notification.
+  await writeFile(file, makeSessionContent({ id: "sess-replacement-2", cwd: h.projectDir, prompt: "Replacement" }));
+  const afterReplace = await h.identity.reconcileTabIdentity(tab);
+  assert.equal(afterReplace.ok, true);
+  assert.equal(afterReplace.reappeared, undefined);
+  assert.equal(h.identity.isSavedFileObservedAbsent(tab, file), true);
+  assert.equal(h.identity.targetForTab(tab)?.sessionId, "sess-reappear-1");
+  assert.equal(h.firstSaves.length, 0);
+
+  // Corrupt / unreadable header at the same path -> rejected, no notification.
+  await writeFile(file, "{broken-header\n");
+  const afterCorrupt = await h.identity.reconcileTabIdentity(tab);
+  assert.equal(afterCorrupt.ok, true);
+  assert.equal(afterCorrupt.reappeared, undefined);
+  assert.equal(h.identity.isSavedFileObservedAbsent(tab, file), true);
+  assert.equal(h.firstSaves.length, 0);
+
+  // Identical file returns (same path + ID) -> concurrent reconcile calls notify exactly once.
+  await writeFile(file, originalContent);
+  const [c1, c2, c3] = await Promise.all([
+    h.identity.reconcileTabIdentity(tab),
+    h.identity.reconcileTabIdentity(tab),
+    h.identity.reconcileTabIdentity(tab),
+  ]);
+  assert.equal(c1.ok, true);
+  assert.equal(c2.ok, true);
+  assert.equal(c3.ok, true);
+  assert.equal([c1, c2, c3].filter((res) => res.reappeared === true).length, 1);
+  assert.equal(h.firstSaves.length, 1, "verified absent->present transition notifies once despite concurrent calls");
+  assert.equal(h.firstSaves[0].saved.sessionId, "sess-reappear-1");
+  assert.equal(h.identity.isSavedFileObservedAbsent(tab, file), false);
+
+  // Back in steady state -> zero additional validateTarget calls or notifications.
+  const callsAfterReappear = validateCalls;
+  const steady2 = await h.identity.reconcileTabIdentity(tab);
+  assert.equal(steady2.ok, true);
+  assert.equal(validateCalls, callsAfterReappear, "no extra reads once file is verified present again");
+  assert.equal(h.firstSaves.length, 1);
+
+  // A second distinct absent->present cycle notifies once more.
+  await rm(file);
+  assert.equal(h.identity.noteTabSavedFileAbsent(tab, file), true);
+  await writeFile(file, originalContent);
+  const secondReappear = await h.identity.reconcileTabIdentity(tab);
+  assert.equal(secondReappear.reappeared, true);
+  assert.equal(h.firstSaves.length, 2);
+
+  // Actual first save on a genuinely unsaved tab: noteTabSavedFileAbsent is a no-op and first save fires once.
+  const unsavedFile = path.join(h.sessionsDir, "actual-first-save.jsonl");
+  const unsavedTab = h.addTab({
+    id: "tab-unsaved-first",
+    sessionFile: unsavedFile,
+    sessionId: "sess-first-1",
+  });
+  assert.equal(h.identity.noteTabSavedFileAbsent(unsavedTab, unsavedFile), false);
+  await writeFile(unsavedFile, makeSessionContent({ id: "sess-first-1", cwd: h.projectDir, prompt: "First" }));
+  await Promise.all([
+    h.identity.reconcileTabIdentity(unsavedTab),
+    h.identity.reconcileTabIdentity(unsavedTab),
+  ]);
+  assert.equal(
+    h.firstSaves.filter((item) => item.tabId === unsavedTab.id).length,
+    1,
+    "actual first save notifies exactly once with no duplicate absent->present signal",
+  );
+});
