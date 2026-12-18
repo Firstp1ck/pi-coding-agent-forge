@@ -22577,6 +22577,34 @@ function handleSessionOrganizationConflict(conflict) {
   if (!conflict) return;
   addEvent(formatSidebarOrganizationConflictMessage(conflict), "warn");
   scheduleTabsRender();
+  // A Settle rejected with CONVERSATION_ACTIVE never became settled on the server, so no
+  // activity_wake event will follow; request one coalesced live-tab read via the existing scheduler.
+  if (conflict.code !== "CONVERSATION_ACTIVE" || conflict.action !== "settle") return;
+  const target = conflict.promotedTo || conflict.target || null;
+  if (!target || (target.kind !== "saved" && target.kind !== "transient")) return;
+  if (
+    target.kind === "saved"
+    && typeof savedSessionDeleted === "function"
+    && savedSessionDeleted({ path: target.path })
+  ) {
+    return;
+  }
+  if (!isSidebarOrganizationShared() || isSidebarOrganizationReadOnly()) return;
+  if (typeof sessionOrganizationSync.getConflicts === "function") {
+    const activeConflicts = sessionOrganizationSync.getConflicts();
+    if (!conflict.id || !activeConflicts.some(entry => entry === conflict || entry?.id === conflict.id)) {
+      return;
+    }
+  }
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+  if (typeof activeWorkspaceSwitchState !== "undefined" && activeWorkspaceSwitchState) return;
+  if (typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest) return;
+  if (typeof sidebarOrgDriftState !== "undefined" && (sidebarOrgDriftState?.inFlight || sidebarOrgDriftState?.pending)) return;
+  if (isSidebarOrganizationScopeStale({ target })) return;
+  if (!Array.isArray(tabs) || tabs.length === 0) return;
+  if (typeof attentionScheduler !== "undefined" && typeof attentionScheduler?.request === "function") {
+    attentionScheduler.request(0);
+  }
 }
 
 function handleSessionOrganizationContextDrift(info) {

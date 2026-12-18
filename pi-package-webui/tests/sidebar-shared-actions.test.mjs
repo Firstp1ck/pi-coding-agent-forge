@@ -2033,3 +2033,247 @@ test('setMobileTabsExpanded only closes sidebarMenu on actual mobile drawer dism
   vm.runInContext('setMobileTabsExpanded(false)', ctx);
   assert.equal(menuCloseCount, 2);
 });
+
+test('accepted CONVERSATION_ACTIVE settle conflict prompts one coalesced live-tab refresh without extra reads, retries, or synthetic wakes', async () => {
+  const realDateNow = Date.now;
+  let fakeNow = 1000;
+  Date.now = () => fakeNow;
+  try {
+    await createFixture({ extraContext: { advanceHostNow: (next) => { fakeNow = next; } } })(`
+      let nextTimerId = 1;
+      const timers = new Map();
+      const fakeSetTimeout = (fn, delay = 0) => {
+        const id = nextTimerId++;
+        timers.set(id, { fn, at: Date.now() + Math.max(0, Number(delay) || 0) });
+        return id;
+      };
+      const fakeClearTimeout = (id) => timers.delete(id);
+      const tickTimers = async (ms = 0) => {
+        const end = Date.now() + ms;
+        await flushMicrotasks();
+        for (let steps = 0; steps < 200; steps += 1) {
+          const due = [...timers.entries()].filter(([, e]) => e.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
+          if (!due) break;
+          const [id, entry] = due;
+          advanceHostNow(entry.at);
+          timers.delete(id);
+          entry.fn();
+          await flushMicrotasks();
+        }
+        advanceHostNow(end);
+        await flushMicrotasks();
+      };
+      document.visibilityState = 'visible';
+      let attentionRefreshCalls = 0;
+      let serverTabBState = 'idle';
+      server.refreshTabsHandler = () => {
+        tabs = tabs.map(t => (t.id === 't2' ? { ...t, state: serverTabBState } : t));
+        renderTabs();
+        return tabs;
+      };
+      const attentionScheduler = createAttentionScheduler({
+        refresh: ({ signal }) => {
+          attentionRefreshCalls += 1;
+          return refreshTabs({ signal });
+        },
+        getState: () => ({ tabCount: tabs.length, working: false, visible: document.visibilityState !== 'hidden', menuOpen: false }),
+        setTimeout: fakeSetTimeout,
+        clearTimeout: fakeClearTimeout,
+      });
+      globalThis.attentionScheduler = attentionScheduler;
+
+      try {
+        const targetA = { kind: 'saved', path: '/s/a.jsonl', sessionId: 'sa' };
+        const targetB = { kind: 'saved', path: '/s/b.jsonl', sessionId: 'sb' };
+        tabs = [
+          { id: 't1', createdAt: 'c1', title: 'Alpha', sessionId: 'sa', sessionFile: '/s/a.jsonl', state: 'idle', organizationTarget: targetA },
+          { id: 't2', createdAt: 'c2', title: 'Beta', sessionId: 'sb', sessionFile: '/s/b.jsonl', state: 'idle', organizationTarget: targetB },
+        ];
+        workspaceOrg.revision = 1;
+        handleWorkspaceOrganizationChanged({ previous: null, current: { ...workspaceOrg }, tabs });
+        await flushMicrotasks();
+        renderTabs();
+        const historyCallsBefore = apiCalls.filter(c => c.path === '/api/tabs/history').length;
+
+        // 1. Normal edit (Pin) and unrelated conflict (REVISION_CONFLICT) must not schedule tab refreshes.
+        await runSidebarAction('pin', 'tab:t1');
+        await tickTimers(50);
+        assert.equal(attentionRefreshCalls, 0, 'ordinary Pin must not schedule attention refresh');
+
+        server.putHandler = () => {
+          const err = new Error('Revision conflict');
+          err.statusCode = 409;
+          err.data = {
+            ok: false,
+            code: 'REVISION_CONFLICT',
+            error: 'Changed remotely',
+            data: {
+              ...workspaceOrg,
+              revision: 3,
+              committed: false,
+              partial: false,
+              results: [{
+                index: 0,
+                ok: false,
+                action: 'settle',
+                target: targetB,
+                code: 'REVISION_CONFLICT',
+                message: 'Changed remotely',
+                currentRevision: 3,
+                currentState: { ...targetB, revision: 3, place: 'top', pinOrder: 2 },
+              }],
+            },
+          };
+          throw err;
+        };
+        await runSidebarAction('settle', 'tab:t2');
+        await tickTimers(50);
+        assert.equal(attentionRefreshCalls, 0, 'REVISION_CONFLICT must not schedule attention refresh');
+        assert.equal(getSidebarOrganizationConflicts().length, 1);
+        dismissSidebarOrganizationConflict(getSidebarOrganizationConflicts()[0].id);
+
+        // 2. Real 409 CONVERSATION_ACTIVE on Settle schedules one prompt live-tab refresh and disables Settle.
+        serverTabBState = 'input';
+        const putsBeforeActiveConflict = apiCalls.filter(c => c.method === 'PUT' && c.path === '/api/session-organization').length;
+        server.putHandler = () => {
+          const err = new Error('Cannot settle a conversation while it is working or awaiting input.');
+          err.statusCode = 409;
+          err.data = {
+            ok: false,
+            code: 'CONVERSATION_ACTIVE',
+            error: 'Cannot settle a conversation while it is working or awaiting input.',
+            data: {
+              ...workspaceOrg,
+              revision: 3,
+              committed: false,
+              partial: false,
+              results: [{
+                index: 0,
+                ok: false,
+                action: 'settle',
+                target: targetB,
+                code: 'CONVERSATION_ACTIVE',
+                message: 'Cannot settle a conversation while it is working or awaiting input.',
+                currentRevision: 3,
+                currentState: { ...targetB, revision: 3, place: 'top', pinOrder: 2 },
+              }],
+            },
+          };
+          throw err;
+        };
+        await runSidebarAction('settle', 'tab:t2');
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 1, 'CONVERSATION_ACTIVE settle rejection must schedule one prompt live-tab refresh');
+        assert.equal(createTerminalTabSettlementButton(tabs[1]).disabled, true, 'Settle must become disabled after live-tab refresh');
+        assert.equal(getSidebarOrganizationConflicts().length, 1, 'conflict notice and retry handle must be preserved');
+        assert.equal(getSidebarOrganizationConflicts()[0].code, 'CONVERSATION_ACTIVE');
+        assert.equal(typeof getSidebarOrganizationConflicts()[0].retry, 'function');
+        assert.equal(apiCalls.filter(c => c.path === '/api/tabs/history').length, historyCallsBefore, 'must not scan history');
+        assert.equal(
+          apiCalls.filter(c => c.method === 'PUT' && c.path === '/api/session-organization').length,
+          putsBeforeActiveConflict + 1,
+          'must not issue implicit retries',
+        );
+        assert.equal(sidebarActivityWakeState.scheduledRevisionByScope.size, 0, 'must not record synthetic wake revisions');
+
+        // 3. Batch Settle rejecting two active targets coalesces into a single live-tab refresh.
+        server.putHandler = (body) => {
+          const err = new Error('Cannot settle a conversation while it is working or awaiting input.');
+          err.statusCode = 409;
+          err.data = {
+            ok: false,
+            code: 'CONVERSATION_ACTIVE',
+            error: 'Cannot settle a conversation while it is working or awaiting input.',
+            data: {
+              ...workspaceOrg,
+              revision: 3,
+              committed: false,
+              partial: false,
+              results: body.actions.map((item, index) => ({
+                index,
+                ok: false,
+                action: item.action,
+                target: item.target,
+                code: 'CONVERSATION_ACTIVE',
+                message: 'Cannot settle a conversation while it is working or awaiting input.',
+                currentRevision: 3,
+                currentState: { ...item.target, revision: 3, place: 'top', pinOrder: null },
+              })),
+            },
+          };
+          throw err;
+        };
+        await sessionOrganizationSync.applyBatch([
+          { action: 'settle', target: targetA },
+          { action: 'settle', target: targetB },
+        ]);
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 2, 'multiple CONVERSATION_ACTIVE conflicts in one batch must coalesce into one refresh');
+
+        // 4. Hidden, switching, startup, drifted, stale-boot, read-only, non-settle, zero-tab, and unaccepted conflicts are ignored.
+        const currentConflict = getSidebarOrganizationConflicts()[0];
+        assert.ok(currentConflict);
+
+        document.visibilityState = 'hidden';
+        handleSessionOrganizationConflict(currentConflict);
+        document.visibilityState = 'visible';
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 2, 'hidden page must not schedule live refresh');
+
+        activeWorkspaceSwitchState = { targetId: 'ws-2' };
+        handleSessionOrganizationConflict(currentConflict);
+        activeWorkspaceSwitchState = null;
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 2, 'workspace switch must not schedule live refresh');
+
+        activeStartupTabsRequest = { promise: Promise.resolve() };
+        handleSessionOrganizationConflict(currentConflict);
+        activeStartupTabsRequest = null;
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 2, 'startup request must not schedule live refresh');
+
+        sidebarOrgDriftState.inFlight = true;
+        handleSessionOrganizationConflict(currentConflict);
+        sidebarOrgDriftState.inFlight = false;
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 2, 'in-flight drift must not schedule live refresh');
+
+        sidebarOrgDriftState.pending = { reason: 'activation_ahead' };
+        handleSessionOrganizationConflict(currentConflict);
+        sidebarOrgDriftState.pending = null;
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 2, 'pending drift must not schedule live refresh');
+
+        handleSessionOrganizationConflict({ ...currentConflict, action: 'pin' });
+        handleSessionOrganizationConflict({ ...currentConflict, id: 'conflict-unaccepted' });
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 2, 'non-settle or unaccepted conflict must not schedule live refresh');
+
+        const savedTabs = tabs;
+        tabs = [];
+        handleSessionOrganizationConflict(currentConflict);
+        tabs = savedTabs;
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 2, 'zero live tabs must not schedule live refresh');
+
+        const origReadOnly = workspaceOrg.readOnly;
+        workspaceOrg.readOnly = true;
+        handleSessionOrganizationConflict(currentConflict);
+        workspaceOrg.readOnly = origReadOnly;
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 2, 'read-only context must not schedule live refresh');
+
+        retiredWorkspaceOrganizationBoots.add('b1');
+        handleSessionOrganizationConflict(currentConflict);
+        retiredWorkspaceOrganizationBoots.delete('b1');
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 2, 'retired boot must not schedule live refresh');
+      } finally {
+        server.putHandler = null;
+        attentionScheduler.dispose();
+      }
+    `);
+  } finally {
+    Date.now = realDateNow;
+  }
+});
