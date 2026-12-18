@@ -100,9 +100,35 @@ test('overview follows the active session without ending background work', async
   await expect(page.locator('#fileTreeSearchInput')).toBeVisible();
   expect((await ownership.api(`/api/state?tab=${ownership.tabs[0].id}`)).isStreaming).toBe(true);
   await overview.getByRole('button', { name: 'Close conversation overview' }).click();
+  const abortButton = page.locator('.focused-run-controls #abortButton');
+  const abortTargets = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/abort') {
+      abortTargets.push(new URL(request.url()).searchParams.get('tab'));
+    }
+  });
+  await page.evaluate(() => {
+    document.addEventListener('click', () => {
+      document.querySelector('.focused-run-controls #abortButton')?.focus();
+    }, { once: true });
+  });
   await page.locator(`#tabBar [data-tab-id="${ownership.tabs[0].id}"] .terminal-tab-button`).click();
   await expect(page.locator('#promptInput')).toHaveValue('First session draft');
-  await expect(page.locator('.focused-run-controls #abortButton')).toBeVisible();
-  await page.locator('.focused-run-controls #abortButton').press('Enter', { delay: 1400 });
+  await expect(abortButton).toBeVisible();
+  await expect(abortButton).toBeEnabled();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+  await expect(abortButton).toBeFocused();
+  const abortResponse = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/abort');
+  const holdStartedAt = Date.now();
+  await page.keyboard.down('Enter');
+  try {
+    await expect(abortButton).toHaveClass(/\blong-pressing\b/);
+    await expect(abortButton).toHaveText(/^Hold \d\.\ds$/);
+    expect((await abortResponse).ok()).toBe(true);
+    expect(Date.now() - holdStartedAt).toBeGreaterThanOrEqual(1000);
+  } finally {
+    await page.keyboard.up('Enter');
+  }
+  expect(abortTargets).toEqual([ownership.tabs[0].id]);
   await expect.poll(async () => (await ownership.api(`/api/state?tab=${ownership.tabs[0].id}`)).isStreaming).toBe(false);
 });

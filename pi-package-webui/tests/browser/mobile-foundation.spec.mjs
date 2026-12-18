@@ -931,10 +931,18 @@ test("shell breakpoint return restores focus and selection into the expanded Cla
     node.setSelectionRange(2, 6, 'backward');
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('navigation', { name: 'Phone destinations' }).getByRole('button', { name: 'Project', exact: true }).click();
+  const projectNav = page.getByRole('navigation', { name: 'Phone destinations' }).getByRole('button', { name: 'Project', exact: true });
+  await page.evaluate(() => {
+    document.addEventListener('click', () => {
+      const field = document.querySelector('#fileTreeSearchInput');
+      field?.focus();
+      field?.setSelectionRange(2, 6, 'backward');
+    }, { once: true });
+  });
+  await projectNav.click();
   await expect(page.locator('#mobileProjectRoute')).toBeVisible();
-  await input.focus();
-  await input.evaluate(node => node.setSelectionRange(2, 6, 'backward'));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+  await expect(input).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('#mobileShellV2')).toBeHidden();
   await expect(filesToggle).toHaveAttribute('aria-expanded', 'true');

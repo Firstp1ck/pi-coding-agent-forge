@@ -1758,6 +1758,8 @@ let abortLongPressResetTimer = null;
 let abortLongPressStartedAt = 0;
 let abortLongPressDeadlineAt = 0;
 let abortLongPressSource = "long-press";
+let abortLongPressTabId = null;
+let abortLongPressTabGeneration = 0;
 let abortLongPressReleasePending = false;
 let abortLongPressHandled = false;
 let escapeAbortHoldSuppressesDoubleEscape = false;
@@ -2121,6 +2123,7 @@ let mobileConnectionLabelResetTimer = null;
 let mobileContinuityPersistTimer = null;
 let mobileSurfaceFocusReturn = null;
 let mobileSurfaceRenderFocus = null;
+let mobileExperienceFocusFrame = null;
 let mobileSurfaceUserFocusIntentUntil = 0;
 let pendingMobileNavigationTarget = null;
 let mobileFailedSend = null;
@@ -3975,6 +3978,10 @@ function renderMobilePhoneExperience({ focus = false } = {}) {
   if (!shell) return;
   const active = isMobileShellV2Active();
   if (!active) {
+    if (mobileExperienceFocusFrame !== null) {
+      cancelAnimationFrame(mobileExperienceFocusFrame);
+      mobileExperienceFocusFrame = null;
+    }
     mobileSidebarMenu?.close();
     sidebarGroupMapForSurface("mobile-v2").clear();
     // Restore into an interactive Classic host before hiding the focused source.
@@ -4060,13 +4067,32 @@ function renderMobilePhoneExperience({ focus = false } = {}) {
   renderMobileFailedSendRecovery();
   mobileRenderLifecycle();
   syncMobileShellInteractivity();
-  if (focus) requestAnimationFrame(() => {
-    const heading = mobileShellState.surface !== "none"
-      ? shell.querySelector(".mobile-surface-header h1")
-      : shell.querySelector(`[data-mobile-route="${route}"] h1`);
-    const fallback = route === "chat" ? document.querySelector('[data-mobile-route-button="chat"]') : destination;
-    (heading || fallback)?.focus?.({ preventScroll: true });
-  });
+  if (focus) {
+    if (mobileExperienceFocusFrame !== null) cancelAnimationFrame(mobileExperienceFocusFrame);
+    const scheduledSerial = mobileNavigationSerial;
+    const scheduledRoute = route;
+    const scheduledSurface = mobileShellState.surface;
+    const scheduledSurfacePage = mobileShellState.surfacePage;
+    const scheduledActiveElement = document.activeElement;
+    mobileExperienceFocusFrame = requestAnimationFrame(() => {
+      mobileExperienceFocusFrame = null;
+      if (
+        !isMobileShellV2Active()
+        || mobileNavigationSerial !== scheduledSerial
+        || mobileShellState.route !== scheduledRoute
+        || mobileShellState.surface !== scheduledSurface
+        || mobileShellState.surfacePage !== scheduledSurfacePage
+        || document.querySelector("dialog[open]")
+        || document.body.classList.contains("file-viewer-open")
+        || hasDistinctInteractiveFocus(scheduledActiveElement)
+      ) return;
+      const heading = mobileShellState.surface !== "none"
+        ? shell.querySelector(".mobile-surface-header h1")
+        : shell.querySelector(`[data-mobile-route="${route}"] h1`);
+      const fallback = route === "chat" ? document.querySelector('[data-mobile-route-button="chat"]') : destination;
+      (heading || fallback)?.focus?.({ preventScroll: true });
+    });
+  }
 }
 
 function installMobilePhoneExperience() {
@@ -20589,9 +20615,66 @@ function restoreActiveDraft() {
   renderAttachmentTray();
 }
 
+let pendingPromptInputFocusFrame = null;
+
+function hasDistinctInteractiveFocus(scheduledActiveElement = null, excludedElement = null) {
+  const current = document.activeElement;
+  if (!(current instanceof HTMLElement)) return false;
+  if (current === document.body || current === document.documentElement) return false;
+  if (excludedElement && current === excludedElement) return false;
+  if (scheduledActiveElement && current === scheduledActiveElement) return false;
+  if (!current.isConnected || current.closest?.("[hidden], [inert]")) return false;
+  return true;
+}
+
 function focusPromptInput({ defer = false } = {}) {
+  if (pendingPromptInputFocusFrame !== null) {
+    cancelAnimationFrame(pendingPromptInputFocusFrame);
+    pendingPromptInputFocusFrame = null;
+  }
+  const scheduledActiveElement = document.activeElement;
+  const scheduledTabId = activeTabId;
+  const scheduledTabGeneration = activeTabGeneration;
+  const scheduledDraftId = draftConversations.activeId;
+  const scheduledDraftRevision = draftNavigationRevision;
+  const scheduledMobileNavSerial = mobileNavigationSerial;
   const focus = () => {
-    if ((typeof isComposerInputOwned === "function" && !isComposerInputOwned()) || activeSubagentTerminalId || !elements.promptInput || elements.promptInput.disabled || (elements.serverOfflinePanel && !elements.serverOfflinePanel.hidden) || elements.dialog.open || elements.issueWizardDialog?.open || elements.pathPickerDialog.open || elements.gitChangesDialog?.open || elements.commandPaletteDialog?.open || elements.editRetryDialog?.open || elements.nativeCommandDialog.open || elements.remoteQrDialog?.open || elements.appRunnerInfoDialog?.open || elements.gitFooterVisibilityDialog?.open || elements.statsOverlayDialog?.open || elements.promptListDialog?.open || elements.attachmentTextDialog?.open || elements.skillEditorDialog?.open || document.visibilityState === "hidden") return;
+    if (
+      (typeof isComposerInputOwned === "function" && !isComposerInputOwned())
+      || activeSubagentTerminalId
+      || isAbortLongPressActive()
+      || !elements.promptInput
+      || elements.promptInput.disabled
+      || (elements.serverOfflinePanel && !elements.serverOfflinePanel.hidden)
+      || elements.dialog.open
+      || elements.issueWizardDialog?.open
+      || elements.pathPickerDialog.open
+      || elements.gitChangesDialog?.open
+      || elements.commandPaletteDialog?.open
+      || elements.editRetryDialog?.open
+      || elements.nativeCommandDialog.open
+      || elements.remoteQrDialog?.open
+      || elements.appRunnerInfoDialog?.open
+      || elements.gitFooterVisibilityDialog?.open
+      || elements.statsOverlayDialog?.open
+      || elements.promptListDialog?.open
+      || elements.attachmentTextDialog?.open
+      || elements.skillEditorDialog?.open
+      || document.querySelector("dialog[open]")
+      || document.body.classList.contains("file-viewer-open")
+      || (isMobileShellV2Active() && (mobileShellState.route !== "chat" || mobileShellState.surface !== "none"))
+      || document.visibilityState === "hidden"
+    ) return;
+    if (defer) {
+      if (
+        activeTabId !== scheduledTabId
+        || activeTabGeneration !== scheduledTabGeneration
+        || draftConversations.activeId !== scheduledDraftId
+        || draftNavigationRevision !== scheduledDraftRevision
+        || mobileNavigationSerial !== scheduledMobileNavSerial
+        || hasDistinctInteractiveFocus(scheduledActiveElement, elements.promptInput)
+      ) return;
+    }
     try {
       citations.focus();
     } catch {
@@ -20600,8 +20683,14 @@ function focusPromptInput({ defer = false } = {}) {
     syncMobileChatToBottomForInput();
     setTimeout(updateVisualViewportVars, 0);
   };
-  if (defer) requestAnimationFrame(focus);
-  else focus();
+  if (defer) {
+    pendingPromptInputFocusFrame = requestAnimationFrame(() => {
+      pendingPromptInputFocusFrame = null;
+      focus();
+    });
+  } else {
+    focus();
+  }
 }
 
 function clearRefreshTimers() {
@@ -20736,6 +20825,7 @@ function cachedStateForTabSwitch(tabId = activeTabId) {
 function resetActiveTabUi({ preserveFileTree = false, deferTranscriptRestore = false } = {}) {
   clearRefreshTimers();
   sessionEvents.close();
+  if (isAbortLongPressActive()) resetAbortLongPressAffordance();
   currentState = cachedStateForTabSwitch(activeTabId);
   latestStats = activeTabId ? tabStatsCache.get(activeTabId) || null : null;
   latestStatsOverlayPayload = null;
@@ -26780,12 +26870,12 @@ async function initializeTabs() {
     }
     if (!activeTabId) {
       refreshDraftContext().catch(() => {});
-      focusPromptInput({ defer: true });
+      if (!hasDistinctInteractiveFocus(null, elements.promptInput)) focusPromptInput({ defer: true });
       completeCriticalStartupRefresh();
       await refreshThemeCatalog(activeTabContext()).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
       return;
     }
-    focusPromptInput({ defer: true });
+    if (!hasDistinctInteractiveFocus(null, elements.promptInput)) focusPromptInput({ defer: true });
     const tabContext = activeTabContext();
     connectEvents(tabContext);
     await refreshAll(tabContext);
@@ -58038,6 +58128,11 @@ function renderAbortLongPressAffordance() {
 function completeAbortLongPress() {
   if (!isAbortLongPressActive()) return;
   if (abortLongPressReleasePending) return;
+  if (abortLongPressTabId !== activeTabId || abortLongPressTabGeneration !== activeTabGeneration) {
+    resetAbortLongPressAffordance();
+    updateComposerModeButtons();
+    return;
+  }
   const source = abortLongPressSource;
   if (source === "escape") suppressEmptyPromptEscapeAction({ untilKeyup: true });
   clearAbortLongPressResetTimer();
@@ -58052,6 +58147,11 @@ function completeAbortLongPress() {
 
 function tickAbortLongPressAffordance() {
   if (!isAbortLongPressActive()) return;
+  if (abortLongPressTabId !== activeTabId || abortLongPressTabGeneration !== activeTabGeneration) {
+    resetAbortLongPressAffordance();
+    updateComposerModeButtons();
+    return;
+  }
   renderAbortLongPressAffordance();
   if (abortLongPressRemainingMs() <= 0) completeAbortLongPress();
 }
@@ -58081,6 +58181,8 @@ function resetAbortLongPressAffordance() {
   abortLongPressStartedAt = 0;
   abortLongPressDeadlineAt = 0;
   abortLongPressSource = "long-press";
+  abortLongPressTabId = null;
+  abortLongPressTabGeneration = 0;
   abortLongPressReleasePending = false;
   elements.abortButton.classList.remove("long-pressing");
   elements.abortButton.style.removeProperty("--abort-long-press-duration");
@@ -58142,6 +58244,8 @@ function startAbortLongPress(event, { source = "long-press" } = {}) {
   abortLongPressHandled = false;
   abortLongPressReleasePending = false;
   abortLongPressSource = source;
+  abortLongPressTabId = activeTabId;
+  abortLongPressTabGeneration = activeTabGeneration;
   abortLongPressStartedAt = performance.now();
   abortLongPressDeadlineAt = abortLongPressStartedAt + ABORT_LONG_PRESS_MS;
   elements.abortButton.style.setProperty("--abort-long-press-duration", `${ABORT_LONG_PRESS_MS}ms`);
