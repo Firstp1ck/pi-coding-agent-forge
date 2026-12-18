@@ -8,6 +8,7 @@ Adds ready-made skills for reviews, bug fixes, full plan implementation, issue w
 - Implement the agent's recommendations while excluding specific points.
 - Implement a complete plan with delegated workers and reviews, ending in a pull request ready to merge.
 - Investigate and plan issues, and triage urgent incidents.
+- Reassess existing work with a DROP or CONTINUE decision before resuming it.
 - Build five landing-page concepts side by side so you can compare design directions.
 
 ## Install
@@ -45,7 +46,7 @@ Start a fresh session in the repository you want to work on and try `/skill:revi
 - `/skill:fix` — fix a reported issue end-to-end with verification.
 - `/skill:test-audit [scope]` — inspect test quality and runtime. Add `--fix` to correct confirmed test defects.
 - `/skill:edge-case-review [scope]` — ask Gemini Neon to find edge cases, then independently verify its findings.
-- `/skill:project <outcome>` — start, update, or resume a project. For example, `/skill:project Resume the storage migration from the active plan.`
+- `/skill:work-on <outcome>` — start, update, or resume work. For example, `/skill:work-on Resume the storage migration from the active plan.` Existing work gets a DROP or CONTINUE assessment before implementation.
 - `/skill:implement <plan-doc>` — implement a whole plan with delegated workers, risk-based review, edge-case search, and VM or GUI verification, then open a pull request without merging it.
 - `/skill:incident` — triage incidents with impact, severity, mitigation, and investigation plan.
 - `/skill:issue-fix` — turn an issue into root-cause analysis and implementation plan.
@@ -53,13 +54,15 @@ Start a fresh session in the repository you want to work on and try `/skill:revi
 - `/skill:land-page` — build five landing-page concepts for a second-brain note-taking app at `/1` through `/5`, with a switcher between them.
 - `/skill:recomended` — implement the agent's latest recommendations. Add recommendation numbers, labels, or short descriptions to exclude them.
 - `/skill:review` — review code for correctness, security, performance, and maintainability. `code-review-prompt` is a deprecated alias of the same skill. It still works, but prefer `review`; use the alias only when your host's own `/review` command takes that name first.
-- `/skill:sum-issue` — summarize current feature/fix state and next step.
+- `/skill:sum-issue` — get a read-only DROP or CONTINUE recommendation, verified status, and one next action for the current feature or fix.
 
 For example, `/skill:recomended 2 "documentation changes"` implements the other recommendations but skips recommendation 2 and any documentation changes. Run `/skill:recomended` without input to implement every actionable recommendation.
 
 `/skill:land-page` accepts optional brand, stack, or style context, such as `/skill:land-page Use the existing Next.js app and the warm neutral colors in our brand guide.` The agent inspects the project first and follows the routing conventions it finds.
 
 Upgrading from 0.1.x? The commands were prompt templates such as `/fix`. In Pi and OMP, use `/skill:fix` now. `/skill:review` works even with the Review extension installed, and `/skill:sum-issue` now receives any context you add.
+
+`project` has been renamed to `work-on`. Use the new name with the same request. See [resuming and assessing work](TECHNICAL.md#resuming-and-assessing-work) for DROP and CONTINUE behavior.
 
 ## Before you start
 
