@@ -143,7 +143,12 @@ test("embedded split terminal fills every desktop pane width with inherited side
 
   for (const width of [721, 900, 1200]) {
     await page.setViewportSize({ width, height: 900 });
+    const initialPrefsLoaded = page.waitForResponse(
+      (response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET",
+    );
     await page.goto(`${baseURL}/?embed=split&tab=${encodeURIComponent(tabId)}`);
+    await initialPrefsLoaded;
+    await expect(page.locator("body")).toHaveClass(/embedded-split/);
     await page.locator("body").evaluate((body) => {
       body.classList.add("terminal-tabs-left", "terminal-tabs-sidebar-start");
       body.style.setProperty("--terminal-tabs-sidebar-width", "560px");
@@ -408,4 +413,79 @@ test("Right, Left, Both, Sidebar rail, independent state, overlay, singleton ARI
   await expect(page.locator('#sidePanelBodyLeft > [data-side-panel-section="files"]')).toHaveCount(1);
   await expect.poll(async () => Number(await leftResizeHandle.getAttribute("aria-valuenow"))).toBe(bothLeftWidth);
   await expect.poll(async () => Number(await rightResizeHandle.getAttribute("aria-valuenow"))).toBe(bothRightWidth);
+});
+
+test("Control Deck keyboard resize works in both directions, stays clamped at limits, and persists across reload", async ({ page }) => {
+  test.setTimeout(45_000);
+  await page.setViewportSize({ width: 2200, height: 1000 });
+  await page.goto(baseURL);
+  await expect(page.locator("body")).toHaveClass(/control-deck-(right|left|both)/);
+  await dismissUpdateNotification(page);
+
+  const leftResizeHandle = page.locator("#sidePanelLeftResizeHandle");
+  const rightResizeHandle = page.locator("#sidePanelResizeHandle");
+  const readAria = async (handle) => ({
+    min: Number(await handle.getAttribute("aria-valuemin")),
+    max: Number(await handle.getAttribute("aria-valuemax")),
+    now: Number(await handle.getAttribute("aria-valuenow")),
+  });
+
+  // Expand the left deck to its single-panel max, then switch to Both where its max shrinks.
+  await selectPlacement(page, "left");
+  await expect(leftResizeHandle).toBeVisible();
+  await leftResizeHandle.focus();
+  await leftResizeHandle.press("End");
+  const leftOnlyMax = await readAria(leftResizeHandle);
+  expect(leftOnlyMax.now).toBe(leftOnlyMax.max);
+
+  await selectPlacement(page, "both");
+  await expect(leftResizeHandle).toBeVisible();
+  await expect(rightResizeHandle).toBeVisible();
+
+  await expect.poll(async () => {
+    const aria = await readAria(leftResizeHandle);
+    return aria.now >= aria.min && aria.now <= aria.max;
+  }).toBe(true);
+  const clampedBothLeft = await readAria(leftResizeHandle);
+  expect(clampedBothLeft.max).toBeLessThan(leftOnlyMax.max);
+  expect(clampedBothLeft.now).toBe(clampedBothLeft.max);
+
+  // Shrinking from a clamped limit must move immediately on the first keypress, then widen back.
+  await leftResizeHandle.focus();
+  await leftResizeHandle.press("ArrowLeft");
+  await expect.poll(async () => (await readAria(leftResizeHandle)).now).toBe(clampedBothLeft.max - 24);
+  await leftResizeHandle.press("ArrowRight");
+  await expect.poll(async () => (await readAria(leftResizeHandle)).now).toBe(clampedBothLeft.max);
+  await leftResizeHandle.press("Home");
+  await expect.poll(async () => (await readAria(leftResizeHandle)).now).toBe(clampedBothLeft.min);
+  await leftResizeHandle.press("Shift+ArrowRight");
+  const targetLeftWidth = clampedBothLeft.min + 80;
+  await expect.poll(async () => (await readAria(leftResizeHandle)).now).toBe(targetLeftWidth);
+
+  // Verify the right handle resizes in both directions, respects End/Home, and shrinks from max in one key.
+  await rightResizeHandle.focus();
+  await rightResizeHandle.press("End");
+  const rightAtMax = await readAria(rightResizeHandle);
+  expect(rightAtMax.now).toBe(rightAtMax.max);
+  await rightResizeHandle.press("ArrowRight");
+  await expect.poll(async () => (await readAria(rightResizeHandle)).now).toBe(rightAtMax.max - 24);
+  await rightResizeHandle.press("ArrowLeft");
+  await expect.poll(async () => (await readAria(rightResizeHandle)).now).toBe(rightAtMax.max);
+  await rightResizeHandle.press("Home");
+  await expect.poll(async () => (await readAria(rightResizeHandle)).now).toBe(rightAtMax.min);
+  await rightResizeHandle.press("Shift+ArrowLeft");
+  const targetRightWidth = rightAtMax.min + 80;
+  await expect.poll(async () => (await readAria(rightResizeHandle)).now).toBe(targetRightWidth);
+
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("pi-webui-control-deck-layout-v2") || "null")?.panelWidths))
+    .toMatchObject({ left: targetLeftWidth, right: targetRightWidth });
+  await expect.poll(async () => {
+    const response = await page.request.get(`${baseURL}/api/interface-preferences`);
+    return (await response.json()).data?.layout?.sidePanel?.panelWidths;
+  }).toMatchObject({ left: targetLeftWidth, right: targetRightWidth });
+
+  await page.reload();
+  await expect(page.locator("body")).toHaveClass(/control-deck-both/);
+  await expect.poll(async () => (await readAria(leftResizeHandle)).now).toBe(targetLeftWidth);
+  await expect.poll(async () => (await readAria(rightResizeHandle)).now).toBe(targetRightWidth);
 });

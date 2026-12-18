@@ -334,7 +334,6 @@ textarea::placeholder { color: rgba(var(--ctp-subtext-rgb), 0.62); }
   height: var(--visual-viewport-height, 100dvh);
   min-height: 0;
   overflow: hidden;
-  transition: grid-template-columns 180ms ease;
 }
 .workspace-column {
   display: grid;
@@ -5202,6 +5201,13 @@ button.subagent-gate-attempt:focus-visible {
   flex: 1 1 auto;
   overflow-x: auto;
   scrollbar-width: thin;
+}
+/* Keep Classic top-bar thread tabs usable when widened Control Decks narrow the chat column. */
+body:not(.terminal-tabs-left):not(.mobile-tabs-expanded) .layout .terminal-tabs-shell {
+  flex-wrap: wrap;
+}
+body:not(.terminal-tabs-left):not(.mobile-tabs-expanded) .layout .terminal-tabs {
+  flex: 1 1 min(14rem, 100%);
 }
 .terminal-tabs.terminal-tabs-dense {
   align-items: stretch;
