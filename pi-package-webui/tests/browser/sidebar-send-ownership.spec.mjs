@@ -375,3 +375,243 @@ test("controls: same-pane edit during held send survives and failed send restore
     await server.close();
   }
 });
+
+const MOBILE_VIEWPORT = { width: 390, height: 844 };
+const MOBILE_CONTINUITY_STORAGE_KEY = "pi-webui-mobile-continuity-v1";
+
+async function openMobileV2TabPage(browser, origin, tabId) {
+  const context = await browser.newContext({
+    viewport: MOBILE_VIEWPORT,
+    isMobile: true,
+    hasTouch: true,
+    serviceWorkers: "block",
+  });
+  await context.addInitScript(() => {
+    localStorage.setItem("pi-webui-layout-choice-made-v1", "1");
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  await page.goto(`${origin}/?mobileShell=v2&tab=${encodeURIComponent(tabId)}`, {
+    waitUntil: "domcontentloaded",
+    timeout: 15_000,
+  });
+  await page.waitForFunction(
+    () => document.documentElement.dataset.mobileShell === "v2"
+      && document.querySelector("#promptInput")?.disabled === false
+      && Boolean(document.querySelector("#tabBar [data-tab-id]")),
+    null,
+    { timeout: 12_000 },
+  );
+  return { context, page };
+}
+
+test("mobile-v2 offline /new retry switches to the new thread, preserves source, and routes subsequent prompts to the new owner", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const server = await createDisposablePerfServer({ sessionCount: 12, primingDelayMs: 40 });
+  let context = null;
+  try {
+    await server.startCold();
+    const initialTabs = await fetchTabs(server.desktopOrigin);
+    expect(initialTabs.length).toBe(1);
+    const sourceTabId = initialTabs[0].id;
+
+    const opened = await openMobileV2TabPage(browser, server.desktopOrigin, sourceTabId);
+    context = opened.context;
+    const page = opened.page;
+
+    const promptPosts = [];
+    let retryResponsePayload = null;
+
+    await page.locator("#promptInput").fill("/new");
+    await page.waitForFunction(([k, v]) => localStorage.getItem(k)?.includes(v), [WORKSPACE_DRAFT_STORAGE_KEY, "/new"]);
+
+    await context.setOffline(true);
+    await page.locator("#sendButton").click();
+    await expect(page.locator("#mobileFailedSendRecovery")).toBeVisible();
+    await expect(page.locator("#mobileFailedSendRecovery")).toContainText("never retry automatically");
+    await expect(page.locator("#promptInput")).toHaveValue("/new");
+
+    const storedFailed = await page.evaluate((key) => {
+      try { return JSON.parse(localStorage.getItem(key) || "null")?.failedSend || null; } catch { return null; }
+    }, MOBILE_CONTINUITY_STORAGE_KEY);
+    expect(storedFailed?.tabId).toBe(sourceTabId);
+    expect(storedFailed?.body?.message).toBe("/new");
+    expect(typeof storedFailed?.body?.requestId).toBe("string");
+    expect(storedFailed.body.requestId.length).toBeGreaterThanOrEqual(16);
+
+    await page.route("**/api/prompt*", async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const bodyText = request.postData() || "";
+      assertNoLocalRefs(bodyText, "mobile-v2 /api/prompt");
+      const parsedBody = request.postDataJSON();
+      promptPosts.push({
+        tabId: url.searchParams.get("tab"),
+        message: parsedBody?.message,
+        requestId: parsedBody?.requestId,
+      });
+      const response = await route.fetch({ timeout: 10_000 });
+      if (parsedBody?.message === "/new" && response.status() === 200) {
+        retryResponsePayload = await response.json();
+      }
+      await route.fulfill({ response });
+    });
+
+    await context.setOffline(false);
+    // Reconnecting must never retry /new automatically.
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 250)));
+    expect(promptPosts.length).toBe(0);
+    expect((await fetchTabs(server.desktopOrigin)).length).toBe(1);
+    await expect(page.locator("#mobileFailedSendRecovery")).toBeVisible();
+
+    const retryRes = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/prompt");
+    await page.locator("#mobileFailedSendRetryButton").click();
+    expect((await retryRes).status()).toBe(200);
+    await expect(page.locator("#mobileFailedSendRecovery")).toBeHidden();
+
+    const nextTabId = retryResponsePayload?.data?.nextTabId;
+    expect(typeof nextTabId).toBe("string");
+    expect(nextTabId).not.toBe(sourceTabId);
+    expect(promptPosts.length).toBe(1);
+    expect(promptPosts[0]).toEqual({
+      tabId: sourceTabId,
+      message: "/new",
+      requestId: storedFailed.body.requestId,
+    });
+
+    // Source thread stays open while active selection switches to the new thread.
+    const tabsAfterRetry = await fetchTabs(server.desktopOrigin);
+    expect(tabsAfterRetry.map((t) => t.id)).toContain(sourceTabId);
+    expect(tabsAfterRetry.map((t) => t.id)).toContain(nextTabId);
+
+    await expect(page.locator(`#tabBar [data-tab-id="${nextTabId}"]`)).toHaveClass(/\bactive\b/, { timeout: 10_000 });
+    await expect(page.locator(`#tabBar [data-tab-id="${sourceTabId}"]`)).toHaveCount(1);
+    await expect(page.locator("#promptInput")).toHaveValue("");
+
+    const followUpMessage = "follow-up reaches new mobile thread";
+    await page.locator("#promptInput").fill(followUpMessage);
+    const followUpRes = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/prompt");
+    await page.locator("#sendButton").click();
+    expect((await followUpRes).status()).toBe(200);
+
+    expect(promptPosts.length).toBe(2);
+    expect(promptPosts[1].tabId).toBe(nextTabId);
+    expect(promptPosts[1].message).toBe(followUpMessage);
+
+    // Continuity recovery is cleared and the original /new submission retired on sourceTabId.
+    const storedAfter = await page.evaluate((key) => {
+      try { return JSON.parse(localStorage.getItem(key) || "null")?.failedSend || null; } catch { return null; }
+    }, MOBILE_CONTINUITY_STORAGE_KEY);
+    expect(storedAfter).toBeNull();
+
+    const freshSource = await openTabPage(context, server.desktopOrigin, sourceTabId);
+    expect(await freshSource.inputValue("#promptInput")).toBe("");
+  } finally {
+    await context?.close().catch(() => {});
+    await server.close();
+  }
+});
+
+test("mobile-v2 /new retry keeps user navigation and newer edits when tab changes before late response", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const server = await createDisposablePerfServer({ sessionCount: 12, primingDelayMs: 40 });
+  let context = null;
+  try {
+    await server.startCold();
+    const initialTabs = await fetchTabs(server.desktopOrigin);
+    expect(initialTabs.length).toBe(1);
+    const sourceTabId = initialTabs[0].id;
+
+    // Create a second live thread on the server so the user can navigate to it mid-retry.
+    const createSecond = await fetch(`${server.desktopOrigin}/api/new-session?tab=${encodeURIComponent(sourceTabId)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(10_000),
+    });
+    expect(createSecond.ok).toBe(true);
+    const secondPayload = await createSecond.json();
+    const peerTabId = secondPayload?.data?.nextTabId;
+    expect(typeof peerTabId).toBe("string");
+    expect(peerTabId).not.toBe(sourceTabId);
+
+    const opened = await openMobileV2TabPage(browser, server.desktopOrigin, sourceTabId);
+    context = opened.context;
+    const page = opened.page;
+
+    await page.locator("#promptInput").fill("/new");
+    await page.waitForFunction(([k, v]) => localStorage.getItem(k)?.includes(v), [WORKSPACE_DRAFT_STORAGE_KEY, "/new"]);
+
+    await context.setOffline(true);
+    await page.locator("#sendButton").click();
+    await expect(page.locator("#mobileFailedSendRecovery")).toBeVisible();
+    await context.setOffline(false);
+
+    let releaseRetry;
+    let ackReady;
+    const readyPromise = new Promise((resolve) => { ackReady = resolve; });
+    const gatePromise = new Promise((resolve) => { releaseRetry = resolve; });
+    let createdTabId = null;
+    const promptPosts = [];
+
+    await page.route("**/api/prompt*", async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const bodyText = request.postData() || "";
+      assertNoLocalRefs(bodyText, "mobile-v2 late-nav /api/prompt");
+      const parsedBody = request.postDataJSON();
+      promptPosts.push({ tabId: url.searchParams.get("tab"), message: parsedBody?.message });
+      const response = await route.fetch({ timeout: 10_000 });
+      if (parsedBody?.message === "/new" && response.status() === 200) {
+        const json = await response.json();
+        createdTabId = json?.data?.nextTabId || null;
+        ackReady();
+        await gatePromise;
+      }
+      await route.fulfill({ response });
+    });
+
+    const retryResPromise = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/prompt");
+    await page.locator("#mobileFailedSendRetryButton").click();
+    await readyPromise;
+    expect(typeof createdTabId).toBe("string");
+    expect(createdTabId).not.toBe(sourceTabId);
+    expect(createdTabId).not.toBe(peerTabId);
+
+    // Navigate to peerTabId in mobile v2 and type a draft before the held /new response lands.
+    const phoneNav = page.getByRole("navigation", { name: "Phone destinations" });
+    await phoneNav.getByRole("button", { name: "Sessions", exact: true }).click();
+    await expect(page.locator("#mobileSessionsRoute")).toBeVisible();
+    await page.locator(`#mobileSessionsList [data-tab-id="${peerTabId}"] .mobile-session-select`).click();
+    await expect(page.locator("#mobileSessionsRoute")).toBeHidden();
+    await expect(page.locator(`#tabBar [data-tab-id="${peerTabId}"]`)).toHaveClass(/\bactive\b/);
+
+    const peerDraft = "stay on peer thread draft";
+    await page.locator("#promptInput").fill(peerDraft);
+    await expect(page.locator("#promptInput")).toHaveValue(peerDraft);
+
+    releaseRetry();
+    expect((await retryResPromise).status()).toBe(200);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+    // Recovery must clear, new thread must be listed, and active selection + peer draft must remain intact.
+    await expect(page.locator("#mobileFailedSendRecovery")).toBeHidden();
+    await expect(page.locator(`#tabBar [data-tab-id="${createdTabId}"]`)).toHaveCount(1, { timeout: 10_000 });
+    await expect(page.locator(`#tabBar [data-tab-id="${peerTabId}"]`)).toHaveClass(/\bactive\b/);
+    await expect(page.locator("#promptInput")).toHaveValue(peerDraft);
+
+    // Sending from peerTabId must still target peerTabId, not the background-created thread.
+    const peerSendRes = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/prompt");
+    await page.locator("#sendButton").click();
+    expect((await peerSendRes).status()).toBe(200);
+    expect(promptPosts.length).toBe(2);
+    expect(promptPosts[1]).toEqual({ tabId: peerTabId, message: peerDraft });
+
+    // The retired /new draft on sourceTabId must stay cleared on fresh reload.
+    const freshSource = await openTabPage(context, server.desktopOrigin, sourceTabId);
+    expect(await freshSource.inputValue("#promptInput")).toBe("");
+  } finally {
+    await context?.close().catch(() => {});
+    await server.close();
+  }
+});

@@ -19957,7 +19957,13 @@ function syncResponseTabs(response, { expectedScopeKey = null, expectedBoot = nu
 async function followFreshConversationResponse(
   response,
   sourceContext,
-  { expectedScopeKey = null, expectedBoot = null, expectedHistoryBoot = null, expectedDraftRevision = null } = {},
+  {
+    expectedScopeKey = null,
+    expectedBoot = null,
+    expectedHistoryBoot = null,
+    expectedDraftRevision = null,
+    expectedMobileNavigationSerial = null,
+  } = {},
 ) {
   const nextTabId = response?.nextTabId || response?.data?.nextTabId;
   if (!nextTabId) return false;
@@ -19966,6 +19972,7 @@ async function followFreshConversationResponse(
   const reqScopeKey = expectedScopeKey || sourceContext?.organizationScopeKey || null;
   const reqHistoryBoot = expectedHistoryBoot || sourceContext?.historyBoot || null;
   const reqDraftRevision = expectedDraftRevision ?? (Number.isInteger(sourceContext?.draftNavigationRevision) ? sourceContext.draftNavigationRevision : null);
+  const reqMobileNavSerial = expectedMobileNavigationSerial ?? (Number.isInteger(sourceContext?.mobileNavigationSerial) ? sourceContext.mobileNavigationSerial : null);
 
   const isCapturedContextStillCurrent = () => {
     if (reqBoot && typeof serverBootIdentity === "string" && serverBootIdentity && serverBootIdentity !== reqBoot) {
@@ -20023,7 +20030,10 @@ async function followFreshConversationResponse(
   const draftStillCurrent = reqDraftRevision === null
     || typeof draftNavigationRevision !== "number"
     || draftNavigationRevision === reqDraftRevision;
-  if (draftStillCurrent && isCurrentTabContext(sourceContext) && tabs.some(tab => tab.id === nextTabId)) {
+  const mobileNavStillCurrent = reqMobileNavSerial === null
+    || typeof mobileNavigationSerial !== "number"
+    || mobileNavigationSerial === reqMobileNavSerial;
+  if (draftStillCurrent && mobileNavStillCurrent && isCurrentTabContext(sourceContext) && tabs.some(tab => tab.id === nextTabId)) {
     await switchTab(nextTabId);
     if (activeTabId === nextTabId) {
       navigateFocusedShell("conversation", null);
@@ -55681,6 +55691,14 @@ function createBrowserGuidedGitLaunchId() {
 async function retryMobileFailedSend() {
   const pending = mobileFailedSend;
   if (!pending || pending.retrying) return;
+  const tabContext = activeTabContext(pending.tabId);
+  const lifetime = sessionContext.captureLifetime(pending.tabId);
+  const retryContextToken = captureBrowserContextRequestToken();
+  const retryStartScopeKey = isWorkspaceOrganizationSupported() ? workspaceContextOwnershipKey() : null;
+  const retryStartHistoryBoot = historyBoot;
+  const retryStartDraftRevision = draftNavigationRevision;
+  const retryStartMobileNavSerial = typeof mobileNavigationSerial === "number" ? mobileNavigationSerial : null;
+  const retryAttachments = [...attachmentsForTab(pending.tabId)];
   const hasTrackedSubmission = Boolean(pending.submission?.lineageId);
   const retrySubmission = hasTrackedSubmission
     ? pending.submission
@@ -55689,23 +55707,10 @@ async function retryMobileFailedSend() {
   pending.retrying = true;
   renderMobileFailedSendRecovery();
   recordMobileDiagnostic("manual send retry", pending.kind);
+  let response;
   try {
     const path = pending.kind === "steer" ? "/api/steer" : pending.kind === "follow-up" ? "/api/follow-up" : "/api/prompt";
-    const response = await api(path, { method: "POST", body: pending.body, tabId: pending.tabId });
-    applyResponseTab(response);
-    if (pending.tabId === activeTabId && elements.promptInput.value.trim() === pending.inputMessage.trim()) {
-      elements.promptInput.value = "";
-      composerStore.setDraft(pending.tabId, "");
-      resizePromptInput();
-      noteConversationComposerClearedForSend(pending.tabId, retrySubmission);
-    }
-    markConversationComposerSent(pending.tabId, { reason: "sent", submission: retrySubmission });
-    clearAttachments(pending.tabId);
-    mobileFailedSend = null;
-    renderMobileFailedSendRecovery();
-    persistMobileContinuityState();
-    addEvent("failed send retried manually with the original request identity", "info");
-    scheduleForegroundReconcile("manual failed-send retry", 0);
+    response = await api(path, { method: "POST", body: pending.body, tabId: pending.tabId });
   } catch (error) {
     if (ownedFallbackSubmission) {
       restoreConversationComposerAfterSendFailure(pending.tabId, retrySubmission, "");
@@ -55713,7 +55718,69 @@ async function retryMobileFailedSend() {
     pending.retrying = false;
     renderMobileFailedSendRecovery();
     addEvent(`manual retry was not confirmed: ${error.message || String(error)}`, "error");
+    return;
   }
+
+  // Retire this recovery entry once the server accepts the request so a later
+  // navigation or refresh failure cannot leave it retryable or clear a newer one.
+  if (mobileFailedSend === pending) {
+    mobileFailedSend = null;
+    renderMobileFailedSendRecovery();
+  }
+
+  const hasFreshConversation = Boolean(response?.nextTabId || response?.data?.nextTabId);
+  const lifetimeCurrent = sessionContext.isLifetimeCurrent(lifetime);
+  const contextMatchesStart = (!retryContextToken.boot || !serverBootIdentity || serverBootIdentity === retryContextToken.boot)
+    && (!retryStartHistoryBoot || !historyBoot || historyBoot === retryStartHistoryBoot)
+    && (!retryStartScopeKey || !isWorkspaceOrganizationSupported() || workspaceContextOwnershipKey() === retryStartScopeKey);
+
+  if (!lifetimeCurrent || !contextMatchesStart) {
+    if (retrySubmission) {
+      markConversationComposerSent(null, { reason: "sent", submission: retrySubmission });
+    }
+    persistMobileContinuityState();
+    addEvent("failed send retried manually with the original request identity", "info");
+    return;
+  }
+
+  if (!hasFreshConversation) {
+    applyResponseTab(response);
+  }
+  const inputMatchesPending = (value) => String(value || "").trim() === String(pending.inputMessage || "").trim();
+  const promptMatchesOwner = typeof promptInputMatchesCurrentOwner !== "function" || promptInputMatchesCurrentOwner();
+  if (pending.tabId === activeTabId && promptMatchesOwner) {
+    if (inputMatchesPending(elements.promptInput.value)) {
+      elements.promptInput.value = "";
+      composerStore.setDraft(pending.tabId, "");
+      resizePromptInput();
+      noteConversationComposerClearedForSend(pending.tabId, retrySubmission);
+    }
+  } else if (pending.tabId !== activeTabId && inputMatchesPending(composerStore.getDraft(pending.tabId))) {
+    composerStore.setDraft(pending.tabId, "");
+    noteConversationComposerClearedForSend(pending.tabId, retrySubmission);
+  }
+  markConversationComposerSent(pending.tabId, { reason: "sent", submission: retrySubmission });
+  for (const attachment of retryAttachments) {
+    if (attachmentsForTab(pending.tabId).includes(attachment)) removeAttachment(attachment.id, pending.tabId);
+  }
+  persistMobileContinuityState();
+  addEvent("failed send retried manually with the original request identity", "info");
+
+  if (hasFreshConversation) {
+    if (isCurrentTabContext(tabContext)) hideCommandSuggestions();
+    try {
+      await followFreshConversationResponse(response, tabContext, {
+        expectedScopeKey: retryStartScopeKey,
+        expectedBoot: retryContextToken.boot || null,
+        expectedHistoryBoot: retryStartHistoryBoot || null,
+        expectedDraftRevision: retryStartDraftRevision,
+        expectedMobileNavigationSerial: retryStartMobileNavSerial,
+      });
+    } catch (error) {
+      addEvent(`manual retry succeeded, but opening the new conversation failed: ${error?.message || String(error)}`, "warn");
+    }
+  }
+  scheduleForegroundReconcile("manual failed-send retry", 0);
 }
 
 function discardMobileFailedSend() {
