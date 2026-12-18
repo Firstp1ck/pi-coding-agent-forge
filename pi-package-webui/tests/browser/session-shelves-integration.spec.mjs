@@ -350,14 +350,61 @@ test('a sidebar render deferred by a pointer press never takes focus from the co
 async function expectSingleLineRow(page, id, action) {
   const target = row(page, id);
   await expect(target.locator('.terminal-tab-split-button, .terminal-tab-summary-button, .terminal-tab-close')).toHaveCount(0);
+  const button = target.locator('[role="tab"]');
   const control = target.locator('[data-settlement-action]');
   await expect(control).toHaveCount(1);
   await expect(control).toHaveAttribute('data-settlement-action', action);
   await expect(control).toHaveAccessibleName(new RegExp(`^${action === 'settle' ? 'Settle' : 'Unsettle'} \\S`));
+  await expect(target).toBeVisible();
+  await expect(button).toBeVisible();
+  await expect(control).toBeVisible();
+  await expect(control).toBeEnabled();
   await expect(target.locator('.terminal-tab-title')).toBeVisible();
   await expect(target.locator('.terminal-tab-meta')).toBeVisible();
-  const [rowBox, buttonBox, controlBox] = await Promise.all([target.boundingBox(), target.locator('[role="tab"]').boundingBox(), control.boundingBox()]);
+  const geometry = await page.evaluate(({ tabId, expectedAction }) => {
+    const matches = Array.from(document.querySelectorAll('#tabBar [data-tab-id]'))
+      .filter(node => node.dataset.tabId === tabId);
+    if (matches.length !== 1) return { ok: false, reason: `expected 1 row for ${tabId}, found ${matches.length}` };
+    const rowEl = matches[0];
+    const buttonEl = rowEl.querySelector('[role="tab"]');
+    const controlEl = rowEl.querySelector('[data-settlement-action]');
+    if (!rowEl.isConnected || !buttonEl?.isConnected || !controlEl?.isConnected) {
+      return { ok: false, reason: 'row or control disconnected' };
+    }
+    if (controlEl.getAttribute('data-settlement-action') !== expectedAction) {
+      return { ok: false, reason: `expected action ${expectedAction}, found ${controlEl.getAttribute('data-settlement-action')}` };
+    }
+    const isRenderedVisible = (el) => {
+      if (el.closest('[hidden]')) return false;
+      const style = getComputedStyle(el);
+      return style.display !== 'none' && style.visibility !== 'hidden';
+    };
+    const rectOf = (el) => {
+      const rect = el.getBoundingClientRect();
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    };
+    return {
+      ok: true,
+      rowVisible: isRenderedVisible(rowEl),
+      buttonVisible: isRenderedVisible(buttonEl),
+      controlVisible: isRenderedVisible(controlEl),
+      controlDisabled: Boolean(controlEl.disabled),
+      rowBox: rectOf(rowEl),
+      buttonBox: rectOf(buttonEl),
+      controlBox: rectOf(controlEl),
+    };
+  }, { tabId: id, expectedAction: action });
+  expect(geometry.ok, geometry.reason).toBe(true);
+  expect(geometry.rowVisible).toBe(true);
+  expect(geometry.buttonVisible).toBe(true);
+  expect(geometry.controlVisible).toBe(true);
+  expect(geometry.controlDisabled).toBe(false);
+  const { rowBox, buttonBox, controlBox } = geometry;
+  expect(rowBox.width).toBeGreaterThan(0);
+  expect(rowBox.height).toBeGreaterThan(0);
   expect(rowBox.height).toBeLessThan(56);
+  expect(buttonBox.width).toBeGreaterThan(0);
+  expect(buttonBox.height).toBeGreaterThan(0);
   expect(controlBox.width).toBeGreaterThanOrEqual(24);
   expect(controlBox.height).toBeGreaterThanOrEqual(24);
   expect(controlBox.x).toBeGreaterThanOrEqual(buttonBox.x + buttonBox.width - 1);
@@ -1012,6 +1059,8 @@ test('phone mobile-v2 subagent output rows navigate to Chat for standalone and g
 
   // Classic phone and desktop keep opening subagent views directly without mobile-v2 routing.
   await page.goto(ownership.baseURL + '/');
+  await expect(page.locator('#promptInput')).toBeEnabled();
+  await expect(page.locator('#terminalTabsDrawerContent')).toHaveAttribute('aria-hidden', 'true');
   await page.locator('#terminalTabsToggleButton').click();
   await expect(page.locator('#terminalTabsDrawerContent')).toBeVisible();
   const classicSubGroup = page.locator('#tabBar .terminal-tab-subagent-group').first();

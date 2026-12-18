@@ -32,19 +32,49 @@ async function openFocused(page, ownership, query = '') {
   const url = new URL(ownership.baseURL);
   url.search = query;
   url.searchParams.set('tab', ownership.tabs[0].id);
-  await page.goto(url.href);
-  await expect(page.locator('#focusedWorkspace')).toBeVisible();
-  await expect(page.locator('#modelSelect')).not.toBeEmpty();
-  await expect(page.locator(`#tabBar [data-tab-id="${ownership.tabs[0].id}"] .terminal-tab-button`))
-    .toHaveAttribute('aria-selected', 'true');
-  // Fresh fixture servers migrate initial layout defaults asynchronously. Observe
-  // Settings writes only after that existing startup migration has persisted.
-  await expect.poll(async () => {
-    const { layout } = await ownership.api('/api/interface-preferences');
-    const panel = layout?.sidePanel;
-    return !!panel?.placement && Array.isArray(panel?.sectionLayout?.order)
-      && typeof panel?.collapsedPanels?.right === 'boolean' && Number.isFinite(panel?.panelWidths?.right);
-  }).toBe(true);
+  const startupWrites = [];
+  const onStartupRequest = (request) => {
+    const path = new URL(request.url()).pathname;
+    if (!['GET', 'HEAD'].includes(request.method()) &&
+        /^\/api\/(settings|interface-preferences|themes|tools|skills)(\/|$)/.test(path)) {
+      startupWrites.push({ method: request.method(), path, body: request.postData() });
+    }
+  };
+  const initialLayoutResponse = page.waitForResponse(
+    (response) => response.request().method() === 'GET'
+      && new URL(response.url()).pathname === '/api/interface-preferences'
+      && response.ok(),
+  );
+  page.on('request', onStartupRequest);
+  try {
+    await page.goto(url.href);
+    const layoutPayload = await (await initialLayoutResponse).json();
+    expect(layoutPayload?.ok).toBe(true);
+    expect(typeof layoutPayload?.data?.layoutRevision).toBe('string');
+    expect(layoutPayload.data.layoutRevision.length).toBeGreaterThan(0);
+    await expect(page.locator('#focusedWorkspace')).toBeVisible();
+    await expect(page.locator('#modelSelect')).not.toBeEmpty();
+    await expect(page.locator(`#tabBar [data-tab-id="${ownership.tabs[0].id}"] .terminal-tab-button`))
+      .toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#promptInput')).toBeEnabled();
+    const pendingLayoutKeys = await page.evaluate(() =>
+      Object.keys(localStorage).filter((key) => key.startsWith('pi-webui-ui-layout-pending-v4:'))
+    );
+    expect(pendingLayoutKeys).toEqual([]);
+    expect(startupWrites).toEqual([]);
+    const serverPreferences = await ownership.api('/api/interface-preferences');
+    expect(serverPreferences.layoutRevision).toBe(layoutPayload.data.layoutRevision);
+    expect(serverPreferences.layout?.sidePanel).toEqual({
+      placement: null,
+      sectionLayout: { order: null, leftSectionIds: null },
+      collapsedSectionIds: null,
+      hiddenSectionIds: null,
+      collapsedPanels: { left: null, right: null },
+      panelWidths: { left: null, right: null },
+    });
+  } finally {
+    page.off('request', onStartupRequest);
+  }
 }
 
 async function openSettings(page) {
