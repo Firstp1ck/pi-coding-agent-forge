@@ -161,6 +161,7 @@ const dynamicMessages = [];
 let dynamicLeafId = "u0000002";
 let scriptedStreaming = false;
 let continuityRun = 0;
+const pendingCompactContinuityRuns = new Map();
 let streamIsolationRun = 0;
 const pendingStreamIsolationRuns = new Map();
 let streamIsolationLongTranscriptPopulated = false;
@@ -337,6 +338,7 @@ function runScriptedSteps(steps) {
 function cancelScriptedSteps() {
   for (const timer of scriptedTimers) clearTimeout(timer);
   scriptedTimers.clear();
+  pendingCompactContinuityRuns.clear();
 }
 
 // Emits a full scripted assistant turn: agent_start, optional tool phase,
@@ -465,6 +467,56 @@ function runContinuityDelayedStream({ holdOpen = false } = {}) {
     } },
   ];
   runScriptedSteps(steps);
+}
+
+function createContinuityGatedCompactStream() {
+  scriptedStreaming = true;
+  const text = "continuity stream complete";
+  const run = ++continuityRun;
+  const runId = `continuity-compact-${run}`;
+  const tagged = (payload) => ({ ...payload, continuityRun: run, continuityRunId: runId });
+  const stages = [
+    {
+      step: "delta-2",
+      run: () => emitScriptedEvent(tagged({ type: "message_update", continuityStep: "delta-2", assistantMessageEvent: { type: "text_delta", delta: "stream " } })),
+    },
+    {
+      step: "delta-3",
+      run: () => emitScriptedEvent(tagged({ type: "message_update", continuityStep: "delta-3", assistantMessageEvent: { type: "text_delta", delta: "complete" } })),
+    },
+    {
+      step: "settle",
+      run: () => {
+        const message = { role: "assistant", content: [{ type: "text", text }], timestamp: Date.now() };
+        appendDynamicMessage(message);
+        emitScriptedEvent(tagged({ type: "message_end", continuityStep: "message-end", message }));
+        emitScriptedEvent(tagged({ type: "agent_end", continuityStep: "end" }));
+        scriptedStreaming = false;
+        emitScriptedEvent(tagged({ type: "agent_settled", continuityStep: "settled" }));
+      },
+    },
+  ];
+  pendingCompactContinuityRuns.set(runId, { stages, index: 0 });
+  return {
+    runId,
+    start: () => {
+      emitScriptedEvent(tagged({ type: "agent_start", continuityStep: "start" }));
+      emitScriptedEvent(tagged({ type: "message_start", continuityStep: "message-start", message: { role: "assistant" } }));
+      emitScriptedEvent(tagged({ type: "message_update", continuityStep: "delta-1", assistantMessageEvent: { type: "text_delta", delta: "continuity " } }));
+    },
+  };
+}
+
+function advanceContinuityGatedCompactStream(runId, step) {
+  const state = pendingCompactContinuityRuns.get(runId);
+  if (!state) return { ok: false, error: `Unknown or completed compact continuity run: ${runId}` };
+  const next = state.stages[state.index];
+  if (!next || next.step !== step) {
+    return { ok: false, error: `Expected compact continuity step ${next?.step || "none"}, got ${step}` };
+  }
+  state.index += 1;
+  if (state.index >= state.stages.length) pendingCompactContinuityRuns.delete(runId);
+  return { ok: true, run: next.run };
 }
 
 function runContinuityDelayedStart() {
@@ -649,6 +701,13 @@ function handleActivityDecisionPrompt(command, base) {
 function handleContinuityPrompt(command, base) {
   if (!continuityModeEnabled) return false;
   const message = String(command.message || "").trim();
+  if (message === "fixture continuity gated compact stream") {
+    appendDynamicMessage({ role: "user", content: String(command.message), timestamp: Date.now() });
+    const { runId, start } = createContinuityGatedCompactStream();
+    respond({ ...base, data: { output: "fake continuity gated compact stream accepted", runId, pid: process.pid } });
+    start();
+    return true;
+  }
   if (!["fixture continuity delayed stream", "fixture continuity held stream", "fixture continuity delayed start", "fixture continuity confirmed before tool"].includes(message)) return false;
   appendDynamicMessage({ role: "user", content: String(command.message), timestamp: Date.now() });
   respond({ ...base, data: { output: "fake continuity stream accepted", pid: process.pid } });
@@ -1738,6 +1797,19 @@ rl.on("line", (line) => {
       if (match && continueStreamIsolationFixture(match[1])) {
         respond({ ...base, data: { output: "stream isolation raw phase started" } });
         return;
+      }
+      if (continuityModeEnabled) {
+        const compactAdvance = String(command.message || "").trim().match(/^fixture continuity gated compact advance (continuity-compact-\d+) (delta-2|delta-3|settle)$/);
+        if (compactAdvance) {
+          const result = advanceContinuityGatedCompactStream(compactAdvance[1], compactAdvance[2]);
+          if (result.ok) {
+            respond({ ...base, data: { output: `continuity gated compact ${compactAdvance[2]} emitted`, runId: compactAdvance[1], step: compactAdvance[2] } });
+            result.run();
+          } else {
+            respond({ ...base, success: false, error: result.error });
+          }
+          return;
+        }
       }
       respond({ ...base, data: { output: "fake steer accepted" } });
       return;
