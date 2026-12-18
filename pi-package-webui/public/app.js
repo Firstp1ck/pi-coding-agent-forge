@@ -1347,13 +1347,21 @@ const settingsResources = createSettingsResourceController({
 });
 let guidedGitSetupDialogOwner = null;
 let sessionSummaryOverlayTabId = null;
+let sessionSummaryOverlayOwner = null;
 let sessionSummaryOverlayFocusReturn = null;
 let sessionSummaryOverlayFocusReturnKey = "";
+let sessionSummaryOverlayCloseSerial = 0;
+let sessionSummaryOpenRequestSerial = 0;
+let pendingSessionSummaryLaunch = null;
+let pendingSessionSummaryGenerationContext = null;
+let sessionSummarySetupDialogOwner = null;
 let sessionSummaryControlsRenderSignature = "";
 const sessionSummaryByTab = registerTabScoped(new Map());
 const sessionSummaryGenerationByTab = registerTabScoped(new Map());
+const sessionSummaryGenerationMetaByTarget = new WeakMap();
 registerTabScoped((tabId) => {
   if (sessionSummaryOverlayTabId === tabId) closeSessionSummaryOverlay({ restoreFocus: false });
+  if (sessionSummarySetupDialogOwner?.tabId === tabId) sessionSummarySetupDialogOwner.closeIfOwned();
 });
 let pathPickerState = null;
 let pathFastPicks = [];
@@ -47386,11 +47394,18 @@ function sessionSummaryStateForTab(tabId = activeTabId) {
   if (!tabId) return null;
   const cached = sessionSummaryByTab.get(tabId);
   const pending = sessionSummaryGenerationByTab.get(tabId);
-  if (cached) return pending && isAliveProjectTarget(pending) ? { ...cached, status: "generating" } : cached;
+  const pendingCurrent = Boolean(pending && isSessionSummaryPendingTargetCurrent(pending));
+  const stalePendingPlaceholder = Boolean(
+    cached
+    && pending
+    && !pendingCurrent
+    && sessionSummaryGenerationMetaByTarget.get(pending)?.generatingState === cached,
+  );
+  if (cached && !stalePendingPlaceholder) return pendingCurrent ? { ...cached, status: "generating" } : cached;
   const metadata = tabs.find((tab) => tab.id === tabId)?.sessionSummary;
   const normalized = normalizeSessionSummaryClientState(metadata);
-  if (normalized) sessionSummaryByTab.set(tabId, normalized);
-  return normalized;
+  if (normalized && !stalePendingPlaceholder) sessionSummaryByTab.set(tabId, normalized);
+  return normalized && pendingCurrent ? { ...normalized, status: "generating" } : normalized;
 }
 
 function sessionSummaryControlStatus(tabId) {
@@ -47513,29 +47528,208 @@ function renderSessionSummaryControls() {
   scheduleTabsRender();
 }
 
+function isFocusableSessionSummaryElement(value) {
+  return typeof HTMLElement === "function"
+    ? value instanceof HTMLElement
+    : Boolean(value && typeof value === "object" && typeof value.focus === "function");
+}
+
+function hasOtherOpenSessionSummaryModalDialog(allowedDialog = null) {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return false;
+  for (const dialog of document.querySelectorAll("dialog[open]")) {
+    if (dialog && dialog !== allowedDialog) return true;
+  }
+  return false;
+}
+
+function captureSessionSummaryTabIdentity(tabId) {
+  if (!tabId || !Array.isArray(tabs)) return null;
+  const tab = tabs.find((item) => item.id === tabId) || null;
+  if (!tab) return null;
+  const orgTarget = tab.organizationTarget && typeof tab.organizationTarget === "object" ? tab.organizationTarget : null;
+  return {
+    tabId: tab.id,
+    cwd: tab.cwd || "",
+    createdAt: tab.createdAt ?? null,
+    sessionId: typeof tab.sessionId === "string" ? tab.sessionId : "",
+    sessionFile: typeof tab.sessionFile === "string" ? tab.sessionFile : "",
+    organizationTargetKind: typeof orgTarget?.kind === "string" ? orgTarget.kind : "",
+    organizationTargetToken: typeof orgTarget?.token === "string" ? orgTarget.token : "",
+    organizationTargetGeneration: Number.isFinite(orgTarget?.generation) ? orgTarget.generation : null,
+    organizationTargetPath: typeof orgTarget?.path === "string" ? orgTarget.path : "",
+    organizationTargetSessionId: typeof orgTarget?.sessionId === "string" ? orgTarget.sessionId : "",
+  };
+}
+
+function isSessionSummaryTabIdentityCurrent(captured) {
+  if (!captured?.tabId || !Array.isArray(tabs)) return false;
+  const current = tabs.find((item) => item.id === captured.tabId) || null;
+  if (!current) return false;
+  if ((current.cwd || "") !== captured.cwd) return false;
+  if (captured.createdAt !== null && (current.createdAt ?? null) !== captured.createdAt) return false;
+  if (captured.sessionId && (typeof current.sessionId !== "string" || current.sessionId !== captured.sessionId)) return false;
+  if (captured.sessionFile && (typeof current.sessionFile !== "string" || current.sessionFile !== captured.sessionFile)) return false;
+  const orgTarget = current.organizationTarget && typeof current.organizationTarget === "object" ? current.organizationTarget : null;
+  if (captured.organizationTargetKind === "saved") {
+    return orgTarget?.kind === "saved"
+      && (orgTarget.path || "") === captured.organizationTargetPath
+      && (orgTarget.sessionId || "") === captured.organizationTargetSessionId;
+  }
+  if (captured.organizationTargetKind === "transient") {
+    const sameTransient = orgTarget?.kind === "transient"
+      && (orgTarget.token || "") === captured.organizationTargetToken
+      && (Number.isFinite(orgTarget.generation) ? orgTarget.generation : null) === captured.organizationTargetGeneration;
+    const promotedFromCaptured = orgTarget?.kind === "saved"
+      && Boolean(captured.organizationTargetToken)
+      && current.organizationPromotedFromToken === captured.organizationTargetToken;
+    return sameTransient || promotedFromCaptured;
+  }
+  return true;
+}
+
+function captureSessionSummaryWorkspaceScope() {
+  const scope = typeof captureWorkspaceScopeGuard === "function" ? captureWorkspaceScopeGuard() : null;
+  const boot = typeof serverBootIdentity === "string" ? serverBootIdentity : "";
+  return { scope, boot };
+}
+
+function isSessionSummaryWorkspaceCurrent(captured) {
+  if (!captured) return true;
+  const currentBoot = typeof serverBootIdentity === "string" ? serverBootIdentity : "";
+  if (captured.boot && currentBoot && currentBoot !== captured.boot) return false;
+  if (captured.boot && typeof isBrowserBootRetired === "function" && isBrowserBootRetired(captured.boot)) return false;
+  if (!captured.scope || typeof captureWorkspaceScopeGuard !== "function") return true;
+  const current = captureWorkspaceScopeGuard();
+  if (current.supported !== captured.scope.supported) return false;
+  if (captured.scope.supported && current.scopeKey !== captured.scope.scopeKey) return false;
+  if (current.organization?.boot && typeof isBrowserBootRetired === "function" && isBrowserBootRetired(current.organization.boot)) {
+    return false;
+  }
+  return true;
+}
+
+function captureSessionSummaryLaunchContext() {
+  const currentActiveTabId = activeTabId || null;
+  if (currentActiveTabId) {
+    return {
+      kind: "tab",
+      tabContext: projectTargetFromContext(activeTabContext(currentActiveTabId)),
+      tabIdentity: captureSessionSummaryTabIdentity(currentActiveTabId),
+    };
+  }
+  const draftId = typeof draftConversations !== "undefined" && draftConversations
+    ? (draftConversations.activeId || null)
+    : null;
+  return {
+    kind: draftId ? "draft" : "none",
+    tabContext: activeTabContext(null),
+    draftId,
+    draftCwd: draftId && typeof activeDraftCwd === "function" ? (activeDraftCwd() || "") : "",
+    draftNavigationRevision: typeof draftNavigationRevision === "number" ? draftNavigationRevision : 0,
+  };
+}
+
+function isSessionSummaryLaunchContextCurrent(launchContext) {
+  if (!launchContext) return true;
+  const currentDraftId = typeof draftConversations !== "undefined" && draftConversations
+    ? (draftConversations.activeId || null)
+    : null;
+  if (launchContext.kind === "tab") {
+    return !currentDraftId
+      && isCurrentProjectTarget(launchContext.tabContext)
+      && isSessionSummaryTabIdentityCurrent(launchContext.tabIdentity);
+  }
+  if (!isCurrentTabContext(launchContext.tabContext) || activeTabId) return false;
+  if (currentDraftId !== launchContext.draftId) return false;
+  if (typeof draftNavigationRevision === "number" && draftNavigationRevision !== launchContext.draftNavigationRevision) return false;
+  if (launchContext.kind === "draft" && typeof activeDraftCwd === "function" && (activeDraftCwd() || "") !== launchContext.draftCwd) {
+    return false;
+  }
+  return true;
+}
+
+function captureSessionSummaryLaunch(tabId, { target = null, allowInactive = false, bumpRequestSerial = true } = {}) {
+  if (bumpRequestSerial) sessionSummaryOpenRequestSerial += 1;
+  const resolvedTarget = target || projectTargetFromContext(activeTabContext(tabId));
+  return {
+    target: resolvedTarget,
+    tabIdentity: captureSessionSummaryTabIdentity(tabId),
+    launchContext: captureSessionSummaryLaunchContext(),
+    workspaceScope: captureSessionSummaryWorkspaceScope(),
+    focusReturn: isFocusableSessionSummaryElement(document?.activeElement) ? document.activeElement : null,
+    allowInactive: allowInactive === true,
+    requestSerial: sessionSummaryOpenRequestSerial,
+    initialNativeDialogGeneration: typeof nativeCommandDialogGeneration === "number" ? nativeCommandDialogGeneration : null,
+  };
+}
+
+function isSessionSummaryTargetCurrent(launch) {
+  if (!launch?.target?.tabId) return false;
+  if (!isSessionSummaryWorkspaceCurrent(launch.workspaceScope)) return false;
+  if (!isSessionSummaryTabIdentityCurrent(launch.tabIdentity)) return false;
+  if (!launch.allowInactive) return isCurrentProjectTarget(launch.target);
+  return isAliveProjectTarget(launch.target) && isSessionSummaryLaunchContextCurrent(launch.launchContext);
+}
+
+function isSessionSummaryPendingTargetCurrent(pending) {
+  if (!pending || !isAliveProjectTarget(pending)) return false;
+  const meta = sessionSummaryGenerationMetaByTarget.get(pending);
+  if (!meta) return true;
+  if (meta.tabIdentity && !isSessionSummaryTabIdentityCurrent(meta.tabIdentity)) return false;
+  if (meta.workspaceScope && !isSessionSummaryWorkspaceCurrent(meta.workspaceScope)) return false;
+  return true;
+}
+
+function isSessionSummaryOverlayOwnerCurrent(owner) {
+  return isSessionSummaryTargetCurrent(owner);
+}
+
 function closeSessionSummaryOverlay({ restoreFocus = true } = {}) {
   const overlay = elements.sessionSummaryOverlay;
   if (!overlay || overlay.hidden) return;
   overlay.hidden = true;
+  sessionSummaryOverlayCloseSerial += 1;
+  const closeSerial = sessionSummaryOverlayCloseSerial;
+  const owner = sessionSummaryOverlayOwner;
   const focusReturn = sessionSummaryOverlayFocusReturn;
   const focusReturnKey = sessionSummaryOverlayFocusReturnKey;
-  const keyedFocusReturn = focusReturnKey
+  const canRestoreFocus = restoreFocus
+    && (!owner || isSessionSummaryOverlayOwnerCurrent(owner))
+    && !hasOtherOpenSessionSummaryModalDialog();
+  const keyedFocusReturn = canRestoreFocus && focusReturnKey
     ? [...elements.tabBar.querySelectorAll("button")].find((node) => terminalTabControlKey(node) === focusReturnKey)
     : null;
-  const connectedFocusReturn = keyedFocusReturn || (focusReturn?.isConnected ? focusReturn : null);
+  const connectedFocusReturn = canRestoreFocus
+    ? (keyedFocusReturn || (focusReturn?.isConnected ? focusReturn : null))
+    : null;
   sessionSummaryOverlayTabId = null;
+  sessionSummaryOverlayOwner = null;
   sessionSummaryOverlayFocusReturn = null;
   sessionSummaryOverlayFocusReturnKey = "";
-  if (restoreFocus && connectedFocusReturn) {
+  if (canRestoreFocus && connectedFocusReturn) {
     const groupKey = connectedFocusReturn.closest?.("[data-group-key]")?.dataset?.groupKey;
     if (groupKey) setOpenTerminalTabGroup(groupKey);
-    queueMicrotask(() => connectedFocusReturn.focus({ preventScroll: true }));
+    queueMicrotask(() => {
+      if (closeSerial !== sessionSummaryOverlayCloseSerial) return;
+      if (hasOtherOpenSessionSummaryModalDialog()) return;
+      if (owner && !isSessionSummaryOverlayOwnerCurrent(owner)) return;
+      const liveFocusReturn = focusReturnKey
+        ? [...elements.tabBar.querySelectorAll("button")].find((node) => terminalTabControlKey(node) === focusReturnKey)
+        : null;
+      const targetFocusReturn = liveFocusReturn || (connectedFocusReturn?.isConnected ? connectedFocusReturn : null);
+      if (!targetFocusReturn?.isConnected) return;
+      targetFocusReturn.focus({ preventScroll: true });
+    });
   }
 }
 
 function renderSessionSummaryOverlay() {
   const overlay = elements.sessionSummaryOverlay;
   if (!overlay || overlay.hidden || !sessionSummaryOverlayTabId) return;
+  if (sessionSummaryOverlayOwner && !isSessionSummaryOverlayOwnerCurrent(sessionSummaryOverlayOwner)) {
+    closeSessionSummaryOverlay({ restoreFocus: false });
+    return;
+  }
   const tab = tabs.find((item) => item.id === sessionSummaryOverlayTabId);
   const state = sessionSummaryStateForTab(sessionSummaryOverlayTabId);
   elements.sessionSummaryOverlayTitle.textContent = state?.title || "Session summary";
@@ -47558,11 +47752,16 @@ function renderSessionSummaryOverlay() {
   elements.sessionSummaryOverlayRefreshButton.textContent = generating ? "Generating…" : "Refresh";
 }
 
-function openSessionSummaryOverlay(tabId, { loading = false, focusReturnKey = "" } = {}) {
+function openSessionSummaryOverlay(tabId, { loading = false, focusReturnKey = "", focusReturn = null, owner = null } = {}) {
   if (!tabId || !elements.sessionSummaryOverlay) return;
-  sessionSummaryOverlayFocusReturn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const resolvedOwner = owner || captureSessionSummaryLaunch(tabId, { allowInactive: tabId !== activeTabId, bumpRequestSerial: false });
+  if (!isSessionSummaryTargetCurrent(resolvedOwner)) return;
+  sessionSummaryOverlayCloseSerial += 1;
+  const activeElement = isFocusableSessionSummaryElement(document?.activeElement) ? document.activeElement : null;
+  sessionSummaryOverlayFocusReturn = isFocusableSessionSummaryElement(focusReturn) ? focusReturn : activeElement;
   sessionSummaryOverlayFocusReturnKey = focusReturnKey || terminalTabControlKey(sessionSummaryOverlayFocusReturn);
   sessionSummaryOverlayTabId = tabId;
+  sessionSummaryOverlayOwner = resolvedOwner;
   if (loading) {
     const previous = sessionSummaryStateForTab(tabId);
     sessionSummaryByTab.set(tabId, normalizeSessionSummaryClientState({
@@ -47592,12 +47791,30 @@ function updateSessionSummaryForTab(tabId, value, { resetProjection = false } = 
 }
 
 async function requestSessionSummaryGeneration(tabId, { refresh = false } = {}) {
-  const target = projectTargetFromContext(activeTabContext(tabId));
-  if (!isAliveProjectTarget(target)) return;
+  const handedOff = typeof pendingSessionSummaryGenerationContext !== "undefined"
+    && pendingSessionSummaryGenerationContext?.target?.tabId === tabId
+    ? pendingSessionSummaryGenerationContext
+    : null;
+  if (handedOff) pendingSessionSummaryGenerationContext = null;
+  const target = handedOff?.target || projectTargetFromContext(activeTabContext(tabId));
+  const tabIdentity = handedOff?.tabIdentity
+    || (typeof captureSessionSummaryTabIdentity === "function" ? captureSessionSummaryTabIdentity(tabId) : null);
+  const workspaceScope = handedOff?.workspaceScope
+    || (typeof captureSessionSummaryWorkspaceScope === "function" ? captureSessionSummaryWorkspaceScope() : null);
+  const isTargetStillAlive = () => isAliveProjectTarget(target)
+    && (!tabIdentity || typeof isSessionSummaryTabIdentityCurrent !== "function" || isSessionSummaryTabIdentityCurrent(tabIdentity))
+    && (!workspaceScope || typeof isSessionSummaryWorkspaceCurrent !== "function" || isSessionSummaryWorkspaceCurrent(workspaceScope));
+  if (!isTargetStillAlive()) return;
   const pending = sessionSummaryGenerationByTab.get(tabId);
-  if (pending && isAliveProjectTarget(pending)) return;
+  const pendingAlive = typeof isSessionSummaryPendingTargetCurrent === "function"
+    ? isSessionSummaryPendingTargetCurrent(pending)
+    : Boolean(pending && isAliveProjectTarget(pending));
+  if (pending && pendingAlive) return;
   const previous = sessionSummaryStateForTab(tabId);
   sessionSummaryGenerationByTab.set(tabId, target);
+  if (typeof sessionSummaryGenerationMetaByTarget !== "undefined" && (tabIdentity || workspaceScope)) {
+    sessionSummaryGenerationMetaByTarget.set(target, { tabIdentity, workspaceScope });
+  }
   const generatingState = updateSessionSummaryForTab(tabId, {
     version: SESSION_SUMMARY_PROTOCOL_VERSION,
     status: "generating",
@@ -47606,15 +47823,18 @@ async function requestSessionSummaryGeneration(tabId, { refresh = false } = {}) 
     durable: previous?.durable === true,
     updatedAt: new Date().toISOString(),
   });
+  if (typeof sessionSummaryGenerationMetaByTarget !== "undefined" && (tabIdentity || workspaceScope)) {
+    sessionSummaryGenerationMetaByTarget.set(target, { tabIdentity, workspaceScope, generatingState });
+  }
   try {
     const signal = globalThis.AbortSignal?.timeout?.(SESSION_SUMMARY_REQUEST_TIMEOUT_MS);
     const response = await api("/api/session-summary/generate", { method: "POST", body: { refresh }, tabId, signal });
-    if (!isAliveProjectTarget(target)) return response;
+    if (!isTargetStillAlive()) return response;
     if (response.data?.summary) updateSessionSummaryForTab(tabId, response.data.summary);
     if (response.data?.tab) applyTabMetadata(response.data.tab);
     return response;
   } catch (error) {
-    if (!isAliveProjectTarget(target)) throw error;
+    if (!isTargetStillAlive()) throw error;
     updateSessionSummaryForTab(tabId, {
       version: SESSION_SUMMARY_PROTOCOL_VERSION,
       status: "failure",
@@ -47628,7 +47848,7 @@ async function requestSessionSummaryGeneration(tabId, { refresh = false } = {}) 
   } finally {
     if (sessionSummaryGenerationByTab.get(tabId) === target) {
       sessionSummaryGenerationByTab.delete(tabId);
-      if (!isAliveProjectTarget(target) && sessionSummaryByTab.get(tabId) === generatingState) {
+      if (!isTargetStillAlive() && sessionSummaryByTab.get(tabId) === generatingState) {
         sessionSummaryByTab.delete(tabId);
       }
     }
@@ -47640,9 +47860,16 @@ async function requestSessionSummaryGeneration(tabId, { refresh = false } = {}) 
 
 async function openSessionSummaryForTab(tabId = activeTabId, { refresh = false, focusReturnKey = "" } = {}) {
   if (!tabId || !hasAvailableCommand("summary", { tabId })) return;
+  const launch = captureSessionSummaryLaunch(tabId, { allowInactive: tabId !== activeTabId });
+  const isLaunchStillCurrent = () => isSessionSummaryTargetCurrent(launch)
+    && launch.requestSerial === sessionSummaryOpenRequestSerial
+    && (launch.initialNativeDialogGeneration === null || launch.initialNativeDialogGeneration === nativeCommandDialogGeneration)
+    && !hasOtherOpenSessionSummaryModalDialog();
+  if (!isLaunchStillCurrent()) return;
   let state = sessionSummaryStateForTab(tabId);
   if (!state?.configured) {
     const response = await api("/api/session-summary/preferences", { tabId });
+    if (!isLaunchStillCurrent()) return;
     state = updateSessionSummaryForTab(tabId, response.data?.summary || {
       version: SESSION_SUMMARY_PROTOCOL_VERSION,
       status: "idle",
@@ -47652,12 +47879,25 @@ async function openSessionSummaryForTab(tabId = activeTabId, { refresh = false, 
       updatedAt: new Date().toISOString(),
     });
     if (!response.data?.preferences?.configured) {
-      await openNativeSessionSummarySetupDialog({ initialData: response.data, tabId, focusReturnKey });
+      pendingSessionSummaryLaunch = launch;
+      try {
+        await openNativeSessionSummarySetupDialog({ initialData: response.data, tabId, focusReturnKey });
+      } finally {
+        if (pendingSessionSummaryLaunch === launch) pendingSessionSummaryLaunch = null;
+      }
       return;
     }
   }
-  openSessionSummaryOverlay(tabId, { loading: refresh || !state?.summaryMarkdown, focusReturnKey });
-  if (refresh || !state?.summaryMarkdown) await requestSessionSummaryGeneration(tabId, { refresh }).catch(() => {});
+  if (!isLaunchStillCurrent()) return;
+  openSessionSummaryOverlay(tabId, { loading: refresh || !state?.summaryMarkdown, focusReturnKey, focusReturn: launch.focusReturn, owner: launch });
+  if (refresh || !state?.summaryMarkdown) {
+    pendingSessionSummaryGenerationContext = launch;
+    try {
+      await requestSessionSummaryGeneration(tabId, { refresh }).catch(() => {});
+    } finally {
+      if (pendingSessionSummaryGenerationContext === launch) pendingSessionSummaryGenerationContext = null;
+    }
+  }
 }
 
 function handleSessionSummaryEvent(event) {
@@ -48993,14 +49233,33 @@ function gitWorkflowSetupModelKey(model) {
 }
 
 async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved, tabId = activeTabId, focusReturnKey = "" } = {}) {
-  const target = projectTargetFromContext(activeTabContext(tabId));
-  if (!isCurrentProjectTarget(target)) return;
+  const pendingLaunch = pendingSessionSummaryLaunch && pendingSessionSummaryLaunch.target?.tabId === tabId
+    ? pendingSessionSummaryLaunch
+    : null;
+  if (pendingLaunch) pendingSessionSummaryLaunch = null;
+  const launch = pendingLaunch || captureSessionSummaryLaunch(tabId, { allowInactive: false });
+  if (!isSessionSummaryTargetCurrent(launch) || launch.requestSerial !== sessionSummaryOpenRequestSerial || hasOtherOpenSessionSummaryModalDialog()) {
+    return;
+  }
   nativeCommandTabId = tabId;
   const dialogGeneration = openNativeCommandDialog({
     title: "/summary-setup",
     message: "Configure persistent background titles and Markdown summaries. Saving confirms the disclosure below, then immediately generates and opens the first summary.",
   });
-  const isCurrentSetup = () => isCurrentProjectTarget(target) && elements.nativeCommandDialog.open && nativeCommandDialogGeneration === dialogGeneration;
+  const ownsDialog = () => elements.nativeCommandDialog.open && nativeCommandDialogGeneration === dialogGeneration;
+  const isCurrentSetup = () => ownsDialog()
+    && !hasOtherOpenSessionSummaryModalDialog(elements.nativeCommandDialog)
+    && isSessionSummaryTargetCurrent(launch)
+    && launch.requestSerial === sessionSummaryOpenRequestSerial;
+  const closeStaleOwnedSetupDialog = () => {
+    if (sessionSummarySetupDialogOwner === setupOwner) sessionSummarySetupDialogOwner = null;
+    if (ownsDialog() && !hasOtherOpenSessionSummaryModalDialog(elements.nativeCommandDialog)) {
+      nativeSettingsDirty = false;
+      closeNativeCommandDialog({ force: true });
+    }
+  };
+  const setupOwner = { tabId, ownsDialog, closeIfOwned: closeStaleOwnedSetupDialog };
+  sessionSummarySetupDialogOwner = setupOwner;
   renderNativeLoading("Loading session summary preferences and available models…");
 
   let data = initialData;
@@ -49009,14 +49268,20 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
       const response = await nativeCommandApi("/api/session-summary/preferences", { tabId, signal: AbortSignal.timeout(15_000) });
       data = response.data || {};
     } catch (error) {
-      if (!isCurrentSetup()) return;
+      if (!isCurrentSetup()) {
+        closeStaleOwnedSetupDialog();
+        return;
+      }
       setNativeCommandError(error.message || String(error));
       elements.nativeCommandBody.replaceChildren();
       return;
     }
   }
 
-  if (!isCurrentSetup()) return;
+  if (!isCurrentSetup()) {
+    closeStaleOwnedSetupDialog();
+    return;
+  }
   const preferences = data.preferences || {};
   const models = Array.isArray(data.models) ? data.models : [];
   if (!models.length) {
@@ -49047,6 +49312,7 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
     return Array.isArray(levels) && levels.length ? levels : ["off"];
   };
   const syncThinkingLevels = () => {
+    if (!isCurrentSetup()) return;
     const current = controls.thinking.select.value || preferences.model?.thinkingLevel || "low";
     replaceNativeSettingSelectOptions(controls.thinking.select, thinkingLevelsForModel(controls.model.select.value), current);
   };
@@ -49086,7 +49352,10 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
   }
 
   const save = addNativeCommandAction("Save and generate", async () => {
-    if (!isCurrentSetup() || !save.isConnected || save.disabled) return;
+    if (!isCurrentSetup() || !save.isConnected || save.disabled) {
+      if (!isCurrentSetup()) closeStaleOwnedSetupDialog();
+      return;
+    }
     setNativeActionBusy(save, true, "Saving…");
     setNativeCommandError("");
     try {
@@ -49105,7 +49374,11 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
         confirmLabel: "Save and generate",
         danger: false,
       });
-      if (!reviewed || !isCurrentSetup()) return;
+      if (!isCurrentSetup()) {
+        closeStaleOwnedSetupDialog();
+        return;
+      }
+      if (!reviewed) return;
       const response = await nativeCommandApi("/api/session-summary/preferences", {
         method: "PUT",
         tabId: targetTabId,
@@ -49121,7 +49394,10 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
           },
         },
       });
-      if (!isCurrentSetup()) return;
+      if (!isCurrentSetup()) {
+        closeStaleOwnedSetupDialog();
+        return;
+      }
       updateSessionSummaryForTab(targetTabId, response.data?.summary || {
         version: SESSION_SUMMARY_PROTOCOL_VERSION,
         status: "idle",
@@ -49130,14 +49406,26 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
         durable: false,
         updatedAt: new Date().toISOString(),
       });
+      if (sessionSummarySetupDialogOwner === setupOwner) sessionSummarySetupDialogOwner = null;
       nativeSettingsDirty = false;
       closeNativeCommandDialog({ force: true });
-      openSessionSummaryOverlay(targetTabId, { loading: true, focusReturnKey });
-      await requestSessionSummaryGeneration(targetTabId, { refresh: true }).catch(() => {});
-      if (!isCurrentProjectTarget(target)) return;
+      if (!isSessionSummaryTargetCurrent(launch) || launch.requestSerial !== sessionSummaryOpenRequestSerial || hasOtherOpenSessionSummaryModalDialog()) {
+        return;
+      }
+      openSessionSummaryOverlay(targetTabId, { loading: true, focusReturnKey, focusReturn: launch.focusReturn, owner: launch });
+      pendingSessionSummaryGenerationContext = launch;
+      try {
+        await requestSessionSummaryGeneration(targetTabId, { refresh: true }).catch(() => {});
+      } finally {
+        if (pendingSessionSummaryGenerationContext === launch) pendingSessionSummaryGenerationContext = null;
+      }
+      if (!isSessionSummaryTargetCurrent(launch) || launch.requestSerial !== sessionSummaryOpenRequestSerial) return;
       if (typeof onSaved === "function") await onSaved(response.data?.preferences);
     } catch (error) {
-      if (!isCurrentSetup()) return;
+      if (!isCurrentSetup()) {
+        closeStaleOwnedSetupDialog();
+        return;
+      }
       setNativeCommandError(error.message || String(error));
     } finally {
       if (isCurrentSetup()) setNativeActionBusy(save, false);
@@ -56094,19 +56382,40 @@ elements.optionsStatsButton?.addEventListener("click", () => openStatsOverlay({ 
 elements.optionsFooterVisibilityButton?.addEventListener("click", openGitFooterVisibilityDialog);
 elements.sessionSummaryOverlayCloseButton?.addEventListener("click", () => closeSessionSummaryOverlay());
 elements.sessionSummaryOverlayCopyButton?.addEventListener("click", async () => {
-  const state = sessionSummaryStateForTab(sessionSummaryOverlayTabId);
+  const owner = sessionSummaryOverlayOwner;
+  if (owner && !isSessionSummaryOverlayOwnerCurrent(owner)) {
+    closeSessionSummaryOverlay({ restoreFocus: false });
+    return;
+  }
+  const tabId = sessionSummaryOverlayTabId;
+  const state = sessionSummaryStateForTab(tabId);
   if (!state?.summaryMarkdown) return;
   try {
     await copyText(state.summaryMarkdown);
+    if (sessionSummaryOverlayTabId !== tabId || sessionSummaryOverlayOwner !== owner) return;
+    if (owner && !isSessionSummaryOverlayOwnerCurrent(owner)) return;
     elements.sessionSummaryOverlayStatus.textContent = "Markdown copied to the clipboard.";
   } catch (error) {
+    if (sessionSummaryOverlayTabId !== tabId || sessionSummaryOverlayOwner !== owner) return;
+    if (owner && !isSessionSummaryOverlayOwnerCurrent(owner)) return;
     elements.sessionSummaryOverlayStatus.textContent = `Copy failed: ${error.message || String(error)}`;
     elements.sessionSummaryOverlayStatus.classList.add("error");
   }
 });
 elements.sessionSummaryOverlayRefreshButton?.addEventListener("click", () => {
   const tabId = sessionSummaryOverlayTabId;
-  if (tabId) void requestSessionSummaryGeneration(tabId, { refresh: true }).catch(() => {});
+  if (!tabId) return;
+  const owner = sessionSummaryOverlayOwner;
+  if (owner && !isSessionSummaryOverlayOwnerCurrent(owner)) {
+    closeSessionSummaryOverlay({ restoreFocus: false });
+    return;
+  }
+  if (owner) pendingSessionSummaryGenerationContext = owner;
+  try {
+    void requestSessionSummaryGeneration(tabId, { refresh: true }).catch(() => {});
+  } finally {
+    if (pendingSessionSummaryGenerationContext === owner) pendingSessionSummaryGenerationContext = null;
+  }
 });
 document.addEventListener("keydown", (event) => {
   // A row context menu opened above the overlay takes Escape first.

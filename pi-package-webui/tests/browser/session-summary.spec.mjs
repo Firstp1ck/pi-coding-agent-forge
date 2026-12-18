@@ -402,3 +402,90 @@ test("each desktop terminal tab keeps adjacent accessible Split and Summary acti
   await expect(page.locator("#terminalSplitShell")).toBeHidden();
   await expect(splitControl).toHaveAttribute("aria-pressed", "false");
 });
+
+test("inactive setup rejects delayed preferences after navigation and aborts when target closes before confirmation", async ({ page }) => {
+  const requests = { get: 0, put: [], generate: [] };
+  await installSummaryRoutes(page, requests, { configured: false });
+
+  let holdFirstPrefs = true;
+  let resolvePrefsSeen;
+  const prefsSeen = new Promise((resolve) => { resolvePrefsSeen = resolve; });
+  let releasePrefs;
+  const prefsReleased = new Promise((resolve) => { releasePrefs = resolve; });
+
+  await page.route("**/api/session-summary/preferences?*", async (route) => {
+    const method = route.request().method();
+    const tabId = new URL(route.request().url()).searchParams.get("tab");
+    if (method === "GET" && holdFirstPrefs) {
+      holdFirstPrefs = false;
+      requests.get += 1;
+      requests.getTabs.push(tabId);
+      resolvePrefsSeen();
+      await prefsReleased;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: preferencesData({ configured: false }) }) });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await page.goto(baseURL);
+  await expect(page.locator(".terminal-tab[data-tab-id]").first()).toBeVisible();
+  const targetCreated = await page.request.post(`${baseURL}/api/tabs`, { data: {} });
+  expect(targetCreated.ok()).toBe(true);
+  const firstTabId = (await targetCreated.json()).data.tab.id;
+  const activeCreated = await page.request.post(`${baseURL}/api/tabs`, { data: {} });
+  expect(activeCreated.ok()).toBe(true);
+  const createdTabId = (await activeCreated.json()).data.tab.id;
+  await page.reload();
+  await expect(page.locator(`[data-tab-id="${firstTabId}"]`)).toBeVisible();
+  await expect(page.locator(`[data-tab-id="${createdTabId}"]`)).toBeVisible();
+
+  await page.locator(`[data-tab-id="${createdTabId}"] .terminal-tab-button`).click();
+  await expect(page.locator(`[data-tab-id="${createdTabId}"]`)).toHaveClass(/active/);
+
+  const inactiveSummary = page.locator(`[data-tab-id="${firstTabId}"] > .terminal-tab-actions > .terminal-tab-summary-button`);
+  await expect(inactiveSummary).toBeVisible();
+  await inactiveSummary.click();
+  await prefsSeen;
+
+  // ABA navigation while preferences are in flight must invalidate the launching selection.
+  await page.locator(`[data-tab-id="${firstTabId}"] .terminal-tab-button`).click();
+  await expect(page.locator(`[data-tab-id="${firstTabId}"]`)).toHaveClass(/active/);
+  await page.locator(`[data-tab-id="${createdTabId}"] .terminal-tab-button`).click();
+  await expect(page.locator(`[data-tab-id="${createdTabId}"]`)).toHaveClass(/active/);
+
+  const prompt = page.locator("#promptInput");
+  await prompt.focus();
+  await expect(prompt).toBeFocused();
+
+  releasePrefs();
+  await page.waitForTimeout(200);
+  await expect(page.locator("#nativeCommandDialog")).toBeHidden();
+  await expect(page.locator("#sessionSummaryOverlay")).toBeHidden();
+  await expect(prompt).toBeFocused();
+  await expect(page.locator(`[data-tab-id="${createdTabId}"]`)).toHaveClass(/active/);
+  expect(requests.put).toHaveLength(0);
+  expect(requests.generate).toHaveLength(0);
+
+  // Now open inactive setup cleanly, close the target tab before confirming, and confirm no PUT/generate/switch occurs.
+  await inactiveSummary.click();
+  await expect(page.locator("#nativeCommandDialog")).toBeVisible();
+  await expect(page.locator("#nativeCommandTitle")).toHaveText("/summary-setup");
+  await expect(page.locator(`[data-tab-id="${createdTabId}"]`)).toHaveClass(/active/);
+
+  await page.locator("#nativeCommandActions").getByRole("button", { name: "Save and generate" }).click();
+  await expect(page.locator("#confirmationDialog")).toBeVisible();
+
+  const closed = await page.request.post(`${baseURL}/api/tabs/close`, { data: { ids: [firstTabId] } });
+  expect(closed.ok()).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.locator(`[data-tab-id="${firstTabId}"]`)).toHaveCount(0);
+
+  await page.locator("#confirmationConfirmButton").click();
+  await expect(page.locator("#confirmationDialog")).toBeHidden();
+  await expect(page.locator("#nativeCommandDialog")).toBeHidden();
+  await expect(page.locator("#sessionSummaryOverlay")).toBeHidden();
+  await expect(page.locator(`[data-tab-id="${createdTabId}"]`)).toHaveClass(/active/);
+  expect(requests.put).toHaveLength(0);
+  expect(requests.generate).toHaveLength(0);
+});
