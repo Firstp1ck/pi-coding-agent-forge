@@ -1990,9 +1990,11 @@ const sidebarOrgDriftState = {
   noProgressKey: "",
   noProgressCount: 0,
 };
+const SIDEBAR_ACTIVITY_WAKE_DEDUP_LIMIT = 64;
 const sidebarActivityWakeState = {
   pending: null,
   waitingForStartup: false,
+  scheduledRevisionByScope: new Map(),
 };
 let activeSidebarRenderCatalogIndex = null;
 let activeSidebarRenderSurface = "default";
@@ -21768,6 +21770,7 @@ function handleWorkspaceOrganizationChanged({ previous, current, tabs: tabsSnaps
       lastReportedSidebarOrgErrorKey = "";
       if (typeof sidebarActivityWakeState !== "undefined" && sidebarActivityWakeState) {
         sidebarActivityWakeState.pending = null;
+        sidebarActivityWakeState.scheduledRevisionByScope?.clear?.();
       }
       const [nextBoot, nextCatalogId] = nextContextKey.split("\u0000");
       for (const [retryId, entry] of [...pendingSidebarMetadataRetries.entries()]) {
@@ -21792,6 +21795,7 @@ function handleWorkspaceOrganizationChanged({ previous, current, tabs: tabsSnaps
     lastReportedSidebarOrgErrorKey = "";
     if (typeof sidebarActivityWakeState !== "undefined" && sidebarActivityWakeState) {
       sidebarActivityWakeState.pending = null;
+      sidebarActivityWakeState.scheduledRevisionByScope?.clear?.();
     }
     pendingSidebarMetadataRetries.clear();
   }
@@ -22036,13 +22040,16 @@ function handleSessionOrganizationSyncError(error) {
 }
 
 /**
- * Reconciles live tab activity promptly when an accepted organization event
- * reports a server-side activity wake. Uses the existing bounded, coalesced
- * attention scheduler so ordinary edits never poll tabs, startup selection is
- * never preempted, and stale contexts or hidden views are ignored.
+ * Reconciles live tab activity promptly when an organization event reports a
+ * server-side activity wake. Tracks scheduled wakes by scope+revision
+ * separately from organization snapshot freshness so an earlier ordinary
+ * organization GET that already fetched the wake revision without live tab
+ * activity cannot suppress the prompt tab reconcile, while keeping strict
+ * lower-revision, retired-boot, scope, bounded dedup, and startup guards.
  */
 function scheduleSidebarActivityWakeReconcile(event) {
   if (!event || typeof event !== "object" || event.reason !== "activity_wake") return false;
+  if (!Number.isSafeInteger(event.revision) || event.revision < 0) return false;
   if (!isSidebarOrganizationShared() || isSidebarOrganizationReadOnly()) return false;
   if (typeof activeWorkspaceSwitchState !== "undefined" && activeWorkspaceSwitchState) return false;
   if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
@@ -22050,22 +22057,54 @@ function scheduleSidebarActivityWakeReconcile(event) {
   if (!current || !sameOrganizationContextScope(current, event)) return false;
   if (typeof isBrowserBootRetired === "function" && isBrowserBootRetired(event.boot)) return false;
 
+  const sync = typeof sessionOrganizationSync !== "undefined" ? sessionOrganizationSync : null;
+  const syncCtx = sync?.context || null;
+  if (!syncCtx || !sameOrganizationContextScope(syncCtx, event)) return false;
+  const syncLoadedRevision = Number.isSafeInteger(sync.loadedRevision) ? sync.loadedRevision : -1;
+  const syncHighestObservedRevision = Number.isSafeInteger(sync.highestObservedRevision) ? sync.highestObservedRevision : -1;
+  const knownRevision = Math.max(
+    Number.isSafeInteger(current.revision) ? current.revision : 0,
+    Number.isSafeInteger(syncCtx.revision) ? syncCtx.revision : 0,
+    syncLoadedRevision,
+    syncHighestObservedRevision,
+  );
+  if (event.revision < knownRevision) return false;
+
+  const scopeKey = typeof workspaceContextOwnershipKey === "function"
+    ? workspaceContextOwnershipKey(current)
+    : `${current.boot}\u0000${current.catalogId}\u0000${current.workspaceId}\u0000${current.activationGeneration}`;
+  const wakeState = typeof sidebarActivityWakeState !== "undefined" && sidebarActivityWakeState
+    ? sidebarActivityWakeState
+    : null;
+  let scheduledByScope = null;
+  if (wakeState) {
+    if (!(wakeState.scheduledRevisionByScope instanceof Map)) {
+      wakeState.scheduledRevisionByScope = new Map();
+    }
+    scheduledByScope = wakeState.scheduledRevisionByScope;
+    const prevScheduled = scheduledByScope.get(scopeKey);
+    if (prevScheduled !== undefined && event.revision <= prevScheduled) return false;
+  }
+
   if (typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest) {
-    if (typeof sidebarActivityWakeState !== "undefined" && sidebarActivityWakeState) {
-      sidebarActivityWakeState.pending = {
-        boot: current.boot,
-        catalogId: current.catalogId,
-        workspaceId: current.workspaceId,
-        activationGeneration: current.activationGeneration,
-        revision: event.revision,
-        reason: "activity_wake",
-      };
-      if (!sidebarActivityWakeState.waitingForStartup) {
-        sidebarActivityWakeState.waitingForStartup = true;
+    if (wakeState) {
+      const existing = wakeState.pending;
+      if (!existing || !sameOrganizationContextScope(existing, current) || event.revision > existing.revision) {
+        wakeState.pending = {
+          boot: current.boot,
+          catalogId: current.catalogId,
+          workspaceId: current.workspaceId,
+          activationGeneration: current.activationGeneration,
+          revision: event.revision,
+          reason: "activity_wake",
+        };
+      }
+      if (!wakeState.waitingForStartup) {
+        wakeState.waitingForStartup = true;
         void activeStartupTabsRequest.promise.catch(() => {}).finally(() => {
-          sidebarActivityWakeState.waitingForStartup = false;
-          const pending = sidebarActivityWakeState.pending;
-          sidebarActivityWakeState.pending = null;
+          wakeState.waitingForStartup = false;
+          const pending = wakeState.pending;
+          wakeState.pending = null;
           if (!pending) return;
           scheduleSidebarActivityWakeReconcile(pending);
         });
@@ -22077,6 +22116,18 @@ function scheduleSidebarActivityWakeReconcile(event) {
   if (!Array.isArray(tabs) || tabs.length === 0) return false;
   if (typeof sidebarOrgDriftState !== "undefined" && sidebarOrgDriftState?.inFlight) return false;
   if (typeof attentionScheduler !== "undefined" && typeof attentionScheduler?.request === "function") {
+    if (scheduledByScope) {
+      const dedupLimit = typeof SIDEBAR_ACTIVITY_WAKE_DEDUP_LIMIT === "number" && SIDEBAR_ACTIVITY_WAKE_DEDUP_LIMIT > 0
+        ? SIDEBAR_ACTIVITY_WAKE_DEDUP_LIMIT
+        : 64;
+      if (scheduledByScope.has(scopeKey)) scheduledByScope.delete(scopeKey);
+      scheduledByScope.set(scopeKey, event.revision);
+      while (scheduledByScope.size > dedupLimit) {
+        const oldestKey = scheduledByScope.keys().next().value;
+        if (oldestKey === undefined) break;
+        scheduledByScope.delete(oldestKey);
+      }
+    }
     attentionScheduler.request(0);
     return true;
   }
@@ -22109,7 +22160,7 @@ function handleSessionOrganizationChangedEvent(event) {
   const result = sessionOrganizationSync.handleServerEvent(event);
   if (
     result
-    && result.ignored === false
+    && (result.ignored === false || result.reason === "already-applied")
     && event?.reason === "activity_wake"
     && typeof scheduleSidebarActivityWakeReconcile === "function"
   ) {

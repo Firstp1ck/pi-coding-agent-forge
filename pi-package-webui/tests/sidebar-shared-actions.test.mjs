@@ -212,7 +212,7 @@ let lastSidebarCatalogComplete = null;
 let lastLegacyImportAttemptKey = '';
 let lastSidebarOrgDriftRefreshAt = 0;
 const sidebarOrgDriftState = { inFlight: false, pending: null, noProgressKey: '', noProgressCount: 0 };
-const sidebarActivityWakeState = { pending: null, waitingForStartup: false };
+const sidebarActivityWakeState = { pending: null, waitingForStartup: false, scheduledRevisionByScope: new Map() };
 let activeStartupTabsRequest = null;
 let lastReportedSidebarOrgErrorKey = '';
 
@@ -265,6 +265,7 @@ const server = {
   excludedSavedIdentities: [],
   saved: [],
   complete: true,
+  getOrganizationHandler: null,
   putHandler: null,
   historyPostHandler: null,
   deleteHandler: null,
@@ -281,6 +282,7 @@ async function api(path, options = {}) {
   });
   if (path.startsWith('/api/session-organization')) {
     if ((options.method || 'GET') === 'GET') {
+      if (server.getOrganizationHandler) return server.getOrganizationHandler(path, options);
       return {
         ok: true,
         data: {
@@ -1690,6 +1692,244 @@ test('accepted activity_wake organization events promptly reconcile live tabs vi
         releaseStartup2();
         await tickTimers(20);
         assert.equal(attentionRefreshCalls, 5, 'pending wake from superseded scope must be dropped after startup');
+      } finally {
+        attentionScheduler.dispose();
+      }
+    `);
+  } finally {
+    Date.now = realDateNow;
+  }
+});
+
+test('equal-revision activity_wake after an in-flight ordinary organization GET still reconciles live tab activity promptly and disables Settle', async () => {
+  const realDateNow = Date.now;
+  let fakeNow = 1000;
+  Date.now = () => fakeNow;
+  try {
+    await createFixture({ extraContext: { advanceHostNow: (next) => { fakeNow = next; } } })(`
+      let nextTimerId = 1;
+      const timers = new Map();
+      const fakeSetTimeout = (fn, delay = 0) => {
+        const id = nextTimerId++;
+        timers.set(id, { fn, at: Date.now() + Math.max(0, Number(delay) || 0) });
+        return id;
+      };
+      const fakeClearTimeout = (id) => timers.delete(id);
+      const tickTimers = async (ms = 0) => {
+        const end = Date.now() + ms;
+        await flushMicrotasks();
+        for (let steps = 0; steps < 200; steps += 1) {
+          const due = [...timers.entries()].filter(([, e]) => e.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
+          if (!due) break;
+          const [id, entry] = due;
+          advanceHostNow(entry.at);
+          timers.delete(id);
+          entry.fn();
+          await flushMicrotasks();
+        }
+        advanceHostNow(end);
+        await flushMicrotasks();
+      };
+      const document = { visibilityState: 'visible' };
+      globalThis.document = document;
+      let attentionRefreshCalls = 0;
+      let serverTabBState = 'idle';
+      server.refreshTabsHandler = () => {
+        tabs = tabs.map(t => (t.id === 't2' ? { ...t, state: serverTabBState } : t));
+        renderTabs();
+        return tabs;
+      };
+      const attentionScheduler = createAttentionScheduler({
+        refresh: ({ signal }) => {
+          attentionRefreshCalls += 1;
+          return refreshTabs({ signal });
+        },
+        getState: () => ({ tabCount: tabs.length, working: false, visible: document.visibilityState !== 'hidden', menuOpen: false }),
+        setTimeout: fakeSetTimeout,
+        clearTimeout: fakeClearTimeout,
+      });
+      globalThis.attentionScheduler = attentionScheduler;
+
+      try {
+        const targetA = { kind: 'saved', path: '/s/a.jsonl', sessionId: 'sa' };
+        const targetB = { kind: 'saved', path: '/s/b.jsonl', sessionId: 'sb' };
+        tabs = [
+          { id: 't1', createdAt: 'c1', title: 'Alpha', sessionId: 'sa', sessionFile: '/s/a.jsonl', state: 'idle', organizationTarget: targetA },
+          { id: 't2', createdAt: 'c2', title: 'Beta', sessionId: 'sb', sessionFile: '/s/b.jsonl', state: 'idle', organizationTarget: targetB },
+        ];
+        server.records = [{ ...targetB, revision: 1, place: 'settled', pinOrder: null }];
+        workspaceOrg.revision = 1;
+        handleWorkspaceOrganizationChanged({ previous: null, current: { ...workspaceOrg }, tabs });
+        await flushMicrotasks();
+        renderTabs();
+        assert.equal(settledSessionIds.has('t2'), true, 'tab B starts settled');
+        const historyCallsBefore = apiCalls.filter(c => c.path === '/api/tabs/history').length;
+
+        // 1. Hold the next ordinary organization GET (started by a non-wake event at rev 2).
+        let markOrgGetEntered;
+        let releaseOrgGet;
+        const orgGetEntered = new Promise(resolve => { markOrgGetEntered = resolve; });
+        const orgGetGate = new Promise(resolve => { releaseOrgGet = resolve; });
+        server.getOrganizationHandler = async () => {
+          markOrgGetEntered();
+          const payload = await orgGetGate;
+          return { ok: true, data: payload };
+        };
+
+        const ordinaryRes = handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 2,
+        });
+        assert.equal(ordinaryRes.ignored, false);
+        await orgGetEntered;
+        await tickTimers(50);
+        assert.equal(attentionRefreshCalls, 0, 'ordinary event must not trigger GET /api/tabs');
+
+        // 2. While the ordinary GET is in flight, B needs input on the server (rev 3, placed at top).
+        // The held organization GET completes FIRST with rev 3 + top placement, but NO live activity data.
+        serverTabBState = 'input';
+        server.records = [
+          { ...targetA, revision: 2, place: 'top', pinOrder: 1 },
+          { ...targetB, revision: 3, place: 'top', pinOrder: null },
+        ];
+        server.getOrganizationHandler = null;
+        releaseOrgGet({
+          ...workspaceOrg,
+          revision: 3,
+          unchanged: false,
+          records: server.records.map(r => structuredClone(r)),
+          excludedSavedIdentities: [],
+        });
+        await flushMicrotasks();
+        assert.equal(sessionOrganizationSync.loadedRevision, 3);
+        assert.equal(sessionOrganizationSync.highestObservedRevision, 3);
+        assert.equal(settledSessionIds.has('t2'), false, 'ordinary GET already moved B to top');
+        assert.equal(createTerminalTabSettlementButton(tabs[1]).disabled, false, 'before live tab refresh, Settle is still enabled');
+        assert.equal(attentionRefreshCalls, 0);
+
+        // An ordinary (non-wake) equal-revision event must still NOT refresh tabs.
+        const dupOrdinary = handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 3,
+        });
+        assert.equal(dupOrdinary.ignored, true);
+        assert.equal(dupOrdinary.reason, 'already-applied');
+        await tickTimers(50);
+        assert.equal(attentionRefreshCalls, 0, 'ordinary equal-revision event must never poll tabs');
+
+        // A strictly lower activity_wake (rev 2 while loadedRevision=3 and workspaceOrg.revision=1) must be ignored.
+        const lowerWake = handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 2, reason: 'activity_wake',
+        });
+        assert.equal(lowerWake.ignored, true);
+        assert.equal(lowerWake.reason, 'already-applied');
+        await tickTimers(50);
+        assert.equal(attentionRefreshCalls, 0, 'strictly lower activity_wake must be ignored even when workspaceOrg.revision lags');
+
+        // 3. Now the equal-revision activity_wake SSE arrives at rev 3.
+        // handleServerEvent reports already-applied (no duplicate organization GET),
+        // yet wake scheduling must trigger one prompt coalesced GET /api/tabs and disable Settle.
+        const orgGetCallsBeforeWake = apiCalls.filter(c => c.method === 'GET' && c.path.startsWith('/api/session-organization')).length;
+        const wakeRes = handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 3, reason: 'activity_wake',
+        });
+        assert.equal(wakeRes.ignored, true);
+        assert.equal(wakeRes.reason, 'already-applied');
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 1, 'equal-revision activity_wake must schedule one prompt GET /api/tabs');
+        assert.equal(createTerminalTabSettlementButton(tabs[1]).disabled, true, 'Settle must become disabled once live tab activity is fetched');
+        assert.equal(apiCalls.filter(c => c.path === '/api/tabs/history').length, historyCallsBefore, 'activity wake must not scan history');
+        assert.equal(
+          apiCalls.filter(c => c.method === 'GET' && c.path.startsWith('/api/session-organization')).length,
+          orgGetCallsBeforeWake,
+          'equal-revision activity_wake must not issue a redundant organization GET',
+        );
+
+        // 4. Duplicate of the exact same rev 3 activity_wake is ignored, both before and after same-scope org adoption.
+        handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 3, reason: 'activity_wake',
+        });
+        const prevSameScope = { ...workspaceOrg };
+        workspaceOrg = { ...workspaceOrg, revision: 3 };
+        handleWorkspaceOrganizationChanged({ previous: prevSameScope, current: { ...workspaceOrg }, tabs });
+        await flushMicrotasks();
+        handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 3, reason: 'activity_wake',
+        });
+        await tickTimers(50);
+        assert.equal(attentionRefreshCalls, 1, 'duplicate equal-revision activity_wake must remain ignored');
+
+        // 5. Retired boot, other workspace, lower activation, and lower revision wakes are rejected with no effects.
+        retiredWorkspaceOrganizationBoots.add('boot-retired');
+        handleSessionOrganizationChangedEvent({
+          boot: 'boot-retired', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 3, reason: 'activity_wake',
+        });
+        handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-other', activationGeneration: 1, revision: 3, reason: 'activity_wake',
+        });
+        handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 2, reason: 'activity_wake',
+        });
+        await tickTimers(50);
+        assert.equal(attentionRefreshCalls, 1, 'retired boot, other workspace, and lower revision wakes must be ignored');
+
+        // 6. Equal-revision activity_wake during activeStartupTabsRequest defers until startup settles and dedups duplicates.
+        let releaseStartup;
+        activeStartupTabsRequest = { promise: new Promise(resolve => { releaseStartup = resolve; }) };
+        let markOrgGet2;
+        let releaseOrgGet2;
+        const orgGet2Entered = new Promise(resolve => { markOrgGet2 = resolve; });
+        const orgGet2Gate = new Promise(resolve => { releaseOrgGet2 = resolve; });
+        server.getOrganizationHandler = async () => {
+          markOrgGet2();
+          const payload = await orgGet2Gate;
+          return { ok: true, data: payload };
+        };
+        handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 4,
+        });
+        await orgGet2Entered;
+        server.getOrganizationHandler = null;
+        releaseOrgGet2({
+          ...workspaceOrg,
+          revision: 5,
+          unchanged: false,
+          records: server.records.map(r => structuredClone(r)),
+          excludedSavedIdentities: [],
+        });
+        await flushMicrotasks();
+        assert.equal(sessionOrganizationSync.loadedRevision, 5);
+        handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 5, reason: 'activity_wake',
+        });
+        handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 5, reason: 'activity_wake',
+        });
+        await tickTimers(20);
+        assert.equal(attentionRefreshCalls, 1, 'equal-revision wake during startup must defer until startup settles');
+        activeStartupTabsRequest = null;
+        releaseStartup();
+        await tickTimers(20);
+        assert.equal(attentionRefreshCalls, 2, 'deferred equal-revision wake reconciles once after startup settles');
+        handleSessionOrganizationChangedEvent({
+          boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 5, reason: 'activity_wake',
+        });
+        await tickTimers(20);
+        assert.equal(attentionRefreshCalls, 2, 'duplicate equal-revision wake after deferred startup reconcile is ignored');
+
+        // 7. Scope change clears dedup and bounded dedup caps memory across many scopes.
+        const beforeSwitch = { ...workspaceOrg };
+        workspaceOrg = { ...workspaceOrg, workspaceId: 'ws-2', activationGeneration: 2, revision: 1 };
+        handleWorkspaceOrganizationChanged({ previous: beforeSwitch, current: { ...workspaceOrg }, tabs });
+        await flushMicrotasks();
+        assert.equal(sidebarActivityWakeState.scheduledRevisionByScope.size, 0, 'scope change clears wake dedup state');
+
+        for (let gen = 3; gen <= 75; gen += 1) {
+          workspaceOrg = { ...workspaceOrg, workspaceId: 'ws-' + gen, activationGeneration: gen, revision: 1 };
+          sessionOrganizationSync.applyOrganizationContext({ ...workspaceOrg }, { fetch: false });
+          scheduleSidebarActivityWakeReconcile({
+            boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-' + gen, activationGeneration: gen, revision: 1, reason: 'activity_wake',
+          });
+        }
+        assert.ok(sidebarActivityWakeState.scheduledRevisionByScope.size <= 64, 'wake dedup map must remain bounded');
       } finally {
         attentionScheduler.dispose();
       }
