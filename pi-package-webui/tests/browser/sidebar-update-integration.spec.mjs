@@ -277,7 +277,7 @@ test('read-only guidance requires failed command output', async ({ page, emptySt
   await expect(page.locator('.sidebar-update-progress-result')).not.toContainText('read-only');
 });
 
-test('completed update preserves elapsed duration and dismissal across page reload and hides update banner', async ({ page, emptyStartup }) => {
+test('completed update preserves elapsed duration and dismissal across page reload and hides update banner', async ({ page, emptyStartup }, info) => {
   const jobs = { all: null, pi: null, webui: null };
   let piUpdated = false;
   const respond = (route, data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ ok: true, data }) });
@@ -312,6 +312,10 @@ test('completed update preserves elapsed duration and dismissal across page relo
   await page.locator('#updateNotificationUpdateButton').click();
   await expect(page.locator('#updateNotification')).toBeHidden();
   await expect.poll(() => jobs.pi?.transactionId).toBe('menu-pi');
+  const card = page.locator('.sidebar-update-progress');
+  const indicator = page.locator('#sidebarUpdateButton');
+  await expect(card).toHaveAttribute('data-state', 'running');
+  const anchor = await indicator.boundingBox();
   const finishedAt = new Date(Date.parse(jobs.pi.progress.startedAt) + 15_000).toISOString();
   piUpdated = true;
   jobs.pi = {
@@ -324,6 +328,11 @@ test('completed update preserves elapsed duration and dismissal across page relo
   };
   await expect(page.locator('.sidebar-update-progress')).toHaveAttribute('data-state', 'success', { timeout: 10_000 });
   await expect(page.locator('.sidebar-update-progress-timing')).toHaveText('Elapsed 15s');
+  await expect(indicator).toBeHidden();
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  const details = await card.boundingBox();
+  expect(Math.abs(details.x - anchor.x)).toBeLessThan(2);
+  await page.screenshot({ path: info.outputPath('completed-details.png') });
   await page.reload();
   await expect(page.locator('.sidebar-update-progress')).toHaveAttribute('data-state', 'success', { timeout: 10_000 });
   await expect(page.locator('.sidebar-update-progress-timing')).toHaveText('Elapsed 15s');
@@ -389,5 +398,6 @@ test('sidebar update icon shows upgradable count and menu lists upgradable targe
   await expect(page.locator('.sidebar-update-menu-count')).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(page.locator('#sidebarUpdateButton')).toBeHidden();
+  await expect(settings).toBeFocused();
   expect(await settings.boundingBox()).toEqual(withBadge);
 });

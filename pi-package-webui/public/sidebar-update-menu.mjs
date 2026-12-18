@@ -190,11 +190,17 @@ export function createSidebarUpdateMenu({ button, systemButton, onSelect }) {
   let frame = null;
   let progress = null;
   let lastJobId = null;
+  let lastCardAnchor = null;
   let timer = null;
   let lastEstimate = 0;
 
   function isRunning() {
     return progress && RUNNING_STATES.includes(progress.state);
+  }
+
+  function visibleTrigger(preferred) {
+    const settings = button.parentElement?.querySelector('.terminal-settings-button');
+    return [preferred, ...triggers, settings].find(target => target?.getClientRects().length);
   }
 
   function positionCard() {
@@ -206,7 +212,9 @@ export function createSidebarUpdateMenu({ button, systemButton, onSelect }) {
     const top = (viewport?.offsetTop ?? 0) + margin;
     const right = left + (viewport?.width ?? window.innerWidth) - margin * 2;
     const bottom = top + (viewport?.height ?? window.innerHeight) - margin * 2;
-    const anchor = button.getBoundingClientRect();
+    // A completed job can outlive its sidebar indicator, including in Details.
+    if (button.getClientRects().length) lastCardAnchor = button.getBoundingClientRect();
+    const anchor = lastCardAnchor ?? visibleTrigger()?.getBoundingClientRect() ?? button.getBoundingClientRect();
     const width = Math.max(0, right - left);
     const height = Math.max(0, bottom - top);
     card.style.maxWidth = `${width}px`;
@@ -261,6 +269,7 @@ export function createSidebarUpdateMenu({ button, systemButton, onSelect }) {
     const next = snapshot && PROGRESS_STATES.includes(snapshot.state) ? snapshot : null;
     if (next && next.jobId !== lastJobId) {
       lastJobId = next.jobId;
+      lastCardAnchor = null;
       lastEstimate = 0;
       card.scrollTop = 0;
       output.scrollTop = 0;
@@ -413,8 +422,7 @@ export function createSidebarUpdateMenu({ button, systemButton, onSelect }) {
     refreshCardVisibility();
     if (systemButton) button.hidden = !showIndicator;
     if (restoreFocus) {
-      const target = anchorButton.hidden ? systemButton : anchorButton;
-      target?.focus({ preventScroll: true });
+      visibleTrigger(anchorButton)?.focus({ preventScroll: true });
     }
   }
 
@@ -534,8 +542,7 @@ export function createSidebarUpdateMenu({ button, systemButton, onSelect }) {
     if (!progress || isRunning()) return;
     rememberDismissedJob(progress.jobId);
     refreshCardVisibility();
-    const target = triggers.find(trigger => trigger.getClientRects().length);
-    target?.focus({ preventScroll: true });
+    visibleTrigger()?.focus({ preventScroll: true });
   });
   for (const trigger of triggers) {
     listen(trigger, 'click', () => {

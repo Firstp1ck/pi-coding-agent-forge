@@ -115,8 +115,17 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
       await control.click();
       await expect(control).toHaveAttribute('aria-expanded', 'false');
     }
+    await page.locator('#sidePanelSectionToggleQueue').click();
+    const lists = page.locator('#promptLists summary');
+    if (!await page.locator('#createPromptListButton').isVisible()) await lists.press('Enter');
+    await lists.press('Tab');
+    await expect(page.locator('#createPromptListButton')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(lists).toBeFocused();
     await page.locator('#sidePanelSectionToggleSubagents').click();
-    await page.locator('#subagentsOptions summary').click();
+    await page.locator('#subagentsOptions summary').press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#subagentOpenModeSelect')).toBeFocused();
     await expect(page.locator('#subagentsAutoClearButton')).toBeVisible();
     await page.screenshot({ path: info.outputPath(`agents-${viewport.width}.png`) });
     await page.locator('#toggleSidePanelButton').click();

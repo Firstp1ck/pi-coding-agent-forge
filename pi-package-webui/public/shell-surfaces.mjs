@@ -1,4 +1,4 @@
-const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE_SELECTOR = 'a[href], details > summary, button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const OWNED_ATTRIBUTES = ['role', 'tabindex', 'aria-modal'];
 
 /** Coordinates drawer focus only; native modal dialogs retain browser ownership. */
@@ -17,6 +17,8 @@ export function createSurfaceCoordinator({ document, getFocusableElements, onEsc
     if (!active || event.defaultPrevented || document.querySelector('dialog:modal') || !canFocus(active.surface)) return;
     if (document.activeElement?.closest?.('[role="menu"]:not([hidden])')) return;
     if (event.key === 'Escape') {
+      // The nested popup handles Escape and returns focus to its own trigger.
+      if (document.activeElement?.closest('.toolbar-popup:not([hidden])')) return;
       const record = active;
       event.preventDefault();
       if (onEscape?.(record.surface, event) === true) {
@@ -29,7 +31,7 @@ export function createSurfaceCoordinator({ document, getFocusableElements, onEsc
     if (event.key !== 'Tab') return;
     const { surface } = active;
     const focusable = [...(getFocusableElements ? getFocusableElements(surface) : surface.querySelectorAll(FOCUSABLE_SELECTOR))]
-      .filter(element => canFocus(element) && element.tabIndex >= 0);
+      .filter(element => canFocus(element) && element.getAttribute('aria-hidden') !== 'true' && element.tabIndex >= 0);
     if (!focusable.length) {
       event.preventDefault();
       surface.focus({ preventScroll: true });

@@ -1298,7 +1298,6 @@ let undoToastFocusReturn = null;
 const modalSurfaceState = new WeakMap();
 const drawerSurfaceCoordinator = createSurfaceCoordinator({
   document,
-  getFocusableElements: modalFocusableElements,
   onEscape(surface, event) {
     const openMenu = activeSidebarMenu();
     if (openMenu?.isOpen()) {
@@ -11081,12 +11080,6 @@ function setMobileTabsExpanded(expanded, { restoreFocus = false } = {}) {
     mobileTabsFocusReturn = null;
     if (focusReturn?.isConnected) requestAnimationFrame(() => focusReturn.focus({ preventScroll: true }));
   }
-}
-
-function modalFocusableElements(surface) {
-  if (!surface) return [];
-  return [...surface.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-    .filter((node) => !node.hidden && node.getAttribute("aria-hidden") !== "true" && node.getClientRects().length > 0);
 }
 
 function installDialogModalPrimitive(dialog) {
@@ -37726,6 +37719,7 @@ function statsCalibrationButton(label, mode, className = "") {
 function renderStatsCalibrationPanel(payload) {
   const estimate = payload?.promptEstimate || {};
   const panel = make("details", "stats-overlay-calibration-panel");
+  panel.open = !!elements.statsOverlayBody.querySelector(".stats-overlay-calibration-panel[open]");
   const text = make("summary", "stats-overlay-calibration-copy");
   text.append(
     make("strong", undefined, "Calibration"),
