@@ -17,7 +17,8 @@ for (const width of [320, 390]) {
     await expect(page.locator('#fileViewerTitle')).toHaveText('readme.md');
     await page.setViewportSize({ width, height: 844 });
     await expect(page.locator('#sidePanelExpandButton')).toBeVisible();
-    const actions = page.locator('#fileViewerOpenDefaultButton, #fileViewerCloseButton');
+    await expect(page.locator('#fileViewerOpenDefaultButton')).toBeHidden();
+    const actions = page.locator('#fileViewerMoreButton, #fileViewerCloseButton');
     for (const action of await actions.all()) {
       await expect(action).toBeInViewport({ ratio: 1 });
       expect(await action.evaluate(node => {
@@ -30,7 +31,9 @@ for (const width of [320, 390]) {
     }
     await page.route('**/api/files/open-default?*', route => route.fulfill({ json: { ok: true, data: { path: 'readme.md' } } }));
     const opened = page.waitForRequest(request => new URL(request.url()).pathname === '/api/files/open-default');
-    await page.locator('#fileViewerOpenDefaultButton').click();
+    await page.locator('#fileViewerMoreButton').click();
+    await expect(page.locator('#fileViewerOpenEditorItem')).toBeInViewport({ ratio: 1 });
+    await page.locator('#fileViewerOpenEditorItem').click();
     expect((await opened).postDataJSON().path).toBe('readme.md');
     await page.screenshot({ path: info.outputPath(`file-actions-${width}.png`), animations: 'disabled' });
     await page.locator('#sidePanelExpandButton').click();

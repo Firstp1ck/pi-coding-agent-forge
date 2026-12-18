@@ -132,6 +132,15 @@ test('narrow actual row scrolls horizontally while Options stays unclipped and S
   await more(page).click();
   await page.mouse.move(0, 0);
   expect(await tray(page).evaluate(node => node.scrollWidth > node.clientWidth)).toBe(true);
+  const ids = await actionOrder(page);
+  for (const id of ['new', 'compact', 'app-runner']) {
+    expect(ids).toContain(id);
+    expect(ids.indexOf(id)).toBeLessThan(ids.indexOf('native-command'));
+    expect(ids.indexOf(id)).toBeLessThan(ids.indexOf('publish'));
+  }
+  for (const selector of ['#appRunnerMenuButton', '#optionsMenuButton', '#publishButton']) {
+    await expect(page.locator(selector)).toHaveText('');
+  }
   expect(await geometry(page)).toEqual(before);
   await page.locator('#optionsMenuButton').focus();
   await page.locator('#optionsMenuButton').press('ArrowDown');

@@ -193,6 +193,14 @@ test("Prompt/context renders structured native sections and preserves raw comman
   await openPromptContextTab(page);
 
   const pane = page.locator("#statsOverlayBody .stats-prompt-pane");
+  const calibration = pane.locator(".stats-prompt-initial .stats-overlay-calibration-panel");
+  await expect(calibration.locator("summary")).toContainText("samples");
+  const probe = calibration.getByRole("button", { name: "Start probe" });
+  await expect(probe).toBeHidden();
+  await calibration.locator("summary").click();
+  await expect(probe).toBeVisible();
+  await expect(calibration.getByRole("button", { name: "Calibrate current" })).toBeVisible();
+  await calibration.locator("summary").click();
   await expect(pane.locator(".stats-prompt-initial")).toHaveCount(1);
   await expect(pane.locator(".stats-prompt-snapshot")).toHaveCount(1);
   await expect(pane.locator(".stats-prompt-current")).toHaveCount(1);

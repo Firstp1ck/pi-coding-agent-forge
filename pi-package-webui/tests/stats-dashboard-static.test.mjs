@@ -100,7 +100,7 @@ assert.match(helpers + charts, /statsCostShareOf[\s\S]*total > 0 \? \(statsNumbe
 for (const [name, section] of [["initial", promptInitial], ["snapshot", promptSnapshot], ["current", promptCurrent]]) {
   assert.doesNotMatch(section, /statsLineBlock/, `${name} native Prompt/context rendering must not render raw command lines`);
 }
-assert.match(promptDispatch, /initialPrompt \? renderStatsPromptInitial\(initialPrompt\) : statsPromptLegacyFallback\("Initial prompt composition", payload\?\.lines\?\.promptInjection\)/, "initial prompt should fall back only to promptInjection lines");
+assert.match(promptDispatch, /initialPrompt \? renderStatsPromptInitial\(initialPrompt, calibration\) : statsPromptLegacyFallback\("Initial prompt composition", payload\?\.lines\?\.promptInjection, calibration\)/, "initial prompt should fall back only to promptInjection lines");
 assert.match(promptDispatch, /snapshot \? renderStatsPromptSnapshot\(snapshot\) : statsPromptLegacyFallback\("Prompt inventory", payload\?\.lines\?\.promptDetailed\)/, "snapshot should fall back only to promptDetailed lines");
 assert.match(promptDispatch, /currentContext \? renderStatsPromptCurrent\(currentContext\) : statsPromptLegacyFallback\("Current context", payload\?\.lines\?\.tokenBreakdown\)/, "current context should fall back only to tokenBreakdown lines");
 assert.match(rawOutput, /\[\.\.\.\(payload\?\.lines\?\.promptInjection \|\| \[\]\), "", \.\.\.\(payload\?\.lines\?\.promptDetailed \|\| \[\]\)\]/, "Command outputs should retain raw prompt injection and detailed lines");

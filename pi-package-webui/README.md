@@ -114,7 +114,7 @@ To open a project directly, run `/webui-start --cwd ~/src/my-project` in Pi or `
 - Choose **Unsettle** on a closed **Saved** thread to move it back to the top list without starting Pi. Select its title when you want to reopen it in its original folder. You can keep reading or drafting a reply while **Loading conversation history…** appears above the footer.
 - Choose **New thread** and pick a folder. If you type a message and switch away before sending it, this browser saves the text and folder as a **Draft**. **Discard draft…** removes it.
 - Choose **New session** or type `/new` in a Pi project thread to open a fresh conversation in a separate thread for the same folder, leaving the current thread open and unchanged. In a **No Project** thread, both actions always open a separate thread in a fresh folder, including with OMP. In an OMP project thread, **New session** and `/new` still replace the active thread in place.
-- Use **Save workspace** to capture the active workspace's open threads, saved unsettled rows, pins, and layout by name. When you switch through **Load workspace**, Web UI saves unsaved outgoing changes to **Automatic draft** first, tells you where to find it, and leaves shared **Settled** history untouched. Load **Automatic draft** to get those threads and choices back.
+- Open the **Workspaces** menu in thread navigation. Choose **Save workspace** to capture the active workspace's open threads, saved unsettled rows, pins, and layout by name. When you switch through **Load workspace**, Web UI saves unsaved outgoing changes to **Automatic draft** first, tells you where to find it, and leaves shared **Settled** history untouched. Load **Automatic draft** to get those threads and choices back.
 - **Close terminal** stops Pi but keeps the conversation. It moves to **Settled** with a **Saved** label. Select it to reopen it in its original folder.
 - **Delete session…** removes the saved conversation, even while it is working. Check the dialog first: it names the thread and folder and says what will be stopped.
 - In **Rename…**, type a title or choose **Suggest with AI**. Nothing is sent until you choose it, and only **Save** changes the title.
@@ -125,7 +125,7 @@ To open a project directly, run `/webui-start --cwd ~/src/my-project` in Pi or `
 
 Press `Ctrl/Cmd+K` for **All tools** in Compact. Try asking “Use medium thinking for new sessions. Keep my current model.” [Settings changed in chat](TECHNICAL.md#settings-in-chat) apply across projects. Changing the default model requires confirmation.
 
-- **Files** lets you edit text, preview Markdown, and view PNG, JPEG, GIF, WebP, and AVIF images. Fenced code blocks in replies and Markdown previews use [syntax highlighting](TECHNICAL.md#code-block-syntax-highlighting) that follows your active theme. [App runners](TECHNICAL.md#app-runners) show live output from project commands.
+- **Files** lets you edit text, preview Markdown, and view PNG, JPEG, GIF, WebP, and AVIF images. Select the magnifying glass in the file viewer to search the open file. Fenced code blocks in replies and Markdown previews use [syntax highlighting](TECHNICAL.md#code-block-syntax-highlighting) that follows your active theme. [App runners](TECHNICAL.md#app-runners) show live output from project commands. If none are detected, choose **Configure runners** in **Project → Runners**.
 - The [**Subagents** panel](TECHNICAL.md#subagent-observability) groups each workflow under a collapsible heading. When agents exchange messages, one compact tag per conversation appears beneath the composer. Select it to [read the exchange](TECHNICAL.md#agent-conversation-viewer).
 - **Scoped models** saves the models the footer offers and `Ctrl/Cmd+P` cycles through. Open it with `/scoped-models`, **Settings → Models and resources → Model cycling**, or **Edit scoped models…** in the footer picker. It writes Pi's `enabledModels` in your Global or Project settings. The Web UI footer and `Ctrl/Cmd+P` use a saved list right away; Pi's own model cycling picks it up the next time a session starts. See [Scoped models](TECHNICAL.md#scoped-models).
 - **Tools and skills** can apply to a [session, model, or all sessions](TECHNICAL.md#tool-and-skill-scopes). Only select trusted [append-system prompts](TECHNICAL.md#append-system-prompt-selection). Linked files can come from outside your project and change Pi’s instructions across projects.
@@ -150,6 +150,8 @@ In this sample project, Pi has added a trail filter and one test. The next promp
 
 ## Feature gallery
 
+These screenshots show an earlier Compact layout. The steps below use the current controls.
+
 ### Check the workspace
 
 ![Overview showing the trail project, two changed files, model, context use, and running work](images/compact/overview.png)
@@ -162,7 +164,7 @@ For [Codex usage](TECHNICAL.md#codex-subscription-usage), check the account show
 
 ![Activity showing one instruction to preserve trail order and two follow-ups to add a test and run the suite](images/compact/queues.png)
 
-Choose **Steer run** to add a constraint while Pi works. Choose **Queue message** or press `Alt+Enter` to wait until it finishes. Review pending messages in **Inspector → Activity → Queues**. Hold `Esc` for about a second to abort active work.
+Choose **Steer run** to add a constraint while Pi works. Choose **Queue message** or press `Alt+Enter` to wait until it finishes. Review pending messages in **Inspector → Activity → Queues**. Expand **Prompt lists** below them to create a list or load one with the folder icon. Hold `Esc` for about a second to abort active work.
 
 ### Review the changes
 
@@ -191,7 +193,7 @@ For another device on a trusted network, use [Remote Web UI](TECHNICAL.md#remote
 
 ## Updates
 
-From localhost, open **Updates**. Selecting **Pi and extensions + WebUI**, **WebUI only**, or **Pi only** starts the update immediately. Package scripts run with your current permissions. Updates have no automatic rollback. Restart Web UI to load changes.
+From localhost, open **Settings → System → Updates** in Compact or **Updates** by the version numbers in Classic. Selecting **Pi and extensions + WebUI**, **WebUI only**, or **Pi only** starts the update immediately. Package scripts run with your current permissions. Updates have no automatic rollback. Restart Web UI to load changes.
 
 Before downgrading, stop Web UI and back up `~/.pi/webui/settings.json`. Older versions can overwrite your Control Deck layout. [Re-upgrade before restoring the backup](TECHNICAL.md#backup-restore-and-downgrade-rollback).
 

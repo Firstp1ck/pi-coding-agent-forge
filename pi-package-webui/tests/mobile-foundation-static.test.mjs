@@ -61,7 +61,7 @@ assert.match(sseDelivery, /res\.once\("drain", \(\) => flushSseClient\(client\)\
 assert.match(sseDelivery, /client\.tab\?\.sseClients\?\.delete\(client\)/, "eviction must remove only the slow client");
 assert.match(sseDelivery, /client\.res\?\.end\(\)/, "slow-client eviction must finish chunked SSE responses gracefully");
 assert.match(css, /--mobile-control-size:\s*40px;/, "phone density should expose the selected 40px control floor");
-assert.match(css, /\.terminal-tabs-toggle-button,[\s\S]*?\.terminal-close-all-button \{ min-height:\s*var\(--mobile-control-size\)/, "phone tab targets should use the shared compact control size");
+assert.match(css, /\.terminal-tabs-toggle-button,[\s\S]*?\.toolbar-popup > button \{ min-height:\s*var\(--mobile-control-size\)/, "phone tab targets should use the shared compact control size");
 assert.match(css, /\.side-panel-toggle-button,[\s\S]*?\.composer-attach-button,[\s\S]*?width:\s*var\(--mobile-control-size\);[\s\S]*?height:\s*var\(--mobile-control-size\);/, "phone icon controls should use the shared compact square size");
 assert.match(css, /body\.mobile-composer-disclosure \.composer-input-row \{ grid-template-columns:\s*minmax\(0, 1fr\) var\(--mobile-control-size\);/, "legacy phone composer layout should reserve only the compact attachment width");
 assert.match(css, /html\[data-mobile-shell="v2"\] \{ --mobile-shell-v2-active: 1; \}/, "new v2 CSS must be root-scoped");

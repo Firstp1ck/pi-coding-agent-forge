@@ -27,6 +27,8 @@ test('custom runner configuration, discovery and process lifecycle', async ({ pa
   await writeFile(join(project, 'tools', 'interactive.sh'), '#!/bin/sh\nprintf "ready\\n"\nwhile IFS= read -r line; do printf "echo:%s\\n" "$line"; done\n');
   await open(page, ownership);
   await topic(page, 'Project', 'Runners');
+  await expect(page.locator('#appRunnerInfoButton')).toHaveAccessibleName('Configure runners');
+  await expect(page.locator('#appRunnerInfoButton .runner-setup-label')).toBeVisible();
   await page.locator('#appRunnerInfoButton').click();
   const dialog = page.locator('#appRunnerInfoDialog');
   const paths = dialog.locator('.app-runner-search-path-section');
@@ -69,6 +71,9 @@ test('Agents Auto-Clear and populated retry gate render', async ({ page, ownersh
   await ownership.api(`/api/prompt?tab=${encodeURIComponent(tab)}`, { message: 'fixture subagents running', requestId: 'activity-controls-gate' });
   await open(page, ownership);
   await topic(page, 'Activity', 'Agents');
+  await expect(page.locator('#subagentsBox')).toBeVisible();
+  await expect(page.locator('#subagentsAutoClearButton')).toBeHidden();
+  await page.locator('#subagentsOptions summary').click();
   const toggle = page.locator('#subagentsAutoClearButton');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await toggle.click();
@@ -89,6 +94,10 @@ test('steering queue is displayed alongside editable follow-ups', async ({ page,
   await ownership.api(`/api/queue/mutate?tab=${encodeURIComponent(tab)}`, { source: 'pi-runtime', kind: 'followUp', expected: { steering: ['runtime steering'], followUp: ['runtime first', 'runtime second', 'runtime third'] }, operation: { type: 'edit', index: 0, expectedText: 'runtime first', text: 'runtime first' } });
   await expect(page.locator('#queueBox')).toContainText('runtime steering');
   await expect(page.locator('#queueBox')).toContainText('runtime first');
+  await expect(page.locator('#loadPromptListButton')).toBeHidden();
+  await page.locator('#promptLists summary').click();
+  await expect(page.getByRole('button', { name: 'Load prompt list', exact: true })).toBeVisible();
+  await expect(page.locator('#loadPromptListButton')).toHaveText('');
   await page.screenshot({ path: info.outputPath('steering-queue.png') });
 });
 
@@ -107,6 +116,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
       await expect(control).toHaveAttribute('aria-expanded', 'false');
     }
     await page.locator('#sidePanelSectionToggleSubagents').click();
+    await page.locator('#subagentsOptions summary').click();
     await expect(page.locator('#subagentsAutoClearButton')).toBeVisible();
     await page.screenshot({ path: info.outputPath(`agents-${viewport.width}.png`) });
     await page.locator('#toggleSidePanelButton').click();

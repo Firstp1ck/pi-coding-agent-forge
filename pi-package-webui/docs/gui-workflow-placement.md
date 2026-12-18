@@ -1,10 +1,14 @@
 # Where Pi Web UI controls belong
 
-**Give Find a visible place in the file viewer, put live work above setup in Queues and Agents, and move Close all Threads into a workspace menu.** Keep Send, Attach, the current model and effort, and active run controls within direct reach.
+**Find is now in the file viewer. Queues and Agents show live work first. Workspaces groups Save, Load and Close all Threads.** Send, Attach, the current model and effort, and active run controls remain directly accessible.
 
-This assessment covers the 387 routes in [GUI workflows](gui-workflows.md) at `8b9cc4f5`. It uses the current controls, guides, browser test definitions and existing desktop captures. The [file search](../tests/browser/project-file-composer-layout.spec.mjs) and [editor continuity](../tests/browser/project-file-buffer-integration.spec.mjs) checks help distinguish existing behavior from proposals. The catalog retains its five PASS and four FIXED evaluations. This review did not run new GUI tests or change the interface.
+## Implementation
 
-## What to change first
+All eight changes below are in the interface. Find shows a magnifying glass and the keyboard shortcut. Workspaces and Load prompt list use icons. The More tray keeps its icon shortcuts. The Agents summary omits the opening preference, and System shows Updates beside the versions without an extra explanation. See [tested workflows](gui-workflows.md#workflows-tested) for the results.
+
+The original assessment below covers 387 routes in [GUI workflows](gui-workflows.md) at `8b9cc4f5`. It used the controls, guides, test definitions and desktop captures available at that revision, including the [file search](../tests/browser/project-file-composer-layout.spec.mjs) and [editor continuity](../tests/browser/project-file-buffer-integration.spec.mjs) checks. Its placement descriptions and source line numbers refer to that earlier layout.
+
+## Original priorities
 
 | Priority | Current placement and evidence | Proposed placement and trade-off |
 | --- | --- | --- |
@@ -20,7 +24,7 @@ This assessment covers the 387 routes in [GUI workflows](gui-workflows.md) at `8
 - **Maintenance.** Move idle update choices from the sidebar to System. Show a sidebar indicator for available updates, progress or unresolved failures. Preserve scope selection and [access to the running job](../TECHNICAL.md#pi-and-web-ui-updates). Selecting a scope starts work immediately.
 - **Narrow screens.** In the [More tray](../TECHNICAL.md#compact-desktop-preview), prioritize routine session actions before setup and publishing. Keep optional releases in Project → Release and preserve users’ existing shortcuts. Check the order with a release maintainer before changing defaults.
 
-These are proposals. The benefit for Queues and Agents is earlier visibility. Preserve the [existing model editor](../tests/browser/compact-settings-parity-usability.spec.mjs#L406-L447) when changing its entry point. No click or time savings were measured. Compare the current and proposed routes at the same width, with the same state and input method. Verify keyboard focus order, touch access, narrow windows, existing shortcuts and confirmations before adopting a move.
+The original rationale for Queues and Agents was earlier visibility. Preserve the [existing model editor](../tests/browser/compact-settings-parity-usability.spec.mjs#L406-L447) when changing its entry point. No click or time savings were measured. Compare the current and proposed routes at the same width, with the same state and input method. Verify keyboard focus order, touch access, narrow windows, existing shortcuts and confirmations before adopting a move.
 
 ## How to read the assessment
 

@@ -156,8 +156,13 @@ test("Queues share authoritative edits, reorder, and removal across Activity and
   await expect(page.locator("#queueBox")).not.toContainText("edited first");
   await page.locator(`#tabBar [data-tab-id="${ownership.tabs[1].id}"] .terminal-tab-button`).click();
   await expect(page.locator("#queueBox")).toContainText("No queued messages");
+  await expect(page.locator("#loadPromptListButton")).toBeVisible();
+  await page.locator("#loadPromptListButton").click();
+  await expect(page.locator("#promptListDialog")).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.locator(`#tabBar [data-tab-id="${tabId}"] .terminal-tab-button`).click();
   await expect(page.locator("#queueBox")).toContainText("runtime third");
+  await expect(page.locator("#loadPromptListButton")).toBeHidden();
   expect(requests.map(request => request.postDataJSON().operation.type)).toEqual(["edit", "move", "delete"]);
   expect(requests.every(request => new URL(request.url()).searchParams.get("tab") === tabId)).toBe(true);
 });

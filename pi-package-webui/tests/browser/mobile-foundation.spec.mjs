@@ -181,7 +181,9 @@ test("legacy phone keeps terminal navigation and secondary composer actions coll
   await expect(page.locator("#terminalTabsDrawerContent")).toBeVisible();
   await expect(page.locator("#terminalTabsBackdrop")).toBeVisible();
   await expect(page.locator(".terminal-sidebar-actions")).toBeVisible();
+  await page.locator("#workspaceMenuButton").tap();
   await expect(page.locator("#closeAllTabsButton")).toBeVisible();
+  await page.locator("#workspaceMenuButton").tap();
   const drawer = await page.locator(".terminal-tabs-shell").boundingBox();
   assert.ok(drawer && drawer.x === 0 && drawer.y === 0 && drawer.width === 390 && drawer.height === 844, `terminal navigation should fill 390×844, got ${JSON.stringify(drawer)}`);
   await expect(page.locator("#sidePanelExpandButton")).toBeHidden();
@@ -278,7 +280,7 @@ test("legacy phone keeps terminal navigation and secondary composer actions coll
   await expect(mobileGroupFixtureMenu).toBeHidden();
   await mobileGroupFixture.evaluate((node) => node.remove());
 
-  await page.locator("#closeAllTabsButton").focus();
+  await page.locator(".terminal-sidebar-actions > button:visible").last().focus();
   await page.keyboard.press("Tab");
   await expect(page.locator("#terminalTabsToggleButton")).toBeFocused();
   await page.keyboard.press("Shift+Tab");

@@ -24,6 +24,7 @@ const CONTROLS = [
   ['remote-pin', 'connection', 'PIN protection', '#remoteAuthToggle', 'Server network', 'security authentication'],
   ['voice', 'voice', 'Conversation voice', '#conversationVoiceMenuPanel', 'Shared Pi voice configuration', 'spoken piper download language talk'],
   ['server-action', 'system', 'Server actions', '#serverActionSelect', 'Server', 'restart stop update'],
+  ['updates', 'system', 'Updates', '#systemUpdateButton', 'Server', 'pi extensions webui package update progress'],
   ['webui-version', 'system', 'WebUI version and updates', '#webuiVersionButton', 'Server', 'package maintenance release'],
   ['pi-version', 'system', 'Pi version and release notes', '#piVersionButton', 'Server', 'changelog update'],
   ['report-issue', 'help', 'Report an issue', '#openIssueButton', 'Explicit submission', 'bug help support'],

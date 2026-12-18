@@ -12,13 +12,18 @@ const DISMISSED_JOBS_LIMIT = 20;
 let nextId = 0;
 
 /** Present update scopes. The caller owns discovery and execution. */
-export function createSidebarUpdateMenu({ button, onSelect }) {
+export function createSidebarUpdateMenu({ button, systemButton, onSelect }) {
+  const triggers = systemButton ? [button, systemButton] : [button];
+  let anchorButton = button;
   const document = button.ownerDocument;
   const window = document.defaultView;
   const id = `sidebarUpdateMenu${++nextId}`;
-  const originalAttributes = new Map(['aria-haspopup', 'aria-expanded', 'aria-controls', 'aria-describedby', 'aria-disabled', 'aria-busy', 'title', 'disabled']
-    .map((name) => [name, button.getAttribute(name)]));
-  const hadTriggerClass = button.classList.contains('sidebar-update-trigger');
+  const attributes = ['aria-haspopup', 'aria-expanded', 'aria-controls', 'aria-describedby', 'aria-disabled', 'aria-busy', 'title', 'disabled', 'hidden'];
+  const originals = triggers.map(trigger => ({
+    trigger,
+    attributes: new Map(attributes.map(name => [name, trigger.getAttribute(name)])),
+    hadTriggerClass: trigger.classList.contains('sidebar-update-trigger'),
+  }));
   const triggerBadge = document.createElement('span');
   triggerBadge.className = 'sidebar-update-trigger-badge';
   triggerBadge.setAttribute('aria-hidden', 'true');
@@ -134,11 +139,13 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
   commandResults.append(resultsTitle, commands, receipts);
   card.append(summary, actions, step, timing, track, heuristic, commandResults, output);
   document.body.append(popup, card);
-  button.classList.add('sidebar-update-trigger');
-  button.disabled = false;
-  button.setAttribute('aria-haspopup', 'menu');
-  button.setAttribute('aria-controls', id);
-  button.setAttribute('aria-expanded', 'false');
+  for (const trigger of triggers) {
+    trigger.classList.add('sidebar-update-trigger');
+    trigger.disabled = false;
+    trigger.setAttribute('aria-haspopup', 'menu');
+    trigger.setAttribute('aria-controls', id);
+    trigger.setAttribute('aria-expanded', 'false');
+  }
 
   function readDismissedJobIds() {
     try {
@@ -176,6 +183,7 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
   }
 
   let opened = false;
+  let showIndicator = false;
   let showingDetails = false;
   let disposed = false;
   let blocked = false;
@@ -355,7 +363,7 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
 
   function position() {
     if (!opened || disposed) return;
-    if (!button.isConnected || !button.getClientRects().length) {
+    if (!anchorButton.isConnected || !anchorButton.getClientRects().length) {
       close({ restoreFocus: false });
       return;
     }
@@ -370,7 +378,7 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
     const bottomEdge = topEdge + height - margin * 2;
     popup.style.maxWidth = `${Math.max(0, width - margin * 2)}px`;
     popup.style.maxHeight = `${Math.max(0, height - margin * 2)}px`;
-    const anchor = button.getBoundingClientRect();
+    const anchor = anchorButton.getBoundingClientRect();
     const bounds = popup.getBoundingClientRect();
     let left = anchor.left;
     let top = anchor.top - gap - bounds.height;
@@ -401,20 +409,24 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
     frame = null;
     if (usesPopover && popup.matches(':popover-open')) popup.hidePopover();
     popup.hidden = true;
-    button.setAttribute('aria-expanded', 'false');
+    anchorButton.setAttribute('aria-expanded', 'false');
     refreshCardVisibility();
-    if (restoreFocus && button.isConnected) button.focus({ preventScroll: true });
+    if (systemButton) button.hidden = !showIndicator;
+    if (restoreFocus) {
+      const target = anchorButton.hidden ? systemButton : anchorButton;
+      target?.focus({ preventScroll: true });
+    }
   }
 
   function open(index = 0) {
-    if (disposed || !button.isConnected) return;
+    if (disposed || !anchorButton.isConnected) return;
     if (!opened) {
       opened = true;
       popup.hidden = false;
       refreshCardVisibility();
       popup.scrollTop = 0;
       if (usesPopover) popup.showPopover();
-      button.setAttribute('aria-expanded', 'true');
+      anchorButton.setAttribute('aria-expanded', 'true');
       position();
     }
     choices[index].focus({ preventScroll: true });
@@ -483,19 +495,26 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
     setText(status, statusText);
     status.hidden = !statusText;
     status.dataset.tone = ['error', 'danger', 'warning', 'success'].includes(statusTone) ? statusTone : '';
-    const descriptions = [originalAttributes.get('aria-describedby'),
-      upgradableCount.hidden ? '' : upgradableCount.id,
-      availability.hidden ? '' : availability.id, status.hidden ? '' : status.id].filter(Boolean);
-    if (descriptions.length) button.setAttribute('aria-describedby', descriptions.join(' '));
-    else button.removeAttribute('aria-describedby');
-    button.disabled = false;
-    button.setAttribute('aria-disabled', 'false');
-    button.setAttribute('aria-busy', String(Boolean(busy || running)));
-    button.title = blocked
-      ? `Updates unavailable: ${availability.textContent} Open for status.`
-      : count > 0
-        ? `Updates (${count} available): ${upgradableItems.map((item) => item.summary).join(', ')}`
-        : 'Updates';
+    if (systemButton) {
+      const unresolved = ['partial', 'failed', 'unknown'].includes(progress?.state);
+      showIndicator = Boolean(count || busy || running || unresolved || ['error', 'danger'].includes(status.dataset.tone));
+      button.hidden = !showIndicator && !(opened && anchorButton === button);
+    }
+    for (const { trigger, attributes } of originals) {
+      const descriptions = [attributes.get('aria-describedby'),
+        upgradableCount.hidden ? '' : upgradableCount.id,
+        availability.hidden ? '' : availability.id, status.hidden ? '' : status.id].filter(Boolean);
+      if (descriptions.length) trigger.setAttribute('aria-describedby', descriptions.join(' '));
+      else trigger.removeAttribute('aria-describedby');
+      trigger.disabled = false;
+      trigger.setAttribute('aria-disabled', 'false');
+      trigger.setAttribute('aria-busy', String(Boolean(busy || running)));
+      trigger.title = blocked
+        ? `Updates unavailable: ${availability.textContent} Open for status.`
+        : count > 0
+          ? `Updates (${count} available): ${upgradableItems.map((item) => item.summary).join(', ')}`
+          : 'Updates';
+    }
     for (const item of choices) item.setAttribute('aria-disabled', String(blocked));
     position();
   }
@@ -515,18 +534,24 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
     if (!progress || isRunning()) return;
     rememberDismissedJob(progress.jobId);
     refreshCardVisibility();
-    button.focus({ preventScroll: true });
+    const target = triggers.find(trigger => trigger.getClientRects().length);
+    target?.focus({ preventScroll: true });
   });
-  listen(button, 'click', () => {
-    if (opened) close();
-    else open();
-  });
-  listen(button, 'keydown', (event) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    event.preventDefault();
-    event.stopPropagation();
-    open(event.key === 'ArrowUp' ? choices.length - 1 : 0);
-  });
+  for (const trigger of triggers) {
+    listen(trigger, 'click', () => {
+      if (opened && anchorButton === trigger) return close();
+      close({ restoreFocus: false });
+      anchorButton = trigger;
+      open();
+    });
+    listen(trigger, 'keydown', (event) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      event.stopPropagation();
+      anchorButton = trigger;
+      open(event.key === 'ArrowUp' ? choices.length - 1 : 0);
+    });
+  }
   listen(menu, 'click', (event) => {
     const item = event.target.closest('[role="menuitem"]');
     if (!opened || blocked || !choices.includes(item)) return;
@@ -580,10 +605,10 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
     close();
   }, { capture: true });
   listen(document, 'pointerdown', (event) => {
-    if (opened && !popup.contains(event.target) && !button.contains(event.target)) close({ restoreFocus: false });
+    if (opened && !popup.contains(event.target) && !anchorButton.contains(event.target)) close({ restoreFocus: false });
   }, { capture: true });
   listen(document, 'focusin', (event) => {
-    if (opened && !popup.contains(event.target) && !button.contains(event.target)) close({ restoreFocus: false });
+    if (opened && !popup.contains(event.target) && !anchorButton.contains(event.target)) close({ restoreFocus: false });
   });
   listen(window, 'resize', schedulePosition, { passive: true });
   listen(document, 'scroll', schedulePosition, { passive: true, capture: true });
@@ -593,7 +618,7 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
   }
   const observer = new window.ResizeObserver(schedulePosition);
   observer.observe(popup);
-  observer.observe(button);
+  for (const trigger of triggers) observer.observe(trigger);
   observer.observe(card);
 
   function dispose() {
@@ -609,11 +634,13 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
     popup.remove();
     card.remove();
     triggerBadge.remove();
-    button.classList.remove('sidebar-update-trigger-running', 'sidebar-update-trigger-has-updates');
-    if (!hadTriggerClass) button.classList.remove('sidebar-update-trigger');
-    for (const [name, value] of originalAttributes) {
-      if (value === null) button.removeAttribute(name);
-      else button.setAttribute(name, value);
+    for (const { trigger, attributes, hadTriggerClass } of originals) {
+      trigger.classList.remove('sidebar-update-trigger-running', 'sidebar-update-trigger-has-updates');
+      if (!hadTriggerClass) trigger.classList.remove('sidebar-update-trigger');
+      for (const [name, value] of attributes) {
+        if (value === null) trigger.removeAttribute(name);
+        else trigger.setAttribute(name, value);
+      }
     }
   }
 

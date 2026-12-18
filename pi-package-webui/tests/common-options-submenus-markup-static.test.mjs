@@ -79,8 +79,8 @@ function buttonMarkup(id) {
 }
 
 const menuStart = html.indexOf('<div id="optionsMenu"');
-const menuEnd = html.indexOf('<div id="appRunnerMenu"', menuStart);
-assert.ok(menuStart >= 0 && menuEnd > menuStart, "the Common Pi options block should remain bounded by its stable IDs");
+const menuEnd = html.indexOf('data-composer-action-id=', menuStart);
+assert.ok(menuStart >= 0 && menuEnd > menuStart, "the Common Pi options block should end before the next composer action");
 const menuMarkup = html.slice(menuStart, menuEnd);
 assert.match(menuMarkup, /^<div id="optionsMenu"[^>]*role="menu"[^>]*aria-label="Common Pi options">/, "the root should remain a labelled menu");
 assert.doesNotMatch(menuMarkup, /id="options(?:Tools|Skills)SetupButton"/, "Tools Setup and Skills Setup should not appear in Common Pi options");

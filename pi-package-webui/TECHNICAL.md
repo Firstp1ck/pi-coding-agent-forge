@@ -47,13 +47,17 @@ Hover over a control or focus it with the keyboard to see its hint. Press Escape
 
 Dropdowns use the app’s theme. Browsers supporting customizable native selects also theme the expanded list; other browsers retain their native picker.
 
-The compact composer has one submission button. **More** opens a single-row floating tray beside its trigger without shifting the prompt, transcript or Send button. In a narrow window, scroll the row to reach its remaining actions. Common options opens beside its own trigger. During a run it says **Steer run** or **Queue message**, matching the **During this run** choice and Enter. Steering supplies guidance during the run; it does not promise immediate interruption. Abort is a separate control. Classic and the independent phone/tablet modes retain their existing controls.
+The compact composer has one submission button. **More** opens a single-row floating tray beside its trigger without shifting the prompt, transcript or Send button. Session actions and runners appear before setup and publishing by default. Your saved order takes precedence. In a narrow window, scroll the row to reach its remaining actions. Optional release workflows are also available under **Project → Release**. Common options opens beside its own trigger. During a run it says **Steer run** or **Queue message**, matching the **During this run** choice and Enter. Steering supplies guidance during the run; it does not promise immediate interruption. Abort is a separate control. Classic and the independent phone/tablet modes retain their existing controls.
 
 **Attention** in the lower-left rail shows waiting decisions separately from running sessions and work finished since it was last viewed. Opening the inbox does not mark finished output as read. Selecting an item opens its originating session, and pending decisions replay through the existing session connection. The urgent count includes only decisions. Metadata can identify a session and decision count before the full prompt is available.
 
 Tools and Skills Setup keep Session, Global, and exact Model defaults separate. Changing the model in Setup does not change the session’s active model. An explicit empty selection differs from inheriting defaults. Disabled companions retain their existing Setup actions. Voice selection may download a voice. It saves the shared Pi voice configuration for future sessions and applies it to the active audio session. Opening Voice alone does not start the microphone. Provider login opens terminal sign-in guidance, while logout retains its confirmation. Restart, stop, and updates remain under System with their access restrictions. Restart and stop retain confirmation; selecting an update scope starts it immediately.
 
 Open **Inspector** in the conversation header, then choose the **Project** or **Activity** tab at the top of the right panel. Its header is also the section picker, so every section is reachable without scrolling a row of tabs. Activity groups its sections by Work, Conversations, and Usage & diagnostics. Keyboard selection follows your platform’s standard select control. Files retain separate unsaved buffers per session; changing views does not save them or stop app runners. Agent output and conversation viewers remain read-only; stopping a run requires its explicit cancel action. The composer queue and Activity Queues operate on the same session queue, including edits, reordering, and removal. Provider usage remains account-wide.
+
+In **Queues**, pending messages appear first. **Prompt lists** opens automatically when the queue empties or you load a list. Use the folder icon to load a saved list. In **Agents**, the status and live runs appear above **Panel options** and **Agent models**. Expand **Panel options** to change how agents open, turn on **Auto-Clear**, or clear finished runs.
+
+In the usage dashboard, **Prompt/context** shows the estimate and calibration status together. Expand **Calibration** to calibrate from your current session or start a probe. A probe asks for confirmation before sending a model request that may incur charges.
 
 The browser remembers your answer separately from your layout for the server address you opened. Changing the layout in Settings leaves your answer intact. Clearing site data or using a different browser, host or port can bring the chooser back. If saving fails, allow site storage and try again.
 
@@ -142,6 +146,8 @@ A delete can partly succeed. If the thread stopped but the file could not be del
 Delete is unavailable for OMP threads, read-only subagent views, sessions started with `--no-session`, and from remote clients. Saved-session deletion coordinates with this Web UI server only. Another Pi process writing the same file is not coordinated.
 
 ## Saved workspaces
+
+In thread navigation, open **Workspaces** for **Save workspace**, **Load workspace**, or **Close all Threads**. The last action still asks for confirmation. **New thread** stays separate.
 
 Workspaces separate groups of active threads, saved unsettled rows, pins, folder groups, and browser drafts even when two workspaces point at the same project folder.
 
@@ -313,7 +319,7 @@ Per-catalog sidebar organization stores and the session history index cache live
 
 ## Pi and Web UI updates
 
-Open **Updates** beside Settings. Choose a scope to start immediately:
+In Compact, open **Settings → System → Updates**. In Classic, open **Updates** beside the version numbers. An update indicator also appears in thread navigation when updates are available, a job is in progress, or an error needs attention. Selecting a scope starts work immediately.
 
 - **Pi only** runs `pi update` using Pi on your PATH.
 - **WebUI only** checks the global npm installation and the Pi agent's npm installation. It runs `npm update -g @firstpick/pi-package-webui` for the global copy and `pi update --extension npm:@firstpick/pi-package-webui` for the Pi-managed copy. Missing copies are reported and are not installed.
@@ -365,7 +371,9 @@ The Files panel opens UTF-8 text in Source mode, renders Markdown in Preview mod
 
 In Compact with one conversation open, the viewer moves below the chat when there is too little room beside it. Your unsent message stays in place. When the panes sit side by side, drag the divider or focus it and use the arrow keys to resize the viewer. If the window, sidebar or Inspector limits the width, trying to widen the viewer past that limit preserves your saved width for when space returns.
 
-In Source, press `Ctrl/Cmd+F` and type your search. Once the first match is highlighted, press `Escape` to edit it directly. Use `Enter` to move to the next match. Searching keeps the matching line visible without opening the selection comment bar. To comment on text, close search with Escape, select text in the editor, add your comment, and choose **Send**.
+Select the magnifying glass beside the file view modes or press `Ctrl/Cmd+F` with focus in the viewer. Search works in Source, Markdown Preview and Changes. In narrow viewers, open the three-dot menu for **Open in Default Editor**. Save and Close stay visible.
+
+In Source, type your search. Once the first match is highlighted, press `Escape` to edit it directly. Use `Enter` to move to the next match. Searching keeps the matching line visible without opening the selection comment bar. To comment on text, close search with Escape, select text in the editor, add your comment, and choose **Send**.
 
 Text and image reads remain scoped to the active tab's working directory and its existing path-confinement checks. The viewer limits each file to 2 MiB. Image previews cannot be edited, searched as text, or sent as text selections. Git-originated image opens still begin in Changes mode when a bounded Git snapshot is available, with Preview available alongside it.
 
@@ -694,7 +702,7 @@ On a phone, tap the current terminal name to open full-screen terminal navigatio
 At the phone/coarse-pointer breakpoint, the legacy mobile shell collapses terminal navigation and secondary composer controls by default:
 
 - Both legacy mobile and Mobile Experience v2 use a balanced compact scale for text, cards, padding, gaps, and navigation. Interactive controls use the user-selected 40-pixel minimum; safe-area offsets remain intact. Tablet and desktop sizing are unchanged.
-- Tap the current terminal summary to open full-screen terminal navigation containing the shared sidebar sections for the top list, **Working**, and **Settled**, along with new-tab choices, workspace actions, and **Close all Tabs**. Long-press a thread or open its menu to Pin, Unpin, Settle, Unsettle, Open/Resume, Rename, or Close, keeping shared choices in sync with desktop and other authorized devices.
+- Tap the current terminal summary to open full-screen terminal navigation containing the shared sidebar sections for the top list, **Working**, and **Settled**, along with new-tab choices, the **Workspaces** menu, and its **Close all Threads** command. Long-press a thread or open its menu to Pin, Unpin, Settle, Unsettle, Open/Resume, Rename, or Close, keeping shared choices in sync with desktop and other authorized devices.
 - In Mobile Experience v2 **Sessions**, the same shared sections and touch actions appear alongside search. When a search filter is active, group actions apply only to the visible matching threads. Selecting a subagent view leaves **Sessions** and opens its output in **Chat**. The full **Resume** picker remains available separately, capped at 200 entries.
 - On mobile, a regular or subagent terminal-group title is a dropdown button. Open it to reveal the group list, then choose an individual terminal or subagent view. Desktop group-title clicks keep switching directly to the active group member.
 - Close full-screen terminal navigation with the summary button, `Escape`, or by choosing a terminal.
@@ -733,7 +741,7 @@ Choose **This project** to save under `.pi/themes/` in a trusted project, or **G
 
 ## App runners
 
-The runner menu detects common project commands and scripts. Projects may add `.pi-webui-runners.json` for custom runners and extra script-search folders.
+The runner menu detects common project commands and scripts. If it finds none, select **Configure runners** in **Project → Runners**. You can also configure runners under **Settings → System**. Projects may add `.pi-webui-runners.json` for custom runners and extra script-search folders.
 
 Search folders must stay inside the project, cannot use `..`, and are scanned only one level deep. Invalid or missing folders are shown as diagnostics instead of being scanned.
 

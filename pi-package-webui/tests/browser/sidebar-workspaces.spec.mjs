@@ -207,6 +207,7 @@ async function createPhoneStandaloneDraft(phonePage, draftText) {
 async function saveNamedWorkspaceViaUi(page, monitor, name) {
   const mark = monitor.mark();
   await expect(page.locator("#workspaceSaveButton")).toBeEnabled();
+  await page.locator("#workspaceMenuButton").click();
   await page.locator("#workspaceSaveButton").click();
   await expect(page.locator("#textPromptDialog")).toBeVisible();
   await page.locator("#textPromptInput").fill(name);

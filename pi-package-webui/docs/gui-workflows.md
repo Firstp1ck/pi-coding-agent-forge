@@ -81,7 +81,7 @@ These routes come from project guides, GUI controls and test definitions. Some r
 - Close the last terminal and type a draft in the blank conversation.
 - Try closing a busy thread and cancel when shown what would stop.
 - Confirm closing a busy thread and resume its saved history from Settled.
-- Choose Close all threads and confirm the active-work warning.
+- Open Workspaces, choose Close all Threads and confirm the active-work warning.
 - Open Delete session and cancel to return to the same row.
 - On localhost, confirm deletion of a disposable saved session and revisit its project files.
 - Retry just the metadata after a partial close and reopen the sidebar.
@@ -91,9 +91,9 @@ These routes come from project guides, GUI controls and test definitions. Some r
 <details>
 <summary>Saved workspaces</summary>
 
-- Choose Save workspace, name the current set of threads and save it.
+- Open Workspaces, choose Save workspace, name the current set of threads and save it.
 - Change the open threads, save under the same name and confirm replacement.
-- Choose Load workspace and select a named save to restore the active thread.
+- Open Workspaces, choose Load workspace and select a named save to restore the active thread.
 - Choose a different workspace and cancel the switch to keep current work.
 - Switch away with unsaved changes and load Automatic draft to recover them.
 - Save a workspace containing only drafts and reload it without starting Pi.
@@ -168,7 +168,7 @@ These routes come from project guides, GUI controls and test definitions. Some r
 
 - Create a prompt list, enter a starting prompt and add follow-ups before saving.
 - Load a saved list, remove a follow-up and save the edit.
-- Choose Load List, select a saved sequence and run it.
+- Expand Prompt lists, use the folder icon, select a saved sequence and run it.
 - Delete a saved prompt list and use Undo to restore it.
 - Run `/export` and open the exported session in the browser.
 - Open Summary Setup, select a model and save the summary preferences.
@@ -317,7 +317,7 @@ These routes come from project guides, GUI controls and test definitions. Some r
 - Edit a file, open another and decline replacement to keep the original edits.
 - Switch threads while editing and return to save the correct thread’s buffer.
 - In Compact, scroll and select text, open Settings and click Inspector to return to the same position.
-- In Source, press Ctrl/Cmd+F, type a query and press Escape on the first match to edit it.
+- In Source, select the magnifying glass or press Ctrl/Cmd+F, type a query and press Escape on the first match to edit it.
 - Search Source with Ctrl/Cmd+F and advance to the next visible match.
 - Correct a failed search and press Escape to resume editing the selected match.
 - Select text in Source or Preview, add a comment and send the selection to Pi.
@@ -437,7 +437,7 @@ These routes come from project guides, GUI controls and test definitions. Some r
 - Open an active runner and choose Stop to end the process.
 - Open a completed run and run it again.
 - Select a completed output widget and clear it.
-- Browse discovery folders and add a directory to find runnable commands.
+- Choose Configure runners, browse discovery folders and add a directory to find runnable commands.
 - Remove a discovery path and refresh the detected commands.
 - Enter a custom runner’s name, command and arguments and add it to the menu.
 - Browse for a script, edit a custom runner and save the new command.
@@ -457,8 +457,8 @@ These routes come from project guides, GUI controls and test definitions. Some r
 - Choose a cancellation reason, add a note and confirm stopping one agent.
 - Open cancellation and choose Keep running to leave the agent active.
 - Select a stale run and detach its saved session from Web UI.
-- Open Agents and clear finished runs while retaining live ones.
-- Enable Auto-Clear and reopen Agents after completion to check the list.
+- Open Agents → Panel options and clear finished runs while retaining live ones.
+- Enable Auto-Clear in Panel options and reopen Agents after completion to check the list.
 - Open Conversations and scroll through earlier agent messages.
 - Expand the composer’s conversation tags and choose a conversation to read.
 - Switch threads and reopen a conversation from the corresponding thread’s tags.
@@ -568,7 +568,7 @@ These routes come from project guides, GUI controls and test definitions. Some r
 <summary>Updates, diagnostics and recovery</summary>
 
 - Open System and select the Pi version to read its release notes.
-- Open Updates, inspect the available scopes and press Escape without starting an update.
+- Open Settings → System → Updates, inspect the available scopes and press Escape without starting an update.
 - On a local test installation, choose an update scope and open Details to inspect command output.
 - Return from Details to progress and dismiss a completed result.
 - Select Restart or Stop, choose Run and cancel the confirmation.
@@ -614,6 +614,16 @@ These routes come from project guides, GUI controls and test definitions. Some r
 | Files · Press Escape on the first search match and replace it without pressing Enter or saving (automated Chromium) | PASS |
 | Files · Narrow and widen the window while preserving the viewer width and accurate resize limits | FIXED |
 | Files · Keep selection and scroll position across Settings and thread switches (automated Chromium) | FIXED |
+| Files · Select Find, dismiss search with Escape and reopen it with the shortcut | PASS |
+| Files · Use the three-dot menu to open a file in the default editor at 320 and 390 px (mocked editor request) | PASS |
+| Queues · Expand Prompt lists below pending messages and open the saved list picker | PASS |
+| Agents · Open Panel options, toggle Auto-Clear twice and inspect live agents | PASS |
+| Workspaces · Open the icon menu, save a named group and verify its membership | PASS |
+| Runners · Configure discovery, run a fixture script and stop it | PASS |
+| Prompt/context · Expand Calibration and inspect both actions without sending a probe | PASS |
+| Updates · Start a simulated update from System and reopen progress from the sidebar | PASS |
+| Updates · Keep Settings in place when the update indicator disappears | FIXED |
+| More · Scroll the narrow tray, open Options with the keyboard and dismiss it without moving Send | PASS |
 
 ## Potential workflows
 

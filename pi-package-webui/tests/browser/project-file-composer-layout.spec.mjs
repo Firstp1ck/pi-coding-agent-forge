@@ -20,6 +20,10 @@ test('source search keeps the matching line visible in stacked and wide file vie
   await page.locator('#fileViewerSourceModeButton').click();
   const editor = page.locator('#fileViewerEditor');
   await expect(editor).toHaveValue(content);
+  await page.getByRole('button', { name: 'Find in file' }).click();
+  await expect(page.locator('#fileViewerSearchInput')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#fileViewerSearchBar')).toBeHidden();
   await editor.focus();
   await page.keyboard.press('Control+F');
   await page.locator('#fileViewerSearchInput').fill('Distance');
