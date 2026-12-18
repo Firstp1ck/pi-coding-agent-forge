@@ -168,6 +168,7 @@ function createHarness(t, {
     historyHandler: null,
     commandsHandler: null,
     refreshAllHandler: null,
+    onRenderTabs: null,
   };
 
   const context = vm.createContext({
@@ -260,6 +261,7 @@ let webuiVersionRefreshBootSeq = 0;
 let serverRestartInProgress = false;
 let backendOffline = false;
 let backendOfflineNoticeShown = false;
+let initialTabsSelectionConsumed = false;
 let initialTabsLoadSucceeded = false;
 let initialStartupFailure = null;
 let initialStartupCatalogPromise = null;
@@ -383,7 +385,13 @@ function clearOpenTerminalTabGroup() {}
 function restoreMobileContinuityState() {}
 function restoreDesktopDrafts() {}
 function resetActiveTabUi() {}
-function restoreActiveDraft() {}
+function restoreActiveDraft() {
+  const nextValue = activeTabId
+    ? composerStore.getDraft(activeTabId)
+    : draftConversations.get(draftConversations.activeId)?.text;
+  if (typeof nextValue === "string") elements.promptInput.value = nextValue;
+  syncComposerInputOwnership();
+}
 function restoreActiveTabTranscript() {}
 function reportDraftStorageError() {}
 function focusPromptInput() {}
@@ -416,7 +424,12 @@ function maybeTriggerLegacyOrganizationImport() {}
 function markWorkspaceLoadActivationHandled() {}
 function invalidatePendingCloseUndo() {}
 function clearAttachments() {}
-const composerStore = { clearTab: noop };
+const composerDrafts = new Map();
+const composerStore = {
+  getDraft(tabId) { return composerDrafts.get(tabId); },
+  setDraft(tabId, text) { composerDrafts.set(tabId, text); },
+  clearTab(tabId) { composerDrafts.delete(tabId); },
+};
 const sessionContext = { invalidate: noop };
 const projectFiles = { forgetTab: noop };
 const activityIntercom = { prune: noop, scheduleRefresh: noop };
@@ -438,7 +451,19 @@ function refreshSavedWorkspaces() { savedWorkspacesRefreshes.push(Date.now()); r
 let blankDraftCount = 0;
 const draftConversations = {
   activeId: null,
-  create() { blankDraftCount += 1; return "blank-" + blankDraftCount; },
+  items: new Map(),
+  create() {
+    blankDraftCount += 1;
+    const id = "blank-" + blankDraftCount;
+    this.items.set(id, { id });
+    return id;
+  },
+  get(id) { return this.items.get(id) || null; },
+  edit(id, text) {
+    const entry = this.items.get(id) || { id };
+    entry.text = text;
+    this.items.set(id, entry);
+  },
   setCwd() {},
   select(id) { this.activeId = id; },
   ensureBlank() { if (!this.activeId) this.activeId = this.create(); return this.activeId; },
@@ -480,7 +505,7 @@ function adoptWorkspaceOrganizationContext(rawOrg, { tabsSnapshot = tabs, allowB
 }
 
 let renders = 0;
-function renderTabs() { renders += 1; syncTabPolling(); }
+function renderTabs() { renders += 1; syncTabPolling(); server.onRenderTabs?.(); }
 function scheduleTabsRender() { renders += 1; }
 
 async function refreshCommands(tabContext) {
@@ -1142,4 +1167,211 @@ test("zero-tab legacy startup unlocks composer only after legitimate blank draft
   assert.equal(h.run("elements.attachButton.disabled"), false);
   assert.equal(h.run("elements.attachmentInput.disabled"), false);
   assert.equal(h.run("elements.sendButton.disabled"), false);
+});
+
+test("boot hop after initial A apply followed by failed B fetch keeps startup failure visible, locks composer, recovers via Retry with hydrated draft, and never replays ?tab=", async (t) => {
+  const h = createHarness(t, { urlTabId: "t2" });
+  h.server.health = { bootIdentity: "boot-A" };
+  h.server.historyBoot = "boot-A";
+  h.server.organization = { ...h.server.organization, boot: "boot-A", revision: 1 };
+  h.run("composerStore.setDraft('t2', 'persisted t2 draft')");
+
+  let observedBootB = false;
+  h.server.onRenderTabs = () => {
+    if (!observedBootB && h.run("tabsAuthoritativeApplyCount") === 1) {
+      observedBootB = true;
+      h.run("noteServerBootIdentity('boot-B')");
+    }
+  };
+
+  let tabsCalls = 0;
+  let failBootB = true;
+  h.server.tabsHandler = async () => {
+    tabsCalls += 1;
+    if (tabsCalls === 1) {
+      return {
+        data: {
+          tabs: h.server.tabs.map((tab) => ({ ...tab })),
+          historyBoot: "boot-A",
+          historyVersion: 0,
+          organization: { ...h.server.organization, boot: "boot-A", revision: 1 },
+        },
+      };
+    }
+    if (failBootB) {
+      const err = new Error("Failed reading /home/user/.pi/secret/boot-b.jsonl");
+      err.statusCode = 500;
+      throw err;
+    }
+    return {
+      data: {
+        tabs: [
+          { id: "t1", title: "One B", running: true, cwd: "/w/1", activity: { isWorking: false } },
+          { id: "t2", title: "Two B", running: true, cwd: "/w/2", activity: { isWorking: false } },
+        ],
+        historyBoot: "boot-B",
+        historyVersion: 1,
+        organization: { ...h.server.organization, boot: "boot-B", revision: 4 },
+      },
+    };
+  };
+
+  h.run("startStartupTabsCatalog()");
+  await assert.rejects(() => h.run("initializeTabs()"), /Failed reading/);
+  assert.equal(observedBootB, true, "newer boot B observed immediately after boot A applied");
+  assert.equal(tabsCalls, 2, "initial A applied then follow-up B fetch failed");
+
+  // Unrelated healthy startup requests clear backendOffline; startup failure UI must still stay visible.
+  h.run("setBackendOffline(false)");
+  assert.equal(h.run("startupViewReady"), false);
+  assert.equal(h.run("initialTabsSelectionConsumed"), true);
+  assert.equal(h.run("initialTabsLoadSucceeded"), false);
+  assert.equal(h.run("isComposerInputOwned()"), false);
+  assert.equal(h.run("elements.promptInput.disabled"), true);
+  assert.equal(h.run("elements.attachButton.disabled"), true);
+  assert.equal(h.run("elements.attachmentInput.disabled"), true);
+  assert.equal(h.run("elements.sendButton.disabled"), true);
+  assert.equal(h.run("elements.promptInput.value"), "", "composer must not hydrate prematurely before startup view is ready");
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), false, "startup failure panel must remain visible after failed B hop");
+  assert.equal(h.run("elements.serverOfflinePanel.dataset.mode"), "startup-failure");
+  assert.equal(h.run("elements.retryServerConnectionButton.disabled"), false);
+  assert.equal(h.run("elements.retryServerConnectionButton.textContent"), "Retry loading");
+  assert.doesNotMatch(h.run("elements.serverOfflineMessage.textContent"), /\/home\/user/);
+  assert.match(h.run("elements.serverOfflineMessage.textContent"), /HTTP 500/);
+
+  // Clicking Retry while boot B still fails keeps startup failure visible and composer locked.
+  h.server.health = { bootIdentity: "boot-B" };
+  await h.run("retryServerConnection()");
+  await flushMicrotasks();
+  assert.equal(tabsCalls, 3);
+  assert.equal(h.run("startupViewReady"), false);
+  assert.equal(h.run("initialTabsSelectionConsumed"), true);
+  assert.equal(h.run("initialTabsLoadSucceeded"), false);
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), false);
+  assert.equal(h.run("elements.serverOfflinePanel.dataset.mode"), "startup-failure");
+  assert.equal(h.run("elements.retryServerConnectionButton.disabled"), false);
+  assert.equal(h.run("elements.retryServerConnectionButton.textContent"), "Retry loading");
+  assert.equal(h.run("elements.promptInput.disabled"), true);
+
+  // Boot B recovers -> Retry completes startup with owner, hydrates selected draft, unlocks composer, clears error UI.
+  failBootB = false;
+  await h.run("retryServerConnection()");
+  await flushMicrotasks();
+  assert.equal(h.run("startupViewReady"), true);
+  assert.equal(h.run("initialTabsLoadSucceeded"), true);
+  assert.equal(h.run("activeTabId"), "t2");
+  assert.equal(h.run("workspaceOrganizationContext.boot"), "boot-B");
+  assert.equal(h.run("isComposerInputOwned()"), true);
+  assert.equal(h.run("elements.promptInput.disabled"), false);
+  assert.equal(h.run("elements.attachButton.disabled"), false);
+  assert.equal(h.run("elements.sendButton.disabled"), false);
+  assert.equal(h.run("elements.promptInput.value"), "persisted t2 draft");
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), true);
+  assert.equal(h.run("elements.serverOfflinePanel.dataset.mode"), "");
+  assert.equal(h.run("initialStartupFailure"), null);
+
+  // Later switch to t1 + offline + Retry must not replay ?tab=t2 and must preserve composer ownership.
+  h.run("setActiveTabId('t1'); composerStore.setDraft('t1', 'live edit on t1'); elements.promptInput.value = 'live edit on t1';");
+  h.run("setBackendOffline(true, new Error('socket closed'))");
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), false);
+  assert.equal(h.run("elements.serverOfflinePanel.dataset.mode"), "offline");
+  assert.equal(h.run("elements.retryServerConnectionButton.textContent"), "Retry connection");
+  assert.equal(h.run("isComposerInputOwned()"), true);
+  assert.equal(h.run("elements.promptInput.disabled"), false);
+
+  await h.run("retryServerConnection()");
+  await flushMicrotasks();
+  assert.equal(h.run("activeTabId"), "t1", "later Retry must not replay ?tab=t2");
+  assert.equal(h.run("elements.promptInput.value"), "live edit on t1");
+  assert.equal(h.run("elements.promptInput.disabled"), false);
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), true);
+});
+
+test("boot hop after initial A apply with reloadView followed by failed B fetch recovers via pageshow/foreground without replaying reloadView", async (t) => {
+  const h = createHarness(t, {
+    reloadView: { tabId: null, draftId: "blank", historyLimit: 120 },
+  });
+  h.server.tabs = [];
+  h.server.health = { bootIdentity: "boot-A" };
+  h.server.historyBoot = "boot-A";
+  h.server.organization = { ...h.server.organization, boot: "boot-A", revision: 1 };
+
+  let observedBootB = false;
+  h.server.onRenderTabs = () => {
+    if (!observedBootB && h.run("tabsAuthoritativeApplyCount") === 1) {
+      observedBootB = true;
+      h.run("draftConversations.edit(draftConversations.activeId, 'persisted blank draft')");
+      h.run("noteServerBootIdentity('boot-B')");
+    }
+  };
+
+  let tabsCalls = 0;
+  let failBootB = true;
+  h.server.tabsHandler = async () => {
+    tabsCalls += 1;
+    if (tabsCalls === 1) {
+      return {
+        data: {
+          tabs: [],
+          historyBoot: "boot-A",
+          historyVersion: 0,
+          organization: { ...h.server.organization, boot: "boot-A", revision: 1 },
+        },
+      };
+    }
+    if (failBootB) {
+      const err = new Error("Temporary boot-B catalog error");
+      err.statusCode = 500;
+      throw err;
+    }
+    return {
+      data: {
+        tabs: [],
+        historyBoot: "boot-B",
+        historyVersion: 0,
+        organization: { ...h.server.organization, boot: "boot-B", revision: 2 },
+      },
+    };
+  };
+
+  h.run("startStartupTabsCatalog()");
+  await assert.rejects(() => h.run("initializeTabs()"), /Temporary boot-B catalog error/);
+  assert.equal(observedBootB, true);
+  assert.equal(h.run("draftConversations.getBlankCount()"), 1, "boot A consumed reloadView once");
+
+  // Unrelated healthy calls must not clear the startup failure state.
+  h.run("setBackendOffline(false)");
+  assert.equal(h.run("startupViewReady"), false);
+  assert.equal(h.run("initialTabsSelectionConsumed"), true);
+  assert.equal(h.run("initialTabsLoadSucceeded"), false);
+  assert.equal(h.run("isComposerInputOwned()"), false);
+  assert.equal(h.run("elements.promptInput.disabled"), true);
+  assert.equal(h.run("elements.promptInput.value"), "");
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), false);
+  assert.equal(h.run("elements.serverOfflinePanel.dataset.mode"), "startup-failure");
+
+  // pageshow triggers foreground recovery via initializeTabs() once boot B recovers,
+  // hydrating the selected draft and clearing the error panel without replaying reloadView.
+  failBootB = false;
+  h.run("scheduleForegroundReconcile('page show', 0)");
+  await h.clock.tick(10);
+
+  assert.equal(h.run("startupViewReady"), true);
+  assert.equal(h.run("initialTabsLoadSucceeded"), true);
+  assert.equal(h.run("workspaceOrganizationContext.boot"), "boot-B");
+  assert.equal(h.run("activeTabId"), null);
+  assert.equal(h.run("draftConversations.activeId"), "blank-1");
+  assert.equal(h.run("draftConversations.getBlankCount()"), 1, "foreground recovery must not replay reloadView");
+  assert.equal(h.run("isComposerInputOwned()"), true);
+  assert.equal(h.run("elements.promptInput.disabled"), false);
+  assert.equal(h.run("elements.attachButton.disabled"), false);
+  assert.equal(h.run("elements.sendButton.disabled"), false);
+  assert.equal(h.run("elements.promptInput.value"), "persisted blank draft");
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), true);
+  assert.equal(h.run("initialStartupFailure"), null);
+
+  // Subsequent initializeTabs() must never replay reloadView or create another blank draft.
+  await h.run("initializeTabs()");
+  await flushMicrotasks();
+  assert.equal(h.run("draftConversations.getBlankCount()"), 1);
 });
