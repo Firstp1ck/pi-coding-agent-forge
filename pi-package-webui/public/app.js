@@ -133,6 +133,10 @@ const elements = {
   statusBar: $("#statusBar"),
   contextMeterBar: $("#contextMeterBar"),
   serverOfflinePanel: $("#serverOfflinePanel"),
+  serverOfflineKicker: $("#serverOfflineKicker"),
+  serverOfflineTitle: $("#serverOfflineTitle"),
+  serverOfflineMessage: $("#serverOfflineMessage"),
+  serverOfflineNote: $("#serverOfflineNote"),
   serverRestartPanel: $("#serverRestartPanel"),
   serverRestartKicker: $("#serverRestartKicker"),
   serverRestartTitle: $("#serverRestartTitle"),
@@ -198,6 +202,7 @@ const elements = {
   composerActionsPanel: $("#composerActionsPanel"),
   composerActionGridGuide: $("#composerActionGridGuide"),
   composerActionOrderStatus: $("#composerActionOrderStatus"),
+  citationEditor: $("#citationEditor"),
   promptInput: $("#promptInput"),
   mobileFailedSendRecovery: $("#mobileFailedSendRecovery"),
   mobileFailedSendRetryButton: $("#mobileFailedSendRetryButton"),
@@ -1575,6 +1580,7 @@ let browserOnlineObservationSeq = 0;
 let retryServerConnectionSerial = 0;
 let webuiVersionRefreshBootSeq = 0;
 let initialTabsLoadSucceeded = false;
+let initialStartupFailure = null;
 let initialStartupCatalogPromise = null;
 let activeStartupTabsRequest = null;
 let initializeTabsInProgressCount = 0;
@@ -7378,6 +7384,30 @@ function syncPromptInputOwner() {
   promptInputOwner = currentPromptInputOwner();
 }
 
+function isComposerInputOwned() {
+  return Boolean(startupViewReady && initialTabsLoadSucceeded && (activeTabId || draftConversations.activeId));
+}
+
+function syncComposerInputOwnership() {
+  const owned = isComposerInputOwned();
+  if (elements.promptInput) elements.promptInput.disabled = !owned;
+  if (elements.citationEditor) {
+    elements.citationEditor.contentEditable = owned ? "plaintext-only" : "false";
+    if (owned) elements.citationEditor.removeAttribute("aria-disabled");
+    else elements.citationEditor.setAttribute("aria-disabled", "true");
+  }
+  if (elements.attachButton) elements.attachButton.disabled = !owned;
+  if (elements.attachmentInput) elements.attachmentInput.disabled = !owned;
+  if (elements.sendButton) elements.sendButton.disabled = !owned;
+  if (elements.btwButton) elements.btwButton.disabled = !owned;
+  if (elements.composer?.dataset) {
+    elements.composer.dataset.startupOwnership = owned ? "ready" : "pending";
+  }
+  if (typeof updateComposerModeButtons === "function" && elements.steerButton && elements.followUpButton && elements.abortButton) {
+    updateComposerModeButtons();
+  }
+}
+
 function promptInputMatchesCurrentOwner() {
   if (!promptInputOwner) return true;
   const current = currentPromptInputOwner();
@@ -10624,10 +10654,12 @@ function resizePromptInput() {
 }
 
 function updateComposerModeButtons() {
+  const owned = typeof isComposerInputOwned === "function" ? isComposerInputOwned() : true;
   const runActive = isRunActive();
   const abortAvailable = isAbortAvailable();
   const abortHoldSnapshot = isAbortLongPressActive();
   const nextSignature = [
+    owned ? "owned" : "unowned",
     activeTabGeneration,
     runActive ? "run" : "idle",
     abortAvailable ? "abort" : "no-abort",
@@ -10643,7 +10675,7 @@ function updateComposerModeButtons() {
   for (const button of [elements.steerButton, elements.followUpButton]) {
     if (button.parentElement !== target) target.insertBefore(button, before);
     button.hidden = !runActive || focusedShell?.active === true;
-    button.disabled = !runActive;
+    button.disabled = !owned || !runActive;
   }
   const abortHoldActive = isAbortLongPressActive();
   if (!abortAvailable && !abortHoldActive) resetAbortLongPressAffordance();
@@ -11406,9 +11438,81 @@ function serverStartSlashCommandText() {
   return `/webui-start${currentPortArg()}`;
 }
 
+function sanitizeInitialStartupFailureMessage(error) {
+  const raw = String(error?.message || error || "").replace(/\s+/g, " ").trim();
+  const statusCode = Number(error?.statusCode);
+  const hasSensitive = /(?:https?:\/\/|file:\/\/|[A-Za-z]:[\\/]|(?:^|\s)[/~.]?[^\s]*[\\/][^\s]*|token|password|credential|authorization|cookie)/i.test(raw);
+  if (!raw || hasSensitive) {
+    return Number.isInteger(statusCode) && statusCode >= 400
+      ? `HTTP ${statusCode}`
+      : "the thread catalog could not be loaded";
+  }
+  return raw.slice(0, 160);
+}
+
 function renderServerOfflinePanel() {
-  if (elements.serverOfflineCommand) elements.serverOfflineCommand.textContent = serverStartCommandText();
-  if (elements.serverOfflineSlashCommand) elements.serverOfflineSlashCommand.textContent = serverStartSlashCommandText();
+  const startupFailureMode = !backendOffline && !initialTabsLoadSucceeded && Boolean(initialStartupFailure);
+  if (elements.serverOfflineKicker) {
+    elements.serverOfflineKicker.textContent = startupFailureMode ? "Startup failed" : "Backend unavailable";
+  }
+  if (elements.serverOfflineTitle) {
+    elements.serverOfflineTitle.textContent = startupFailureMode ? "Could not load threads" : "Pi Web UI server is offline";
+  }
+  if (elements.serverOfflineMessage) {
+    elements.serverOfflineMessage.textContent = startupFailureMode
+      ? `Pi Web UI could not load your workspace threads (${initialStartupFailure.message}). Input stays paused until threads finish loading.`
+      : "Run this on the machine that hosts Pi Web UI, then retry the connection.";
+  }
+  if (elements.serverOfflineCommand) {
+    elements.serverOfflineCommand.hidden = startupFailureMode;
+    elements.serverOfflineCommand.textContent = serverStartCommandText();
+  }
+  if (elements.copyServerCommandButton) {
+    elements.copyServerCommandButton.hidden = startupFailureMode;
+  }
+  if (elements.serverOfflineNote) {
+    elements.serverOfflineNote.hidden = startupFailureMode;
+  }
+  if (elements.serverOfflineSlashCommand) {
+    elements.serverOfflineSlashCommand.textContent = serverStartSlashCommandText();
+  }
+  const retryButton = elements.retryServerConnectionButton;
+  if (retryButton) {
+    if (retryButton.classList) retryButton.classList.toggle("primary", startupFailureMode);
+    if (!retryButton.disabled) {
+      retryButton.textContent = startupFailureMode ? "Retry loading" : "Retry connection";
+    }
+  }
+}
+
+function syncServerOfflinePanelVisibility() {
+  const showPanel = !serverRestartInProgress && (backendOffline || (!initialTabsLoadSucceeded && Boolean(initialStartupFailure)));
+  if (typeof document !== "undefined" && document.body?.classList) {
+    document.body.classList.toggle("server-offline", showPanel);
+  }
+  if (elements.serverOfflinePanel) {
+    elements.serverOfflinePanel.hidden = !showPanel;
+    if (elements.serverOfflinePanel.dataset) {
+      elements.serverOfflinePanel.dataset.mode = backendOffline
+        ? "offline"
+        : (!initialTabsLoadSucceeded && initialStartupFailure ? "startup-failure" : "");
+    }
+  }
+  renderServerOfflinePanel();
+}
+
+function setInitialStartupFailure(error) {
+  if (!error || initialTabsLoadSucceeded) {
+    if (!initialStartupFailure) return;
+    initialStartupFailure = null;
+    if (elements.retryServerConnectionButton) elements.retryServerConnectionButton.disabled = false;
+  } else {
+    initialStartupFailure = {
+      message: sanitizeInitialStartupFailureMessage(error),
+      statusCode: Number.isInteger(Number(error?.statusCode)) ? Number(error.statusCode) : null,
+    };
+  }
+  syncServerOfflinePanelVisibility();
 }
 
 function setServerRestartOverlay(active, message = "Waiting for the server to come back…", { phase = "restarting" } = {}) {
@@ -11423,7 +11527,7 @@ function setServerRestartOverlay(active, message = "Waiting for the server to co
   if (elements.serverRestartTitle) elements.serverRestartTitle.textContent = updating ? "Applying exact update" : "Restarting Pi Web UI server";
   if (elements.serverRestartMessage) elements.serverRestartMessage.textContent = message;
   if (serverRestartInProgress) hideUpdateNotification();
-  if (serverRestartInProgress && elements.serverOfflinePanel) elements.serverOfflinePanel.hidden = true;
+  syncServerOfflinePanelVisibility();
 }
 
 function setBackendOffline(offline, error) {
@@ -11435,10 +11539,7 @@ function setBackendOffline(offline, error) {
   mobileConnectionState = backendOffline ? "offline" : mobileConnectionState === "reconnecting" ? "reconnecting" : "online";
   mobileConnectionLabel = backendOffline ? "Paused/offline" : mobileConnectionState === "reconnecting" ? "Reconnecting" : "Online";
   recordMobileDiagnostic(backendOffline ? "backend offline" : "backend online", error?.message || "");
-  const showOfflinePanel = backendOffline && !serverRestartInProgress;
-  document.body.classList.toggle("server-offline", showOfflinePanel);
-  if (elements.serverOfflinePanel) elements.serverOfflinePanel.hidden = !showOfflinePanel;
-  renderServerOfflinePanel();
+  syncServerOfflinePanelVisibility();
   if (backendOffline) {
     hideUpdateNotification();
     if (!serverRestartInProgress && !backendOfflineNoticeShown) {
@@ -11876,6 +11977,7 @@ async function retryServerConnection() {
     button.disabled = true;
     button.textContent = "Retrying…";
   }
+  let healthReady = false;
   try {
     const health = await api("/api/health", { scoped: false });
     if (health?.bootIdentity) {
@@ -11887,15 +11989,17 @@ async function retryServerConnection() {
     }
     recordBrowserOnlineObservation();
     if (backendOffline) setBackendOffline(false);
+    healthReady = true;
   } catch (error) {
     if (isStaleBrowserHealthFailure(probeToken)) return;
     setBackendOffline(true, error);
     addEvent("Pi Web UI server is still offline", "warn");
     return;
   } finally {
-    if (button && retrySerial === retryServerConnectionSerial) {
+    if (!healthReady && button && retrySerial === retryServerConnectionSerial) {
       button.disabled = false;
-      button.textContent = "Retry connection";
+      if (typeof renderServerOfflinePanel === "function") renderServerOfflinePanel();
+      else button.textContent = "Retry connection";
     }
   }
 
@@ -11903,6 +12007,12 @@ async function retryServerConnection() {
     await initializeTabs();
   } catch (error) {
     addEvent(error.message || String(error), "error");
+  } finally {
+    if (button && retrySerial === retryServerConnectionSerial) {
+      button.disabled = false;
+      if (typeof renderServerOfflinePanel === "function") renderServerOfflinePanel();
+      else button.textContent = "Retry connection";
+    }
   }
 }
 
@@ -12891,6 +13001,9 @@ function clearAttachments(tabId = activeTabId) {
 function addAttachmentFiles(fileList, source = "picker") {
   const files = Array.from(fileList || []).filter(Boolean);
   if (!files.length) return { added: 0, skipped: [] };
+  if (!isComposerInputOwned()) {
+    return { added: 0, skipped: ["Workspace threads are still loading."] };
+  }
   if (!activeTabId) {
     const message = "Start a conversation before adding attachments. You can paste text directly into the composer.";
     addEvent(message, "warn");
@@ -13083,6 +13196,10 @@ function clipboardFiles(dataTransfer) {
 }
 
 function handleAttachmentPaste(event) {
+  if (!isComposerInputOwned()) {
+    event.preventDefault();
+    return;
+  }
   const files = clipboardFiles(event.clipboardData);
   if (files.length) {
     event.preventDefault();
@@ -13102,6 +13219,10 @@ function isFileDrag(event) {
 function handleComposerDragOver(event) {
   if (event.target?.closest?.("#followUpQueueOverlay") || !isFileDrag(event)) return;
   event.preventDefault();
+  if (!isComposerInputOwned()) {
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+    return;
+  }
   elements.composer.classList.add("drag-over");
 }
 
@@ -13114,6 +13235,7 @@ function handleComposerDrop(event) {
   if (event.target?.closest?.("#followUpQueueOverlay") || !isFileDrag(event)) return;
   event.preventDefault();
   elements.composer.classList.remove("drag-over");
+  if (!isComposerInputOwned()) return;
   addAttachmentFiles(event.dataTransfer?.files, "drop");
 }
 
@@ -19720,8 +19842,12 @@ function saveActiveDraft() {
 
 function restoreActiveDraft() {
   resetPromptHistoryNavigation();
-  elements.promptInput.value = activeTabId ? composerStore.getDraft(activeTabId) || "" : draftConversations.get(draftConversations.activeId)?.text || "";
+  const nextValue = activeTabId ? composerStore.getDraft(activeTabId) || "" : draftConversations.get(draftConversations.activeId)?.text || "";
+  if (elements.promptInput.value !== nextValue) {
+    elements.promptInput.value = nextValue;
+  }
   syncPromptInputOwner();
+  if (typeof syncComposerInputOwnership === "function") syncComposerInputOwnership();
   resizePromptInput();
   renderCommandSuggestions();
   renderAttachmentTray();
@@ -19729,7 +19855,7 @@ function restoreActiveDraft() {
 
 function focusPromptInput({ defer = false } = {}) {
   const focus = () => {
-    if (activeSubagentTerminalId || !elements.promptInput || elements.dialog.open || elements.issueWizardDialog?.open || elements.pathPickerDialog.open || elements.gitChangesDialog?.open || elements.commandPaletteDialog?.open || elements.editRetryDialog?.open || elements.nativeCommandDialog.open || elements.remoteQrDialog?.open || elements.appRunnerInfoDialog?.open || elements.gitFooterVisibilityDialog?.open || elements.statsOverlayDialog?.open || elements.promptListDialog?.open || elements.attachmentTextDialog?.open || elements.skillEditorDialog?.open || document.visibilityState === "hidden") return;
+    if ((typeof isComposerInputOwned === "function" && !isComposerInputOwned()) || activeSubagentTerminalId || !elements.promptInput || elements.promptInput.disabled || (elements.serverOfflinePanel && !elements.serverOfflinePanel.hidden) || elements.dialog.open || elements.issueWizardDialog?.open || elements.pathPickerDialog.open || elements.gitChangesDialog?.open || elements.commandPaletteDialog?.open || elements.editRetryDialog?.open || elements.nativeCommandDialog.open || elements.remoteQrDialog?.open || elements.appRunnerInfoDialog?.open || elements.gitFooterVisibilityDialog?.open || elements.statsOverlayDialog?.open || elements.promptListDialog?.open || elements.attachmentTextDialog?.open || elements.skillEditorDialog?.open || document.visibilityState === "hidden") return;
     try {
       citations.focus();
     } catch {
@@ -25509,6 +25635,8 @@ async function initializeTabs() {
     startupViewReady = true;
     renderTabs();
     restoreActiveDraft();
+    if (typeof syncComposerInputOwnership === "function") syncComposerInputOwnership();
+    if (typeof setInitialStartupFailure === "function") setInitialStartupFailure(null);
     reportDraftStorageError();
     if (!loadedTabs.length) {
       refreshSavedWorkspaces().catch((error) => {
@@ -25534,6 +25662,12 @@ async function initializeTabs() {
     }
     refreshSamplingParametersForTabContext(tabContext);
     await refreshThemeCatalog(tabContext).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
+  } catch (error) {
+    if (!startupSucceeded && !initialTabsLoadSucceeded) {
+      if (typeof setInitialStartupFailure === "function") setInitialStartupFailure(error);
+      if (typeof syncComposerInputOwnership === "function") syncComposerInputOwnership();
+    }
+    throw error;
   } finally {
     initializeTabsInProgressCount = Math.max(0, initializeTabsInProgressCount - 1);
     if (startupSucceeded && initializeTabsInProgressCount === 0 && pendingExternalBootReconcile && !serverRestartInProgress) {
@@ -45097,6 +45231,7 @@ function showComposerButtonTooltip(button) {
 }
 
 function sendPromptFromModeButton(kind, button) {
+  if (!isComposerInputOwned()) return;
   if (!hasComposerPayload()) {
     showComposerButtonTooltip(button);
     return;
@@ -45131,6 +45266,7 @@ async function sendBtwQuestion(question, { clearComposerDraft = false } = {}) {
 }
 
 async function sendBtwPromptFromButton() {
+  if (!isComposerInputOwned()) return;
   const question = String(elements.promptInput.value || "").trim();
   if (!question) {
     openBtwComposerWidget();
@@ -56076,6 +56212,7 @@ elements.chat.addEventListener("scroll", () => { if (feedbackTrigger) closeFeedb
 window.addEventListener("resize", () => { if (feedbackTrigger) closeFeedbackMenu(); });
 elements.composer.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (!isComposerInputOwned()) return;
   sendPrompt("prompt");
 });
 elements.mobileFailedSendRetryButton?.addEventListener("click", retryMobileFailedSend);
@@ -58183,6 +58320,7 @@ elements.pathPickerDialog.addEventListener("close", () => {
 
 if (elements.attachButton && elements.attachmentInput) {
   elements.attachButton.addEventListener("click", (event) => {
+    if (!isComposerInputOwned()) return;
     if (isMobileShellV2Active()) {
       event.preventDefault();
       mobileOpenSurface("actionSheet", "context");
@@ -58191,6 +58329,12 @@ if (elements.attachButton && elements.attachmentInput) {
     elements.attachmentInput.click();
   });
   elements.attachmentInput.addEventListener("change", () => {
+    if (!isComposerInputOwned()) {
+      elements.attachmentInput.value = "";
+      elements.attachmentInput.removeAttribute("capture");
+      delete elements.attachmentInput.dataset.mobileAttachmentSource;
+      return;
+    }
     const source = elements.attachmentInput.dataset.mobileAttachmentSource || "picker";
     addAttachmentFiles(elements.attachmentInput.files, source);
     elements.attachmentInput.value = "";
@@ -58214,12 +58358,13 @@ elements.composer.addEventListener("drop", handleComposerDrop);
 window.addEventListener("dragover", (event) => {
   if (event.defaultPrevented || !isFileDrag(event)) return;
   event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+  if (event.dataTransfer) event.dataTransfer.dropEffect = isComposerInputOwned() ? "copy" : "none";
 });
 window.addEventListener("drop", (event) => {
   if (event.defaultPrevented || !isFileDrag(event)) return;
   event.preventDefault();
   elements.composer.classList.remove("drag-over");
+  if (!isComposerInputOwned()) return;
   addAttachmentFiles(event.dataTransfer?.files, "drop");
 });
 
@@ -58256,6 +58401,7 @@ function shouldAcceptSuggestionFromEnter(event) {
 }
 
 elements.promptInput.addEventListener("keydown", (event) => {
+  if (!isComposerInputOwned()) return;
   if (event.defaultPrevented || insertNumpadDecimal(event)) return;
   if (shouldAcceptSuggestionFromEnter(event)) {
     event.preventDefault();
@@ -58303,6 +58449,7 @@ elements.promptInput.addEventListener("keydown", (event) => {
 let lastPromptSuggestionSignature = "";
 
 elements.promptInput.addEventListener("input", () => {
+  if (!isComposerInputOwned()) return;
   if (activeTabId) {
     clearLegacyHydratedComposerDraft(activeTabId);
     composerStore.setDraft(activeTabId, elements.promptInput.value);
@@ -58361,6 +58508,7 @@ installMiddleButtonDragScroll({
   },
 });
 initializeIssueWizard();
+syncComposerInputOwnership();
 resizePromptInput();
 clearRemovedSidePanelSectionHeightState();
 restoreDurableUiLayoutPendingJournal();

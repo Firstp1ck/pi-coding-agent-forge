@@ -30,6 +30,13 @@ const extracted = [
   "isSessionEventStreamOpen",
   "isHistoryVersionWatcherWanted",
   "syncTabPolling",
+  "isComposerInputOwned",
+  "syncComposerInputOwnership",
+  "sanitizeInitialStartupFailureMessage",
+  "renderServerOfflinePanel",
+  "syncServerOfflinePanelVisibility",
+  "setInitialStartupFailure",
+  "setBackendOffline",
   "retryServerConnection",
   "initialTabId",
   "isSidebarOrganizationShared",
@@ -173,7 +180,27 @@ function createHarness(t, {
     clearTimeout: clock.clearTimeout,
     performance: { now: () => clock.now },
     navigator: { onLine: true },
-    document: { visibilityState: initialVisible ? "visible" : "hidden" },
+    document: {
+      visibilityState: initialVisible ? "visible" : "hidden",
+      body: {
+        classList: (() => {
+          const set = new Set();
+          return {
+            add: (name) => set.add(name),
+            remove: (name) => set.delete(name),
+            contains: (name) => set.has(name),
+            toggle: (name, force) => {
+              if (force === undefined) {
+                if (set.has(name)) { set.delete(name); return false; }
+                set.add(name); return true;
+              }
+              if (force) { set.add(name); return true; }
+              set.delete(name); return false;
+            },
+          };
+        })(),
+      },
+    },
     createAttentionScheduler,
     createHistoryVersionWatcher,
     createSessionEventStream,
@@ -232,7 +259,9 @@ let retryServerConnectionSerial = 0;
 let webuiVersionRefreshBootSeq = 0;
 let serverRestartInProgress = false;
 let backendOffline = false;
+let backendOfflineNoticeShown = false;
 let initialTabsLoadSucceeded = false;
+let initialStartupFailure = null;
 let initialStartupCatalogPromise = null;
 let activeStartupTabsRequest = null;
 let initializeTabsInProgressCount = 0;
@@ -286,8 +315,50 @@ let lastReportedSidebarOrgErrorKey = "";
 const sidebarOrgDriftState = { inFlight: false, pending: null, noProgressKey: "", noProgressCount: 0, waitingForStartup: false };
 let lastSidebarOrgDriftRefreshAt = 0;
 const reloadView = __reloadView;
-const elements = { retryServerConnectionButton: { disabled: false, textContent: "Retry connection" } };
+function makeClassList() {
+  const set = new Set();
+  return {
+    add: (name) => set.add(name),
+    remove: (name) => set.delete(name),
+    contains: (name) => set.has(name),
+    toggle: (name, force) => {
+      if (force === undefined) {
+        if (set.has(name)) { set.delete(name); return false; }
+        set.add(name); return true;
+      }
+      if (force) { set.add(name); return true; }
+      set.delete(name); return false;
+    },
+  };
+}
+const elements = {
+  composer: { dataset: {} },
+  promptInput: { disabled: true, value: "" },
+  citationEditor: {
+    contentEditable: "false",
+    attrs: { "aria-disabled": "true" },
+    setAttribute(name, val) { this.attrs[name] = String(val); },
+    removeAttribute(name) { delete this.attrs[name]; },
+  },
+  attachButton: { disabled: true },
+  attachmentInput: { disabled: true },
+  sendButton: { disabled: true },
+  btwButton: { disabled: true },
+  serverOfflinePanel: { hidden: true, dataset: {} },
+  serverOfflineKicker: { textContent: "Backend unavailable" },
+  serverOfflineTitle: { textContent: "Pi Web UI server is offline" },
+  serverOfflineMessage: { textContent: "" },
+  serverOfflineCommand: { hidden: false, textContent: "pi-webui" },
+  copyServerCommandButton: { hidden: false },
+  serverOfflineNote: { hidden: false },
+  serverOfflineSlashCommand: { textContent: "/webui-start" },
+  retryServerConnectionButton: { disabled: false, textContent: "Retry connection", classList: makeClassList() },
+};
 const noop = () => {};
+function serverStartCommandText() { return "pi-webui"; }
+function serverStartSlashCommandText() { return "/webui-start"; }
+function hideUpdateNotification() {}
+function refreshWebuiVersion() { return Promise.resolve(); }
 
 function registerTabScoped(value) { return value; }
 function delay(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
@@ -300,7 +371,6 @@ function sameSessionPath(a, b) { return a === b; }
 function tabsSnapshotSignature(list) { return JSON.stringify(list); }
 function tabsRenderSnapshotSignature(list) { return JSON.stringify(list); }
 function addEvent(message, level = "info") { eventsLog.push({ level, message }); }
-function setBackendOffline(offline) { backendOffline = !!offline; }
 function resetServerActionControls() { serverActionResets.push(serverBootIdentity); }
 function setServerActionStatus() {}
 function setMobileTabsExpanded() {}
@@ -957,4 +1027,119 @@ test("prefetchInactiveTabCommandCatalogs defers until critical startup, drains i
     ["t2", "t3", "t8"],
     "skips active, removed, stopped, and already-fetched tabs and does not loop on failures",
   );
+});
+
+test("startup input ownership locks composer through initial 500 failure even when unrelated requests succeed, scrubs private paths, and unlocks on Retry without disabling later reconnects", async (t) => {
+  const h = createHarness(t, { urlTabId: "t2" });
+
+  // Before initial load completes, composer is unowned and locked.
+  assert.equal(h.run("isComposerInputOwned()"), false);
+  assert.equal(h.run("elements.promptInput.disabled"), true);
+  assert.equal(h.run("elements.attachButton.disabled"), true);
+  assert.equal(h.run("elements.attachmentInput.disabled"), true);
+  assert.equal(h.run("elements.sendButton.disabled"), true);
+
+  let failTabs = true;
+  h.server.tabsHandler = async () => {
+    if (failTabs) {
+      const err = new Error("Failed reading /home/user/.pi/secret/sessions.jsonl");
+      err.statusCode = 500;
+      throw err;
+    }
+    return {
+      data: {
+        tabs: h.server.tabs.map((tab) => ({ ...tab })),
+        historyBoot: h.server.historyBoot,
+        historyVersion: h.server.historyVersion,
+        organization: { ...h.server.organization },
+      },
+    };
+  };
+
+  h.run("startStartupTabsCatalog()");
+  await assert.rejects(() => h.run("initializeTabs()"), /Failed reading/);
+
+  // Unrelated healthy API calls invoke setBackendOffline(false); startup failure MUST stay visible.
+  h.run("setBackendOffline(false)");
+  assert.equal(h.run("initialTabsLoadSucceeded"), false);
+  assert.equal(h.run("isComposerInputOwned()"), false);
+  assert.equal(h.run("elements.promptInput.disabled"), true);
+  assert.equal(h.run("elements.attachButton.disabled"), true);
+  assert.equal(h.run("elements.attachmentInput.disabled"), true);
+  assert.equal(h.run("elements.sendButton.disabled"), true);
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), false);
+  assert.equal(h.run("elements.serverOfflinePanel.dataset.mode"), "startup-failure");
+  assert.equal(h.run("elements.serverOfflineTitle.textContent"), "Could not load threads");
+  assert.equal(h.run("elements.serverOfflineCommand.hidden"), true);
+  assert.equal(h.run("elements.copyServerCommandButton.hidden"), true);
+  assert.equal(h.run("elements.serverOfflineNote.hidden"), true);
+  assert.equal(h.run("elements.retryServerConnectionButton.textContent"), "Retry loading");
+  assert.equal(h.run("elements.retryServerConnectionButton.disabled"), false);
+  assert.doesNotMatch(h.run("elements.serverOfflineMessage.textContent"), /\/home\/user/, "private paths must not leak into startup error UI");
+  assert.match(h.run("elements.serverOfflineMessage.textContent"), /HTTP 500/);
+
+  // Clicking Retry while /api/tabs still fails keeps startup-failure panel visible and composer locked.
+  await h.run("retryServerConnection()");
+  await flushMicrotasks();
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), false);
+  assert.equal(h.run("elements.serverOfflinePanel.dataset.mode"), "startup-failure");
+  assert.equal(h.run("elements.retryServerConnectionButton.disabled"), false);
+  assert.equal(h.run("elements.retryServerConnectionButton.textContent"), "Retry loading");
+  assert.equal(h.run("elements.promptInput.disabled"), true);
+
+  // When /api/tabs recovers, Retry hides panel, honors ?tab=t2, and unlocks composer controls.
+  failTabs = false;
+  await h.run("retryServerConnection()");
+  await flushMicrotasks();
+  assert.equal(h.run("initialTabsLoadSucceeded"), true);
+  assert.equal(h.run("startupViewReady"), true);
+  assert.equal(h.run("activeTabId"), "t2");
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), true);
+  assert.equal(h.run("isComposerInputOwned()"), true);
+  assert.equal(h.run("elements.promptInput.disabled"), false);
+  assert.equal(h.run("elements.attachButton.disabled"), false);
+  assert.equal(h.run("elements.attachmentInput.disabled"), false);
+  assert.equal(h.run("elements.sendButton.disabled"), false);
+  assert.equal(h.run("elements.citationEditor.contentEditable"), "plaintext-only");
+
+  // Later offline outage + Retry after successful initialization must preserve composer ownership
+  // and display normal offline recovery copy ("Retry connection").
+  h.run("elements.promptInput.value = 'active user edit'");
+  h.run("setBackendOffline(true, new Error('connection reset'))");
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), false);
+  assert.equal(h.run("elements.serverOfflinePanel.dataset.mode"), "offline");
+  assert.equal(h.run("elements.serverOfflineTitle.textContent"), "Pi Web UI server is offline");
+  assert.equal(h.run("elements.retryServerConnectionButton.textContent"), "Retry connection");
+  assert.equal(h.run("isComposerInputOwned()"), true);
+  assert.equal(h.run("elements.promptInput.disabled"), false);
+  assert.equal(h.run("elements.promptInput.value"), "active user edit");
+
+  await h.run("retryServerConnection()");
+  await flushMicrotasks();
+  assert.equal(h.run("elements.serverOfflinePanel.hidden"), true);
+  assert.equal(h.run("elements.promptInput.disabled"), false);
+  assert.equal(h.run("elements.promptInput.value"), "active user edit");
+});
+
+test("zero-tab legacy startup unlocks composer only after legitimate blank draft selection on initial load", async (t) => {
+  const h = createHarness(t, { withSync: false });
+  h.server.tabs = [];
+  h.server.organization = null;
+
+  assert.equal(h.run("isComposerInputOwned()"), false);
+  assert.equal(h.run("draftConversations.getBlankCount()"), 0);
+
+  h.run("startStartupTabsCatalog()");
+  await h.run("initializeTabs()");
+  await flushMicrotasks();
+
+  assert.equal(h.run("initialTabsLoadSucceeded"), true);
+  assert.equal(h.run("startupViewReady"), true);
+  assert.equal(h.run("activeTabId"), null);
+  assert.equal(h.run("draftConversations.getBlankCount()"), 1);
+  assert.equal(h.run("isComposerInputOwned()"), true);
+  assert.equal(h.run("elements.promptInput.disabled"), false);
+  assert.equal(h.run("elements.attachButton.disabled"), false);
+  assert.equal(h.run("elements.attachmentInput.disabled"), false);
+  assert.equal(h.run("elements.sendButton.disabled"), false);
 });

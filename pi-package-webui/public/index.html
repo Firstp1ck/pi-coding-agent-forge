@@ -108,15 +108,15 @@
 
     <section id="serverOfflinePanel" class="server-offline-panel" aria-live="assertive" hidden>
       <div class="server-offline-card" role="status">
-        <span class="server-offline-kicker">Backend unavailable</span>
-        <h1>Pi Web UI server is offline</h1>
-        <p>Run this on the machine that hosts Pi Web UI, then retry the connection.</p>
+        <span id="serverOfflineKicker" class="server-offline-kicker">Backend unavailable</span>
+        <h1 id="serverOfflineTitle">Pi Web UI server is offline</h1>
+        <p id="serverOfflineMessage">Run this on the machine that hosts Pi Web UI, then retry the connection.</p>
         <code id="serverOfflineCommand" class="server-offline-command">pi-webui</code>
         <div class="server-offline-actions">
           <button id="copyServerCommandButton" class="primary" type="button">Copy start command</button>
           <button id="retryServerConnectionButton" type="button">Retry connection</button>
         </div>
-        <p class="server-offline-note muted">From an existing Pi terminal you can also run <code id="serverOfflineSlashCommand">/webui-start</code>.</p>
+        <p id="serverOfflineNote" class="server-offline-note muted">From an existing Pi terminal you can also run <code id="serverOfflineSlashCommand">/webui-start</code>.</p>
       </div>
     </section>
 
@@ -416,8 +416,8 @@
                 <span class="composer-busy-mode-menu-description">Guide the active run immediately.</span>
               </button>
             </div>
-            <div id="citationEditor" contenteditable="plaintext-only" role="textbox" aria-label="Prompt with citations" aria-multiline="true" hidden></div>
-            <textarea id="promptInput" rows="1" enterkeyhint="enter" placeholder="Ask Pi…" role="combobox" aria-autocomplete="list" aria-controls="commandSuggest" aria-expanded="false" autofocus></textarea>
+            <div id="citationEditor" contenteditable="false" role="textbox" aria-label="Prompt with citations" aria-multiline="true" aria-disabled="true" hidden></div>
+            <textarea id="promptInput" rows="1" enterkeyhint="enter" placeholder="Ask Pi…" role="combobox" aria-autocomplete="list" aria-controls="commandSuggest" aria-expanded="false" autofocus disabled></textarea>
             <button id="followUpQueueTrigger" class="follow-up-queue-trigger" type="button" aria-controls="followUpQueueOverlay" aria-expanded="false" hidden>
               <span>Queue</span><span id="followUpQueueTriggerCount" class="follow-up-queue-trigger-count">0</span>
             </button>
@@ -429,8 +429,9 @@
               title="Attach files"
               aria-label="Attach images, videos, documents, audio, or other files"
               data-tooltip="Attach files:&#10;• Click to choose images, videos, audio, PDFs, docs, text/code, or other files.&#10;• Paste images/docs from the clipboard.&#10;• Drag and drop files onto the composer."
+              disabled
             ><svg class="composer-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.82l8.48-8.49" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <input id="attachmentInput" class="attachment-input" type="file" multiple accept="image/*,video/*,audio/*,text/*,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/json,application/xml,.md,.markdown,.csv,.ts,.tsx,.js,.jsx,.mjs,.cjs,.py,.rs,.go,.java,.c,.cpp,.h,.hpp,.sh,.bash,.zsh,.fish,.yaml,.yml,.toml,.ini,.log" />
+            <input id="attachmentInput" class="attachment-input" type="file" multiple disabled accept="image/*,video/*,audio/*,text/*,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/json,application/xml,.md,.markdown,.csv,.ts,.tsx,.js,.jsx,.mjs,.cjs,.py,.rs,.go,.java,.c,.cpp,.h,.hpp,.sh,.bash,.zsh,.fish,.yaml,.yml,.toml,.ini,.log" />
           </div>
           <section id="followUpQueueOverlay" class="follow-up-queue-overlay" aria-label="Queued follow-ups" hidden>
             <header class="follow-up-queue-overlay-header">
@@ -657,6 +658,7 @@
               title="Type your message first, then tap Steer to guide the active Pi run without sending a normal prompt. Use it for corrections or direction changes while Pi is working."
               aria-label="Steer: type your message first, then tap this button to guide the active Pi run."
               data-tooltip="Steer usage:&#10;1. Type your steering message in the textarea.&#10;2. Tap Steer to guide the active Pi run.&#10;Use for corrections or direction changes while Pi is working."
+              disabled
             >Steer</button>
             <button
               id="followUpButton"
@@ -667,6 +669,7 @@
               title="Type your message first, then tap Follow-up to send it as a follow-up instead of a normal prompt. Use it to add extra context or the next request."
               aria-label="Follow-up: type your message first, then tap this button to send it as a follow-up."
               data-tooltip="Follow-up usage:&#10;1. Type your message in the textarea.&#10;2. Tap Follow-up to send it as a follow-up.&#10;Use for extra context or the next request."
+              disabled
             >Follow-up</button>
             <div id="conversationVoiceMenu" class="composer-publish-menu composer-conversation-voice-menu" data-composer-action-id="conversation-voice" data-composer-action-span="1" hidden>
               <button id="conversationVoiceButton" class="composer-publish-button composer-conversation-voice-button" type="button" title="Switch the spoken Piper voice. Voices marked with a size are downloaded when selected; progress shows on the voice chip." aria-label="Conversation voice" aria-haspopup="menu" aria-expanded="false" aria-controls="conversationVoiceMenuPanel"><span id="conversationVoiceButtonLabel">Voice</span></button>
@@ -685,8 +688,9 @@
               aria-label="Ask the current composer text as a /btw side question"
               data-tooltip="/btw side question:&#10;Type a question, then tap /btw to ask without adding it to the main conversation."
               hidden
+              disabled
             ><svg class="composer-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.5 6.5h10.75a2.25 2.25 0 0 1 2.25 2.25v4.5a2.25 2.25 0 0 1-2.25 2.25h-4.4L8 18.25V15.5H5.5a2.25 2.25 0 0 1-2.25-2.25v-4.5A2.25 2.25 0 0 1 5.5 6.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="m15.75 5.25 1.1-2.1 1.1 2.1 2.3 1.1-2.3 1.1-1.1 2.1-1.1-2.1-2.3-1.1 2.3-1.1Z" fill="currentColor"/><path d="M7.25 10.25h5.8M7.25 12.75h4.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
-            <button id="sendButton" type="submit" class="primary" title="Send prompt — Shift+F10 opens visibility options" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown ContextMenu Shift+F10" data-composer-action-id="send" data-composer-action-span="2">Send</button>
+            <button id="sendButton" type="submit" class="primary" title="Send prompt — Shift+F10 opens visibility options" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown ContextMenu Shift+F10" data-composer-action-id="send" data-composer-action-span="2" disabled>Send</button>
             <div id="composerActionGridGuide" class="composer-action-grid-guide" aria-hidden="true" hidden></div>
           </div>
           <p id="composerActionOrderStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
