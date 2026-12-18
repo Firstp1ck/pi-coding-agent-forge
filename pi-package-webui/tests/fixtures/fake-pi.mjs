@@ -15,7 +15,7 @@
 //   assistant turns are appended to a dynamic transcript returned by
 //   get_messages AFTER the three baseline messages, and get_state reports
 //   isStreaming=true while a scripted flow runs.
-// - FAKE_PI_STATS_PROMPT_CONTEXT=1: advertise /stats-webui and publish deterministic
+// - FAKE_PI_STATS_PROMPT_CONTEXT=1: advertise /calibrate and /stats-webui, then publish deterministic
 //   structured or malformed-subsection Prompt/context dashboard payloads.
 // - FAKE_PI_TRANSCRIPT_JSON=<JSON array>: replace only the three baseline get_messages
 //   records with an isolated transcript fixture; dynamic/scripted messages still append.
@@ -1733,7 +1733,10 @@ rl.on("line", (line) => {
               { name: "git-branch-name", source: "extension", description: "Generate branch names" },
               { name: "pr", source: "extension", description: "Generate PR text" },
             ] : []),
-            ...(statsPromptContextEnabled ? [{ name: "stats-webui", source: "extension", description: "Publish fixture stats dashboard" }] : []),
+            ...(statsPromptContextEnabled ? [
+              { name: "stats-webui", source: "extension", description: "Publish fixture stats dashboard" },
+              { name: "calibrate", source: "extension", description: "Calibrate fixture stats" },
+            ] : []),
           ],
         },
       });

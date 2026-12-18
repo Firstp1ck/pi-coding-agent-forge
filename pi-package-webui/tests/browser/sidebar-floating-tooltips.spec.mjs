@@ -10,7 +10,7 @@ for (const height of [500, 900]) {
     await page.goto(ownership.baseURL);
     await expect(page.locator('#chat')).toContainText('fake answer');
     const tooltip = page.locator('#footerFloatingTooltip');
-    for (const selector of ['#workspaceSaveButton', '#commandPaletteButton', '#workspaceDashboardToggleButton', '.terminal-settings-button']) {
+    for (const selector of ['#workspaceMenuButton', '#commandPaletteButton', '#workspaceDashboardToggleButton', '.terminal-settings-button']) {
       const button = page.locator(selector);
       await button.hover();
       await expect(tooltip).toBeVisible();
@@ -26,12 +26,12 @@ for (const height of [500, 900]) {
     }
     await page.mouse.move(900, 100);
     await page.keyboard.press('Tab');
-    await page.locator('#workspaceSaveButton').focus();
+    await page.locator('#workspaceMenuButton').focus();
     await expect(tooltip).toBeVisible();
     await expect(tooltip).toHaveCSS('opacity', '1');
     await page.screenshot({ path: info.outputPath('sidebar-tooltip.png') });
     await page.keyboard.press('Escape');
     await expect(tooltip).toBeHidden();
-    await expect(page.locator('#workspaceSaveButton')).toBeFocused();
+    await expect(page.locator('#workspaceMenuButton')).toBeFocused();
   });
 }

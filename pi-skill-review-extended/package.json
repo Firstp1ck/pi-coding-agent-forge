@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-review-extended",
-  "version": "0.2.0",
-  "description": "Workflow-based GUI review by one separate agent, with repeated deviations, interruption recovery, save/resume checks and reproducible evidence.",
+  "version": "0.3.0",
+  "description": "Explore GUI workflows and recovery, verify and fix failures with a separate agent, then recheck with the original finder and a fresh reviewer.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-review-extended#readme",
   "repository": {

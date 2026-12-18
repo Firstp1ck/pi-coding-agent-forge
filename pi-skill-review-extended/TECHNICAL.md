@@ -20,16 +20,58 @@ You may limit the review by feature, role, viewport, platform or time.
 
 These are instructions, not a browser driver or command extension. Exact slash
 menus differ between clients. No particular test framework or runtime package
-is required. The review requires one separate GUI agent using the host's
-authorized delegation mechanism; it does not launch a council or parallel testers.
+is required. Each round uses one separate GUI reviewer. Repairs require a
+different agent and a way to resume the original reviewer.
 
 ## Workflow collection and execution
+
+A workflow takes at least two deliberate GUI actions toward one observable
+goal. Opening a list and scrolling to an older message counts. A single drag
+counts once, even if it generates many pointer events. Waiting for a response
+or inspecting a screenshot does not count as an action.
+
+Discovery spans short and long tasks, different input methods, alternate
+layouts, optional features and recovery paths. Ask for discovery alone to
+map routes from project evidence without exercising them. In a live review,
+the time budget determines which of those routes the reviewer repeats.
 
 Supply workflows you perform often or consider consequential: a goal, the usual
 starting point and actions, expected saved output, and where you might leave or
 return. Existing workflow catalogs, user guides and requirements can supply this
 context. Inferred workflows are labeled as assumptions. The report includes the
 collected catalog for reuse and identifies workflows excluded from this run.
+
+### Control placement
+
+The reviewer estimates how often each user group needs a control in context
+and explains the basis for that estimate. Frequent actions should be directly
+available where people work. Occasional actions can live in a relevant menu,
+and rarely changed preferences can stay in Settings. Urgent actions such as
+stopping a run should remain immediately accessible while the run is active.
+
+The report explains whether to keep the current location or suggests a
+specific alternative. The original reviewer checks placement again after a
+repair. An uncertain usage estimate alone does not establish a failure.
+
+### Shared workflow file
+
+The main agent reads the existing catalog before selecting workflows. You can
+specify a file, or use the project's existing convention. For a new catalog the
+default is `docs/gui-workflows.md` inside the app or package being reviewed.
+The same file travels with the project across checkouts and reviewers.
+
+The file has exactly three sections. **Workflows found** lists supported
+routes, including those awaiting a first test. **Workflows tested** gives each
+tested route one evaluation — `PASS`, `FAIL` or `FIXED`. A failure stays open
+until the original finder verifies the fix. **Potential workflows** lists
+plausible scenarios still needing confirmation.
+
+The main agent updates the same rows after each round and recheck. The report
+links the file and keeps the detailed history. Review-only runs and targets without
+write access get a proposed Markdown update in the report. You can explicitly
+request documentation without code changes.
+
+### Reviewer access
 
 The parent agent collects and prioritizes workflows, establishes the disposable
 test boundary and briefs one separate GUI agent. That same agent executes all
@@ -41,6 +83,31 @@ If delegation is unavailable or prohibited, or the child cannot access the GUI,
 execution is BLOCKED. Collection and safe preparation can still proceed. An
 explicit user request for parent-only execution overrides the default and is
 identified in the report; the agent does not silently make that substitution.
+
+## Fixes and fresh reviews
+
+A FAIL starts a focused repair in the authorized checkout. The main agent
+assigns a different agent to verify the problem independently before editing.
+The repair agent first records the actions to the point of failure. It looks
+for a shorter route that fits the app's design and architecture and preserves
+accessibility, user choices, confirmations and recovery.
+
+The original finder then reviews the change and repeats the affected journey.
+They count the actions again and assess which approach is easiest to use and
+why. The report separates clicks, taps, scrolls, drags, text entries and
+keyboard actions. It compares totals for equivalent routes and lists retries
+or workarounds separately. A blocked attempt only gives a count to failure.
+When safe evidence is missing, the count stays unknown.
+
+The main agent starts a fresh GUI reviewer to look for more failures, even
+when every fix passed. It stops after a complete clean round or when a stated
+time, round or repair limit or a blocker prevents further work.
+
+Ask for **review only** to leave the code untouched and skip follow-up rounds.
+Missing edit access, an unavailable original finder or inconclusive verification
+leaves the failure open. The report keeps the initial result, each repair and
+its recheck separate. A missing fresh review leaves the result incomplete
+even when all known fixes passed.
 
 ## Test depth
 
@@ -84,8 +151,7 @@ verified. Shared/live writes, real notifications/payments and pre-existing data
 need authorization that covers the actual effects. Unsafe probes are blocked
 individually so safe exploration can continue.
 
-The review changes test data through the app but does not fix app code. It tracks
-its own fixture IDs and cleans up only those resources, reporting leftovers and
+Each agent tracks its own fixture IDs and cleans up only those resources, reporting leftovers and
 restoring temporary browser fault settings. It preserves user sessions and does
 not reset shared databases or services.
 

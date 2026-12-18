@@ -11,7 +11,7 @@ const [html, css, app, development] = await Promise.all([
   readFile(join(root, "DEVELOPMENT.md"), "utf8"),
 ]);
 assert.match(app, /const COMPONENT_UPDATE_TARGETS = \["all", "pi", "webui"\]/);
-assert.match(app, /createSidebarUpdateMenu\(\{ button: elements\.sidebarUpdateButton, onSelect: startComponentUpdate \}\)/);
+assert.match(app, /createSidebarUpdateMenu\(\{ button: elements\.sidebarUpdateButton, systemButton: elements\.systemUpdateButton, onSelect: startComponentUpdate \}\)/);
 assert.match(html, /id="sidebarUpdateButton"[^>]*aria-label="Updates"/);
 for (const target of ["pi", "webui"]) {
   assert.match(app, new RegExp(`startComponentUpdate\\("${target}"\\)`));

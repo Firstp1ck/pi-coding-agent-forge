@@ -8,6 +8,11 @@ const planFor = target => ({ requested: target, transactionId: `menu-${target}`,
   targets: [{ id: target, installedRoot: '/fixture/installed', command: { command: target === 'webui' ? 'npm' : 'pi',
     args: target === 'all' ? ['update', '--all'] : target === 'webui' ? ['update', '-g', '@firstpick/pi-package-webui'] : ['update'] } }], refusals: [] });
 
+async function openSystemSettings(page) {
+  await page.locator('.terminal-settings-button').click();
+  await page.locator('.settings-navigation-category').filter({ hasText: 'System' }).click();
+}
+
 async function setup(page, fixture, { layout = 'focused', canRunUpdate = true, error = '', applyGate = null, invalidPlan = false } = {}) {
   const requests = [], jobs = { all: null, pi: null, webui: null };
   const respond = (route, data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ ok: true, data }) });
@@ -32,13 +37,9 @@ async function setup(page, fixture, { layout = 'focused', canRunUpdate = true, e
   await page.addInitScript(layout => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: layout })), layout);
   await page.goto(fixture.baseURL);
   await expect(page.locator('#emptyStartTitle')).toBeVisible();
-  if (layout === 'focused') {
-    const gear = await page.locator('.terminal-settings-button').boundingBox();
-    const update = await page.locator('#sidebarUpdateButton').boundingBox();
-    expect(Math.abs(gear.y - update.y)).toBeLessThanOrEqual(1);
-    expect(update.x).toBeGreaterThan(gear.x);
-  }
-  await page.locator('#sidebarUpdateButton').click();
+  await expect(page.locator('#sidebarUpdateButton')).toBeHidden();
+  if (layout === 'focused') await openSystemSettings(page);
+  await page.locator('#systemUpdateButton').click();
   await expect(page.getByRole('menuitem').filter({ hasText: names.all })).toBeVisible();
   return { requests, jobs };
 }
@@ -96,7 +97,7 @@ test('Classic navigation retains the same update actions and keyboard dismissal'
   await page.screenshot({ path });
   await info.attach('Classic update actions', { path, contentType: 'image/png' });
   await page.keyboard.press('Escape');
-  await expect(page.locator('#sidebarUpdateButton')).toBeFocused();
+  await expect(page.locator('#systemUpdateButton')).toBeFocused();
   expect(requests).toEqual([]);
 });
 
@@ -105,7 +106,7 @@ for (const target of ['pi', 'all']) test(`${target} feedback replaces an older p
   jobs.webui = { transactionId: 'old-webui', plan: planFor('webui'), phase: 'partial',
     receipts: [{ id: 'webui', status: 'failed', stderr: 'old WebUI output' }] };
   await page.keyboard.press('Escape');
-  await page.locator('#sidebarUpdateButton').click();
+  await page.locator('#systemUpdateButton').click();
   await expect(page.locator('.sidebar-update-menu-status')).toContainText('Some commands completed; others failed.');
   await page.getByRole('menuitem').filter({ hasText: names[target] }).click();
   await page.locator('#sidebarUpdateButton').click();
@@ -276,7 +277,7 @@ test('read-only guidance requires failed command output', async ({ page, emptySt
   await expect(page.locator('.sidebar-update-progress-result')).not.toContainText('read-only');
 });
 
-test('completed update preserves elapsed duration and dismissal across page reload and hides update banner', async ({ page, emptyStartup }) => {
+test('completed update preserves elapsed duration and dismissal across page reload and hides update banner', async ({ page, emptyStartup }, info) => {
   const jobs = { all: null, pi: null, webui: null };
   let piUpdated = false;
   const respond = (route, data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ ok: true, data }) });
@@ -311,6 +312,10 @@ test('completed update preserves elapsed duration and dismissal across page relo
   await page.locator('#updateNotificationUpdateButton').click();
   await expect(page.locator('#updateNotification')).toBeHidden();
   await expect.poll(() => jobs.pi?.transactionId).toBe('menu-pi');
+  const card = page.locator('.sidebar-update-progress');
+  const indicator = page.locator('#sidebarUpdateButton');
+  await expect(card).toHaveAttribute('data-state', 'running');
+  const anchor = await indicator.boundingBox();
   const finishedAt = new Date(Date.parse(jobs.pi.progress.startedAt) + 15_000).toISOString();
   piUpdated = true;
   jobs.pi = {
@@ -323,6 +328,11 @@ test('completed update preserves elapsed duration and dismissal across page relo
   };
   await expect(page.locator('.sidebar-update-progress')).toHaveAttribute('data-state', 'success', { timeout: 10_000 });
   await expect(page.locator('.sidebar-update-progress-timing')).toHaveText('Elapsed 15s');
+  await expect(indicator).toBeHidden();
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  const details = await card.boundingBox();
+  expect(Math.abs(details.x - anchor.x)).toBeLessThan(2);
+  await page.screenshot({ path: info.outputPath('completed-details.png') });
   await page.reload();
   await expect(page.locator('.sidebar-update-progress')).toHaveAttribute('data-state', 'success', { timeout: 10_000 });
   await expect(page.locator('.sidebar-update-progress-timing')).toHaveText('Elapsed 15s');
@@ -331,14 +341,15 @@ test('completed update preserves elapsed duration and dismissal across page relo
   await expect(page.locator('.sidebar-update-progress')).toBeHidden();
   await page.reload();
   await expect(page.locator('#emptyStartTitle')).toBeVisible();
-  await page.locator('#sidebarUpdateButton').click();
+  await openSystemSettings(page);
+  await page.locator('#systemUpdateButton').click();
   await expect(page.locator('.sidebar-update-menu-status')).toContainText('Update commands completed');
   await page.keyboard.press('Escape');
   await expect(page.locator('.sidebar-update-progress')).toBeHidden();
   await expect(page.locator('#updateNotification')).toBeHidden();
 });
 
-test('sidebar update icon shows upgradable count and menu lists upgradable targets', async ({ page, emptyStartup }, info) => {
+for (const layout of ['focused', 'classic']) test(`sidebar update icon shows upgradable count and menu lists upgradable targets in ${layout}`, async ({ page, emptyStartup }, info) => {
   const status = {
     updateAvailable: true,
     canRunUpdate: true,
@@ -353,13 +364,19 @@ test('sidebar update icon shows upgradable count and menu lists upgradable targe
     contentType: 'application/json',
     body: JSON.stringify({ ok: true, data: status }),
   }));
-  await page.addInitScript(() => {
-    localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' }));
+  await page.addInitScript(layout => {
+    localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: layout }));
     localStorage.setItem('pi-webui-update-notification-dismissed', '1.10.0|0.12.0');
-  });
+  }, layout);
   await page.goto(emptyStartup.baseURL);
   const triggerBadge = page.locator('#sidebarUpdateButton .sidebar-update-trigger-badge');
   await expect(triggerBadge).toHaveText('2', { timeout: 10_000 });
+  if (layout === 'classic') {
+    await page.locator('#toggleSidePanelButton').click();
+    await expect(page.locator('#systemUpdateButton')).toBeHidden();
+  }
+  const fallback = page.locator(layout === 'classic' ? '#workspaceMenuButton' : '.terminal-settings-button');
+  const withBadge = await fallback.boundingBox();
   await page.locator('#sidebarUpdateButton').click();
   await expect(page.locator('.sidebar-update-menu-count')).toHaveText('2 available');
   await expect(page.locator('.sidebar-update-menu-choice[data-mode="all"] .sidebar-update-menu-badge')).toHaveText('2 updates');
@@ -383,4 +400,8 @@ test('sidebar update icon shows upgradable count and menu lists upgradable targe
   await page.locator('#sidebarUpdateButton').click();
   await expect(triggerBadge).toBeHidden();
   await expect(page.locator('.sidebar-update-menu-count')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#sidebarUpdateButton')).toBeHidden();
+  await expect(fallback).toBeFocused();
+  if (layout === 'focused') expect(await fallback.boundingBox()).toEqual(withBadge);
 });

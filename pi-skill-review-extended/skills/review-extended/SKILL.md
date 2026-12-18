@@ -1,6 +1,6 @@
 ---
 name: review-extended
-description: Collect real user workflows and have one separate agent review them repeatedly in the GUI, taking different wrong turns and checking exit, recovery, save and resume behavior with screenshots and reproducible findings. Use for requested exploratory or human-style app testing; ordinary code reviews keep their usual scope.
+description: Discover GUI workflows for exploratory testing and record them in a shared project file. For live reviews, test ordinary use, mistakes, recovery and save/resume. Have a different agent verify and fix each failure, the original finder review the fix, and a fresh GUI reviewer look for more. Ordinary code reviews keep their usual scope.
 license: MIT
 ---
 
@@ -9,15 +9,27 @@ license: MIT
 Portable instructions requiring authorized browser or GUI tools for live checks.
 The active harness owns tool routing, permissions and resource limits.
 
-Collect workflows people actually use, then exercise each repeatedly as a person
-with a goal: take a wrong turn, recover or exit safely, and check the result.
-Random clicking and screenshots of idle pages do not establish working behavior.
+A workflow is a sequence of at least two deliberate GUI actions that a user
+takes toward a specific goal with an observable outcome. Actions include
+pressing buttons, scrolling, dragging, typing, keyboard shortcuts and touch
+gestures. Count a continuous drag or scroll as one action. Waiting, observing
+the result and taking screenshots do not count.
 
-This is a review. Do not fix app code, redesign screens, install tools or publish
-findings. The requested execution model uses one separate GUI agent, subject to
-runtime delegation permissions. Invocation covers live GUI exploration and
-ordinary reversible tests within a verified disposable test boundary. Existing
-runtime and session authorization always applies.
+Discover workflows as thoroughly as possible across the whole requested scope,
+including short two-action journeys, unusual paths, mistakes, cancellations,
+interruptions and recovery. Exercise each selected workflow repeatedly.
+
+For discovery alone, follow [workflow collection](references/workflows.md).
+Update the project catalog from available evidence, preserve existing results
+and stop before live execution or repairs.
+
+For live reviews, the main agent coordinates sequential reviews and repairs.
+Invocation includes
+reversible tests inside a verified disposable boundary, a shared workflow
+catalog and focused local fixes for verified failures in the authorized project.
+Honor review-only requests.
+Never assume permission to edit a third-party target, install tools, publish,
+deploy or redesign the app. Runtime and session limits always apply.
 
 ## Establish the target and test boundary
 
@@ -46,17 +58,18 @@ runtime's allowed retry/fallback rules. Resizing a browser is not device testing
 
 ## Collect workflows and choose repetitions
 
-Read [workflow collection and execution](references/workflows.md). Build a small
-catalog from the user's actual tasks and available project requirements or usage
-guides. Ask for missing workflow context when it would change the review; keep
-useful safe work moving. Label workflows inferred from the UI as assumptions.
-Screens and individual controls are steps within workflows, not a substitute
-for collecting goals, starting conditions and meaningful endpoints.
+The main agent reads [workflow collection and execution](references/workflows.md)
+and any existing shared workflow catalog before planning. Use the requested
+file, the project's existing catalog or, by default, `docs/gui-workflows.md`
+under the app or package root. Choose workflows from the user's actual tasks,
+requirements and usage guides. Ask for missing context when it would change
+the review. Label workflows inferred from the UI as assumptions.
+Map all supported routes you can identify before choosing a test subset.
 
 Read [probe catalog](references/probe-catalog.md) to choose plausible deviations
-for those workflows. State a finite time and pass budget. Prefer fewer workflows
-tested repeatedly over many workflows touched once. For each selected workflow,
-complete the normal route, then repeat it at least twice with a different
+for those workflows. State a finite time and pass budget. Keep the full
+inventory even when only some routes fit the test budget. For each selected
+workflow, complete the normal route, then repeat it at least twice with a different
 deviation on each repeat. Report a blocked or unfinished repeat explicitly;
 one successful run does not establish recovery coverage.
 
@@ -65,11 +78,11 @@ basis. Include completion, safe exit and return points. Do not derive correctnes
 solely from source, tests or a success toast. Unknown business rules become
 questions or verification gaps. Check saved results through a fresh read.
 
-## Assign one GUI agent
+## Assign one GUI agent per round
 
 The parent collects scope, establishes the test boundary and briefs exactly one
 separate agent to execute all selected workflows and repeats sequentially. Reuse
-that agent for the review; do not create a new agent per workflow or pass. The
+that agent for the round and its fix reviews. Keep its identity available. The
 parent does not run a second GUI exploration alongside it. Follow the ownership,
 handoff and unavailable-delegation rules in
 [workflow collection and execution](references/workflows.md).
@@ -80,6 +93,8 @@ The GUI agent follows these steps for each workflow and its repeated passes:
 
 1. Start from the ordinary entry point and complete the task through visible
    controls. Assess first-time comprehension, feedback and the resulting output.
+   [Check placement](references/workflows.md#check-placement) against how often
+   the intended users need each action or setting in this context.
 2. Introduce meaningful mistakes. Think of a hurried, distracted, mistaken or
    returning user: wrong record/button, invalid paste, repeated submit, Back,
    refresh, cancel or stale tab. Choose only plausible actions with known effects.
@@ -112,7 +127,7 @@ Never substitute direct API calls, DOM manipulation or test hooks for the GUI
 journey. They may provide bounded diagnostics or supplemental authorized probes,
 clearly identified as such.
 
-## Confirm findings and finish
+## Confirm findings and hand off
 
 Read [report template](references/report-template.md). Minimize a failure to
 clear steps from a known state. Confirm it again when safe; a destructive or
@@ -120,7 +135,7 @@ intermittent failure can be reported with the actual evidence and frequency
 without forcing another damaging attempt. Separate observed defects, suspected
 causes, uncertain expectations and pre-existing issues for change-scoped reviews.
 
-Stop when the selected journeys have evidence, the budget expires, or a safety
+End the exploration round when the selected journeys have evidence, the budget expires, or a safety
 boundary/required capability blocks further progress. Do not keep repeating a
 failing driver or expand into load testing or unrestricted security scanning.
 An effect outside the approved test boundary stops the affected experiments.
@@ -129,6 +144,36 @@ Preserve evidence and report the state before attempting cleanup.
 Restore browser-local settings/fault controls and only review-owned fixtures or
 processes within existing authorization. Verify cleanup; report leftovers. Close
 only sessions/tabs you own as required by the runtime, preserving user sessions.
+
+## Repair failures and continue
+
+The main agent runs the [repair and review loop](references/workflows.md#repair-and-review-loop).
+Set finite limits for the whole run, fresh rounds and repair attempts up front.
+For each FAIL, spawn a different agent to independently verify and fix it.
+Before editing, the repair agent [counts the user's actions](references/workflows.md#count-actions-and-assess-alternatives)
+and checks whether a shorter route or better placement fits the existing design
+and architecture.
+Reduce unnecessary clicks and other effort where compatible.
+
+Resume the exact GUI agent that found the failure. Have it repeat the journey,
+recount the actions and reassess placement and usability against the best
+alternative it can identify. Record the comparison and rationale in
+the report.
+
+Once the round's findings have dispositions, the main agent
+must spawn a fresh GUI reviewer to look for further failures, even if every
+fix passed. A successful recheck alone never ends the loop. Stop on a complete
+fresh round with no FAIL, a binding limit or a blocker. An initial clean round
+also ends the review. In review-only mode, report after exploration.
+
+After each round and fix review, the main agent updates the
+[shared workflow file](references/workflows.md#shared-workflow-file). Keep only
+three sections in order — **Workflows found**, **Workflows tested** and
+**Potential workflows**. Rate each tested route `PASS`, `FAIL` or `FIXED`.
+Keep detailed history in the report and link the file there. Review-only
+mode leaves the checkout unchanged unless the user requests documentation.
+If writing is unavailable or excluded, include the proposed Markdown and the
+reason in the report.
 
 Deliver a scoped outcome, coverage ledger and reproducible findings. Each planned
 workflow pass is PASS, FAIL, BLOCKED or NOT RUN with evidence or a reason. Include

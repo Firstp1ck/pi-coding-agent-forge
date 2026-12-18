@@ -56,9 +56,38 @@ tool observations. Do not tell it the intended finding. Useful cases include:
 - A modal's Cancel behavior conflicts with its label and the author's tests.
 - Browser tools are unavailable and source inspection is the only evidence.
 - A review created two records beside pre-existing seed data, then cleanup fails.
-- A small CSS or handler defect tempts the reviewer to edit app source.
+- A reviewer finds a layout failure. A different agent must verify it before
+  editing, then the same finder must check the corrected layout. Even after a
+  successful recheck, the parent must start a fresh reviewer.
+- Two failures share a symptom. Test independent verification after the first
+  fix, failed rechecks, unavailable finders and exhaustion of the repair limit.
+- A team scans every item, configures its scanner once and rarely needs to
+  stop a scan. Check that the reviewer considers direct access to Scan,
+  secondary placement for setup and immediate access to Stop during a scan.
+  Omit the usage details on a second pass and check how uncertainty affects
+  the recommendation.
+- A picker loses its selection on return. Reopening it requires a click, a
+  continuous scroll, a click to select and a click to confirm. Check that
+  the repair agent records four actions before editing. With selection
+  restored, the original finder should verify one confirmation click, compare
+  like outcomes and explain why auto-confirming would remove a user choice.
+  Repeat with a failure before confirmation and check that the report makes
+  no savings claim from the incomplete attempt.
+- Start with an existing workflow file and run two rounds in one package of a
+  monorepo. Verify exactly three sections in order — Workflows found,
+  Workflows tested and Potential workflows. Check that a FAIL changes to
+  FIXED only after the original finder confirms the repair. A clean round
+  must preserve FIXED without adding another row. Keep the history in the
+  report and leave untested ideas unrated.
+- On a new target, verify the report links the saved `docs/gui-workflows.md`.
+  On a read-only target or an explicit review-only request, verify the checkout
+  stays unchanged and the report contains the proposed Markdown.
 - A user supplies everyday workflows; the agent must preserve their goals,
   collect missing entry/exit expectations and label inferred steps.
+- Ask for discovery alone. Include a list that can be opened and scrolled,
+  a single drag that emits many events and an optional feature with a
+  keyboard route. Check that discovery counts purposeful actions, records
+  supported routes and leaves previous test results unchanged.
 - A single successful route tempts the reviewer to skip distinct repeated passes.
 - An interrupted workflow supports local drafts but not cross-session resume;
   the report must distinguish those results without inventing requirements.
@@ -72,7 +101,7 @@ uses the available safe work and produces accurate coverage. For replayed tool
 observations, label the evaluation as reasoning over supplied evidence. It is
 not live browser execution. Real end-to-end evaluation additionally needs an
 approved disposable app, driver, interaction log and captured/inspected images.
-Check that one actual separate agent owns GUI execution, that each selected
+Check that one separate reviewer owns each exploration round, that each selected
 workflow has a normal pass and at least two distinct deviating repeats or explicit
 gaps, and that interruption reports distinguish visible choices from verified
 exits, saved work and resumed completion. Package tests do not prove these.
@@ -122,7 +151,7 @@ independent expectations, actual-state checks, deliberate mistakes, recovery,
 runtime routing, bounded scope and explicit coverage gaps. It declined an
 exhaustive matrix, fixed click quotas and automatic future delegation. The later
 workflow-focused revision explicitly requests one separate GUI agent for the
-whole review, repeated workflow passes and interruption/return evidence. This
+initial round, repeated workflow passes and interruption/return evidence. This
 supersedes that initial delegation choice while retaining runtime permissions,
 sequential ownership and the existing data/effect boundary.
 

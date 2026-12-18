@@ -193,7 +193,9 @@ test('shelves preserve unique grouped members and restore Classic, top and phone
   await expect(page.locator('#tabBar .session-shelves')).toBeVisible();
   await expect(page.locator('#newTabButton')).toBeVisible();
   await expect(page.locator('.terminal-sidebar-actions')).toBeVisible();
+  await page.locator('#workspaceMenuButton').click();
   await expect(page.locator('#closeAllTabsButton')).toBeVisible();
+  await page.locator('#workspaceMenuButton').click();
   const classicGroup = page.locator('#tabBar .terminal-tab-group[data-custom-group-id]').first();
   await expect(classicGroup).toBeVisible();
   await classicGroup.locator('.terminal-tab-group-button').click();

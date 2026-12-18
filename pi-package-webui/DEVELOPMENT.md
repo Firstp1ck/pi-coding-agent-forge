@@ -452,6 +452,20 @@ node tests/webui-settings-locking.test.mjs
 
 The `server-*.test.mjs` suites verify these service contracts. `git-workflow-dispatch.test.mjs` covers asynchronous mutation error envelopes and cancellation ordering. The HTTP, staged-content, durable-supervisor, transport-hardening and SSE-backpressure harnesses verify the composed server. Extraction changes no storage path, wire protocol or browser asset revision.
 
+## File viewer responsive layout
+
+In Compact, `shell-workspace.css` uses the width left after navigation and Inspector take their space. A single conversation reserves 384 pixels for chat plus the column gap. At 800 pixels or less, the viewer stacks below chat and its width handle disappears. Terminal splits retain their existing layout.
+
+`fileViewerMaxWidth()` mirrors the chat minimum and gap. A single `ResizeObserver` tracks changes to the workspace when a side panel moves. The separator reports rendered pixels. Layout changes, canceled drags and gestures that cannot move the divider preserve the saved width. Refreshes use the active drag width, saved width or default in that order.
+
+File search keeps the native text selection for copying. While the search input has focus, selection events leave the comment toolbar closed. The stacked viewer uses a shorter header and hides the expanded help and metadata to leave room for the editor.
+
+`tests/browser/project-file-composer-layout.spec.mjs` uses the isolated session fixture to check composer hit targets, unsent drafts, visible search matches, manual selection and Send, preview, file saves and resizing. It checks the separator against rendered dimensions after both window and side panel changes. The cancellation case injects a `pointercancel` event during a mouse drag.
+
+```bash
+node node_modules/@playwright/test/cli.js test --project=chromium --workers=1 tests/browser/project-file-composer-layout.spec.mjs
+```
+
 ## File viewer image contract
 
 `GET /api/files/content` keeps workspace-path confinement and the shared 2 MiB `FILE_VIEWER_MAX_BYTES` cap before reading either text or images. Text responses use `kind: "text"` with UTF-8 `content` and `language`. The explicit extension allowlist maps `.png`, `.jpg`/`.jpeg`, `.gif`, `.webp`, and `.avif` to fixed MIME types; those responses use `kind: "image"`, `mimeType`, and base64 `data` without decoding the bytes as UTF-8. SVG and all unlisted binary formats continue to return `415` through the text/binary guard.
@@ -897,7 +911,7 @@ The extension launches its JavaScript bootstrap with the current Node executable
 
 ### Native Pi and Web UI updates
 
-The sidebar menu and existing component buttons share `POST /api/update/plan`, `POST /api/update/apply` and `GET /api/update/transactions/<id>`. A plan accepts exactly one fixed target: `all`, `webui` or `pi`. Selecting an update scope requests the server-generated plan and immediately applies its validated ID and token, without a confirmation dialog. It never sends an arbitrary command. Normal localhost authorization and request validation still apply.
+The System and sidebar triggers open the same update menu. The menu and existing component buttons share `POST /api/update/plan`, `POST /api/update/apply` and `GET /api/update/transactions/<id>`. A plan accepts exactly one fixed target: `all`, `webui` or `pi`. Selecting an update scope requests the server-generated plan and immediately applies its validated ID and token, without a confirmation dialog. It never sends an arbitrary command. Normal localhost authorization and request validation still apply.
 
 The package-update service detects installed WebUI manifests under the global npm root and the Pi agent npm directory. Commands are fixed argument arrays. It runs `pi update --all`, which also covers the Pi-managed copy, followed by an update of any separate global WebUI copy. It does not run version/capability probes, ownership checks, idle admission, context fingerprints, effect locks, health probes or automatic restarts. One job runs per server, with bounded execution and output; receipts report command exit results. Native lifecycle scripts are not sandboxed. Job state belongs to the current server process, so reconnect can recover it but a process restart does not preserve a new job's history.
 
@@ -1244,6 +1258,8 @@ For local development, run the checkout helper directly, for example:
 The `--dev` helper checks this checkout's local npm dependencies before launch, applies available local updates, and force-refreshes `@earendil-works/pi-coding-agent` to the latest npm version so stale bundled Pi runtime packages do not break extension loading. Set `PI_WEBUI_DEV_SKIP_UPDATE=1` to skip this preflight for offline or intentionally pinned local testing.
 
 ### Browser checks
+
+Use the [shared GUI workflows](docs/gui-workflows.md) to choose draft and file-editing checks. Update each tested route’s evaluation in place and keep detailed results in the review report.
 
 The package-owned Playwright/axe harness starts the real `pi-webui` server with the hermetic fake-Pi fixture. Provision the pinned engines once, then run the suite:
 

@@ -214,6 +214,25 @@
 
 /* Canonical views retain their controls, split columns and visibility owners. */
 #focusedWorkspace .focused-conversation > .workspace-column { height: 100%; gap: 8px; }
+#focusedWorkspace .focused-conversation { container: focused-conversation / inline-size; }
+/* Reserve room for a readable composer even when the saved viewer is wider. */
+body.file-viewer-open:not(.terminal-split-open) #focusedWorkspace .focused-conversation > .workspace-column {
+  grid-template-columns: minmax(384px, 1fr) minmax(0, min(var(--file-viewer-width), calc(100% - 392px)));
+}
+/* A narrow conversation cannot fit both panes beside the navigation and Inspector. */
+@container focused-conversation (max-width: 800px) {
+  body.file-viewer-open:not(.terminal-split-open) #focusedWorkspace .focused-conversation > .workspace-column {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  body.file-viewer-open:not(.terminal-split-open) #focusedWorkspace #fileViewerResizeHandle { display: none; }
+  /* Stacked panes share the window height; keep their file controls on one row. */
+  #focusedWorkspace .file-viewer-header { padding-block: 0.3rem; gap: 0.4rem; }
+  #focusedWorkspace .file-viewer-title-block { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.4rem; }
+  #focusedWorkspace .file-viewer-meta { display: none; }
+  #focusedWorkspace .file-viewer-help { display: none; }
+  #focusedWorkspace .file-viewer-mode-row { padding-top: 0.25rem; }
+}
 #focusedWorkspace .chat-panel { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 #focusedWorkspace .chat-panel::before { background: none; }
 #focusedWorkspace .terminal-tabs-shell { padding: 6px 8px; gap: 6px; border: 0; background: var(--ctp-mantle); box-shadow: none; }

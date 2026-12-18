@@ -229,6 +229,7 @@ test('saved workspace retains exact group membership and recovers a failed listi
   await page.locator('#workspaceLoadDialog').getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(page.locator('#workspaceLoadDialog')).toContainText('No saved workspaces yet');
   await page.keyboard.press('Escape');
+  await page.locator('#workspaceMenuButton').click();
   await page.locator('#workspaceSaveButton').click();
   await page.locator('#textPromptInput').fill('W7 saved group');
   const saved = page.waitForResponse(r => new URL(r.url()).pathname === '/api/workspaces' && r.request().method() === 'POST');
@@ -236,9 +237,16 @@ test('saved workspace retains exact group membership and recovers a failed listi
   const response = await saved;
   expect(response.request().postDataJSON()).toMatchObject({ name: 'W7 saved group', activeTabId: ids[0], groups: [{ title: 'W7 review group', tabIds: ids }] });
   expect(response.ok()).toBe(true);
-  await navigateFocused(page, 'All tools');
-  await page.getByRole('searchbox', { name: 'Search all tools' }).fill('Workspace: Load');
-  await page.locator('#shellToolsLauncher').getByRole('button', { name: 'Workspace: Load…', exact: true }).click();
+  const menu = page.getByRole('button', { name: 'Workspaces', exact: true });
+  await menu.press('ArrowDown');
+  await expect(page.locator('#workspaceSaveButton')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#workspaceLoadButton')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await expect(page.locator('#closeAllTabsButton')).toBeHidden();
+  await menu.click();
+  await page.locator('#workspaceLoadButton').click();
   await expect(page.locator('#workspaceLoadDialog')).toContainText('W7 saved group');
   await expect(page.locator('#workspaceLoadDialog')).toContainText('1 group');
   await capture(page, info, 'saved-workspace-group');

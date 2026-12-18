@@ -170,10 +170,12 @@ html[data-desktop-shell="focused"] #focusedWorkspace { height: var(--visual-view
 #focusedWorkspace .terminal-tab-group-menu { position: static; display: flex; width: 100%; min-width: 0; max-width: 100%; max-height: none; padding: 4px 0 0; overflow: visible; }
 #focusedWorkspace .terminal-tab-group { display: flex; flex-direction: column; }
 #focusedWorkspace .terminal-sidebar-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px; }
+/* A late update check must not move Settings under the pointer. */
+#focusedWorkspace .terminal-sidebar-actions:has(> #sidebarUpdateButton[hidden])::after { content: ""; box-sizing: border-box; }
+#focusedWorkspace .terminal-sidebar-actions:has(> #sidebarUpdateButton[hidden])::after,
 #focusedWorkspace .terminal-sidebar-actions > button { flex: 1 1 30px; min-width: 30px; max-width: 40px; width: 34px; min-height: 36px; padding: 5px; }
 #focusedWorkspace .terminal-sidebar-actions > button,
-#focusedWorkspace .terminal-new-tab-button,
-#focusedWorkspace .terminal-close-all-button {
+#focusedWorkspace .terminal-new-tab-button {
   background: var(--panel);
   border: 1px solid var(--focused-rule);
   border-radius: 8px;
@@ -191,16 +193,6 @@ html[data-desktop-shell="focused"] #focusedWorkspace { height: var(--visual-view
 #focusedWorkspace .terminal-new-tab-button:hover {
   border-color: var(--accent);
   background: var(--focused-hover);
-}
-#focusedWorkspace .terminal-close-all-button {
-  color: color-mix(in srgb, var(--danger) 42%, var(--text));
-  font-size: var(--text-xs);
-  min-height: 34px;
-  background: transparent;
-}
-#focusedWorkspace .terminal-close-all-button:hover {
-  border-color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 #focusedWorkspace .terminal-tabs button { min-height: 30px; padding-block: 4px; box-shadow: none; }
 #focusedWorkspace .terminal-tabs-shell button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

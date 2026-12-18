@@ -188,11 +188,61 @@ test("stats overlay tablist supports arrow, Home, and End keyboard navigation", 
   await expect(tabs.first()).toBeFocused();
 });
 
+test("Prompt/context keeps Calibration expanded across refreshes of the same pane", async ({ page }) => {
+  await openPromptContextTab(page);
+  const summary = page.locator(".stats-overlay-calibration-panel summary");
+  const current = page.getByRole("button", { name: "Calibrate current" });
+  await summary.click();
+  await expect(current).toBeVisible();
+  await page.locator("#statsOverlayRefreshButton").click();
+  await expect(current).toBeVisible();
+  await expect(current).toBeEnabled();
+  await emitMalformedSnapshot(page);
+  await expect(page.locator(".stats-prompt-legacy-fallback")).toBeVisible();
+  await expect(current).toBeVisible();
+  await summary.click();
+  await emitStatsPromptFixture(page, "/stats-webui 14");
+  await expect(page.locator(".stats-prompt-legacy-fallback")).toHaveCount(0);
+  await expect(current).toBeHidden();
+});
+
+test("Prompt/context shows the running calibration until the command settles", async ({ page }) => {
+  await openPromptContextTab(page);
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/prompt?*", async route => {
+    if (route.request().postDataJSON().message !== "/calibrate current") return route.continue();
+    await pending;
+    return route.fulfill({ json: { ok: true, data: {} } });
+  });
+  const panel = page.locator(".stats-overlay-calibration-panel");
+  await panel.locator("summary").click();
+  const current = panel.getByRole("button", { name: "Calibrate current" });
+  try {
+    await current.click();
+    const running = panel.getByRole("button", { name: "Running…" });
+    await expect(running).toBeVisible();
+    await expect(running).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(current).toBeVisible();
+  await expect(current).toBeEnabled();
+});
+
 test("Prompt/context renders structured native sections and preserves raw command output", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openPromptContextTab(page);
 
   const pane = page.locator("#statsOverlayBody .stats-prompt-pane");
+  const calibration = pane.locator(".stats-prompt-initial .stats-overlay-calibration-panel");
+  await expect(calibration.locator("summary")).toContainText("samples");
+  const probe = calibration.getByRole("button", { name: "Start probe" });
+  await expect(probe).toBeHidden();
+  await calibration.locator("summary").click();
+  await expect(probe).toBeVisible();
+  await expect(calibration.getByRole("button", { name: "Calibrate current" })).toBeVisible();
+  await calibration.locator("summary").click();
   await expect(pane.locator(".stats-prompt-initial")).toHaveCount(1);
   await expect(pane.locator(".stats-prompt-snapshot")).toHaveCount(1);
   await expect(pane.locator(".stats-prompt-current")).toHaveCount(1);

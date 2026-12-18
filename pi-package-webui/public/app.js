@@ -117,7 +117,10 @@ const elements = {
   terminalTabsDrawerContent: $("#terminalTabsDrawerContent"),
   terminalTabsBackdrop: $("#terminalTabsBackdrop"),
   workspaceSaveButton: $("#workspaceSaveButton"),
+  workspaceMenuButton: $("#workspaceMenuButton"),
+  workspaceLoadButton: $("#workspaceLoadButton"),
   sidebarUpdateButton: $("#sidebarUpdateButton"),
+  systemUpdateButton: $("#systemUpdateButton"),
   newTabMenu: $("#newTabMenu"),
   newTabButton: $("#newTabButton"),
   closeAllTabsButton: $("#closeAllTabsButton"),
@@ -417,6 +420,8 @@ const elements = {
   fileViewerTitle: $("#fileViewerTitle"),
   fileViewerMeta: $("#fileViewerMeta"),
   fileViewerOpenDefaultButton: $("#fileViewerOpenDefaultButton"),
+  fileViewerFindButton: $("#fileViewerFindButton"),
+  fileViewerOpenEditorItem: $("#fileViewerOpenEditorItem"),
   fileViewerSaveButton: $("#fileViewerSaveButton"),
   fileViewerCloseButton: $("#fileViewerCloseButton"),
   fileViewerHelp: $("#fileViewerHelp"),
@@ -517,6 +522,7 @@ const elements = {
   subagentLaunchSlotsLater: $("#subagentLaunchSlotsLater"),
   subagentLaunchSlotsAnnouncer: $("#subagentLaunchSlotsAnnouncer"),
   queueBox: $("#queueBox"),
+  promptLists: $("#promptLists"),
   queueCountBadge: $("#queueCountBadge"),
   createPromptListButton: $("#createPromptListButton"),
   loadPromptListButton: $("#loadPromptListButton"),
@@ -811,6 +817,7 @@ let composerActionLayoutColumns = 0;
 let composerActionLayoutRestoreFrame = null;
 let fileTreeDragState = null;
 let fileViewerResizeState = null;
+let fileViewerWorkspaceResizeObserver = null;
 let sidePanelResizeState = null;
 let terminalTabsResizeState = null;
 let sidePanelWidthPreferenceRevision = 0;
@@ -1291,7 +1298,6 @@ let undoToastFocusReturn = null;
 const modalSurfaceState = new WeakMap();
 const drawerSurfaceCoordinator = createSurfaceCoordinator({
   document,
-  getFocusableElements: modalFocusableElements,
   onEscape(surface, event) {
     const openMenu = activeSidebarMenu();
     if (openMenu?.isOpen()) {
@@ -1735,6 +1741,7 @@ const activityQueue = createActivityQueueController({
   },
   onAfterClose: scheduleDeferredUiFlushAfterDropdownClose,
   onProjectionChange() {
+    syncPromptListsDisclosure();
     updateStickyUserPromptButton();
     if (mobilePhoneExperienceInstalled && isMobileShellV2Active()) renderMobilePhoneExperience();
   },
@@ -2560,7 +2567,7 @@ function initializeFocusedFeatureRecords() {
   parking.append(content);
   focusedFeatureRecords.push({ id: "artifacts", label: "Documents", content });
   for (const [id, label, empty] of [
-    ["runners", "Runners", "No app runner is active. Choose a detected command above, or open runner help to configure one."],
+    ["runners", "Runners", "No app runner is active."],
     ["release", "Release", "No release is active. Available release commands appear above; configure missing companions in Settings."],
     ["progress", "Progress", "No workflow or task progress is active for this session."],
     ["conversations", "Conversations", "No agent conversation or side question is active for this session."],
@@ -2576,7 +2583,7 @@ function initializeFocusedFeatureRecords() {
     focusedFeatureRecords.push({ id, label, content, controls, placeholder, widgets });
   }
   focusedAgentWidgetHost = make("div", "focused-feature-widgets");
-  sidePanelSectionRecords().find(record => record.id === "subagents")?.content.append(focusedAgentWidgetHost);
+  elements.subagentsBox?.after(focusedAgentWidgetHost);
 }
 
 function renderIntercomActivityLinks() {
@@ -11075,12 +11082,6 @@ function setMobileTabsExpanded(expanded, { restoreFocus = false } = {}) {
   }
 }
 
-function modalFocusableElements(surface) {
-  if (!surface) return [];
-  return [...surface.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-    .filter((node) => !node.hidden && node.getAttribute("aria-hidden") !== "true" && node.getClientRects().length > 0);
-}
-
 function installDialogModalPrimitive(dialog) {
   if (!dialog || dialog.dataset.modalPrimitive === "true") return;
   dialog.dataset.modalPrimitive = "true";
@@ -12906,13 +12907,15 @@ function renderSidebarUpdateMenu() {
 
 function initializeSidebarUpdateMenu() {
   if (!elements.sidebarUpdateButton) return;
-  sidebarUpdateMenu = createSidebarUpdateMenu({ button: elements.sidebarUpdateButton, onSelect: startComponentUpdate });
-  elements.sidebarUpdateButton.addEventListener("click", () => {
+  sidebarUpdateMenu = createSidebarUpdateMenu({ button: elements.sidebarUpdateButton, systemButton: elements.systemUpdateButton, onSelect: startComponentUpdate });
+  const refresh = () => {
     refreshUpdateStatus({ notify: false }).catch((error) => {
       nativeJobPollError = error.message || String(error);
       renderSidebarUpdateMenu();
     });
-  });
+  };
+  elements.sidebarUpdateButton.addEventListener("click", refresh);
+  elements.systemUpdateButton?.addEventListener("click", refresh);
   renderSidebarUpdateMenu();
 }
 
@@ -19050,7 +19053,18 @@ function persistFileViewerWidth(width) {
   markDurableUiLayoutDirty("fileViewerWidth");
 }
 
+function compactFileViewerWorkspace() {
+  return isFocusedShellRequested() && !document.body.classList.contains("terminal-split-open")
+    ? elements.fileViewerPane?.closest(".workspace-column") : null;
+}
+
 function fileViewerMaxWidth() {
+  const workspace = compactFileViewerWorkspace();
+  if (workspace) {
+    // Match Compact's 384px composer minimum and the gap between the panes.
+    const gap = Number.parseFloat(getComputedStyle(workspace).columnGap) || 0;
+    return Math.max(FILE_VIEWER_WIDTH_MIN_PX, Math.floor(workspace.getBoundingClientRect().width - 384 - gap));
+  }
   const layout = document.querySelector(".layout");
   const layoutRect = layout?.getBoundingClientRect?.();
   const layoutWidth = layoutRect?.width || window.innerWidth || FILE_VIEWER_WIDTH_DEFAULT_PX;
@@ -19077,29 +19091,37 @@ function currentFileViewerWidth() {
   return Number.isFinite(width) && width > 0 ? width : readStoredFileViewerWidth() || FILE_VIEWER_WIDTH_DEFAULT_PX;
 }
 
-function updateFileViewerResizeHandle(width = currentFileViewerWidth()) {
+function updateFileViewerResizeHandle() {
   const handle = elements.fileViewerResizeHandle;
   if (!handle) return;
   const resizeAvailable = !!projectFiles.viewer && !isSidePanelOverlayView();
   handle.hidden = !resizeAvailable;
   handle.setAttribute("aria-valuemin", String(FILE_VIEWER_WIDTH_MIN_PX));
   handle.setAttribute("aria-valuemax", String(fileViewerMaxWidth()));
-  handle.setAttribute("aria-valuenow", String(Math.round(width)));
-  handle.setAttribute("aria-valuetext", `${Math.round(width)} pixels wide`);
+  const actual = Math.round(currentFileViewerWidth());
+  handle.setAttribute("aria-valuenow", String(actual));
+  handle.setAttribute("aria-valuetext", `${actual} pixels wide`);
 }
 
 function applyFileViewerWidth(width, { persist = false } = {}) {
   const clamped = clampFileViewerWidth(width);
   document.documentElement.style.setProperty("--file-viewer-width", `${Math.round(clamped)}px`);
-  updateFileViewerResizeHandle(clamped);
+  updateFileViewerResizeHandle();
   if (persist) persistFileViewerWidth(clamped);
   return clamped;
 }
 
 function restoreFileViewerWidthPreference() {
+  if (!fileViewerWorkspaceResizeObserver && typeof ResizeObserver === "function" && elements.fileViewerPane?.parentElement) {
+    // Sidebar and Inspector resizing can constrain the viewer without a window resize.
+    fileViewerWorkspaceResizeObserver = new ResizeObserver(() => {
+      if (compactFileViewerWorkspace() && projectFiles.viewer && !fileViewerResizeState) syncFileViewerWidthForViewport();
+    });
+    fileViewerWorkspaceResizeObserver.observe(elements.fileViewerPane.parentElement);
+  }
   const width = readStoredFileViewerWidth();
   if (width) document.documentElement.style.setProperty("--file-viewer-width", `${Math.round(width)}px`);
-  updateFileViewerResizeHandle(width || FILE_VIEWER_WIDTH_DEFAULT_PX);
+  updateFileViewerResizeHandle();
 }
 
 function beginFileViewerResize(event) {
@@ -19131,8 +19153,9 @@ function finishFileViewerResize(event) {
   window.removeEventListener("pointerup", finishFileViewerResize);
   window.removeEventListener("pointercancel", finishFileViewerResize);
   document.body.classList.remove("file-viewer-resizing");
-  applyFileViewerWidth(state.width, { persist: true });
   fileViewerResizeState = null;
+  if (event.type !== "pointercancel" && Math.round(state.width) !== Math.round(state.startWidth)) applyFileViewerWidth(state.width, { persist: true });
+  else syncFileViewerWidthForViewport();
 }
 
 function handleFileViewerResizeKeydown(event) {
@@ -19146,7 +19169,7 @@ function handleFileViewerResizeKeydown(event) {
   else if (event.key === "End") next = fileViewerMaxWidth();
   else return;
   event.preventDefault();
-  applyFileViewerWidth(next, { persist: true });
+  if (Math.round(clampFileViewerWidth(next)) !== Math.round(current)) applyFileViewerWidth(next, { persist: true });
 }
 
 function syncFileViewerWidthForViewport() {
@@ -19158,7 +19181,11 @@ function syncFileViewerWidthForViewport() {
     updateFileViewerResizeHandle();
     return;
   }
-  applyFileViewerWidth(currentFileViewerWidth());
+  // Compact may stack or constrain the pane; its rendered width is not a preference.
+  const width = isFocusedShellRequested() && !document.body.classList.contains("terminal-split-open")
+    ? fileViewerResizeState?.width ?? readStoredFileViewerWidth() ?? FILE_VIEWER_WIDTH_DEFAULT_PX
+    : currentFileViewerWidth();
+  applyFileViewerWidth(width);
 }
 
 let resizablePanelWidthsSyncFrame = null;
@@ -19233,7 +19260,7 @@ function updateFileViewerUi() {
     closeFileViewerSearch({ restoreFocus: false });
     return;
   }
-  if (!isSidePanelOverlayView()) applyFileViewerWidth(currentFileViewerWidth());
+  syncFileViewerWidthForViewport();
   const viewer = projectFiles.viewer;
   captureFileViewerEditorContinuity(viewer);
   const isMarkdown = viewer.language === "markdown";
@@ -19300,7 +19327,9 @@ function updateFileViewerUi() {
     const viewerPath = normalizeFileTreePath(viewer.path || "");
     elements.fileViewerOpenDefaultButton.dataset.path = viewerPath;
     elements.fileViewerOpenDefaultButton.disabled = viewer.readOnly === true || !viewerPath;
+    if (elements.fileViewerOpenEditorItem) elements.fileViewerOpenEditorItem.disabled = elements.fileViewerOpenDefaultButton.disabled;
   }
+  if (elements.fileViewerFindButton) elements.fileViewerFindButton.hidden = isImage;
   if (isImage) {
     clearFileViewerSelection();
     closeFileViewerSearch({ restoreFocus: false });
@@ -19494,6 +19523,8 @@ function openFileViewerSearch() {
     elements.fileViewerSearchInput.value = selectedText;
   }
   elements.fileViewerSearchBar.hidden = false;
+  elements.fileViewerFindButton?.setAttribute("aria-expanded", "true");
+  clearFileViewerSelection();
   fileViewerSearchIndex = -1;
   runFileViewerSearch({ navigate: !!fileViewerSearchQueryText() });
   elements.fileViewerSearchInput?.focus({ preventScroll: true });
@@ -19506,6 +19537,7 @@ function closeFileViewerSearch({ restoreFocus = true } = {}) {
   fileViewerSearchTimer = null;
   clearFileViewerSearchHighlight();
   elements.fileViewerSearchBar.hidden = true;
+  elements.fileViewerFindButton?.setAttribute("aria-expanded", "false");
   fileViewerSearchMatches = [];
   fileViewerSearchIndex = -1;
   fileViewerSearchTruncated = false;
@@ -19628,6 +19660,11 @@ function fileSelectionContext(text, start, end, radius = FILE_VIEWER_CONTEXT_RAD
 
 function updateFileViewerSelectionFromEditor() {
   if (!projectFiles.viewer) return;
+  // Search navigation selects a match for copying, without requesting a comment.
+  if (document.activeElement === elements.fileViewerSearchInput) {
+    clearFileViewerSelection();
+    return;
+  }
   const selected = selectedTextFromEditor();
   if (!selected || !selected.text.trim()) {
     clearFileViewerSelection();
@@ -36813,13 +36850,18 @@ function renderAppRunnerControls() {
   menu.hidden = false;
   menu.classList.toggle("has-runners", runners.length > 0);
   menu.classList.toggle("no-runners", runners.length === 0);
+  const placeholder = focusedFeatureRecords.find(record => record.id === "runners")?.placeholder;
+  if (placeholder) placeholder.textContent = runners.length
+    ? "No app runner is active. Choose a command above."
+    : "No runners detected. Add a project path or a custom command.";
   if (elements.appRunnerInfoButton) {
     elements.appRunnerInfoButton.hidden = false;
     elements.appRunnerInfoButton.disabled = false;
+    elements.appRunnerInfoButton.classList.toggle("needs-setup", !runners.length);
     elements.appRunnerInfoButton.title = runners.length
       ? "Explain app runners and configure project discovery paths"
       : "No app runners detected: configure project discovery paths or custom runners";
-    elements.appRunnerInfoButton.setAttribute("aria-label", elements.appRunnerInfoButton.title);
+    elements.appRunnerInfoButton.setAttribute("aria-label", runners.length ? elements.appRunnerInfoButton.title : "Configure runners");
   }
   button.disabled = running;
   button.title = running
@@ -37676,8 +37718,9 @@ function statsCalibrationButton(label, mode, className = "") {
 
 function renderStatsCalibrationPanel(payload) {
   const estimate = payload?.promptEstimate || {};
-  const panel = make("section", "stats-overlay-calibration-panel");
-  const text = make("div", "stats-overlay-calibration-copy");
+  const panel = make("details", "stats-overlay-calibration-panel");
+  panel.open = !!elements.statsOverlayBody.querySelector(".stats-overlay-calibration-panel[open]");
+  const text = make("summary", "stats-overlay-calibration-copy");
   text.append(
     make("strong", undefined, "Calibration"),
     make("span", undefined, `${statsNumber(estimate.calibrationSamples)} sample${statsNumber(estimate.calibrationSamples) === 1 ? "" : "s"} · scale ×${statsNumber(estimate.calibrationMultiplier, 1).toFixed(2)} · ${statsPromptEstimateSourceLabel(estimate)}`),
@@ -37687,7 +37730,7 @@ function renderStatsCalibrationPanel(payload) {
   const actions = make("div", "stats-overlay-calibration-actions");
   actions.append(
     statsCalibrationButton("Calibrate current", "current"),
-    statsCalibrationButton("Start probe", "probe", "primary"),
+    statsCalibrationButton("Start probe", "probe"),
   );
   panel.append(text, actions);
   return panel;
@@ -37899,9 +37942,10 @@ function statsPromptSectionHeading(title, eyebrow) {
   return header;
 }
 
-function statsPromptLegacyFallback(title, lines) {
+function statsPromptLegacyFallback(title, lines, calibration) {
   const section = make("section", "stats-prompt-section stats-prompt-legacy-fallback");
   const heading = statsPromptSectionHeading(title, "Legacy fallback");
+  if (calibration) heading.append(calibration);
   heading.append(make("span", "stats-prompt-badge warning", "Structured data unavailable"));
   section.append(heading, make("p", "stats-prompt-note muted", "Showing the matching legacy command output for this section."), statsLineBlock(lines));
   return section;
@@ -37954,10 +37998,10 @@ function statsPromptTable(headers, rows, caption) {
   return wrapper;
 }
 
-function renderStatsPromptInitial(section) {
+function renderStatsPromptInitial(section, calibration) {
   const node = make("section", "stats-prompt-section stats-prompt-initial");
   const heading = statsPromptSectionHeading("Initial prompt composition", "Calibrated estimate");
-  heading.append(make("span", "stats-prompt-badge", `${formatStatsTokens(section.totalTokens)} tok`));
+  heading.append(calibration, make("span", "stats-prompt-badge", `${formatStatsTokens(section.totalTokens)} tok`));
   const summary = make("p", "stats-prompt-note muted", `Range ${formatStatsTokens(section.lowTokens)}–${formatStatsTokens(section.highTokens)} tok · ${section.confidence} · ${statsPromptEstimateSourceLabel(section)}`);
   node.append(heading, summary);
   if (section.warning) node.append(make("p", "stats-prompt-warning", section.warning));
@@ -38111,9 +38155,9 @@ function renderStatsPrompt(payload) {
   const initialPrompt = normalizeStatsPromptInitial(context?.initialPrompt);
   const snapshot = normalizeStatsPromptSnapshot(context?.snapshot);
   const currentContext = normalizeStatsPromptCurrent(context?.currentContext);
+  const calibration = renderStatsCalibrationPanel(payload);
   node.append(
-    renderStatsCalibrationPanel(payload),
-    initialPrompt ? renderStatsPromptInitial(initialPrompt) : statsPromptLegacyFallback("Initial prompt composition", payload?.lines?.promptInjection),
+    initialPrompt ? renderStatsPromptInitial(initialPrompt, calibration) : statsPromptLegacyFallback("Initial prompt composition", payload?.lines?.promptInjection, calibration),
     snapshot ? renderStatsPromptSnapshot(snapshot) : statsPromptLegacyFallback("Prompt inventory", payload?.lines?.promptDetailed),
     currentContext ? renderStatsPromptCurrent(currentContext) : statsPromptLegacyFallback("Current context", payload?.lines?.tokenBreakdown),
   );
@@ -41784,7 +41828,18 @@ function setLoadedPromptList(record) {
   renderLoadedPromptListPreview();
 }
 
+function syncPromptListsDisclosure() {
+  const lists = elements.promptLists;
+  if (!lists) return;
+  const state = loadedPromptList ? "loaded" : elements.queueBox?.classList.contains("has-items") ? "pending" : "empty";
+  // Keep manual expansion and focus intact across polls of the same queue.
+  if (lists.dataset.queueState === state) return;
+  lists.dataset.queueState = state;
+  lists.open = state !== "pending" || lists.contains(document.activeElement);
+}
+
 function renderLoadedPromptListPreview() {
+  syncPromptListsDisclosure();
   if (elements.runLoadedPromptListButton) elements.runLoadedPromptListButton.disabled = promptListRunning || !loadedPromptList;
   if (!elements.loadedPromptListBox) return;
   elements.loadedPromptListBox.replaceChildren();
@@ -57901,7 +57956,64 @@ elements.newThreadInput?.addEventListener("keydown", (event) => {
     closeNewThreadPalette();
   }
 });
-elements.workspaceSaveButton?.addEventListener("click", () => saveWebuiWorkspace());
+function bindToolbarPopup(trigger) {
+  const popup = document.getElementById(trigger.getAttribute("aria-controls"));
+  const close = (restoreFocus = false) => {
+    if (popup.hidden) return;
+    popup.hidden = true;
+    popup.hidePopover?.();
+    trigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus) trigger.focus({ preventScroll: true });
+  };
+  const items = () => [...popup.querySelectorAll("button:enabled")].filter(item => item.getClientRects().length);
+  const open = (last = false) => {
+    popup.style.maxHeight = "";
+    popup.hidden = false;
+    popup.showPopover?.();
+    trigger.setAttribute("aria-expanded", "true");
+    const rect = trigger.getBoundingClientRect();
+    const margin = 8;
+    const below = window.innerHeight - rect.bottom - margin;
+    const above = rect.top - margin;
+    const upwards = popup.offsetHeight > below && above > below;
+    popup.style.maxHeight = `${Math.max(0, (upwards ? above : below) - margin)}px`;
+    popup.style.left = `${Math.max(margin, Math.min(rect.left, window.innerWidth - popup.offsetWidth - margin))}px`;
+    popup.style.top = `${upwards ? rect.top - popup.offsetHeight - margin : rect.bottom + margin}px`;
+    items().at(last ? -1 : 0)?.focus({ preventScroll: true });
+  };
+  trigger.addEventListener("click", () => popup.hidden ? open() : close(true));
+  trigger.addEventListener("keydown", event => {
+    if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    open(event.key === "ArrowUp");
+  });
+  popup.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+    } else if (["ArrowDown", "ArrowUp"].includes(event.key)) {
+      event.preventDefault();
+      const buttons = items();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length]?.focus();
+    }
+  });
+  popup.addEventListener("click", event => {
+    if (event.target.closest("button")) close(true);
+  }, true);
+  const outside = event => {
+    if (!popup.hidden && !popup.contains(event.target) && !trigger.contains(event.target)) close();
+  };
+  document.addEventListener("pointerdown", outside, true);
+  document.addEventListener("focusin", outside);
+  window.addEventListener("resize", () => close());
+}
+
+bindToolbarPopup(elements.workspaceMenuButton);
+bindToolbarPopup($("#fileViewerMoreButton"));
+elements.workspaceSaveButton?.addEventListener("click", () => saveWebuiWorkspace({ triggerButton: elements.workspaceMenuButton }));
+elements.workspaceLoadButton?.addEventListener("click", () => openWorkspaceLoadPicker({ triggerButton: elements.workspaceMenuButton }));
 elements.terminalSplitCloseButton?.addEventListener("click", () => closeTerminalSplitView());
 elements.closeAllTabsButton.addEventListener("click", () => closeAllTerminalTabs());
 elements.commandPaletteButton?.addEventListener("click", () => openCommandPalette());
@@ -59835,6 +59947,12 @@ elements.fileContextMenu?.addEventListener("click", (event) => {
   else if (action === "new-folder") createFileTreeEntry(entry, "directory").catch((error) => addEvent(error.message || String(error), "error"));
   else if (action === "delete") deleteFileTreeEntry(entry).catch((error) => addEvent(error.message || String(error), "error"));
 });
+if (elements.fileViewerFindButton && /Mac|iPhone|iPad/.test(navigator.platform)) {
+  elements.fileViewerFindButton.querySelector("kbd").textContent = "⌘F";
+  elements.fileViewerFindButton.title = "Find in file (⌘F)";
+}
+elements.fileViewerFindButton?.addEventListener("click", openFileViewerSearch);
+elements.fileViewerOpenEditorItem?.addEventListener("click", () => elements.fileViewerOpenDefaultButton.click());
 elements.fileViewerOpenDefaultButton?.addEventListener("click", () => openPathInDefaultEditor(currentFileViewerPath()));
 elements.sidePanelResizeHandle?.addEventListener("pointerdown", beginSidePanelResize);
 elements.sidePanelResizeHandle?.addEventListener("keydown", handleSidePanelResizeKeydown);
