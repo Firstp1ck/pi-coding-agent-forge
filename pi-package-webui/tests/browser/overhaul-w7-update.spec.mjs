@@ -89,11 +89,15 @@ test('System update keeps its job through destination changes and a real browser
   await openSystem(page);
   await page.locator('#serverActionSelect').selectOption('update-webui');
   await page.locator('#runServerActionButton').click();
-  await expect(page.locator('#confirmationSummary')).toContainText('/fixture/npm-global/webui');
-  await expect(page.locator('#confirmationSummary')).toContainText('/fixture/pi-user/webui');
-  await expect(page.locator('#confirmationSummary')).toContainText('/fixture/updater');
-  await page.locator('#confirmationConfirmButton').click();
+  await expect(page.locator('#confirmationDialog')).toBeHidden();
   await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'running');
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  const commandResults = page.getByLabel('Command results', { exact: true });
+  await expect(commandResults).toContainText('/fixture/npm-global/webui');
+  await expect(commandResults).toContainText('/fixture/pi-user/webui');
+  await expect(commandResults).toContainText('/fixture/updater');
+  await expect(commandResults).not.toContainText(plan.transactionId);
+  await page.keyboard.press('Escape');
   await navigateFocused(page, 'Project');
   await expect(page.locator('#fileTreeSearchInput')).toBeVisible();
   await page.locator('#fileTreeSearchInput').fill('retained project filter');
@@ -111,13 +115,16 @@ test('System update keeps its job through destination changes and a real browser
   state.networkAvailable = true;
   await expect.poll(() => streams.length, { timeout: 15_000 }).toBeGreaterThan(streamCount);
   await expect(page.locator('#serverOfflinePanel')).toBeHidden();
+  await expect.poll(() => state.reads, { timeout: 12_000 }).toContain(plan.transactionId);
   state.job = partialJob();
   await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'partial', { timeout: 12_000 });
   await expect.soft(page.locator('#fileTreeSearchInput'), 'Reconnect in the same tab must preserve the Project filter').toHaveValue('retained project filter');
   await openSystem(page);
   await page.locator('#webuiVersionButton').click();
-  await expect(page.locator('#webuiComponentUpdateStatus')).toContainText(plan.transactionId);
-  await expect(page.locator('#webuiComponentUpdateStatus')).toContainText('partial result');
+  expect(state.reads).toContain(plan.transactionId);
+  await expect(page.locator('#webuiComponentUpdateStatus')).toContainText('Partial result. Some commands failed.');
+  await expect(page.locator('#webuiComponentUpdateStatus')).not.toContainText(plan.transactionId);
+  await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('W7 simulated npm receipt');
   await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('W7 simulated installation failure');
   await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('verification healthy');
   await page.screenshot({ path: info.outputPath('system-update-reconnected-receipts.png') });
@@ -141,17 +148,23 @@ for (const phase of ['unknown']) {
     await openFocused(page, ownership);
     await openSystem(page);
     await page.locator('#webuiVersionButton').click();
-    await expect(page.locator('#webuiComponentUpdateStatus')).toContainText(plan.transactionId);
+    await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'unknown');
+    await expect(page.locator('#webuiComponentUpdateStatus')).toContainText('Update completion is unknown');
+    await expect(page.locator('#webuiComponentUpdateStatus')).not.toContainText(plan.transactionId);
+    await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('W7 simulated installation failure');
     await page.reload();
     await openSystem(page);
     await page.locator('#webuiVersionButton').click();
-    await expect(page.locator('#webuiComponentUpdateStatus')).toContainText(phase === 'unknown' ? 'completion is unknown' : 'partial result');
+    await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'unknown');
+    await expect(page.locator('#webuiComponentUpdateStatus')).toContainText(phase === 'unknown' ? 'Update completion is unknown' : 'Partial result');
+    await expect(page.locator('#webuiComponentUpdateStatus')).not.toContainText(plan.transactionId);
     await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('W7 simulated installation failure');
     await page.screenshot({ path: info.outputPath(`${phase}-recovered-job.png`) });
     await expect.soft(page.locator('#webuiComponentUpdateButton'), `${phase} receipts require recovery before a second plan`).toBeDisabled();
     await page.keyboard.press('Escape');
     await page.locator('#serverActionSelect').selectOption('update-webui');
     await page.locator('#runServerActionButton').click();
+    await expect(page.locator('#serverActionStatus')).toContainText('Update completion is unknown');
     const evidencePath = info.outputPath('update-mutation-requests.json');
     await writeFile(evidencePath, JSON.stringify(state.writes, null, 2));
     await info.attach('update mutation requests', { path: evidencePath, contentType: 'application/json' });
@@ -160,16 +173,25 @@ for (const phase of ['unknown']) {
   });
 }
 
-test('partial results permit an explicit new preview without automatically retrying commands', async ({ page, ownership }) => {
+test('partial results permit an explicit new update without automatically retrying commands', async ({ page, ownership }) => {
   const state = await mockUpdates(page, partialJob());
   await openFocused(page, ownership);
   await openSystem(page);
+  await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'partial');
+  await page.locator('#webuiVersionButton').click();
+  await expect(page.locator('#webuiComponentUpdateStatus')).toContainText('Partial result. Some commands failed.');
+  await expect(page.locator('#webuiComponentUpdateButton')).toBeEnabled();
+  await page.keyboard.press('Escape');
   expect(state.writes).toEqual([]);
   await page.locator('#serverActionSelect').selectOption('update-webui');
   await page.locator('#runServerActionButton').click();
-  await expect(page.locator('#confirmationDialog')).toBeVisible();
-  await page.locator('#confirmationCancelButton').click();
-  expect(state.writes).toEqual([{ pathname: '/api/update/plan', body: { targets: ['webui'] } }]);
+  await expect(page.locator('#confirmationDialog')).toBeHidden();
+  await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'running');
+  await expect.poll(() => state.writes.length).toBe(2);
+  expect(state.writes).toEqual([
+    { pathname: '/api/update/plan', body: { targets: ['webui'] } },
+    { pathname: '/api/update/apply', body: { transactionId: plan.transactionId, planDigest: plan.digest } },
+  ]);
 });
 
 test('System restart reconnect rejects the old boot identity and retains the live draft', async ({ page, ownership }, info) => {
