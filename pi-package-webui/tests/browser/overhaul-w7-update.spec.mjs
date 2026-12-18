@@ -175,21 +175,118 @@ test('partial results permit an explicit new preview without automatically retry
 test('System restart reconnect rejects the old boot identity and retains the live draft', async ({ page, ownership }, info) => {
   const state = await mockUpdates(page, { ...partialJob(), phase: 'unknown' });
   const originalHealth = await (await page.request.get(`${ownership.baseURL}/api/health`)).json();
+  const oldBoot = originalHealth.bootIdentity;
   let restarting = false;
   let oldBootReads = 0;
   let newBootReads = 0;
   let restartRequests = 0;
   let permitNewBoot = false;
+  let stalePostRestartTabsServed = 0;
+  let reconciledPostRestartTabsServed = 0;
+  let postRestartOrgReads = 0;
+  let postRestartEventStreams = 0;
+  const postRestartOrgRequestedBoots = [];
+  let latestPostRestartTabsData = null;
   const changedBoot = '77777777-7777-4777-8777-777777777777';
+  const staleTabTitle = 'Stale retired-boot tab';
+  const reconciledTabTitle = 'Reconciled after restart';
+  const rewriteBootDeep = (value) => {
+    if (value === oldBoot) return changedBoot;
+    if (Array.isArray(value)) return value.map(rewriteBootDeep);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, rewriteBootDeep(entry)]));
+    }
+    return value;
+  };
   await page.route('**/api/health*', route => {
     const changed = restarting && permitNewBoot;
     if (restarting) changed ? newBootReads += 1 : oldBootReads += 1;
-    return route.fulfill({ json: { ...originalHealth, bootIdentity: changed ? changedBoot : originalHealth.bootIdentity } });
+    return route.fulfill({ json: { ...originalHealth, bootIdentity: changed ? changedBoot : oldBoot } });
   });
   await page.route('**/api/restart', route => {
     restartRequests += 1;
     restarting = true;
     return route.fulfill({ json: { ok: true, data: { restarting: true } } });
+  });
+  await page.route('**/api/tabs', async route => {
+    const url = new URL(route.request().url());
+    if (route.request().method() !== 'GET' || url.pathname !== '/api/tabs' || !(restarting && permitNewBoot)) {
+      return route.fallback();
+    }
+    const response = await route.fetch();
+    const payload = await response.json();
+    // Deliver one retired-boot /api/tabs snapshot after health switches to verify
+    // the client rejects stale boot catalogs rather than accepting them.
+    if (stalePostRestartTabsServed === 0) {
+      stalePostRestartTabsServed += 1;
+      const stalePayload = structuredClone(payload);
+      if (Array.isArray(stalePayload?.data?.tabs) && stalePayload.data.tabs[0]) {
+        stalePayload.data.tabs[0].title = staleTabTitle;
+      }
+      return route.fulfill({ status: response.status(), json: stalePayload });
+    }
+    const rewritten = rewriteBootDeep(payload);
+    if (Array.isArray(rewritten?.data?.tabs) && rewritten.data.tabs[0]) {
+      rewritten.data.tabs[0].title = reconciledTabTitle;
+    }
+    latestPostRestartTabsData = rewritten?.data || null;
+    reconciledPostRestartTabsServed += 1;
+    return route.fulfill({ status: response.status(), json: rewritten });
+  });
+  await page.route('**/api/session-organization*', async route => {
+    if (!(restarting && permitNewBoot)) return route.fallback();
+    const url = new URL(route.request().url());
+    const requestedBoot = url.searchParams.get('boot') || '';
+    postRestartOrgReads += 1;
+    postRestartOrgRequestedBoots.push(requestedBoot);
+    if (requestedBoot === changedBoot) url.searchParams.set('boot', oldBoot);
+    const response = await route.fetch({ url: url.toString() });
+    const payload = await response.json();
+    return route.fulfill({ status: response.status(), json: rewriteBootDeep(payload) });
+  });
+  await page.route('**/api/tabs/history*', async route => {
+    if (route.request().method() !== 'GET' || !(restarting && permitNewBoot)) return route.fallback();
+    const response = await route.fetch();
+    const payload = await response.json();
+    return route.fulfill({ status: response.status(), json: rewriteBootDeep(payload) });
+  });
+  await page.route('**/api/events*', async route => {
+    if (!(restarting && permitNewBoot)) return route.fallback();
+    postRestartEventStreams += 1;
+    const url = new URL(route.request().url());
+    const requestedTabId = url.searchParams.get('tab') || ownership.tabs[0].id;
+    const matchedTab = latestPostRestartTabsData?.tabs?.find(tab => tab.id === requestedTabId) || latestPostRestartTabsData?.tabs?.[0];
+    const connectedEvent = {
+      type: 'webui_connected',
+      bootIdentity: changedBoot,
+      version: originalHealth.webuiVersion,
+      agent: originalHealth.agent || 'pi',
+      piVersion: originalHealth.piVersion,
+      outputMode: {
+        protocolVersion: 1,
+        requestedMode: url.searchParams.get('outputMode') || 'auto',
+        activeMode: 'normal',
+        serverDefault: 'normal',
+        serverDefaultSource: 'default',
+      },
+      tabId: matchedTab?.id || requestedTabId,
+      tabTitle: matchedTab?.title || reconciledTabTitle,
+      cwd: matchedTab?.cwd || originalHealth.cwd,
+      historyBoot: changedBoot,
+      historyVersion: latestPostRestartTabsData?.historyVersion ?? 0,
+      ...(latestPostRestartTabsData?.organization ? {
+        organization: latestPostRestartTabsData.organization,
+        automaticDraft: latestPostRestartTabsData.automaticDraft ?? null,
+      } : {}),
+    };
+    return route.fulfill({
+      status: 200,
+      headers: {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+      },
+      body: `: connected\n\ndata: ${JSON.stringify(connectedEvent)}\n\n`,
+    }).catch(() => {});
   });
   await openFocused(page, ownership);
   await page.locator('#promptInput').fill('same document restart draft');
@@ -204,13 +301,32 @@ test('System restart reconnect rejects the old boot identity and retains the liv
   await expect(page.locator('#serverActionStatus')).toContainText('Server restarted and reconnected.');
   expect(newBootReads).toBeGreaterThan(0);
   expect(restartRequests).toBe(1);
+  expect(stalePostRestartTabsServed).toBe(1);
+  expect(reconciledPostRestartTabsServed).toBeGreaterThan(0);
+  await expect(page.locator(`#tabBar [data-tab-id="${ownership.tabs[0].id}"]`)).toContainText(reconciledTabTitle);
+  await expect(page.locator('#tabBar')).not.toContainText(staleTabTitle);
+  await expect.poll(() => postRestartOrgReads).toBeGreaterThan(0);
+  expect(postRestartOrgRequestedBoots.every(boot => boot !== oldBoot)).toBe(true);
+  await expect.poll(() => postRestartEventStreams).toBeGreaterThan(0);
   await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
   await expect(page.locator('#promptInput')).toHaveValue('same document restart draft');
+  await expect(page.locator('#promptInput')).toBeEditable();
   expect(await page.evaluate(() => window.w7Prompt === document.querySelector('#promptInput'))).toBe(true);
   await page.screenshot({ path: info.outputPath('changed-boot-reconnect.png') });
   expect(state.writes).toEqual([]);
   const evidencePath = info.outputPath('boot-handshake.json');
-  await writeFile(evidencePath, JSON.stringify({ oldBoot: originalHealth.bootIdentity, changedBoot, oldBootReads, newBootReads, restartRequests }, null, 2));
+  await writeFile(evidencePath, JSON.stringify({
+    oldBoot,
+    changedBoot,
+    oldBootReads,
+    newBootReads,
+    restartRequests,
+    stalePostRestartTabsServed,
+    reconciledPostRestartTabsServed,
+    postRestartOrgReads,
+    postRestartOrgRequestedBoots,
+    postRestartEventStreams,
+  }, null, 2));
   await info.attach('simulated boot handshake', { path: evidencePath, contentType: 'application/json' });
 });
 
