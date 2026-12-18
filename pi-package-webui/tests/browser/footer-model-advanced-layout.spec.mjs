@@ -212,6 +212,8 @@ for (const providerCount of [1, 3, 6]) {
       const style = getComputedStyle(node);
       const columns = node.querySelector(".footer-model-provider-columns");
       const help = node.querySelector("#footerModelPickerHelp");
+      const actions = node.querySelector(".footer-model-picker-actions");
+      const actionRects = actions ? [...actions.querySelectorAll(".footer-model-picker-action")].map((button) => button.getBoundingClientRect()) : [];
       return {
         width: rect.width,
         contentWidth: node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
@@ -221,6 +223,14 @@ for (const providerCount of [1, 3, 6]) {
         helpLineHeight: parseFloat(getComputedStyle(help).lineHeight),
         helpClientWidth: help.clientWidth,
         helpScrollWidth: help.scrollWidth,
+        actionsClientWidth: actions ? actions.clientWidth : 0,
+        actionsScrollWidth: actions ? actions.scrollWidth : 0,
+        actionButtonsInBounds: actionRects.length > 0 && actionRects.every((buttonRect) => (
+          buttonRect.left >= rect.left - 1
+          && buttonRect.right <= rect.right + 1
+          && buttonRect.top >= rect.top - 1
+          && buttonRect.bottom <= rect.bottom + 1
+        )),
         left: rect.left,
         right: rect.right,
         viewportWidth: window.innerWidth,
@@ -232,6 +242,8 @@ for (const providerCount of [1, 3, 6]) {
       assert.ok(geometry.helpHeight > geometry.helpLineHeight, `help should wrap instead of widening the picker: ${JSON.stringify(geometry)}`);
     }
     assert.equal(geometry.helpScrollWidth, geometry.helpClientWidth, "wrapped help should not overflow horizontally");
+    assert.equal(geometry.actionsScrollWidth, geometry.actionsClientWidth, `wrapped actions should not overflow horizontally: ${JSON.stringify(geometry)}`);
+    assert.equal(geometry.actionButtonsInBounds, true, `picker action buttons should remain unclipped within the picker: ${JSON.stringify(geometry)}`);
     assert.ok(geometry.left >= 7 && geometry.right <= geometry.viewportWidth - 7, `picker should remain within viewport gutters: ${JSON.stringify(geometry)}`);
   });
 }
