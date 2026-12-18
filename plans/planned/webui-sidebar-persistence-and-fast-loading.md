@@ -206,6 +206,10 @@ Run focused Node and Playwright checks during development, package and repositor
 
 ## Problems
 
+The package check passed 314 of 328 test files on the first complete run. The Git fixture inherited an author override from the test command. Removing that override restored its expected author. Several checks assumed earlier UI or server contracts. The history tests also caught a missed notification when a saved file disappeared and returned. The server now verifies the file and session ID before notifying clients. A delayed missing-file result can no longer trigger a second notification after verification. All 328 files have passing results across the full run and targeted reruns.
+
+The full Chromium run passed 940 cases and failed 92. Earlier failures prevented 13 more cases from running. The separate performance check passed in its opt-in run. All 16 new workspace, startup, send, phone and cross-client scenarios passed. Compare each failure with the unchanged package on main, exercise the blocked cases independently and recheck affected behavior after fixes. The phone's active thread details measured 3.89 to 1 contrast on Mocha. With opaque theme colors they measured 8.87 to 1 on Mocha and 4.71 to 1 on Latte.
+
 The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. A later review found one more way to miss a pending approval. A sidebar read can return the new placement before the activity event arrives. In Chromium the row moved to the top in 63 ms, but Settle remained enabled for the full 2.6-second check after the browser received the event. The browser now tracks activity refreshes separately from placement revisions. On the integrated branch, Settle disabled within 97 ms for the delayed event and 90 ms for the ordinary event. Both opened the correct approval dialog. All 88 focused checks passed.
 
 The independent preview pass verified pinning, Unsettle, draft recovery and the narrow drawer. Resume correctly left a Settled conversation in place. The second independent pass could not start because the provider reached its weekly limit.
