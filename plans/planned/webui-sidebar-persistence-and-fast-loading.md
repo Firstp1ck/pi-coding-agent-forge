@@ -208,13 +208,13 @@ Run focused Node and Playwright checks during development, package and repositor
 
 The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. Integrated checks exposed these remaining cases.
 
-- The mobile static check stops at the old startup call. Comparing all assertions against the baseline identified fifteen mismatches after the composer change, six of them also present on the baseline. Check the underlying behavior and preserve each assertion's purpose.
 - A background thread with a pending approval moved to the top within 87 ms, but Settle remained enabled until the next tab refresh about ten seconds later. Fetch current activity promptly when a thread wakes. Avoid extra polling for ordinary pin changes.
 - Pressing Shift+F10 while a sidebar update arrives can close the newly opened desktop menu. The phone drawer cleanup runs on desktop redraws even when the drawer was already closed.
-- The first browser benchmark hit its deadline while closing the remote sign-in page during a redirect. Waiting for the redirect before closing the page let an isolated trial finish in 7.2 seconds. Keep this setup outside the timed steps and repeat the measurements on the integrated build.
 
 Focused checks confirmed these corrections.
 
+- Seventeen static checks still expected older startup, navigation and rendering code. The updated checks cover each behavior in its current handler. All 37 focused tests passed and independent review confirmed the assertions retain their intent.
+- The first browser benchmark hit its deadline while closing the sign-in page during a redirect. Waiting for the redirect before timing navigation resolved the hang. Three runs with 2,000 sessions passed every timing limit. Median time to usable saved rows was 549 ms on desktop and 479 ms on the phone. A notification obscured the phone's Resume picker for about six seconds on the baseline. The new phone sidebar avoids that delay.
 - A restart during startup can consume the initial tab choice before the next server responds. Retry and foreground recovery now remain available if that second request fails. The reconnect test waits for a new tab to appear before checking that the original draft and selection survived. All 106 focused Node checks and 20 Chromium scenarios passed, including authenticated phone sync, offline edits and zero live tabs.
 - Searching for one member of a phone group now limits Open, Pin, Settle and Close to the visible result. Tapping a subagent shows its output in Chat. All five phone and layout cases passed. A separate check saw exactly one target for one search result.
 - The shared preview restored the saved workspace with one thread, then restored both threads and the unsent note from the automatic draft. The 390-pixel drawer showed the pinned row and 37 Settled conversations. Closing both terminals kept the saved pin visible. The first preview controller lost terminal input during the shutdown check. After cleanup, a fresh fixture verified the New session button, a failed Retry and recovery after restart.
