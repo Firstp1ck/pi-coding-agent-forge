@@ -42,7 +42,7 @@ assert.match(server, /const workspaceFilesLiveWatcher = createWorkspaceFilesLive
 assert.match(server, /webui_workspace_files_watch_error[\s\S]*sanitizeError\(error\)/, "workspace watcher diagnostics should sanitize errors");
 
 assert.match(createTab, /tabs\.set\(id, tab\);\s*workspaceFilesLiveWatcher\.subscribe\(tab\.id, tab\.cwd\)/, "new tabs should subscribe their workspace");
-assert.match(createTab, /gitLiveWatcher\.unsubscribe\(id\);\s*workspaceFilesLiveWatcher\.unsubscribe\(id\);\s*sidebarOrganization\?\.clearTab\(tab\);\s*tabs\.delete\(id\);/, "failed tab creation should release the workspace watcher");
+assert.match(createTab, /gitLiveWatcher\.unsubscribe\(id\);\s*workspaceFilesLiveWatcher\.unsubscribe\(id\);\s*sidebarOrganization\?\.clearTab\(tab\);\s*if \(tabs\.get\(id\) === tab\) tabs\.delete\(id\);/, "failed tab creation should release the workspace watcher and only remove its owned tab entry");
 assert.match(hydrateManagedTabs, /tabs\.set\(tab\.id, tab\);\s*workspaceFilesLiveWatcher\.subscribe\(tab\.id, tab\.cwd\);/, "hydrated tabs should subscribe their workspace");
 assert.match(hydrateManagedTabs, /tab\.rpc\.dispose\?\.\(\);\s*workspaceFilesLiveWatcher\.unsubscribe\(tab\.id\);\s*tabs\.delete\(tab\.id\);/, "failed hydration should release workspace subscriptions");
 assert.match(updateTabCwd, /tab\.cwd = nextCwd;[\s\S]*?workspaceFilesLiveWatcher\.unsubscribe\(tab\.id\);\s*workspaceFilesLiveWatcher\.subscribe\(tab\.id, tab\.cwd\);/, "cwd changes should replace workspace subscriptions");

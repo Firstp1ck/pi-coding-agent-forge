@@ -2750,7 +2750,24 @@ assert.match(server, /url\.pathname === "\/api\/commands" && req\.method === "GE
 assert.match(server, /WEBUI_TUI_NATIVE_PARITY\.json/, "server should load the native parity matrix");
 assert.match(server, /url\.pathname === "\/api\/native-parity" && req\.method === "GET"/, "server should expose the native parity matrix endpoint");
 assert.match(server, /function safeRpcResponse\(tab, command/, "server should provide stopped-RPC fallbacks for refresh endpoints");
-assert.match(server, /function primeTabRpc\(tab, \{ strict = false \} = \{\}\)/, "server should prime new terminal RPC state before returning created tabs");
+const primeTabRpcWithTimeoutSource = serverFunctionSource("primeTabRpcWithTimeout", "primeTabRpc");
+const primeTabRpcSource = serverFunctionSource("primeTabRpc", "invalidateTabMessagesCache");
+const createTabSource = serverFunctionSource("createTab", "hydrateManagedTabs");
+assert.match(
+  primeTabRpcWithTimeoutSource,
+  /function primeTabRpcWithTimeout\(tab, \{ strict = false, timeoutMs = 15_000, verifyState = null \} = \{\}\)[\s\S]*?const response = await tab\.rpc\.send\(\{ type: "get_state" \}, timeoutMs\);\s*if \(strict && response\.success === false\) throw new Error\(response\.error \|\| "Pi state is unavailable"\);\s*if \(response\.success !== false\) \{\s*if \(typeof verifyState === "function"\) \{\s*verifyState\(response\.data\);\s*\}\s*rememberTabState\(tab, response\.data\);\s*reconcileTabActivityFromState\(tab, response\.data\);\s*return response;\s*\}[\s\S]*?if \(strict \|\| !\/Timed out waiting for RPC response\/i\.test\(sanitizeError\(error\)\)\) throw error;/,
+  "server RPC priming should enforce strict failures and run verifyState before remembering or reconciling tab state",
+);
+assert.match(
+  primeTabRpcSource,
+  /function primeTabRpc\(tab, \{ strict = false, verifyState = null \} = \{\}\) \{\s*return primeTabRpcWithTimeout\(tab, \{ strict, timeoutMs: strict \? 15_000 : 1500, verifyState \}\);\s*\}/,
+  "server should prime new terminal RPC state with strict timeout and verifyState forwarding before returning created tabs",
+);
+assert.match(
+  createTabSource,
+  /await primeTabRpc\(tab, \{\s*strict: strictPrime \|\| identity\.workspaceKind === "no-project" \|\| Boolean\(verifiedRestoreTarget\),\s*verifyState: verifiedRestoreTarget/,
+  "createTab should prime new terminal RPC state with strict mode and verified restore state checks",
+);
 assert.match(server, /specific Web UI action or final-output cards/, "server feedback-learning prompt should cover final outputs as well as actions");
 assert.match(server, /function formatActionFeedbackLearningPrompt\(items\)/, "server should convert feedback into a LEARNING prompt");
 assert.match(server, /url\.pathname === "\/api\/action-feedback" && req\.method === "POST"[\s\S]*?handleActionFeedback\(tab, body\)/, "POST /api/action-feedback should trigger the feedback-learning prompt");
