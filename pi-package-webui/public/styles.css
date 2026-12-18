@@ -21246,10 +21246,19 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   padding-top: 0.45rem;
   border-top: 1px solid rgba(180, 190, 254, 0.12);
 }
+.footer-model-picker-advanced .footer-model-picker-actions {
+  /* Let provider columns set the picker width; action buttons wrap inside it. */
+  contain: inline-size;
+  width: 100%;
+  min-width: 0;
+}
 .footer-model-picker-action {
   min-height: 2rem;
   padding: 0.3rem 0.7rem;
   font-size: var(--text-xs);
+}
+.footer-model-picker-advanced .footer-model-picker-action {
+  max-width: 100%;
 }
 .footer-model-picker-empty.footer-model-picker-error strong {
   color: var(--ctp-red);
