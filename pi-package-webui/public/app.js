@@ -18734,10 +18734,16 @@ function updateSidePanelResizeHandle(width = currentSidePanelWidth("right"), sid
   const handle = side === "left" ? elements.sidePanelResizeHandleLeft : elements.sidePanelResizeHandle;
   if (!handle) return;
   handle.hidden = !controlDeckSideResizeAvailable(side);
+  const max = sidePanelMaxWidth(side);
+  const numeric = Number(width);
+  const clamped = Math.max(
+    SIDE_PANEL_WIDTH_MIN_PX,
+    Math.min(max, Math.round(Number.isFinite(numeric) ? numeric : SIDE_PANEL_WIDTH_DEFAULT_PX)),
+  );
   handle.setAttribute("aria-valuemin", String(SIDE_PANEL_WIDTH_MIN_PX));
-  handle.setAttribute("aria-valuemax", String(sidePanelMaxWidth(side)));
-  handle.setAttribute("aria-valuenow", String(Math.round(width)));
-  handle.setAttribute("aria-valuetext", `${Math.round(width)} pixels wide`);
+  handle.setAttribute("aria-valuemax", String(max));
+  handle.setAttribute("aria-valuenow", String(clamped));
+  handle.setAttribute("aria-valuetext", `${clamped} pixels wide`);
 }
 
 function applySidePanelWidth(width, { persist = false, side = "right" } = {}) {
@@ -18746,6 +18752,10 @@ function applySidePanelWidth(width, { persist = false, side = "right" } = {}) {
   document.documentElement.style.setProperty(variable, `${Math.round(clamped)}px`);
   if (side === "right") document.documentElement.style.setProperty("--side-panel-width", `${Math.round(clamped)}px`);
   updateSidePanelResizeHandle(clamped, side);
+  if (effectiveControlDeckPresentation() === "both") {
+    const otherSide = side === "left" ? "right" : "left";
+    updateSidePanelResizeHandle(controlDeckLayout.panelWidths?.[otherSide] || currentSidePanelWidth(otherSide), otherSide);
+  }
   if (persist) persistSidePanelWidth(clamped, side);
   return clamped;
 }
@@ -18790,7 +18800,7 @@ function beginSidePanelResize(event, forcedSide = null) {
   if (!controlDeckSideResizeAvailable(side)) return;
   if (event.button !== undefined && event.button !== 0) return;
   event.preventDefault();
-  const startWidth = currentSidePanelWidth(side);
+  const startWidth = clampSidePanelWidth(currentSidePanelWidth(side), side);
   sidePanelResizeState = { side, pointerId: event.pointerId, startX: event.clientX, startWidth, width: startWidth };
   document.body.classList.add("side-panel-resizing");
   (side === "left" ? elements.sidePanelResizeHandleLeft : elements.sidePanelResizeHandle)?.setPointerCapture?.(event.pointerId);
@@ -18824,7 +18834,7 @@ function handleSidePanelResizeKeydown(event) {
   const side = event.currentTarget === elements.sidePanelResizeHandleLeft ? "left" : "right";
   if (!controlDeckSideResizeAvailable(side)) return;
   const step = event.shiftKey ? 80 : 24;
-  const current = controlDeckLayout.panelWidths?.[side] || currentSidePanelWidth(side);
+  const current = clampSidePanelWidth(controlDeckLayout.panelWidths?.[side] || currentSidePanelWidth(side), side);
   let next = current;
   if (event.key === "ArrowLeft") next = side === "left" ? current - step : current + step;
   else if (event.key === "ArrowRight") next = side === "left" ? current + step : current - step;
