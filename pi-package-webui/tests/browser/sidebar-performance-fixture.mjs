@@ -797,6 +797,9 @@ await import(${JSON.stringify(pathToFileURL(fakePiCli).href)});
         if (authResponse.status() !== 200) {
           throw new Error(`POST /api/remote-auth failed with HTTP ${authResponse.status()}`);
         }
+        // Wait for the post-unlock redirect to settle before closing the page;
+        // closing mid-redirect can hang Playwright's authPage.close().
+        await authPage.waitForURL(`${remoteOrigin}/remote-auth`, { waitUntil: "load", timeout: 5_000 });
         const cookies = await context.cookies(remoteOrigin);
         const authCookie = cookies.find((cookie) => cookie.name === "pi_remote_auth" && cookie.value.length > 0);
         if (!authCookie) {
