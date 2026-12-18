@@ -17,15 +17,50 @@ async function ready(page, ownership, preferences = {}) {
   await page.addInitScript(prefs => {
     if (!localStorage.getItem('pi-webui-shell-preferences-v1')) localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused', ...prefs }));
   }, preferences);
+  const eventsReady = page.waitForResponse(
+    resp => resp.request().method() === 'GET' && new URL(resp.url()).pathname === '/api/events' && resp.ok(),
+  );
+  const orgReady = page.waitForResponse(
+    resp => resp.request().method() === 'GET' && new URL(resp.url()).pathname === '/api/session-organization' && resp.ok(),
+  );
   await page.goto(ownership.baseURL);
+  await Promise.all([eventsReady, orgReady]);
+  await expect(page.locator('#eventLog')).toContainText('connected to ');
+  await expect(page.locator('#promptInput')).toBeEnabled();
   await expect(page.locator('.focused-composer-model-value')).toContainText('fake-model');
   await expect(body(page, 'top')).toBeVisible();
   await expect(header(page, 'top')).toHaveCount(0);
 }
 
+async function openPhoneClassicDrawer(page) {
+  await expect(page.locator('#promptInput')).toBeEnabled();
+  await expect(page.locator('#tabBar .session-shelves')).toHaveCount(1);
+  await expect(page.locator('#terminalTabsDrawerContent')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('#terminalTabsToggleButton')).toBeVisible();
+  await page.locator('#terminalTabsToggleButton').click();
+  await expect(page.locator('#terminalTabsDrawerContent')).toBeVisible();
+}
+
 async function settle(page, id) {
+  const settleAck = page.waitForResponse(resp => {
+    if (resp.request().method() !== 'PUT' || new URL(resp.url()).pathname !== '/api/session-organization') return false;
+    try {
+      return resp.request().postDataJSON()?.actions?.some(item => item?.action === 'settle') === true;
+    } catch {
+      return false;
+    }
+  });
   await row(page, id).locator('[data-settlement-action="settle"]').click();
   await expect(body(page, 'settled').locator(`[data-tab-id="${id}"]`)).toHaveCount(1);
+  const response = await settleAck;
+  expect(response.ok(), `expected Settle PUT for ${id} to succeed, got ${response.status()}`).toBe(true);
+  const payload = await response.json();
+  expect(payload?.ok).toBe(true);
+  expect(payload?.data?.committed).toBe(true);
+  expect(payload?.data?.results?.[0]?.ok).toBe(true);
+  expect(payload?.data?.results?.[0]?.record?.place).toBe('settled');
+  await expect(body(page, 'settled').locator(`[data-tab-id="${id}"]`)).toHaveCount(1);
+  await expect(page.locator('#tabBar .sidebar-organization-notice-conflict')).toHaveCount(0);
 }
 
 test('Settle and Restore organize sessions without stopping them or discarding drafts', async ({ page, ownership }, info) => {
@@ -153,10 +188,8 @@ test('shelves preserve unique grouped members and restore Classic, top and phone
   await page.screenshot({ path: info.outputPath('phone-v2-shelves.png') });
 
   await page.goto(ownership.baseURL + '/');
-  await expect(page.locator('#tabBar .session-shelves')).toHaveCount(1);
   await expect(page.locator('#terminalTabsDrawerContent')).toBeHidden();
-  await page.locator('#terminalTabsToggleButton').click();
-  await expect(page.locator('#terminalTabsDrawerContent')).toBeVisible();
+  await openPhoneClassicDrawer(page);
   await expect(page.locator('#tabBar .session-shelves')).toBeVisible();
   await expect(page.locator('#newTabButton')).toBeVisible();
   await expect(page.locator('.terminal-sidebar-actions')).toBeVisible();
@@ -463,9 +496,7 @@ test('phone Classic shelves support zero tabs, metadata-only saved Unsettle/Sett
   await expect(page.locator('#tabBar [data-custom-group-id]')).toHaveCount(1);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(ownership.baseURL + '/');
-  await expect(page.locator('#promptInput')).toBeVisible();
-  await page.locator('#terminalTabsToggleButton').click();
-  await expect(page.locator('#terminalTabsDrawerContent')).toBeVisible();
+  await openPhoneClassicDrawer(page);
   await expect(page.locator('#tabBar .session-shelves')).toBeVisible();
 
   // Group tap expands inline thread list (+ Thread preserved), and explicit group menu acts on the group.
@@ -556,9 +587,7 @@ test('phone Classic shelves support zero tabs, metadata-only saved Unsettle/Sett
   // Zero tabs: close all live tabs, verify saved shelves, metadata-only Unsettle/Settle, Pin/Unpin, draft, and title Resume.
   await ownership.api('/api/tabs/close', { ids: [first.id, second.id], allowEmpty: true });
   await page.goto(ownership.baseURL + '/');
-  await expect(page.locator('#promptInput')).toBeVisible();
-  await page.locator('#terminalTabsToggleButton').click();
-  await expect(page.locator('#terminalTabsDrawerContent')).toBeVisible();
+  await openPhoneClassicDrawer(page);
   await expect(page.locator('#tabBar [data-tab-id]')).toHaveCount(0);
   await expect(page.locator('#tabBar .session-shelves')).toBeVisible();
 
@@ -642,7 +671,7 @@ test('phone Classic shelves support zero tabs, metadata-only saved Unsettle/Sett
     await route.abort();
   });
   await page.goto(ownership.baseURL + '/');
-  await page.locator('#terminalTabsToggleButton').click();
+  await openPhoneClassicDrawer(page);
   await expect(page.locator('#tabBar [data-organization-degraded="true"]')).toBeVisible();
   await expect(page.locator('#tabBar [data-settlement-action]').first()).toBeDisabled();
   await expect(page.locator('#newTabButton')).toBeEnabled();
@@ -658,7 +687,7 @@ test('phone mobile-v2 Sessions route supports saved shelves, independent expansi
   const [first, second] = ownership.tabs;
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(ownership.baseURL + '/?mobileShell=v2');
-  await expect(page.locator('#promptInput')).toBeVisible();
+  await expect(page.locator('#promptInput')).toBeEnabled();
 
   const openSessions = async () => {
     await page.getByRole('navigation', { name: 'Phone destinations' }).getByRole('button', { name: 'Sessions', exact: true }).click();
@@ -761,7 +790,7 @@ test('phone mobile-v2 filtered group menu and actions only affect visible shelf 
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(ownership.baseURL + '/?mobileShell=v2');
-  await expect(page.locator('#promptInput')).toBeVisible();
+  await expect(page.locator('#promptInput')).toBeEnabled();
   await expect(page.locator('#mobileSessionTitle')).toContainText(first.title);
 
   const openSessions = async () => {
@@ -859,8 +888,7 @@ test('phone mobile-v2 filtered group menu and actions only affect visible shelf 
 
   // Preserve unfiltered Classic surface with both members before destructive close check.
   await page.goto(ownership.baseURL + '/');
-  await page.locator('#terminalTabsToggleButton').click();
-  await expect(page.locator('#terminalTabsDrawerContent')).toBeVisible();
+  await openPhoneClassicDrawer(page);
   const classicGroupTrigger = page.locator('#tabBar .terminal-tab-group[data-custom-group-id] > .terminal-tab-group-actions [data-sidebar-menu-trigger]').first();
   await classicGroupTrigger.click();
   await expect(menu).toHaveAttribute('aria-label', /2 threads$/);
@@ -973,7 +1001,7 @@ test('phone mobile-v2 subagent output rows navigate to Chat for standalone and g
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(ownership.baseURL + '/?mobileShell=v2');
-  await expect(page.locator('#promptInput')).toBeVisible();
+  await expect(page.locator('#promptInput')).toBeEnabled();
   await openSessions();
 
   // Standalone subagent row navigates from Sessions to Chat, makes .layout interactive, and preserves parent identity.
@@ -1059,10 +1087,7 @@ test('phone mobile-v2 subagent output rows navigate to Chat for standalone and g
 
   // Classic phone and desktop keep opening subagent views directly without mobile-v2 routing.
   await page.goto(ownership.baseURL + '/');
-  await expect(page.locator('#promptInput')).toBeEnabled();
-  await expect(page.locator('#terminalTabsDrawerContent')).toHaveAttribute('aria-hidden', 'true');
-  await page.locator('#terminalTabsToggleButton').click();
-  await expect(page.locator('#terminalTabsDrawerContent')).toBeVisible();
+  await openPhoneClassicDrawer(page);
   const classicSubGroup = page.locator('#tabBar .terminal-tab-subagent-group').first();
   await expect(classicSubGroup).toBeVisible();
   await classicSubGroup.locator('.terminal-tab-group-button').click();
@@ -1085,9 +1110,7 @@ test('phone mobile-v2 subagent output rows navigate to Chat for standalone and g
 test('settled background input wake disables Settle promptly without history fetches or per-pin tab polls', async ({ page, ownership }) => {
   await ready(page, ownership);
   const [first, background] = ownership.tabs;
-  const settleAck = page.waitForResponse(resp => new URL(resp.url()).pathname === '/api/session-organization' && resp.request().method() === 'PUT');
   await settle(page, background.id);
-  await settleAck;
 
   const tabsRequests = [];
   const historyRequests = [];
@@ -1191,9 +1214,7 @@ test('keyboard menu stays open and focused across held Settle acknowledgement an
   // Phone Classic: opening the menu inside the drawer and dismissing the drawer closes both.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(ownership.baseURL + '/');
-  await expect(page.locator('#terminalTabsToggleButton')).toBeVisible();
-  await page.locator('#terminalTabsToggleButton').click();
-  await expect(page.locator('#terminalTabsDrawerContent')).toBeVisible();
+  await openPhoneClassicDrawer(page);
   const trigger = page.locator(`#tabBar [data-sidebar-menu-trigger="tab:${first.id}"]`);
   await expect(trigger).toBeVisible();
   await trigger.click();
