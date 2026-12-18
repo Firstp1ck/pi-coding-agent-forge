@@ -1206,7 +1206,7 @@ let tabsAuthoritativeApplyCount = 0;
 let sessionStreamState = "closed";
 const attentionScheduler = createAttentionScheduler({
   refresh: ({ signal }) => refreshTabs({ signal }),
-  getState: () => ({ tabCount: tabs.length, working: hasWorkingTab(), visible: document.visibilityState !== "hidden", menuOpen: !!openTerminalTabGroupKey }),
+  getState: () => ({ tabCount: tabs.length, working: hasWorkingTab(), visible: document.visibilityState !== "hidden", menuOpen: Boolean(openTerminalTabGroupKey && !usesPhoneSessionShelves()) }),
   onError: (error) => addEvent(error.message || String(error), "error"),
 });
 function isSessionEventStreamOpen() {
@@ -1288,6 +1288,13 @@ const drawerSurfaceCoordinator = createSurfaceCoordinator({
   document,
   getFocusableElements: modalFocusableElements,
   onEscape(surface, event) {
+    const openMenu = activeSidebarMenu();
+    if (openMenu?.isOpen()) {
+      event.preventDefault();
+      event.stopPropagation();
+      openMenu.close({ restoreFocus: true });
+      return true;
+    }
     if (surface !== elements.terminalTabsShell || !openTerminalTabGroupKey) return false;
     event.preventDefault();
     event.stopPropagation();
@@ -1938,6 +1945,7 @@ const layoutChoiceDialog = $("#layoutChoiceDialog");
 let layoutChoiceDismissed = false;
 const sessionShelfState = createSessionShelfState({ storage: browserStorage });
 let sessionShelves = null;
+let mobileSessionShelves = null;
 let historyBoot = null;
 let savedSessions = [];
 let historyRequest = 0;
@@ -1966,6 +1974,7 @@ const sidebarOrgDriftState = {
   noProgressCount: 0,
 };
 let activeSidebarRenderCatalogIndex = null;
+let activeSidebarRenderSurface = "default";
 let lastReportedSidebarOrgErrorKey = "";
 
 const sessionOrganizationSync = createSessionOrganizationSync({
@@ -1992,6 +2001,7 @@ const remoteTitleSupport = { rename: null, suggest: null };
 const deletedSessionPaths = new Set();
 let sidebarProjection = null;
 let sidebarMenu = null;
+let mobileSidebarMenu = null;
 let sessionRenameDialog = null;
 const sidebarFallbackFocus = new Map();
 let pendingSidebarFocus = null;
@@ -3284,6 +3294,7 @@ function commitMobileNavigation(next, { replace = false } = {}) {
 
 function mobileNavigate(route, { replace = false, focus = true } = {}) {
   if (!isMobileShellV2Active()) return;
+  if (route === "sessions") saveActiveTypedStandaloneDraftIfNeeded();
   const current = mobileShellState;
   const next = reduceMobileShellState(current, { type: "route", route, replace });
   if (next.route === current.route && current.surface === "none") return;
@@ -3340,61 +3351,136 @@ function mobileGuidedGitButton(options = {}) {
   return button;
 }
 
+function mobileSessionMatchesQuery(item, query) {
+  if (!query) return true;
+  const { row } = item || {};
+  if (!row) return false;
+  if (row.kind === "live") {
+    const tab = row.tab;
+    return [tab.title, threadDisplayTitle(tab.title), tab.cwd, tab.model, mobileTabCwdLabel(tab), sidebarStateLabel(tab)].filter(Boolean).join(" ").toLocaleLowerCase().includes(query);
+  }
+  if (row.kind === "saved") {
+    const session = row.session;
+    return [session.title, threadDisplayTitle(session.title), session.cwd, tabGroupTitle(session.cwd, "Saved"), "saved"].filter(Boolean).join(" ").toLocaleLowerCase().includes(query);
+  }
+  if (row.kind === "draft") {
+    const draft = row.draft;
+    return [draftDisplayTitle(draft, item), draft.cwd || "No project", draft.text, "draft"].filter(Boolean).join(" ").toLocaleLowerCase().includes(query);
+  }
+  return false;
+}
+
 function mobileRenderSessions() {
   mobileWidgetAreaUnmount();
   mobileCanonicalUnmount();
   const list = mobileShellElement("mobileSessionsList");
   const status = mobileShellElement("mobileSessionsStatus");
   if (!list || !status) return;
+  const closeAllButton = mobileShellElement("mobileSessionsCloseAllButton");
+  if (closeAllButton) closeAllButton.disabled = tabs.length === 0;
   const query = String(mobileShellElement("mobileSessionsSearchInput")?.value || "").trim().toLocaleLowerCase();
-  const ordered = [...tabs].sort((a, b) => {
-    const priority = { blocked: 0, running: 1, failed: 2, completed: 3, idle: 4 };
-    return (priority[mobileTabActivityState(a)] ?? 5) - (priority[mobileTabActivityState(b)] ?? 5);
-  });
-  const visible = ordered.filter((tab) => !query || [tab.title, threadDisplayTitle(tab.title), tab.cwd, tab.model, mobileTabCwdLabel(tab)].filter(Boolean).join(" ").toLocaleLowerCase().includes(query));
+  const continuityContextKey = `${activeTabId || draftConversations.activeId || ""}:${activeTabGeneration}:${activeSubagentTerminalId || ""}`;
+  const focusSnapshot = captureScopedControlContinuity(list, continuityContextKey, terminalTabControlKey);
+  const previousShelfScroll = mobileSessionShelves?.scrollPositions() || {};
+  const previousShelfFocusScroller = focusSnapshot && mobileSessionShelves?.element.contains(document.activeElement)
+    ? document.activeElement.closest(".session-shelf-body")?.dataset.sessionShelfBody || null
+    : null;
+  const previousShelfFocusOffset = previousShelfFocusScroller
+    ? document.activeElement.getBoundingClientRect().top - mobileSessionShelves.slots[previousShelfFocusScroller].getBoundingClientRect().top + mobileSessionShelves.slots[previousShelfFocusScroller].scrollTop
+    : null;
+  if (!mobileSessionShelves) {
+    mobileSessionShelves = createSessionShelves({
+      document,
+      onToggle(section, expanded) {
+        setSidebarSectionExpanded(section, expanded);
+        renderTabs();
+        sessionShelfHeader(section)?.focus({ preventScroll: true });
+      },
+    });
+  }
+  installMobileSidebarMenu();
+  const groups = startupViewReady ? tabCwdGroups() : [];
+  const subagentGroups = subagentTerminalViewGroups();
+  activeSidebarRenderCatalogIndex = typeof createSessionCatalogIndex === "function"
+    ? createSessionCatalogIndex({
+      savedSessions,
+      tabs,
+      getTabPath: tabSessionPath,
+      getTabSessionId: tabSessionIdForCatalog,
+    })
+    : null;
+  let projection;
+  let filteredCounts = null;
+  let result;
+  try {
+    projection = projectSessionSidebar();
+    const storedExpanded = getSidebarExpandedSections();
+    const filterItem = query ? (item) => mobileSessionMatchesQuery(item, query) : null;
+    filteredCounts = query
+      ? {
+        top: projection.pinned.filter(filterItem).length + projection.top.filter(filterItem).length,
+        working: projection.working.filter(filterItem).length,
+        settled: projection.settled.filter(filterItem).length,
+      }
+      : null;
+    const expanded = query
+      ? {
+        working: storedExpanded.working || filteredCounts.working > 0,
+        settled: storedExpanded.settled || filteredCounts.settled > 0,
+      }
+      : storedExpanded;
+    result = populateSessionShelves(mobileSessionShelves, {
+      groups,
+      subagentGroups,
+      projection,
+      expanded,
+      surface: "mobile-v2",
+      filterItem,
+      populateGroups: !renderedSessionShelves,
+    });
+  } finally {
+    activeSidebarRenderCatalogIndex = null;
+  }
   list.replaceChildren();
-  if (!visible.length) {
-    mobileSetText(status, tabs.length ? "No sessions match this search." : "No sessions are open. Start one in the current folder or choose a folder.");
-    return;
+  list.classList.add("has-session-shelves");
+  const notices = renderSidebarOrganizationNotices();
+  if (notices) list.append(notices);
+  list.append(mobileSessionShelves.element);
+  const totalMatches = filteredCounts ? (filteredCounts.top + filteredCounts.working + filteredCounts.settled) : null;
+  const savedTotal = historyBoot && historyStatus === "ready"
+    ? [...projection.byKey.values()].filter((item) => item.row.kind === "saved").length
+    : 0;
+  if (query && totalMatches === 0) {
+    mobileSetText(status, "No sessions match this search.");
+  } else if (query) {
+    mobileSetText(status, `${totalMatches} matching thread${totalMatches === 1 ? "" : "s"}.`);
+  } else if (!tabs.length && !savedTotal && !draftConversations.list().length) {
+    mobileSetText(status, "No sessions are open. Start one in the current folder or choose a folder.");
+  } else {
+    const parts = [`${tabs.length} open`];
+    if (savedTotal) parts.push(`${savedTotal} saved`);
+    if (result.counts.working) parts.push(`${result.counts.working} working`);
+    mobileSetText(status, `${parts.join(" · ")}.`);
   }
-  const priorityTabs = visible.filter((tab) => ["blocked", "running"].includes(mobileTabActivityState(tab)));
-  const priorityIds = new Set(priorityTabs.map((tab) => tab.id));
-  const groups = new Map();
-  for (const tab of visible) {
-    if (priorityIds.has(tab.id)) continue;
-    const key = mobileTabCwdLabel(tab);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(tab);
-  }
-  mobileSetText(status, `${visible.length} session${visible.length === 1 ? "" : "s"}. Needs-input and running sessions are in Priority.`);
-  const renderGroup = (group, groupTabs) => {
-    const section = make("section", "mobile-session-group");
-    const heading = make("h2", "mobile-session-group-heading", group);
-    section.append(heading);
-    for (const tab of groupTabs) {
-      const state = mobileTabActivityState(tab);
-      const row = make("article", `mobile-session-row is-${state}${tab.id === activeTabId ? " is-active" : ""}`);
-      const select = mobileButton("", "mobile-session-select", () => mobileSwitchToTab(tab.id, { focus: true }));
-      select.setAttribute("aria-current", tab.id === activeTabId ? "page" : "false");
-      select.setAttribute("aria-label", `${threadDisplayTitle(tab.title) || "Untitled session"}, ${state}${tab.id === activeTabId ? ", current session" : ""}`);
-      select.append(
-        make("span", "mobile-state-glyph", state === "blocked" ? "!" : state === "running" ? "●" : state === "failed" ? "×" : state === "completed" ? "✓" : "○"),
-        make("span", "mobile-session-copy", ""),
-      );
-      const copy = select.querySelector(".mobile-session-copy");
-      copy.append(make("strong", undefined, threadDisplayTitle(tab.title) || "Untitled session"), make("span", "muted", `${mobileTabCwdLabel(tab)} · ${state}`));
-      const more = mobileButton("Close", "mobile-row-action", (event) => {
-        event.stopPropagation();
-        void closeTerminalTab(tab.id);
-      });
-      more.setAttribute("aria-label", `Close ${threadDisplayTitle(tab.title) || "session"}`);
-      row.append(select, more);
-      section.append(row);
+  updateTerminalTabGroupOpenState();
+  restoreScopedControlContinuity(list, continuityContextKey, focusSnapshot, (key) => [...list.querySelectorAll("button")].find((node) => terminalTabControlKey(node) === key));
+  mobileSessionShelves.restoreScrollPositions(previousShelfScroll);
+  const focused = document.activeElement;
+  const scroller = focusSnapshot && mobileSessionShelves.element.contains(focused) ? focused.closest(".session-shelf-body") : null;
+  if (scroller) {
+    const bounds = scroller.getBoundingClientRect();
+    const target = focused.getBoundingClientRect();
+    const moved = previousShelfFocusOffset === null || scroller.dataset.sessionShelfBody !== previousShelfFocusScroller
+      || Math.abs(target.top - bounds.top + scroller.scrollTop - previousShelfFocusOffset) > 1;
+    if (moved && target.top < bounds.top + 2) {
+      scroller.scrollTop -= Math.ceil(bounds.top + 2 - target.top);
+    } else if (moved && target.bottom > bounds.bottom - 2) {
+      scroller.scrollTop += Math.ceil(target.bottom - bounds.bottom + 2);
     }
-    list.append(section);
-  };
-  if (priorityTabs.length) renderGroup("Priority", priorityTabs);
-  for (const [group, groupTabs] of groups) renderGroup(group, groupTabs);
+  }
+  mobileSidebarMenu?.refresh();
+  syncSidebarMenuTriggerStates();
+  if (isMobileSessionsRouteVisible()) runPendingSidebarFocus();
 }
 
 function mobileRenderActivity() {
@@ -3832,6 +3918,7 @@ function renderMobilePhoneExperience({ focus = false } = {}) {
   if (!shell) return;
   const active = isMobileShellV2Active();
   if (!active) {
+    mobileSidebarMenu?.close();
     // Restore into an interactive Classic host before hiding the focused source.
     syncMobileShellInteractivity();
     if (mobileCanonicalMount || mobileWidgetAreaMount) {
@@ -3890,6 +3977,7 @@ function renderMobilePhoneExperience({ focus = false } = {}) {
   for (const node of shell.querySelectorAll("[data-mobile-route]")) node.hidden = node.dataset.mobileRoute !== route;
   const destination = mobileShellElement("mobileShellDestination");
   destination?.classList.toggle("mobile-chat-route", route === "chat");
+  if (route !== "sessions" || mobileShellState.surface !== "none") mobileSidebarMenu?.close();
   if (route === "sessions") mobileRenderSessions();
   else if (route === "activity") mobileRenderActivity();
   else if (route === "project") mobileRenderProject();
@@ -4036,6 +4124,7 @@ function applyMobileShellViewport() {
     deactivateDrawerModal(elements.statusBar, { restoreFocus: false });
     document.body.classList.remove("composer-actions-open", "footer-details-expanded", "mobile-tabs-expanded", "mobile-keyboard-open");
   }
+  if (renderedSessionShelves !== usesSessionShelves()) scheduleTabsRender();
   restoreResponsiveFieldFocus();
 }
 
@@ -10722,9 +10811,13 @@ function setMobileTabsExpanded(expanded, { restoreFocus = false } = {}) {
   if (isMobileShellV2Active()) return;
   const shouldExpand = expanded && isMobileView();
   if (shouldExpand) {
+    saveActiveTypedStandaloneDraftIfNeeded();
     mobileTabsFocusReturn = elements.terminalTabsToggleButton;
     setComposerActionsOpen(false);
     setMobileFooterExpanded(false);
+    if (!mobileTabsExpanded && !activeTabId && draftConversations.activeId && elements.promptInput?.value?.trim()) {
+      scheduleTabsRender();
+    }
   }
   mobileTabsExpanded = shouldExpand;
   document.body.classList.toggle("mobile-tabs-expanded", mobileTabsExpanded);
@@ -10742,6 +10835,7 @@ function setMobileTabsExpanded(expanded, { restoreFocus = false } = {}) {
     else elements.terminalTabsDrawerContent.removeAttribute("aria-hidden");
   }
   if (!mobileTabsExpanded) {
+    sidebarMenu?.close();
     const focusReturn = restoreFocus ? mobileTabsFocusReturn : null;
     mobileTabsFocusReturn = null;
     if (focusReturn?.isConnected) requestAnimationFrame(() => focusReturn.focus({ preventScroll: true }));
@@ -17640,10 +17734,16 @@ function applyDurableTerminalTabsLayout(value) {
     restoreTerminalTabsSidebarWidthPreference();
   }
   if (value.customGroups && value.customGroups.version === 1) {
-    writeDurableLayoutCache(TERMINAL_CUSTOM_GROUPS_STORAGE_KEY, JSON.stringify(value.customGroups));
+    const existingActivationKey = typeof storedTerminalCustomGroupActivationKey === "function" ? storedTerminalCustomGroupActivationKey() : "";
+    const payload = existingActivationKey && !value.customGroups.activationKey
+      ? { ...value.customGroups, activationKey: existingActivationKey }
+      : value.customGroups;
+    writeDurableLayoutCache(TERMINAL_CUSTOM_GROUPS_STORAGE_KEY, JSON.stringify(payload));
     restoreTerminalCustomGroups();
-    syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
-    renderTabs();
+    if (startupViewReady) {
+      syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
+      renderTabs();
+    }
   }
 }
 
@@ -19636,6 +19736,15 @@ function saveClientDraft({ leaving = false } = {}) {
   reportDraftStorageError();
 }
 
+function saveActiveTypedStandaloneDraftIfNeeded() {
+  if (activeTabId || !draftConversations.activeId) return;
+  const text = elements.promptInput?.value || "";
+  if (!text.trim()) return;
+  const existing = draftConversations.get(draftConversations.activeId);
+  if (existing?.saved && existing.text === text) return;
+  saveClientDraft({ leaving: false });
+}
+
 function saveActiveDraft() {
   if (activeTabId) composerStore.setDraft(activeTabId, elements.promptInput.value || "");
   else saveClientDraft({ leaving: true });
@@ -20836,6 +20945,7 @@ function createTerminalTabCwdAddMenu(tab) {
 }
 
 function renderTerminalTab(tab, { showCwdAdd = false } = {}) {
+  const surface = typeof activeSidebarRenderSurface === "string" ? activeSidebarRenderSurface : "default";
   const isActive = tab.id === activeTabId && !activeSubagentTerminalId;
   const indicator = tabIndicator(tab);
   const appRunnerRun = tabAppRunnerRunningRun(tab);
@@ -20844,22 +20954,31 @@ function renderTerminalTab(tab, { showCwdAdd = false } = {}) {
   const conversationLabel = conversationModeActive ? `, natural conversation ${tabConversationMode(tab).uiState || "listening"}` : "";
   const workflowModeActive = tabWorkflowModeActive(tab);
   const workflowCount = workflowRunningCountForTab(tab.id);
-  const wrapper = make("div", `terminal-tab${showCwdAdd ? " terminal-tab-cwd-add-host" : ""} activity-${indicator.state}${isActive ? " active" : ""}${tab.running ? "" : " stopped"}${appRunnerRun ? " app-runner-running" : ""}${conversationModeActive ? " conversation-mode-running" : ""}${workflowModeActive ? " workflow-mode-running" : ""}${workflowCount ? " workflow-run-running" : ""}`);
+  const mobileV2 = surface === "mobile-v2";
+  const mobileState = mobileV2 ? mobileTabActivityState(tab) : "";
+  const wrapper = make("div", `terminal-tab${mobileV2 ? ` mobile-session-row is-${mobileState}${isActive ? " is-active" : ""}` : ""}${showCwdAdd ? " terminal-tab-cwd-add-host" : ""} activity-${indicator.state}${isActive ? " active" : ""}${tab.running ? "" : " stopped"}${appRunnerRun ? " app-runner-running" : ""}${conversationModeActive ? " conversation-mode-running" : ""}${workflowModeActive ? " workflow-mode-running" : ""}${workflowCount ? " workflow-run-running" : ""}`);
   wrapper.dataset.tabId = tab.id;
-  bindTerminalTabDragAndDrop(wrapper, { sourceTabId: tab.id, target: { type: "tab", tabId: tab.id } });
-  const button = make("button", "terminal-tab-button");
+  if (!mobileV2) bindTerminalTabDragAndDrop(wrapper, { sourceTabId: tab.id, target: { type: "tab", tabId: tab.id } });
+  const button = make("button", mobileV2 ? "terminal-tab-button mobile-session-select" : "terminal-tab-button");
   button.type = "button";
   button.draggable = false;
-  button.setAttribute("role", "tab");
-  button.setAttribute("aria-selected", isActive ? "true" : "false");
+  if (mobileV2) {
+    button.setAttribute("aria-current", isActive ? "page" : "false");
+  } else {
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", isActive ? "true" : "false");
+  }
   button.setAttribute("aria-label", `${threadDisplayTitle(tab.title)}: ${indicator.label}${appRunnerLabel ? `, ${appRunnerLabel}` : ""}${conversationLabel}${workflowModeActive ? ", workflow mode active" : ""}${workflowCount ? `, ${workflowCount} workflow runs active` : ""}`);
   applyStyledTooltip(button, terminalTabTooltip(tab), { ariaLabel: false, align: "start", description: true, preserveInternalSpaces: true, variant: "workspace", targetKey: `terminal-tab:${tab.id}:switch` });
   appendTerminalTabContent(button, { title: threadDisplayTitle(tab.title), indicator, meta: terminalTabMeta(tab, indicator), appRunnerRun, conversationModeActive, workflowModeActive, workflowCount });
-  button.addEventListener("click", () => switchTab(tab.id));
+  button.addEventListener("click", () => {
+    if (mobileV2) mobileSwitchToTab(tab.id, { focus: true });
+    else switchTab(tab.id);
+  });
   wrapper.append(button, createTerminalTabActions(tab));
-  if (showCwdAdd) wrapper.append(createTerminalTabCwdAddMenu(tab));
+  if (showCwdAdd && !mobileV2) wrapper.append(createTerminalTabCwdAddMenu(tab));
   // Compact rows offer Close in their context menu instead.
-  if (usesSessionShelves()) return wrapper;
+  if (usesSessionShelves() || mobileV2) return wrapper;
 
   const close = make("button", "terminal-tab-close", "×");
   close.type = "button";
@@ -20876,6 +20995,7 @@ function renderTerminalTab(tab, { showCwdAdd = false } = {}) {
 }
 
 function renderTerminalTabGroupItem(tab, group) {
+  const surface = typeof activeSidebarRenderSurface === "string" ? activeSidebarRenderSurface : "default";
   const isActive = tab.id === activeTabId && !activeSubagentTerminalId;
   const indicator = tabIndicator(tab);
   const appRunnerRun = tabAppRunnerRunningRun(tab);
@@ -20884,20 +21004,27 @@ function renderTerminalTabGroupItem(tab, group) {
   const conversationLabel = conversationModeActive ? `, natural conversation ${tabConversationMode(tab).uiState || "listening"}` : "";
   const workflowModeActive = tabWorkflowModeActive(tab);
   const workflowCount = workflowRunningCountForTab(tab.id);
-  const item = make("div", `terminal-tab-group-item activity-${indicator.state}${isActive ? " active" : ""}${tab.running ? "" : " stopped"}${appRunnerRun ? " app-runner-running" : ""}${conversationModeActive ? " conversation-mode-running" : ""}${workflowModeActive ? " workflow-mode-running" : ""}${workflowCount ? " workflow-run-running" : ""}`);
+  const mobileV2 = surface === "mobile-v2";
+  const mobileState = mobileV2 ? mobileTabActivityState(tab) : "";
+  const item = make("div", `terminal-tab-group-item${mobileV2 ? ` mobile-session-row is-${mobileState}${isActive ? " is-active" : ""}` : ""} activity-${indicator.state}${isActive ? " active" : ""}${tab.running ? "" : " stopped"}${appRunnerRun ? " app-runner-running" : ""}${conversationModeActive ? " conversation-mode-running" : ""}${workflowModeActive ? " workflow-mode-running" : ""}${workflowCount ? " workflow-run-running" : ""}`);
   item.dataset.tabId = tab.id;
-  bindTerminalTabDragAndDrop(item, { sourceTabId: tab.id, target: group?.custom ? { type: "group", group } : { type: "tab", tabId: tab.id } });
-  const button = make("button", "terminal-tab-button terminal-tab-group-item-button");
+  if (!mobileV2) bindTerminalTabDragAndDrop(item, { sourceTabId: tab.id, target: group?.custom ? { type: "group", group } : { type: "tab", tabId: tab.id } });
+  const button = make("button", mobileV2 ? "terminal-tab-button terminal-tab-group-item-button mobile-session-select" : "terminal-tab-button terminal-tab-group-item-button");
   button.type = "button";
   button.draggable = false;
-  button.setAttribute("role", "tab");
-  button.setAttribute("aria-selected", isActive ? "true" : "false");
+  if (mobileV2) {
+    button.setAttribute("aria-current", isActive ? "page" : "false");
+  } else {
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", isActive ? "true" : "false");
+  }
   button.setAttribute("aria-label", `${threadDisplayTitle(tab.title)}: ${indicator.label}${appRunnerLabel ? `, ${appRunnerLabel}` : ""}${conversationLabel}${workflowModeActive ? ", workflow mode active" : ""}${workflowCount ? `, ${workflowCount} workflow runs active` : ""}`);
   applyStyledTooltip(button, terminalTabTooltip(tab), { ariaLabel: false, align: "start", description: true, preserveInternalSpaces: true, variant: "workspace", targetKey: `terminal-tab:${tab.id}:switch` });
   appendTerminalTabContent(button, { title: threadDisplayTitle(tab.title), indicator, meta: terminalTabMeta(tab, indicator), appRunnerRun, conversationModeActive, workflowModeActive, workflowCount });
   button.addEventListener("click", (event) => {
     event.stopPropagation();
-    switchTab(tab.id);
+    if (mobileV2) mobileSwitchToTab(tab.id, { focus: true });
+    else switchTab(tab.id);
   });
   item.append(button, createTerminalTabActions(tab));
   if (group?.shelfSection) return markSidebarRow(item, sidebarItem(`tab:${tab.id}`));
@@ -20921,7 +21048,7 @@ function shouldRenderTerminalTabGroup(group, groupCount) {
   return groupCount > 1 && group.tabs.length > 1 && Boolean(group.cwd);
 }
 
-function renderTerminalTabGroup(group, groupCount = 1) {
+function renderTerminalTabGroup(group, groupCount = 1, { surface = "default" } = {}) {
   const groupTabs = group.tabs;
   const activeGroupTab = terminalTabGroupRepresentedTab(groupTabs);
   const isActive = !activeSubagentTerminalId && groupTabs.some((tab) => tab.id === activeTabId);
@@ -20936,24 +21063,26 @@ function renderTerminalTabGroup(group, groupCount = 1) {
   const activeGroupTitle = threadDisplayTitle(activeGroupTab?.title);
   const groupTitle = terminalDisplayGroupTitle(group, activeGroupTitle || "group");
   const activeTitle = activeGroupTitle || groupTitle;
+  const mobileV2 = surface === "mobile-v2";
+  const touchGroup = isMobileView() || mobileV2;
   const wrapper = make("div", `terminal-tab terminal-tab-group${group.custom ? " terminal-tab-custom-group" : ""} activity-${indicator.state}${isActive ? " active" : ""}${isStopped ? " stopped" : ""}${appRunnerRun ? " app-runner-running" : ""}${workflowModeActive ? " workflow-mode-running" : ""}${workflowCount ? " workflow-run-running" : ""}`);
   wrapper.dataset.groupKey = group.key;
   if (group.shelfSection) wrapper.dataset.sidebarKey = `group:${group.key}`;
   if (group.customGroupId) wrapper.dataset.customGroupId = group.customGroupId;
-  bindTerminalTabDragAndDrop(wrapper, { sourceTabId: activeGroupTab?.id || "", target: { type: "group", group } });
+  if (!mobileV2) bindTerminalTabDragAndDrop(wrapper, { sourceTabId: activeGroupTab?.id || "", target: { type: "group", group } });
   wrapper.addEventListener("pointerenter", (event) => {
-    if (event.pointerType === "touch") return;
+    if (event.pointerType === "touch" || touchGroup) return;
     setOpenTerminalTabGroup(group.key);
   });
   wrapper.addEventListener("pointerleave", (event) => {
-    if (event.pointerType === "touch") return;
+    if (event.pointerType === "touch" || touchGroup) return;
     clearOpenTerminalTabGroup(group.key, { preserveFocus: true });
   });
   wrapper.addEventListener("focusin", () => {
-    if (!isMobileView()) setOpenTerminalTabGroup(group.key);
+    if (!touchGroup) setOpenTerminalTabGroup(group.key);
   });
   wrapper.addEventListener("focusout", () => {
-    if (isMobileView()) return;
+    if (touchGroup) return;
     setTimeout(() => {
       if (!wrapper.contains(document.activeElement)) clearOpenTerminalTabGroup(group.key, { preserveFocus: true });
     }, 0);
@@ -20961,15 +21090,19 @@ function renderTerminalTabGroup(group, groupCount = 1) {
   const button = make("button", "terminal-tab-button terminal-tab-group-button");
   button.type = "button";
   button.draggable = false;
-  button.setAttribute("role", "tab");
-  button.setAttribute("aria-selected", isActive ? "true" : "false");
+  if (mobileV2) {
+    button.setAttribute("aria-current", isActive ? "page" : "false");
+  } else {
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", isActive ? "true" : "false");
+  }
   button.setAttribute("aria-haspopup", "true");
   button.setAttribute("aria-expanded", group.key === openTerminalTabGroupKey ? "true" : "false");
-  button.setAttribute("aria-label", `${groupTitle} ${group.custom ? "custom" : "cwd"} group: ${groupTabs.length} threads, ${indicator.label}${appRunnerSummary ? `, ${appRunnerSummary}` : ""}${workflowModeActive ? ", workflow mode active" : ""}${workflowCount ? `, ${workflowCount} workflow runs active` : ""}. Active ${activeTitle}. ${isMobileView() ? "Toggle group thread list" : "Switch to the active group thread"}`);
+  button.setAttribute("aria-label", `${groupTitle} ${group.custom ? "custom" : "cwd"} group: ${groupTabs.length} threads, ${indicator.label}${appRunnerSummary ? `, ${appRunnerSummary}` : ""}${workflowModeActive ? ", workflow mode active" : ""}${workflowCount ? `, ${workflowCount} workflow runs active` : ""}. Active ${activeTitle}. ${touchGroup ? "Toggle group thread list" : "Switch to the active group thread"}`);
   applyStyledTooltip(button, terminalTabGroupTooltip(group, groupTitle), { ariaLabel: false, description: true, placement: "right", preserveInternalSpaces: true, variant: "workspace", targetKey: `terminal-group:${group.key}:switch` });
   appendTerminalTabContent(button, { title: activeTitle, indicator, meta: `${groupTitle} · ${indicator.meta}${groupAppRunnerMeta ? ` · ${groupAppRunnerMeta}` : ""}${workflowModeActive ? " · workflow mode" : ""}${workflowCount ? ` · ${workflowCount} workflows` : ""}`, appRunnerRun, count: groupTabs.length, workflowModeActive, workflowCount, dropdown: true });
   button.addEventListener("click", () => {
-    if (isMobileView()) {
+    if (touchGroup) {
       toggleOpenTerminalTabGroup(group.key);
       return;
     }
@@ -20979,6 +21112,13 @@ function renderTerminalTabGroup(group, groupCount = 1) {
 
   if (group.shelfSection) {
     button.setAttribute("aria-keyshortcuts", "Shift+F10");
+    if ((typeof usesPhoneSessionShelves === "function" && usesPhoneSessionShelves()) || mobileV2) {
+      const actions = make("div", "terminal-tab-actions terminal-tab-group-actions");
+      actions.setAttribute("role", "group");
+      actions.setAttribute("aria-label", `Actions for ${groupTitle} group`);
+      actions.append(createSidebarRowMenuButton(`group:${group.key}`, `${groupTitle} group`, { surface }));
+      wrapper.append(actions);
+    }
   } else if (groupCount > 1 || group.custom) {
     const close = make("button", "terminal-tab-close terminal-tab-group-close", "×");
     close.type = "button";
@@ -21014,10 +21154,12 @@ function renderTerminalTabGroup(group, groupCount = 1) {
 }
 
 function updateTerminalTabGroupOpenState() {
-  for (const group of elements.tabBar.querySelectorAll(".terminal-tab-group")) {
-    const open = Boolean(openTerminalTabGroupKey && group.dataset.groupKey === openTerminalTabGroupKey);
-    group.classList.toggle("menu-open", open);
-    group.querySelector(".terminal-tab-group-button")?.setAttribute("aria-expanded", open ? "true" : "false");
+  for (const root of sidebarMenuRoots()) {
+    for (const group of root.querySelectorAll(".terminal-tab-group")) {
+      const open = Boolean(openTerminalTabGroupKey && group.dataset.groupKey === openTerminalTabGroupKey);
+      group.classList.toggle("menu-open", open);
+      group.querySelector(".terminal-tab-group-button")?.setAttribute("aria-expanded", open ? "true" : "false");
+    }
   }
 }
 
@@ -21081,8 +21223,73 @@ function scheduleTabsRender() {
   else tabsRenderFrame = setTimeout(flush, 0);
 }
 
+function usesPhoneSessionShelves() {
+  return Boolean(!embeddedSplitMode && mobileShellState.viewportMode === "phone");
+}
+
 function usesSessionShelves() {
-  return Boolean(!embeddedSplitMode && focusedShell?.active && (shellPreferenceState.value.navigation || "left") === "left");
+  if (embeddedSplitMode) return false;
+  if (focusedShell?.active) return (shellPreferenceState.value.navigation || "left") === "left";
+  return usesPhoneSessionShelves();
+}
+
+function isMobileSessionsRouteVisible() {
+  return Boolean(mobilePhoneExperienceInstalled && isMobileShellV2Active() && mobileShellState.route === "sessions" && mobileShellState.surface === "none");
+}
+
+function activeSidebarRoot() {
+  if (isMobileSessionsRouteVisible()) return mobileShellElement("mobileSessionsList") || elements.tabBar;
+  return elements.tabBar;
+}
+
+function activeSessionShelves() {
+  if (isMobileSessionsRouteVisible()) return mobileSessionShelves || sessionShelves;
+  return sessionShelves;
+}
+
+function activeSidebarMenu() {
+  if (isMobileSessionsRouteVisible()) return mobileSidebarMenu || sidebarMenu;
+  return sidebarMenu;
+}
+
+function sidebarMenuRoots() {
+  const mobileList = mobileShellElement("mobileSessionsList");
+  return mobileList ? [elements.tabBar, mobileList] : [elements.tabBar];
+}
+
+function syncSidebarMenuTriggerStates() {
+  const activeMenu = activeSidebarMenu();
+  const activeKey = activeMenu?.isOpen() ? activeMenu.targetKey : null;
+  for (const root of sidebarMenuRoots()) {
+    for (const button of root.querySelectorAll("[data-sidebar-menu-trigger]")) {
+      button.setAttribute("aria-expanded", button.dataset.sidebarMenuTrigger === activeKey ? "true" : "false");
+    }
+  }
+}
+
+function createSidebarRowMenuButton(key, title, { surface = "default" } = {}) {
+  const button = make("button", "terminal-tab-menu-button");
+  button.type = "button";
+  button.draggable = false;
+  button.dataset.sidebarMenuTrigger = key;
+  button.setAttribute("aria-haspopup", "menu");
+  const currentMenu = surface === "mobile-v2" ? mobileSidebarMenu : sidebarMenu;
+  button.setAttribute("aria-expanded", currentMenu?.isOpen() && currentMenu.targetKey === key ? "true" : "false");
+  const label = `Actions for ${title || "thread"}`;
+  applyStyledTooltip(button, label, { ariaLabel: label, targetKey: `sidebar-menu:${key}` });
+  button.append(sessionMenuIcon(document, "menu"));
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const targetMenu = surface === "mobile-v2" ? installMobileSidebarMenu() : (installSidebarMenu(), sidebarMenu);
+    if (!targetMenu) return;
+    if (targetMenu.isOpen() && targetMenu.targetKey === key) {
+      targetMenu.close({ restoreFocus: true });
+      return;
+    }
+    const rect = button.getBoundingClientRect();
+    targetMenu.open(key, { x: rect.right, y: rect.bottom + 4 }, { viaTrigger: true });
+  });
+  return button;
 }
 
 function sessionShelfRecord(tab) {
@@ -22066,7 +22273,7 @@ function reconcileSessionShelves(catalog = tabs, options) {
 }
 
 function sessionShelfHeader(section) {
-  return sessionShelves?.element.querySelector(`[data-session-shelf-toggle="${section}"]`);
+  return activeSessionShelves()?.element.querySelector(`[data-session-shelf-toggle="${section}"]`);
 }
 
 function reportSessionShelfResult(result) {
@@ -22314,10 +22521,15 @@ function sidebarItem(key) {
   return sidebarProjection?.byKey.get(key) || null;
 }
 
-function sidebarControl(key) {
-  if (!key) return null;
-  const row = [...elements.tabBar.querySelectorAll("[data-sidebar-key]")].find(node => node.dataset.sidebarKey === key);
+function sidebarControl(key, root = activeSidebarRoot()) {
+  if (!key || !root) return null;
+  const row = [...root.querySelectorAll("[data-sidebar-key]")].find(node => node.dataset.sidebarKey === key);
   return row?.querySelector(":scope > .terminal-tab-button") || null;
+}
+
+function sidebarMenuTrigger(key, root = activeSidebarRoot()) {
+  if (!key || !root) return null;
+  return [...root.querySelectorAll("[data-sidebar-menu-trigger]")].find(node => node.dataset.sidebarMenuTrigger === key) || null;
 }
 
 function sidebarRowVisible(key) {
@@ -22347,8 +22559,9 @@ function runPendingSidebarFocus() {
   pendingSidebarFocus = null;
   if (!pending) return;
   const active = document.activeElement;
+  const root = activeSidebarRoot();
   const sidebarOwnsFocus = !active || active === document.body || active === pending.origin
-    || elements.tabBar.contains(active) || Boolean(active.closest?.(".session-context-menu"));
+    || root.contains(active) || elements.tabBar.contains(active) || Boolean(active.closest?.(".session-context-menu"));
   if (sidebarOwnsFocus) pending.move();
 }
 
@@ -22371,7 +22584,8 @@ function restoreSidebarRowFocus(keys) {
   afterSidebarRender(() => {
     // A just-closed dialog can still hold focus until the browser moves it to the body.
     const active = document.activeElement?.closest?.("dialog:not([open])") ? document.body : document.activeElement;
-    if (active && active !== document.body && !elements.tabBar.contains(active)) return;
+    const root = activeSidebarRoot();
+    if (active && active !== document.body && !root.contains(active) && !elements.tabBar.contains(active)) return;
     const key = keys.find(sidebarRowVisible);
     const control = key ? sidebarControl(key) : null;
     if (!control || control === active) return;
@@ -22381,7 +22595,8 @@ function restoreSidebarRowFocus(keys) {
 }
 
 function visibleSidebarKeys() {
-  return [...elements.tabBar.querySelectorAll("[data-sidebar-key]")]
+  const root = activeSidebarRoot();
+  return [...root.querySelectorAll("[data-sidebar-key]")]
     .filter(node => node.querySelector(":scope > .terminal-tab-button")?.getClientRects().length)
     .map(node => node.dataset.sidebarKey);
 }
@@ -22396,8 +22611,9 @@ function focusSidebarAfterRemoval(order, removedKeys, preferredKeys = []) {
 
 function focusSidebarNeighbour(order, removedKeys, preferredKeys) {
   const active = document.activeElement;
-  if (active && active !== document.body && !elements.tabBar.contains(active)) return;
-  if (active && active !== document.body && elements.tabBar.contains(active) && !removedKeys.some(key => sidebarControl(key) === active)) return;
+  const root = activeSidebarRoot();
+  if (active && active !== document.body && !root.contains(active) && !elements.tabBar.contains(active)) return;
+  if (active && active !== document.body && (root.contains(active) || elements.tabBar.contains(active)) && !removedKeys.some(key => sidebarControl(key) === active || sidebarMenuTrigger(key) === active)) return;
   const removed = new Set(removedKeys);
   const index = Math.max(...removedKeys.map(key => order.indexOf(key)));
   const candidates = [
@@ -22406,7 +22622,7 @@ function focusSidebarNeighbour(order, removedKeys, preferredKeys) {
     ...order.slice(0, Math.max(0, index)).filter(key => !removed.has(key)).reverse(),
   ];
   const key = candidates.find(sidebarRowVisible);
-  const target = key ? sidebarControl(key) : sessionShelfHeader("settled") || elements.newTabButton;
+  const target = key ? sidebarControl(key) : sessionShelfHeader("settled") || (isMobileSessionsRouteVisible() ? mobileShellElement("mobileNewCurrentDirectoryButton") : elements.newTabButton);
   target?.focus({ preventScroll: true });
   target?.scrollIntoView?.({ block: "nearest" });
 }
@@ -22602,25 +22818,43 @@ function draftDisplayTitle(draft, item = sidebarItem(`draft:${draft.id}`)) {
   return item?.title || draft.title || draft.text.trim().split(/\r?\n/)[0].slice(0, 60) || "Untitled draft";
 }
 
-function renderClientDraft(draft, item = null) {
+function renderClientDraft(draft, item = null, { surface = "default" } = {}) {
   const selected = !activeTabId && draftConversations.activeId === draft.id;
+  const mobileV2 = surface === "mobile-v2";
   const row = make("div", `terminal-tab terminal-tab-draft${selected ? " active" : ""}`);
   row.dataset.draftId = draft.id;
   const title = draftDisplayTitle(draft, item);
-  const shelves = usesSessionShelves();
+  const shelves = usesSessionShelves() || mobileV2;
   const button = make("button", "terminal-tab-button");
   button.type = "button";
-  button.setAttribute("role", "tab");
-  button.setAttribute("aria-selected", String(selected));
+  if (mobileV2) {
+    button.setAttribute("aria-current", selected ? "page" : "false");
+  } else {
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", String(selected));
+  }
   button.setAttribute("aria-label", `Draft: ${title}`);
   const folder = draft.cwd ? tabGroupTitle(draft.cwd, "folder") : "No project";
   const label = make("span", "terminal-tab-title", title);
   const titleRow = shelves ? make("span", "terminal-tab-title-row") : label;
   if (shelves) titleRow.append(label);
   button.append(titleRow, make("span", "terminal-tab-meta", shelves ? `Draft · ${folder}` : "Draft · browser only"));
-  button.addEventListener("click", () => openClientDraft(draft.id));
+  button.addEventListener("click", () => {
+    void Promise.resolve(openClientDraft(draft.id)).then(() => {
+      if (mobileV2) mobileNavigate("chat", { focus: false });
+    });
+  });
   row.append(button);
-  if (shelves) return row;
+  if (shelves) {
+    if ((typeof usesPhoneSessionShelves === "function" && usesPhoneSessionShelves()) || mobileV2) {
+      const actions = make("div", "terminal-tab-actions");
+      actions.setAttribute("role", "group");
+      actions.setAttribute("aria-label", `Actions for ${title}`);
+      actions.append(createSidebarRowMenuButton(`draft:${draft.id}`, title, { surface }));
+      row.append(actions);
+    }
+    return row;
+  }
   const close = make("button", "terminal-tab-close", "×");
   close.type = "button";
   close.setAttribute("aria-label", `Close draft: ${title}`);
@@ -22810,6 +23044,13 @@ async function resumeSavedSession(session) {
     applyTabMetadata(tab, { render: !willSwitch });
     if (shared) void sessionOrganizationSync.refresh({ full: false, reason: "resume" });
     if (staysCurrent && !themeCustomizerState?.saving) {
+      const navigateToResumedMobileChat = () => {
+        if (typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible()) {
+          mobileNavigate("chat", { focus: false });
+        } else if (typeof setMobileTabsExpanded === "function" && typeof isMobileShellV2Active === "function" && !isMobileShellV2Active() && mobileTabsExpanded) {
+          setMobileTabsExpanded(false);
+        }
+      };
       if (response.data?.initialSnapshot?.messages?.length) {
         const { messages, digest } = response.data.initialSnapshot;
         provisionalTranscripts.add(messages);
@@ -22823,8 +23064,12 @@ async function resumeSavedSession(session) {
             addEvent(`Could not refresh saved session: ${error.message || error}`, "error");
           });
         }
+        navigateToResumedMobileChat();
       } else if (willSwitch) {
         await switchTab(tab.id);
+        navigateToResumedMobileChat();
+      } else if (tab.id === activeTabId) {
+        navigateToResumedMobileChat();
       }
     }
   } catch (error) {
@@ -22838,7 +23083,7 @@ async function resumeSavedSession(session) {
   }
 }
 
-function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path}`)) {
+function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path}`), { surface = "default" } = {}) {
   const row = make("div", "terminal-tab terminal-tab-saved activity-idle");
   const button = make("button", "terminal-tab-button");
   button.type = "button";
@@ -22853,6 +23098,8 @@ function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path
     { ariaLabel: `Resume ${title}, saved in ${session.cwd}`, targetKey: `saved:${session.path}` });
   button.addEventListener("click", () => void resumeSavedSession(session));
   const actions = make("div", "terminal-tab-actions");
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", `Actions for ${title}`);
   if (item?.section === "top") {
     // A closed conversation remembered at the top settles in place, without launching Pi.
     const settle = make("button", "terminal-tab-settlement-button");
@@ -22886,26 +23133,30 @@ function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path
     });
     actions.append(unsettle);
   }
+  if (typeof createSidebarRowMenuButton === "function"
+    && ((typeof usesPhoneSessionShelves === "function" && usesPhoneSessionShelves()) || surface === "mobile-v2")) {
+    actions.append(createSidebarRowMenuButton(`saved:${session.path}`, title, { surface }));
+  }
   row.append(button, actions);
   return markSidebarRow(row, item || { row: { key: `saved:${session.path}` }, pin: 0 });
 }
 
-function renderSavedSessions(slot, expanded, items = []) {
+function renderSavedSessions(slot, expanded, items = [], { surface = "default" } = {}) {
   if (!historyBoot) return 0;
   const live = new Set(tabs.map(tabSessionPath).filter(Boolean));
   const stale = historyStatus === "ready" && savedHistoryVersion !== null && newerHistoryVersion(historyVersion, savedHistoryVersion);
-  if (historyStatus === "initial" || stale || [...previousLiveFiles].some(file => !live.has(file))) void refreshSavedSessions();
+  if (historyStatus === "initial" || stale || [...previousLiveFiles].some(file => !live.has(file))) void refreshSavedSessions({ force: surface === "mobile-v2" });
   previousLiveFiles = live;
   if (!expanded) return items.length;
   if (historyStatus === "failed") {
     const retry = make("button", "terminal-tab-button session-shelf-retry", "Retry loading saved sessions");
     retry.type = "button";
-    retry.addEventListener("click", () => void refreshSavedSessions());
+    retry.addEventListener("click", () => void refreshSavedSessions({ force: surface === "mobile-v2" }));
     slot.append(retry);
   } else if (historyStatus === "loading") {
     slot.append(make("span", "terminal-tab-meta session-shelf-loading", "Loading saved sessions…"));
   }
-  for (const item of items.slice(0, historyLimit)) slot.append(renderSavedSessionRow(item.row.session, item));
+  for (const item of items.slice(0, historyLimit)) slot.append(renderSavedSessionRow(item.row.session, item, { surface }));
   if (items.length > historyLimit) {
     const more = make("button", "terminal-tab-button", "Show more saved sessions");
     more.type = "button";
@@ -22914,22 +23165,85 @@ function renderSavedSessions(slot, expanded, items = []) {
       const next = historyLimit;
       historyLimit += HISTORY_PAGE_SIZE;
       renderTabs();
-      sessionShelves?.slots.settled.querySelectorAll("[data-saved-session]")[next]?.focus();
+      activeSessionShelves()?.slots.settled.querySelectorAll("[data-saved-session]")[next]?.focus();
     });
     slot.append(more);
   }
   return items.length;
 }
 
-function renderPinnedSidebarItem(item) {
+function renderPinnedSidebarItem(item, { surface = "default" } = {}) {
   const { row } = item;
-  if (row.kind === "draft") return markSidebarRow(renderClientDraft(row.draft, item), item);
-  if (row.kind === "saved") return renderSavedSessionRow(row.session, item);
+  if (row.kind === "draft") return markSidebarRow(renderClientDraft(row.draft, item, { surface }), item);
+  if (row.kind === "saved") return renderSavedSessionRow(row.session, item, { surface });
   return markSidebarRow(renderTerminalTab(row.tab), item);
 }
 
 const SIDEBAR_SECTION_LABELS = { top: "", working: "Working", settled: "Settled" };
 const sidebarGroups = new Map();
+
+function populateSessionShelves(shelvesInstance, { groups, subagentGroups, projection, expanded, surface = "default", filterItem = null, populateGroups = true } = {}) {
+  const previousSurface = activeSidebarRenderSurface;
+  activeSidebarRenderSurface = surface;
+  try {
+    const counts = { working: 0, settled: 0 };
+    const groupKeys = new Set();
+    const matches = filterItem || (() => true);
+    if (populateGroups) sidebarGroups.clear();
+    for (const section of ["top", "working", "settled"]) shelvesInstance.slots[section].replaceChildren();
+    const top = shelvesInstance.slots.top;
+    for (const item of projection.pinned) {
+      if (matches(item)) top.append(renderPinnedSidebarItem(item, { surface }));
+    }
+    for (const item of projection.top) {
+      if (item.row.kind === "draft" && matches(item)) top.append(markSidebarRow(renderClientDraft(item.row.draft, item, { surface }), item));
+    }
+    for (const section of ["top", "working", "settled"]) {
+      const slot = shelvesInstance.slots[section];
+      const ids = new Set(projection[section].filter(item => item.row.kind === "live" && matches(item)).map(item => item.row.tab.id));
+      if (section !== "top") counts[section] += ids.size;
+      for (const group of groups) {
+        const members = group.tabs.filter(tab => ids.has(tab.id));
+        if (!members.length) continue;
+        const fragment = { ...group, key: `${section}:${group.key}`, tabs: members, shelfSection: section, shelfLabel: SIDEBAR_SECTION_LABELS[section] };
+        if (shouldRenderTerminalTabGroup(group, groups.length)) {
+          groupKeys.add(fragment.key);
+          if (populateGroups || !sidebarGroups.has(`group:${fragment.key}`)) sidebarGroups.set(`group:${fragment.key}`, fragment);
+          slot.append(renderTerminalTabGroup(fragment, groups.length, { surface }));
+        } else {
+          for (const tab of members) {
+            slot.append(markSidebarRow(renderTerminalTab(tab, { showCwdAdd: groups.length > 1 && Boolean(group.cwd) }), sidebarItem(`tab:${tab.id}`)));
+          }
+        }
+      }
+      if (section === "top") {
+        for (const item of projection.top) {
+          if (item.row.kind === "saved" && matches(item)) slot.append(renderSavedSessionRow(item.row.session, item, { surface }));
+        }
+      }
+      if (section === "settled" || filterItem) continue;
+      for (const group of subagentGroups) {
+        const views = group.views.filter(view => section === (subagentTerminalViewIsRunning(view) ? "working" : "top"));
+        if (section === "working") counts.working += views.length;
+        if (views.length > 1) {
+          const fragment = { ...group, key: `${section}:${group.key}`, views };
+          groupKeys.add(fragment.key);
+          slot.append(renderSubagentTerminalTabGroup(fragment));
+        } else if (views.length) slot.append(renderSubagentTerminalTab(views[0]));
+      }
+    }
+    counts.settled += renderSavedSessions(
+      shelvesInstance.slots.settled,
+      expanded.settled,
+      projection.settled.filter(item => item.row.kind === "saved" && matches(item)),
+      { surface },
+    );
+    shelvesInstance.update({ counts, expanded: { working: expanded.working, settled: expanded.settled }, historyStatus: historyBoot ? historyStatus : null });
+    return { counts, groupKeys };
+  } finally {
+    activeSidebarRenderSurface = previousSurface;
+  }
+}
 
 function renderSessionShelves(groups, subagentGroups) {
   if (!sessionShelves) sessionShelves = createSessionShelves({ document, onToggle(section, expanded) {
@@ -22949,49 +23263,7 @@ function renderSessionShelves(groups, subagentGroups) {
   try {
     const projection = projectSessionSidebar();
     const expanded = getSidebarExpandedSections();
-    const counts = { working: 0, settled: 0 };
-    const groupKeys = new Set();
-    sidebarGroups.clear();
-    for (const section of ["top", "working", "settled"]) sessionShelves.slots[section].replaceChildren();
-    const top = sessionShelves.slots.top;
-    for (const item of projection.pinned) top.append(renderPinnedSidebarItem(item));
-    for (const item of projection.top) {
-      if (item.row.kind === "draft") top.append(markSidebarRow(renderClientDraft(item.row.draft, item), item));
-    }
-    for (const section of ["top", "working", "settled"]) {
-      const slot = sessionShelves.slots[section];
-      const ids = new Set(projection[section].filter(item => item.row.kind === "live").map(item => item.row.tab.id));
-      if (section !== "top") counts[section] += ids.size;
-      for (const group of groups) {
-        const members = group.tabs.filter(tab => ids.has(tab.id));
-        if (!members.length) continue;
-        const fragment = { ...group, key: `${section}:${group.key}`, tabs: members, shelfSection: section, shelfLabel: SIDEBAR_SECTION_LABELS[section] };
-        if (shouldRenderTerminalTabGroup(group, groups.length)) {
-          groupKeys.add(fragment.key);
-          sidebarGroups.set(`group:${fragment.key}`, fragment);
-          slot.append(renderTerminalTabGroup(fragment, groups.length));
-        } else {
-          for (const tab of members) {
-            slot.append(markSidebarRow(renderTerminalTab(tab, { showCwdAdd: groups.length > 1 && Boolean(group.cwd) }), sidebarItem(`tab:${tab.id}`)));
-          }
-        }
-      }
-      if (section === "top") {
-        for (const item of projection.top) if (item.row.kind === "saved") slot.append(renderSavedSessionRow(item.row.session, item));
-      }
-      if (section === "settled") continue;
-      for (const group of subagentGroups) {
-        const views = group.views.filter(view => section === (subagentTerminalViewIsRunning(view) ? "working" : "top"));
-        if (section === "working") counts.working += views.length;
-        if (views.length > 1) {
-          const fragment = { ...group, key: `${section}:${group.key}`, views };
-          groupKeys.add(fragment.key);
-          slot.append(renderSubagentTerminalTabGroup(fragment));
-        } else if (views.length) slot.append(renderSubagentTerminalTab(views[0]));
-      }
-    }
-    counts.settled += renderSavedSessions(sessionShelves.slots.settled, expanded.settled, projection.settled.filter(item => item.row.kind === "saved"));
-    sessionShelves.update({ counts, expanded: { working: expanded.working, settled: expanded.settled }, historyStatus: historyBoot ? historyStatus : null });
+    const { groupKeys } = populateSessionShelves(sessionShelves, { groups, subagentGroups, projection, expanded, surface: "default", populateGroups: true });
     const notices = renderSidebarOrganizationNotices();
     elements.tabBar.append(elements.newTabMenu);
     if (notices) elements.tabBar.append(notices);
@@ -23005,14 +23277,16 @@ function renderSessionShelves(groups, subagentGroups) {
 // ----- Sidebar context menu -------------------------------------------------
 
 function installSidebarMenu() {
-  if (sidebarMenu) return;
+  if (sidebarMenu) return sidebarMenu;
   sidebarMenu = createSessionContextMenu({
     document,
     root: elements.tabBar,
     describe: describeSidebarMenu,
-    findControl: sidebarControl,
-    fallbackFocus: key => sidebarFallbackFocus.get(key)?.() || sessionShelfHeader("settled"),
+    findControl: key => sidebarControl(key, elements.tabBar),
+    findTrigger: key => sidebarMenuTrigger(key, elements.tabBar),
+    fallbackFocus: key => sidebarFallbackFocus.get(key)?.() || sessionShelves?.element.querySelector('[data-session-shelf-toggle="settled"]'),
     onOpenChange(key) {
+      syncSidebarMenuTriggerStates();
       if (key) {
         hideFooterTooltip();
         return;
@@ -23020,15 +23294,36 @@ function installSidebarMenu() {
       // The folder popover stayed open while its menu was in use.
       setTimeout(() => {
         const group = openTerminalTabGroupKey && [...elements.tabBar.querySelectorAll(".terminal-tab-group")].find(node => node.dataset.groupKey === openTerminalTabGroupKey);
-        if (group && !group.matches(":hover") && !group.contains(document.activeElement)) clearOpenTerminalTabGroup(openTerminalTabGroupKey);
+        if (group && !isMobileView() && !group.matches(":hover") && !group.contains(document.activeElement)) clearOpenTerminalTabGroup(openTerminalTabGroupKey);
       }, 0);
     },
   });
+  return sidebarMenu;
+}
+
+function installMobileSidebarMenu() {
+  if (mobileSidebarMenu) return mobileSidebarMenu;
+  const list = mobileShellElement("mobileSessionsList");
+  if (!list) return null;
+  mobileSidebarMenu = createSessionContextMenu({
+    document,
+    root: list,
+    describe: describeSidebarMenu,
+    findControl: key => sidebarControl(key, list),
+    findTrigger: key => sidebarMenuTrigger(key, list),
+    fallbackFocus: key => sidebarFallbackFocus.get(key)?.() || mobileSessionShelves?.element.querySelector('[data-session-shelf-toggle="settled"]') || mobileShellElement("mobileNewCurrentDirectoryButton"),
+    onOpenChange(key) {
+      syncSidebarMenuTriggerStates();
+      if (key) hideFooterTooltip();
+    },
+  });
+  return mobileSidebarMenu;
 }
 
 function sidebarMenuHoldsGroup(groupKey) {
-  if (!sidebarMenu?.isOpen() || !groupKey) return false;
-  const key = sidebarMenu.targetKey;
+  const menu = activeSidebarMenu();
+  if (!menu?.isOpen() || !groupKey) return false;
+  const key = menu.targetKey;
   if (key === `group:${groupKey}`) return true;
   const control = sidebarControl(key);
   return control?.closest(".terminal-tab-group")?.dataset.groupKey === groupKey;
@@ -23211,7 +23506,10 @@ async function runSidebarGroupAction(action, key, { focus = true } = {}) {
   const members = fragment.tabs.filter(tab => tabs.some(item => item.id === tab.id));
   if (action === "open") {
     const represented = terminalTabGroupRepresentedTab(members);
-    if (represented) await switchTab(represented.id);
+    if (represented) {
+      if (typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible()) mobileSwitchToTab(represented.id, { focus: true });
+      else await switchTab(represented.id);
+    }
     return;
   }
   const shared = isSidebarOrganizationShared();
@@ -23322,9 +23620,16 @@ async function runSidebarAction(action, key, { focus = true } = {}) {
   try {
     switch (action) {
       case "open":
-        if (row.kind === "draft") await openClientDraft(row.draft.id);
-        else if (row.kind === "saved") await resumeSavedSession(row.session);
-        else await switchTab(row.tab.id);
+        if (row.kind === "draft") {
+          await openClientDraft(row.draft.id);
+          if (typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible()) mobileNavigate("chat", { focus: false });
+        } else if (row.kind === "saved") {
+          await resumeSavedSession(row.session);
+        } else if (typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible()) {
+          mobileSwitchToTab(row.tab.id, { focus: true });
+        } else {
+          await switchTab(row.tab.id);
+        }
         return;
       case "pin":
       case "unpin": {
@@ -23825,6 +24130,7 @@ function forgetDeletedSession(session, tab) {
 }
 
 function terminalTabControlKey(node) {
+  if (node?.dataset?.sidebarMenuTrigger) return `sidebar-menu:${node.dataset.sidebarMenuTrigger}`;
   if (node?.dataset?.conflictRetry) return `org-conflict-retry:${node.dataset.conflictRetry}`;
   if (node?.dataset?.conflictDismiss) return `org-conflict-dismiss:${node.dataset.conflictDismiss}`;
   if (node?.dataset?.metadataRetry) return `org-metadata-retry:${node.dataset.metadataRetry}`;
@@ -23886,7 +24192,7 @@ function renderTabs() {
   elements.tabBar.classList.toggle("has-session-shelves", renderedSessionShelves);
   elements.tabBar.dataset.tabCount = String(totalTabCount);
   elements.tabBar.classList.toggle("terminal-tabs-dense", totalTabCount >= 10);
-  const groups = tabCwdGroups();
+  const groups = startupViewReady ? tabCwdGroups() : [];
   const subagentGroups = subagentTerminalViewGroups();
   let renderedGroupKeys;
   if (renderedSessionShelves) {
@@ -23947,7 +24253,8 @@ function renderTabs() {
     }
   }
   sidebarMenu?.refresh();
-  runPendingSidebarFocus();
+  syncSidebarMenuTriggerStates();
+  if (!isMobileSessionsRouteVisible()) runPendingSidebarFocus();
   restoreReloadScroll();
   restoreTooltipContinuity(elements.tabBar, tooltipSnapshot);
   elements.closeAllTabsButton.disabled = tabs.length === 0;
@@ -47377,12 +47684,17 @@ function createTerminalTabSplitButton(tab) {
 }
 
 function createTerminalTabActions(tab) {
+  const surface = typeof activeSidebarRenderSurface === "string" ? activeSidebarRenderSurface : "default";
   const actions = make("div", "terminal-tab-actions");
   actions.setAttribute("role", "group");
   actions.setAttribute("aria-label", `Actions for ${threadDisplayTitle(tab.title) || "Pi thread"}`);
   // Compact rows keep one line: Split and Summary move to the row's context menu.
-  if (usesSessionShelves()) {
+  if (usesSessionShelves() || surface === "mobile-v2") {
     actions.append(createTerminalTabSettlementButton(tab));
+    if (typeof createSidebarRowMenuButton === "function"
+      && ((typeof usesPhoneSessionShelves === "function" && usesPhoneSessionShelves()) || surface === "mobile-v2")) {
+      actions.append(createSidebarRowMenuButton(`tab:${tab.id}`, threadDisplayTitle(tab.title) || "Pi thread", { surface }));
+    }
     return actions;
   }
   actions.append(createTerminalTabSplitButton(tab));
@@ -55941,7 +56253,7 @@ elements.sessionSummaryOverlayRefreshButton?.addEventListener("click", () => {
 });
 document.addEventListener("keydown", (event) => {
   // A row context menu opened above the overlay takes Escape first.
-  if (event.key !== "Escape" || elements.sessionSummaryOverlay?.hidden || document.querySelector("dialog[open]") || sidebarMenu?.isOpen()) return;
+  if (event.key !== "Escape" || elements.sessionSummaryOverlay?.hidden || document.querySelector("dialog[open]") || activeSidebarMenu()?.isOpen()) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   closeSessionSummaryOverlay();
@@ -56818,7 +57130,7 @@ document.addEventListener("pointerdown", (event) => {
   if (busyPromptBehaviorMenuOpen && !event.target?.closest?.(".composer-context-tags, .composer-busy-mode-menu")) {
     setBusyPromptBehaviorMenuOpen(false);
   }
-  if (document.body.classList.contains("mobile-tabs-expanded") && !elements.terminalTabsDrawerContent?.contains(event.target) && !elements.terminalTabsToggleButton.contains(event.target)) {
+  if (document.body.classList.contains("mobile-tabs-expanded") && !elements.terminalTabsDrawerContent?.contains(event.target) && !elements.terminalTabsToggleButton.contains(event.target) && !event.target?.closest?.(".session-context-menu")) {
     setMobileTabsExpanded(false, { restoreFocus: true });
   }
   if (isFooterPickerOpen() && !elements.statusBar.contains(event.target)) {
@@ -56841,7 +57153,7 @@ document.addEventListener("pointerdown", (event) => {
   }
 }, { passive: true });
 document.addEventListener("pointermove", (event) => {
-  if (openTerminalTabGroupKey && !event.target?.closest?.(".terminal-tab-group")) {
+  if (event.pointerType !== "touch" && openTerminalTabGroupKey && !event.target?.closest?.(".terminal-tab-group")) {
     clearOpenTerminalTabGroup(openTerminalTabGroupKey, { preserveFocus: true });
   }
   rememberPointerPosition(event);

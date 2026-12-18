@@ -569,7 +569,8 @@ assert.match(app, /if \(widgetKey === "pi-remote-webui"\) \{[\s\S]*?setWidgetFor
 assert.doesNotMatch(app, /function renderRemoteWebuiWidget/, "remote WebUI QR should not render through the generic widget renderer");
 assert.match(css, /\.message\.run-indicator-message \{[\s\S]*?border-color/, "active agent runs should render a visible transcript indicator card");
 assert.match(css, /\.message-copy-button \{[\s\S]*?position:\s*absolute/, "transcript messages should expose a top-right copy button");
-assert.match(css, /\.message\.has-copy-action[\s\S]*?padding-right:\s*3\.1rem/, "copy buttons should reserve space in message cards");
+assert.match(css, /\.message\.has-copy-action:not\(\.toolResult\):not\(\.bashExecution\):not\(\.compactionSummary\) > \.message-header,\n\.message\.has-copy-action:not\(\.toolResult\):not\(\.bashExecution\):not\(\.compactionSummary\) > \.message-body \{\s*padding-right:\s*var\(--message-action-space,\s*3\.1rem\);/, "copy buttons should reserve space in message cards via the message action space variable fallback");
+assert.match(css, /@media \(min-width:\s*721px\) and \(hover:\s*hover\) \{[\s\S]*?\.message\.has-copy-action:has\(> \.action-feedback-controls:not\(\.webui-user-hidden\)\) \{\s*--message-action-space:\s*5\.65rem;/, "desktop hover messages with feedback controls should widen the reserved action gutter");
 assert.match(css, /\.message\.action-enter \{[\s\S]*?action-card-slide-in 340ms/, "new action cards should visibly slide in from the bottom");
 assert.match(css, /@keyframes action-card-slide-in \{[\s\S]*?translate3d\(0, 1\.45rem, 0\)/, "action-card entry animation should start well below the final position");
 assert.match(css, /\.message\.thinking,\n\.message\.toolCall,\n\.message\.assistantEvent/, "thinking and assistant events should have non-assistant transcript card styling");

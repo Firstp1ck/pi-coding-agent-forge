@@ -1,4 +1,4 @@
-const CACHE_NAME = "pi-webui-pwa-v224";
+const CACHE_NAME = "pi-webui-pwa-v225";
 const APP_SHELL = [
   "/",
   "/index.html",
