@@ -19,14 +19,38 @@ You may limit the review by feature, role, viewport, platform or time.
 | T3 Code | Skill discovery and execution follow the selected provider's environment and current runtime. |
 
 These are instructions, not a browser driver or command extension. Exact slash
-menus differ between clients. There is no mandatory test framework, runtime
-dependency, automatic council or extra agent launch.
+menus differ between clients. No particular test framework or runtime package
+is required. The review requires one separate GUI agent using the host's
+authorized delegation mechanism; it does not launch a council or parallel testers.
+
+## Workflow collection and execution
+
+Supply workflows you perform often or consider consequential: a goal, the usual
+starting point and actions, expected saved output, and where you might leave or
+return. Existing workflow catalogs, user guides and requirements can supply this
+context. Inferred workflows are labeled as assumptions. The report includes the
+collected catalog for reuse and identifies workflows excluded from this run.
+
+The parent agent collects and prioritizes workflows, establishes the disposable
+test boundary and briefs one separate GUI agent. That same agent executes all
+selected workflows and repeats sequentially. The parent reviews evidence and
+reports results; it does not run another GUI exploration alongside the tester.
+The tester must be able to reach the target and use the approved GUI driver.
+
+If delegation is unavailable or prohibited, or the child cannot access the GUI,
+execution is BLOCKED. Collection and safe preparation can still proceed. An
+explicit user request for parent-only execution overrides the default and is
+identified in the report; the agent does not silently make that substitution.
 
 ## Test depth
 
-The agent selects representative journeys, completes them, introduces plausible
-mistakes, tries recovery and verifies outcomes. Keyboard/focus, navigation,
-returning users and materially different layouts are considered where relevant.
+Each selected workflow gets a normal pass and at least two repeated passes with
+a different plausible deviation on each repeat. Repeats keep the same user goal
+and begin with known fixture state. A correction in place and a leave-and-return
+interruption are useful distinct deviations. Time and pass budgets remain finite;
+blocked or unfinished passes are reported rather than silently counted as done.
+Keyboard/focus, navigation, returning users and materially different layouts are
+considered where relevant.
 Additional probes depend on features and tools: duplicate submits, stale edits,
 slow or failed requests, roles/session expiry, imports/uploads, batch work,
 exports/clipboard and user-perceived performance.
@@ -35,6 +59,21 @@ The report distinguishes PASS, FAIL, BLOCKED and NOT RUN per planned check.
 Overall PASS applies only to the stated reviewed scope. Missing evidence leaves
 that scope incomplete; failures and missing coverage are both reported.
 Accessibility, security and release certification require their own gates.
+
+## Interrupted work, save and resume
+
+The review checks which visible options an interrupted user has: correct,
+continue, retry, cancel, leave, save, resume or restart. Each executed pass ends
+with verified completion, safe exit, a reproduced failure or an explicit coverage
+gap. A disappearing error or dismissed dialog alone does not prove recovery.
+
+When Save or Resume is offered, the tester checks retained fields and workflow
+position after leaving and reopening, then continues to the expected result.
+The report distinguishes browser-only drafts, server-persisted work, same-tab
+continuation and a new-session return, including missing or duplicate effects.
+It reports Save and Resume separately as available, absent, unknown or untested.
+Their absence is a defect only when a requirement, established behavior or UI
+promise calls for them; the review does not invent a retention requirement.
 
 ## Data and external effects
 

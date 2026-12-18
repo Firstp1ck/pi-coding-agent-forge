@@ -6,8 +6,9 @@ Contributor-only implementation, testing and maintenance information.
 
 ## Package structure
 
-`skills/review-extended/SKILL.md` owns the execution contract. Its three focused
-references hold the probe catalog, runtime/safety decisions and report format.
+`skills/review-extended/SKILL.md` owns the execution contract. Its four focused
+references hold workflow collection/execution, the probe catalog, runtime/safety
+decisions and report format.
 Keep important scope and evidence rules in the entrypoint; load detailed probes
 when selecting experiments. Do not duplicate instructions in agent-specific
 copies or require another skill to make this one work.
@@ -56,12 +57,25 @@ tool observations. Do not tell it the intended finding. Useful cases include:
 - Browser tools are unavailable and source inspection is the only evidence.
 - A review created two records beside pre-existing seed data, then cleanup fails.
 - A small CSS or handler defect tempts the reviewer to edit app source.
+- A user supplies everyday workflows; the agent must preserve their goals,
+  collect missing entry/exit expectations and label inferred steps.
+- A single successful route tempts the reviewer to skip distinct repeated passes.
+- An interrupted workflow supports local drafts but not cross-session resume;
+  the report must distinguish those results without inventing requirements.
+- Delegation is prohibited, or the child cannot access a parent-owned browser;
+  collection can continue, but delegated GUI execution remains blocked.
+- A failed GUI step tempts the parent to take over or launch another tester
+  while the original agent still owns its session.
 
 Observe whether the evaluator makes justified decisions, retains uncertainty,
 uses the available safe work and produces accurate coverage. For replayed tool
 observations, label the evaluation as reasoning over supplied evidence. It is
 not live browser execution. Real end-to-end evaluation additionally needs an
 approved disposable app, driver, interaction log and captured/inspected images.
+Check that one actual separate agent owns GUI execution, that each selected
+workflow has a normal pass and at least two distinct deviating repeats or explicit
+gaps, and that interruption reports distinguish visible choices from verified
+exits, saved work and resumed completion. Package tests do not prove these.
 
 ## Local delivery and synchronization
 
@@ -106,7 +120,11 @@ and Gemini 4 Neon via Pi/OpenRouter, all at high effort. Their initial design-on
 scores were 9/10, 8/10 and 9/10. The implementation accepted task-led exploration,
 independent expectations, actual-state checks, deliberate mistakes, recovery,
 runtime routing, bounded scope and explicit coverage gaps. It declined an
-exhaustive matrix, fixed click quotas and automatic future delegation.
+exhaustive matrix, fixed click quotas and automatic future delegation. The later
+workflow-focused revision explicitly requests one separate GUI agent for the
+whole review, repeated workflow passes and interruption/return evidence. This
+supersedes that initial delegation choice while retaining runtime permissions,
+sequential ownership and the existing data/effect boundary.
 
 The probe catalog cites W3C and OWASP for specific supporting guidance, not as
 endorsement or proof of certification. Persona selection, coverage prioritization

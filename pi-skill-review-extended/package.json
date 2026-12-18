@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-review-extended",
-  "version": "0.1.1",
-  "description": "Human-style exploratory GUI and website review with deliberate mistakes, failure recovery, persistence checks and reproducible evidence.",
+  "version": "0.2.0",
+  "description": "Workflow-based GUI review by one separate agent, with repeated deviations, interruption recovery, save/resume checks and reproducible evidence.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-review-extended#readme",
   "repository": {

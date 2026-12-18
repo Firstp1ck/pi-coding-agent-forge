@@ -1,32 +1,32 @@
 # Extended GUI review
 
-Review an app like a human: finish tasks, make plausible mistakes, try recovery, and check what was actually saved.
+Collect the workflows people use, then have one separate agent repeat them in the GUI with different mistakes and interruptions to check completion and recovery.
 
 ## Helpful when
 
-- A code review passes, but you still need someone to use the app and expose broken flows.
-- You want wrong clicks, repeated submissions, Back, refresh, cancellation and invalid input tested deliberately.
-- You need screenshots and reproducible findings for keyboard, layout, session or recovery problems.
+- A code review passes, but you still need someone to follow your everyday workflows in the app.
+- You want the same task repeated with wrong turns, cancellation, leaving and returning.
+- You need evidence of safe exits, retained work, and whether Save and Resume actually work.
 
 ## What to share with Pi
 
-Share the app URL or launch instructions, the important user tasks and expected results, and disposable test accounts/data. Mention the areas, roles or devices to focus on and any time limit. Existing project context can supply these details.
+Share the app URL or launch instructions, disposable test accounts/data, and a few workflows you use often. Describe where each starts, what a finished result looks like, and where you sometimes stop or make mistakes. Include any save/resume expectations, important roles or devices, and a time limit. Existing project context can supply these details; inferred workflows are labeled as assumptions.
 
 ## Try asking
 
-> Use review-extended on our local inventory app. Complete stock entry, make mistakes in the quantity form, try Cancel and repeated Save, then check the saved quantity after refresh. Also test keyboard use and a narrow layout. Use disposable records and report findings without fixing them.
+> Use review-extended on our local inventory app. Collect the stock-receipt workflow, then have one separate GUI agent complete it and repeat it with an invalid quantity and an interruption before saving. Check the exit choices, whether a draft can be saved and resumed, and the final quantity after reopening. Use disposable records and report each pass without fixing the app.
 
 In Pi, invoke it directly with `/skill:review-extended` followed by your target and scope. Other agents use their native skill invocation, such as `/review-extended` in Claude Code or `$review-extended` in Codex.
 
 ## What you'll get
 
-- A coverage table showing what passed, failed, could not run or was excluded.
-- Reproducible findings with expected and actual results, saved-state checks and relevant screenshots.
-- Clear limits and a record of test-data cleanup or leftovers.
+- A reusable workflow catalog and a coverage table for the normal run and each repeat with a different deviation.
+- Interruption results showing the available exits, return paths, and verified save/resume behavior.
+- Reproducible findings with screenshots, expected and actual results, limits, and cleanup or leftovers.
 
 ## Keep in mind
 
-The skill needs browser or GUI tools to execute live checks. It uses background or integrated tools and never opens foreground desktop windows. A local URL does not prove disposable data: tests that could affect real records, messages or payments need an established safe boundary or authorization that covers the actual effects. This includes signup or verification used to prepare test accounts. App fixes and publication are separate work.
+The skill needs authorized delegation and browser or GUI tools accessible to the separate agent. Missing access is reported as blocked. It uses background or integrated tools and never opens foreground desktop windows. A local URL does not prove disposable data: tests that could affect real records, messages or payments need an established safe boundary or authorization that covers the actual effects. This includes signup or verification used to prepare test accounts. App fixes and publication are separate work.
 
 ## Install
 

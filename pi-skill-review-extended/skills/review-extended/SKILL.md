@@ -1,6 +1,6 @@
 ---
 name: review-extended
-description: Perform an extended interactive GUI or website review like a human user. Navigate real screens, make plausible mistakes, try to expose failures, and verify recovery and saved state with screenshots and reproducible findings. Use for requested exploratory, adversarial functional, or human-style app testing; ordinary code reviews keep their usual scope.
+description: Collect real user workflows and have one separate agent review them repeatedly in the GUI, taking different wrong turns and checking exit, recovery, save and resume behavior with screenshots and reproducible findings. Use for requested exploratory or human-style app testing; ordinary code reviews keep their usual scope.
 license: MIT
 ---
 
@@ -9,15 +9,15 @@ license: MIT
 Portable instructions requiring authorized browser or GUI tools for live checks.
 The active harness owns tool routing, permissions and resource limits.
 
-Use the app as a person with a goal: complete a task, take a wrong turn, recover,
-and check the result. Try to expose real failures with plausible mistakes.
+Collect workflows people actually use, then exercise each repeatedly as a person
+with a goal: take a wrong turn, recover or exit safely, and check the result.
 Random clicking and screenshots of idle pages do not establish working behavior.
 
-This is a review. Do not fix app code, redesign screens, install tools, publish
-findings or start delegates unless the user or applicable policy separately
-authorizes that work. Invocation covers live GUI exploration and ordinary
-reversible tests within a verified disposable test boundary. Existing runtime
-and session authorization always applies.
+This is a review. Do not fix app code, redesign screens, install tools or publish
+findings. The requested execution model uses one separate GUI agent, subject to
+runtime delegation permissions. Invocation covers live GUI exploration and
+ordinary reversible tests within a verified disposable test boundary. Existing
+runtime and session authorization always applies.
 
 ## Establish the target and test boundary
 
@@ -44,24 +44,39 @@ browser/GUI/device tools and an owned session. Never open or foreground desktop
 windows. A missing or failed required driver is a coverage gap; follow the
 runtime's allowed retry/fallback rules. Resizing a browser is not device testing.
 
-## Select journeys and observable expectations
+## Collect workflows and choose repetitions
 
-Read [probe catalog](references/probe-catalog.md) and choose checks that fit the
-actual app. Inventory the main screens and controls briefly, then prioritize the
-core user goal and consequential writes. Set and state a finite time or scenario
-budget proportional to the request. A focused component needs fewer journeys
-than a whole-app review. Expand coverage when evidence points to shared risk.
+Read [workflow collection and execution](references/workflows.md). Build a small
+catalog from the user's actual tasks and available project requirements or usage
+guides. Ask for missing workflow context when it would change the review; keep
+useful safe work moving. Label workflows inferred from the UI as assumptions.
+Screens and individual controls are steps within workflows, not a substitute
+for collecting goals, starting conditions and meaningful endpoints.
 
-For each selected journey, record the starting state, user goal, expected outcome
-and its basis: user requirements, domain examples, accepted previous behavior or
-established control semantics. Do not derive correctness solely from the app's
-source, tests or success toast. An unknown business rule becomes a question or
-verification gap; do not invent a rule. Observe actual state through a fresh
-read/reopened record as well as immediate feedback where persistence matters.
+Read [probe catalog](references/probe-catalog.md) to choose plausible deviations
+for those workflows. State a finite time and pass budget. Prefer fewer workflows
+tested repeatedly over many workflows touched once. For each selected workflow,
+complete the normal route, then repeat it at least twice with a different
+deviation on each repeat. Report a blocked or unfinished repeat explicitly;
+one successful run does not establish recovery coverage.
+
+Record each workflow's starting state, user goal, expected result and independent
+basis. Include completion, safe exit and return points. Do not derive correctness
+solely from source, tests or a success toast. Unknown business rules become
+questions or verification gaps. Check saved results through a fresh read.
+
+## Assign one GUI agent
+
+The parent collects scope, establishes the test boundary and briefs exactly one
+separate agent to execute all selected workflows and repeats sequentially. Reuse
+that agent for the review; do not create a new agent per workflow or pass. The
+parent does not run a second GUI exploration alongside it. Follow the ownership,
+handoff and unavailable-delegation rules in
+[workflow collection and execution](references/workflows.md).
 
 ## Explore as a human
 
-For each journey:
+The GUI agent follows these steps for each workflow and its repeated passes:
 
 1. Start from the ordinary entry point and complete the task through visible
    controls. Assess first-time comprehension, feedback and the resulting output.
@@ -70,6 +85,10 @@ For each journey:
    refresh, cancel or stale tab. Choose only plausible actions with known effects.
 3. Try the recovery path. Check retained input, understandable errors, focus,
    cancellation/undo when offered, retry and return to the intended task.
+   At an interruption, identify the visible options to continue, retry, cancel,
+   leave, save or resume. Exercise the relevant paths and verify what happens to
+   unfinished work. A safe exit or completed return must be observable; a spinner,
+   dismissed dialog or vanished error alone is not an endpoint.
 4. Reopen or reload relevant views. Check for missing/duplicate writes, stale
    results, partial state and disagreement between detail/list/derived outputs.
    Treat an uncertain save outcome as uncertain until an independent read settles it.
@@ -112,9 +131,11 @@ processes within existing authorization. Verify cleanup; report leftovers. Close
 only sessions/tabs you own as required by the runtime, preserving user sessions.
 
 Deliver a scoped outcome, coverage ledger and reproducible findings. Each planned
-check is PASS, FAIL, BLOCKED or NOT RUN with evidence or a reason. Prioritize
-using the applicable review criteria; distinguish correctness/data/security
-blockers from cosmetic concerns and unsupported preferences.
+workflow pass is PASS, FAIL, BLOCKED or NOT RUN with evidence or a reason. Include
+the collected workflow catalog, the deviation and endpoint for each repeat, and
+an interruption table showing exit/reentry options and actual save/resume results.
+Prioritize using the applicable review criteria; distinguish correctness/data/
+security blockers from cosmetic concerns and unsupported preferences.
 
 Capture, inspect and show representative screenshots and relevant failure states
 using the active client's supported image display. If capture or agent pixel

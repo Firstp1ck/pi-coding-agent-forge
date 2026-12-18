@@ -1,0 +1,124 @@
+# Workflow collection and execution
+
+## Collect tasks people actually perform
+
+Start with the user's frequent, consequential or previously troublesome tasks.
+Use supplied examples, project requirements, usage guides and available demos.
+Encourage the user to share a few workflows, their usual sequence, where they
+leave unfinished work and what they expect when returning. Reuse a supplied
+workflow catalog when one exists, checking that it still matches the target.
+Do not inspect private activity histories merely to discover workflows.
+
+When examples are missing, use the visible app and its user documentation to
+propose a small catalog. Mark inferred workflows as assumptions; ask only when
+missing context prevents a meaningful expectation or changes the scope. Select
+representative workflows by user importance, consequence and the stated budget.
+Keep unselected workflows visible as NOT RUN rather than implying app coverage.
+
+Keep these compact workflow cards in the review notes and final report so a
+later review can reuse them. Writing a catalog into the app repository or changing
+an existing requirements document needs authorization for that separate edit.
+
+| Field | What to collect |
+| --- | --- |
+| ID and goal | A stable label and a user outcome, such as "Receive stock and verify the new quantity". |
+| Source and importance | User example, requirement, usage guide or inference; frequency and consequence when known. |
+| Entry and prerequisites | Role, starting screen, fixture IDs and required initial state. |
+| Ordinary route | The main visible actions a person takes, allowing legitimate alternative routes. |
+| Completion | Independently expected output or saved state and how to reopen or verify it. |
+| Interruptions | Where someone plausibly makes a mistake, leaves, cancels or loses progress. |
+| Exit and return | Expected safe exit, restart/reentry points, and any stated draft/save/resume behavior. |
+
+## One separate agent owns GUI execution
+
+Use the harness's authorized delegation mechanism. Launch one GUI agent for the
+whole review and keep its identity across workflow repeats. The agent must have
+access to the actual target and approved driver. A separate agent means a real
+delegated session, not the parent adopting a reviewer persona or launching a
+shell process. The GUI agent must not delegate further.
+
+The parent may prepare isolated fixtures and provide read-only diagnostics, but
+only the GUI agent drives the review's app sessions. The parent reviews its
+evidence and assembles the final report. Do not run concurrent GUI reviewers or
+start another agent merely because one workflow or tool action failed.
+
+The brief contains the target/revision, workflow cards, independent expectations,
+verified data/effect boundary, allowed roles and fixtures, driver/session
+ownership, pass/time budget, evidence destination and cleanup responsibility.
+State that app source/config edits, installs and publication are outside scope.
+Give the agent the skill and relevant runtime instructions without inventing
+tool access, credentials or permission it does not have.
+
+If delegation is prohibited, unavailable or cannot provide the required GUI
+access, report execution BLOCKED. Continue collection and safe preparation;
+do not silently substitute parent execution or call it a delegated review. If
+the user explicitly chooses parent-only execution, honor that override and
+label it in the report. If the GUI agent stops, inspect its last state and
+resources before resuming it or requesting a replacement under runtime policy.
+Never overlap ownership with an agent that may still be running.
+
+## Repeat with different wrong turns
+
+For each selected workflow, establish the normal route and completion once,
+then run at least two more passes. Each repeat starts from a known state and
+introduces a different plausible deviation at a named step. Where useful,
+choose one correction while staying in the workflow and another interruption
+that leaves it and returns. Do not count screenshots, repeated clicks within
+one attempt or separate unrelated tasks as repeated workflow executions.
+
+Keep the same user goal across repeats. For example, for stock receipt:
+
+- Normal pass: receive 3 units into a disposable item holding 5, then reopen it
+  and verify 8 units using the inventory rule supplied for the review.
+- Correction pass: enter an invalid quantity, inspect the error, correct it to
+  3, finish and independently verify the result from a fresh 5-unit fixture.
+- Interruption pass: leave before submitting, use the available discard or
+  save-draft path, return through visible controls and finish. Verify any
+  promised restoration and exactly one 3-unit receipt.
+
+Use a fresh fixture or restore only review-owned state through an authorized
+path between passes. Record when retained state is intentional, such as a
+returning-user pass; calculate the expected result from that starting state.
+Do not repeat a consequential or damaging action just to reach the pass count.
+Keep blocked/unfinished passes in the report and narrow scope before exceeding
+the budget. Stop the affected pass if the effect boundary changes.
+
+## Check interruptions through an endpoint
+
+At each tested interruption, observe what the user can actually do next and
+whether the app explains those choices. Distinguish:
+
+- Continue or correct in place, keeping relevant input.
+- Retry after failure, after checking whether the original write committed.
+- Cancel or leave, with the actual effect on edits and pending work.
+- Save unfinished work, then reopen it through an ordinary entry point.
+- Resume later, restoring the correct record, fields and workflow position.
+- Restart when continuation is unavailable, with any loss or required reentry
+  made clear before the user leaves.
+
+Exercise the relevant supported paths within the boundary. Verify saved work
+after leaving and reopening or reloading, not only through a toast. For resume,
+check restored fields and position, then continue to the independently expected
+result without missing or duplicate effects. Distinguish browser-only drafts
+from server-persisted work and same-tab continuation from a new-session return.
+
+Do not require every app to implement Save or Resume. Report whether each is
+available, absent, unknown or untested. Absence is a defect only when it violates
+a requirement, established behavior or a promise in the UI. An unsupported
+preference is a question or improvement suggestion. An unexplained dead end,
+misleading cancellation or loss contrary to a stated retention promise needs
+evidence and a reproducible finding.
+
+Every pass ends with verified completion, verified safe exit, a reproduced
+failure, or an explicit BLOCKED/NOT RUN reason. If the agent stops mid-workflow,
+record its last screen, pending operations, draft/commit state and the next safe
+action; do not mark the workflow complete.
+
+## Return evidence to the parent
+
+Return workflow and pass IDs, starting fixture state, actual actions and deviation,
+visible recovery choices, final state, independent reads, screenshots and their
+inspection status, reproduction counts and cleanup results. Identify simulated
+backends/faults and unavailable checks. A partial handoff includes pending work
+and owned sessions/processes. The parent must inspect the evidence, keep coverage
+gaps explicit, show representative images and report using the report template.

@@ -9,7 +9,9 @@ active client's supported display; do not provide only paths.
 
 Record the target, revision/build when available, reviewed tasks, environment
 and isolation evidence without secrets, test roles, driver, viewports/devices
-and selected budget. Explain intentional exclusions and unavailable capability.
+and selected workflow/pass budget. Name the separate GUI agent and its actual
+execution role; disclose a user-authorized parent-only override or unavailable
+delegation. Explain intentional exclusions and unavailable capability.
 
 Give a scoped outcome:
 
@@ -24,11 +26,21 @@ gap, not a confirmed defect. Use applicable project review priorities. A narrow
 reach does not excuse a demonstrated correctness, data-integrity or access defect.
 For change reviews, separate pre-existing weaknesses from introduced findings.
 
+## Collected workflows
+
+Include the reusable workflow cards from [workflow collection](workflows.md):
+goals, sources/assumptions, starting conditions, ordinary routes, expected
+completion, interruption points and exit/return expectations. Separate selected
+workflows from those collected but not run. Record any missing user context.
+
 ## Coverage ledger
 
-| Journey / probe | Expected result and basis | Status | Observed result / evidence or reason |
-| --- | --- | --- | --- |
-| Name the task and concrete experiment | Requirement/domain example/convention | PASS / FAIL / BLOCKED / NOT RUN | Identify the actual observation or missing capability |
+Give each normal and deviating pass its own row. Include planned but unfinished
+passes so a successful normal route cannot hide missing repetition or recovery.
+
+| Workflow / pass | Starting state and deviation | Expected result and basis | Status | Endpoint and evidence or reason |
+| --- | --- | --- | --- | --- |
+| ID / normal, correction or interruption | Fixture and named step; normal route or specific wrong turn | Requirement/domain example/convention | PASS / FAIL / BLOCKED / NOT RUN | Verified completion, safe exit, reproduced failure or execution gap |
 
 Use exactly one status per planned check:
 
@@ -46,6 +58,17 @@ and mark the unverified remainder BLOCKED with its missing evidence/capability.
 Use NOT RUN when that remainder was excluded by scope or budget. Capture, agent
 pixel inspection and client image display are separate facts: failed display
 does not erase a completed inspection, and capture alone does not prove one.
+
+## Interruption and return results
+
+For each tested interruption, distinguish what the UI offers from what was
+executed and verified. Use available, absent, unknown or untested for Save and
+Resume availability; give each execution check its coverage status. Do not label
+an absent optional feature FAIL without a violated expectation.
+
+| Workflow / pass and interruption | Visible exit / reentry choices | Save and resume availability | Retained work and actual return endpoint | Status / evidence |
+| --- | --- | --- | --- | --- |
+| ID and step where work stopped | Continue, correct, retry, cancel, leave or restart as actually offered | State each separately and what was exercised | Fields, workflow position, browser/server persistence, missing/duplicate effects and next safe action if unfinished | PASS / FAIL / BLOCKED / NOT RUN with evidence or reason |
 
 ## Findings
 

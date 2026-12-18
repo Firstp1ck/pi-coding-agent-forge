@@ -59,9 +59,12 @@ runner or choose a different driver merely because this reference mentions it.
   If only source/static inspection is possible, report live GUI checks BLOCKED.
 - Avoid mutating a tab/account the user is actively driving. Use an owned session
   or the runtime's supported isolation. Never silently close another session.
-- Run shared state changes sequentially. Multiple reviewers require explicit
-  delegation authorization and separate accounts, fixtures and driver contexts.
-  An extended review by itself does not request additional agents.
+- Run shared state changes sequentially. One separate GUI agent owns execution
+  of this review's workflows and repeats, under the active runtime's delegation
+  permissions. The parent must not drive the same sessions alongside it. Pass
+  ownership and cleanup responsibility explicitly; do not add parallel reviewers.
+  Missing delegation or GUI access blocks execution rather than authorizing a
+  different execution model. See [workflow execution](workflows.md).
 
 ## Cleanup and evidence
 
