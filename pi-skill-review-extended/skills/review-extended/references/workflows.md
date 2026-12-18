@@ -165,6 +165,27 @@ backends/faults and unavailable checks. A partial handoff includes pending work
 and owned sessions/processes. The parent must inspect the evidence, keep coverage
 gaps explicit, show representative images and report using the report template.
 
+## Check placement
+
+For each reviewed workflow, ask these questions on the first pass and again
+when evaluating a fix.
+
+- Who uses this workflow, in which context and how often? Estimate how often
+  they need each control. A daily task can have a setting changed only once.
+- Is the action or setting in the right place? Can users reach frequent
+  actions directly where they work? Do rarely used options crowd them out?
+- Would a different location work better? Name the specific location and
+  compare the steps, visibility and effect on other common tasks.
+
+Use user input, task descriptions or available usage evidence. Label inferred
+frequency as an estimate and say when it is unknown. Review repetitions give
+no evidence of real-world frequency.
+
+Keep frequent controls directly accessible. Put occasional actions in a
+relevant menu and infrequent configuration in Settings or Advanced. Keep
+urgent controls such as Stop immediately available while relevant, even if
+rarely used. Preserve existing design patterns and keyboard and touch access.
+
 ## Count actions and assess alternatives
 
 Before editing, the repair agent traces the specific failed workflow during
@@ -182,7 +203,8 @@ When repeating it is unsafe, use the original evidence and mark missing counts
 unknown. Never invent inputs or repeat a harmful action for a measurement.
 
 Look for unnecessary steps, including reopening panels, reselecting work or
-scrolling back. Check existing shortcuts and automatic state restoration first.
+scrolling back. [Check placement](#check-placement), existing shortcuts and
+automatic state restoration first.
 Compare like starting states, inputs and outcomes. Count any work moved to
 another screen. A keyboard shortcut is a separate route for a pointer user.
 Fewer actions alone do not prove faster completion.
@@ -198,6 +220,7 @@ tries the best plausible alternative when safe. Answer these questions.
 
 - Is this the best fit for the task and the existing design and architecture?
 - Is it the most user-friendly way to complete the task, including recovery?
+- Does the location fit projected usage? Would another location serve these users better?
 - Is there a better way? Name the alternative, the effort saved or added and
   the reason to adopt or reject it. Say when no better route is evident.
 

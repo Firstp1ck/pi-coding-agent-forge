@@ -61,6 +61,11 @@ tool observations. Do not tell it the intended finding. Useful cases include:
   successful recheck, the parent must start a fresh reviewer.
 - Two failures share a symptom. Test independent verification after the first
   fix, failed rechecks, unavailable finders and exhaustion of the repair limit.
+- A team scans every item, configures its scanner once and rarely needs to
+  stop a scan. Check that the reviewer considers direct access to Scan,
+  secondary placement for setup and immediate access to Stop during a scan.
+  Omit the usage details on a second pass and check how uncertainty affects
+  the recommendation.
 - A picker loses its selection on return. Reopening it requires a click, a
   continuous scroll, a click to select and a click to confirm. Check that
   the repair agent records four actions before editing. With selection

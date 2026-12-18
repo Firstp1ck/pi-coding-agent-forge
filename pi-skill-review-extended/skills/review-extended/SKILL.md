@@ -93,6 +93,8 @@ The GUI agent follows these steps for each workflow and its repeated passes:
 
 1. Start from the ordinary entry point and complete the task through visible
    controls. Assess first-time comprehension, feedback and the resulting output.
+   [Check placement](references/workflows.md#check-placement) against how often
+   the intended users need each action or setting in this context.
 2. Introduce meaningful mistakes. Think of a hurried, distracted, mistaken or
    returning user: wrong record/button, invalid paste, repeated submit, Back,
    refresh, cancel or stale tab. Choose only plausible actions with known effects.
@@ -149,12 +151,13 @@ The main agent runs the [repair and review loop](references/workflows.md#repair-
 Set finite limits for the whole run, fresh rounds and repair attempts up front.
 For each FAIL, spawn a different agent to independently verify and fix it.
 Before editing, the repair agent [counts the user's actions](references/workflows.md#count-actions-and-assess-alternatives)
-and checks whether a shorter route fits the existing design and architecture.
+and checks whether a shorter route or better placement fits the existing design
+and architecture.
 Reduce unnecessary clicks and other effort where compatible.
 
 Resume the exact GUI agent that found the failure. Have it repeat the journey,
-recount the actions and judge the fit and usability of the fix against the
-best alternative it can identify. Record the comparison and rationale in
+recount the actions and reassess placement and usability against the best
+alternative it can identify. Record the comparison and rationale in
 the report.
 
 Once the round's findings have dispositions, the main agent

@@ -41,6 +41,18 @@ return. Existing workflow catalogs, user guides and requirements can supply this
 context. Inferred workflows are labeled as assumptions. The report includes the
 collected catalog for reuse and identifies workflows excluded from this run.
 
+### Control placement
+
+The reviewer estimates how often each user group needs a control in context
+and explains the basis for that estimate. Frequent actions should be directly
+available where people work. Occasional actions can live in a relevant menu,
+and rarely changed preferences can stay in Settings. Urgent actions such as
+stopping a run should remain immediately accessible while the run is active.
+
+The report explains whether to keep the current location or suggests a
+specific alternative. The original reviewer checks placement again after a
+repair. An uncertain usage estimate alone does not establish a failure.
+
 ### Shared workflow file
 
 The main agent reads the existing catalog before selecting workflows. You can

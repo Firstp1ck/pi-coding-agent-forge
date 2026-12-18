@@ -35,6 +35,11 @@ three sections and the reason. Summarize goals, starting conditions,
 ordinary routes, interruptions and expected outcomes. Separate selected
 workflows from those collected but not run. Record any missing user context.
 
+Summarize [placement](workflows.md#check-placement) for reviewed workflows.
+Give the expected frequency and its basis, the current location and why to
+keep it or move it to a named alternative. Flag assumptions and group similar
+decisions. Include the original finder's reassessment for any repaired route.
+
 ## Coverage ledger
 
 Give each normal and deviating pass its own row. Include planned but unfinished

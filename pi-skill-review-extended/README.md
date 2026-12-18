@@ -24,6 +24,8 @@ For an inventory only, ask “Find every GUI workflow you can in this project an
 
 To focus on effort, try “Check whether I can resume an interrupted receipt with fewer clicks while keeping the final confirmation.”
 
+To check placement, try “We scan items all day and configure the scanner once. Are the right controls within easy reach?”
+
 ## What you'll get
 
 - A link to your project's shared workflow file, normally `docs/gui-workflows.md`, listing workflows found, tested routes with their evaluations, and ideas for future tests.
@@ -31,6 +33,7 @@ To focus on effort, try “Check whether I can resume an interrupted receipt wit
 - Reproducible findings with screenshots, expected and actual results, limits, and cleanup or leftovers.
 - A separate agent verifies and fixes each failure. The original finder checks the fix, then the main agent starts a fresh GUI review for further problems.
 - For each repair, a comparison of clicks, scrolls, drags and other actions, including whether a simpler route fits the existing design.
+- Placement recommendations based on who uses each feature or setting and how often.
 
 ## Keep in mind
 
