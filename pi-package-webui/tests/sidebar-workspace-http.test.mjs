@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -186,6 +186,9 @@ async function createCoordinatorHarness(t, {
   renameTabIdOnRestore = false,
   existingDir = null,
   onStopTab = null,
+  onBeforeSpawn = null,
+  createTabOverride = null,
+  onDiscardTab = null,
   testHooks = {},
 } = {}) {
   const dir = existingDir || await makeScratchDir("pi-ws-coord-");
@@ -204,6 +207,7 @@ async function createCoordinatorHarness(t, {
   const tabs = new Map();
   const events = [];
   const launchedHistory = [];
+  const discardedTabIds = [];
   let nextIndex = 1;
   let nextSeq = 1;
   let clock = 1_770_000_000_000;
@@ -376,7 +380,11 @@ async function createCoordinatorHarness(t, {
     resolveCwd: async (cwd) => cwd || projectDir,
     statPath: async () => ({ isFile: () => true }),
     createTab: async (opts) => {
+      if (typeof createTabOverride === "function") {
+        return createTabOverride(opts, { addLiveTab, tabs, identity, launchedHistory });
+      }
       opts.beforeLaunch?.({ phase: "prepare", cwd: opts.cwd, sessionFile: opts.sessionFile });
+      await onBeforeSpawn?.(opts);
       opts.beforeLaunch?.({ phase: "spawn", tabId: opts.id, cwd: opts.cwd, sessionFile: opts.sessionFile });
       const assignedId = renameTabIdOnRestore ? `reborn-${nextSeq++}` : (opts.id && !tabs.has(opts.id) ? opts.id : `live-${nextSeq++}`);
       const assignedIndex = renameTabIdOnRestore ? (nextIndex += 5) : (opts.index || nextIndex++);
@@ -404,6 +412,14 @@ async function createCoordinatorHarness(t, {
       });
       return tab;
     },
+    discardTab: async (tab) => {
+      if (!tab || tabs.get(tab.id) !== tab) return;
+      discardedTabIds.push(tab.id);
+      await onDiscardTab?.(tab);
+      tab.closing = true;
+      identity.clearTab(tab);
+      if (tabs.get(tab.id) === tab) tabs.delete(tab.id);
+    },
     broadcastServerEvent: (ev) => events.push(ev),
     onHistoryClosed: (paths) => sessionHistory.invalidate(paths),
     testHooks,
@@ -419,6 +435,7 @@ async function createCoordinatorHarness(t, {
     tabs,
     events,
     launchedHistory,
+    discardedTabIds,
     store,
     sessionHistory,
     identity,
@@ -2407,4 +2424,840 @@ rl.on("line", (line) => {
   assert.equal(noSessTabs.status, 200);
   assert.equal(noSessTabs.json.data.organization, undefined);
   assert.equal(noSessTabs.json.data.workspaceLayout, undefined);
+});
+
+test("coordinator: workspace restore revalidates file revision and canonical identity at spawn boundary, discards mismatched or unverified fresh owners, preserves unrelated successors, and restores matching sessions", async (t) => {
+  async function atomicReplace(filePath, content) {
+    const tmp = `${filePath}.swap-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    await writeFile(tmp, content, "utf8");
+    await rename(tmp, filePath);
+  }
+
+  let swapFileADuringPrep = false;
+  let postSpawnMode = "match"; // "match" | "contradictory" | "unverified" | "unrelated_successor"
+  let unrelatedSuccessorTab = null;
+
+  const h = await createCoordinatorHarness(t, {
+    onBeforeSpawn: async (opts) => {
+      if (swapFileADuringPrep && opts.sessionFile === fileA) {
+        swapFileADuringPrep = false;
+        await atomicReplace(fileA, sessionLines({ id: "sid-prep-b", cwd: h.projectDir, name: "Replaced B" }));
+      }
+    },
+    createTabOverride: async (opts, ctx) => {
+      opts.beforeLaunch?.({ phase: "prepare", cwd: opts.cwd, sessionFile: opts.sessionFile });
+      if (swapFileADuringPrep && opts.sessionFile === fileA) {
+        swapFileADuringPrep = false;
+        await atomicReplace(fileA, sessionLines({ id: "sid-prep-b", cwd: h.projectDir, name: "Replaced B" }));
+      }
+      opts.beforeLaunch?.({ phase: "spawn", tabId: opts.id, cwd: opts.cwd, sessionFile: opts.sessionFile });
+
+      const isTargetA = opts.sessionFile === fileA;
+      let actualSessionId = opts.verifiedSaved?.sessionId || null;
+      if (isTargetA && postSpawnMode === "contradictory") {
+        actualSessionId = "sid-prep-b";
+      } else if (isTargetA && postSpawnMode === "unverified") {
+        actualSessionId = null;
+      }
+
+      const assignedId = opts.id && !ctx.tabs.has(opts.id) ? opts.id : `live-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
+      const tab = ctx.addLiveTab({
+        id: assignedId,
+        index: opts.index,
+        title: opts.title,
+        titleSource: opts.titleSource,
+        cwd: opts.cwd,
+        workspaceKind: opts.workspaceKind,
+        noProjectId: opts.noProjectId,
+        conversationStarted: opts.conversationStarted,
+        sessionFile: opts.sessionFile,
+        sessionId: actualSessionId,
+        verifiedSaved: opts.verifiedSaved,
+        restoredConversationKey: opts.restoredConversationKey,
+      });
+      ctx.launchedHistory.push({
+        requestedId: opts.id,
+        assignedId: tab.id,
+        sessionFile: opts.sessionFile || null,
+        sessionId: actualSessionId,
+        organizationMode: opts.organizationMode,
+      });
+
+      if (isTargetA && postSpawnMode === "unrelated_successor") {
+        // Simulate an unrelated successor taking over tab.id while returning the stale tab object.
+        tab.sessionId = "sid-prep-b";
+        unrelatedSuccessorTab = ctx.addLiveTab({
+          id: tab.id,
+          title: "Unrelated Successor",
+          cwd: h.projectDir,
+          sessionFile: fileOther,
+          sessionId: "sid-other-successor",
+          verifiedSaved: { path: fileOther, sessionId: "sid-other-successor" },
+        });
+      }
+      return tab;
+    },
+  });
+
+  const fileA = path.join(h.sessionsDir, "race-a.jsonl");
+  const fileG = path.join(h.sessionsDir, "race-g.jsonl");
+  const fileOther = path.join(h.sessionsDir, "race-other.jsonl");
+  await writeFile(fileA, sessionLines({ id: "sid-prep-a", cwd: h.projectDir, name: "Saved A" }));
+  await writeFile(fileG, sessionLines({ id: "sid-prep-g", cwd: h.projectDir, name: "Saved G" }));
+  await writeFile(fileOther, sessionLines({ id: "sid-other-successor", cwd: h.projectDir, name: "Other Successor" }));
+
+  const tabA = h.addLiveTab({ id: "tab-race-a", sessionFile: fileA, sessionId: "sid-prep-a" });
+  const tabG = h.addLiveTab({ id: "tab-race-g", sessionFile: fileG, sessionId: "sid-prep-g" });
+
+  // Pin A in workspace A so we prove A's choices stay untouched across rejected restores.
+  const ctx0 = h.identity.publicContext();
+  const unsettleRes = await h.orgHttp.handlePut(
+    { headers: { "content-type": "application/json" } },
+    JSON.stringify({
+      boot: ctx0.boot,
+      catalogId: ctx0.catalogId,
+      workspaceId: ctx0.workspaceId,
+      activationGeneration: ctx0.activationGeneration,
+      actions: [
+        { action: "unsettle", target: { kind: "saved", path: fileA, sessionId: "sid-prep-a" }, expectedRevision: 0 },
+        { action: "unsettle", target: { kind: "saved", path: fileG, sessionId: "sid-prep-g" }, expectedRevision: 0 },
+      ],
+    }),
+  );
+  assert.equal(unsettleRes.statusCode, 200);
+  const pinRes = await h.orgHttp.handlePut(
+    { headers: { "content-type": "application/json" } },
+    JSON.stringify({
+      boot: ctx0.boot,
+      catalogId: ctx0.catalogId,
+      workspaceId: ctx0.workspaceId,
+      activationGeneration: ctx0.activationGeneration,
+      actions: [
+        { action: "pin", target: { kind: "saved", path: fileA, sessionId: "sid-prep-a" }, expectedRevision: 1 },
+      ],
+    }),
+  );
+  assert.equal(pinRes.statusCode, 200);
+
+  const savedWsA = await h.workspaceSvc.saveWorkspace({
+    ...ctx0,
+    name: "Race Target A",
+    groups: [{ title: "Race Group", tabIds: [tabA.id, tabG.id] }],
+    activeTabId: tabA.id,
+    hasLocalDraftsHint: false,
+    localDraftsDirty: false,
+  });
+
+  // Create empty workspace B and switch to it so loading Race Target A restores A and G fresh.
+  const saveEmpty = await h.workspaceSvc.saveWorkspace({
+    ...h.identity.publicContext(),
+    name: "Temp Save",
+    groups: [],
+    activeTabId: null,
+    hasLocalDraftsHint: true,
+    localDraftsDirty: false,
+  });
+  assert.ok(saveEmpty.workspace.id);
+
+  const switchToEmpty = async () => {
+    const c = h.identity.publicContext();
+    const liveTabs = [...h.tabs.values()];
+    // Close all live tabs directly via switch to a fresh draft-only workspace.
+    for (const tab of liveTabs) {
+      h.identity.clearTab(tab);
+      h.tabs.delete(tab.id);
+    }
+    const emptyWs = await h.workspaceSvc.saveWorkspace({
+      ...c,
+      name: `Zero-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+      groups: [],
+      activeTabId: null,
+      hasLocalDraftsHint: true,
+      localDraftsDirty: false,
+    });
+    const c2 = h.identity.publicContext();
+    await h.workspaceSvc.loadWorkspace(emptyWs.workspace.id, {
+      ...c2,
+      groups: [],
+      activeTabId: null,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: [],
+    });
+  };
+
+  // 1. External replacement by B at same path DURING preparation (after validateTarget, before spawn).
+  await switchToEmpty();
+  h.launchedHistory.length = 0;
+  h.discardedTabIds.length = 0;
+  swapFileADuringPrep = true;
+  postSpawnMode = "match";
+  const cPrep = h.identity.publicContext();
+  const prepRes = await h.workspaceSvc.loadWorkspace(savedWsA.workspace.id, {
+    ...cPrep,
+    groups: [],
+    activeTabId: null,
+    hasLocalDraftsHint: false,
+    localDraftsDirty: false,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: [],
+  });
+  assert.equal(h.launchedHistory.some((item) => item.sessionFile === fileA), false, "replaced fileA must NOT spawn after preparation swap");
+  assert.equal(h.launchedHistory.some((item) => item.sessionFile === fileG), true, "good sibling G must still restore");
+  assert.equal(prepRes.partial, true, "load with skipped replaced member must be partial");
+  assert.equal(prepRes.idMap[tabA.id], undefined, "replaced member must NOT publish idMap entry");
+  assert.ok(prepRes.idMap[tabG.id], "good sibling G must publish idMap entry");
+  assert.ok(
+    prepRes.warnings.some((w) => w.savedTabId === tabA.id && w.code === "session_identity_mismatch"),
+    `expected session_identity_mismatch warning for preparation swap: ${JSON.stringify(prepRes.warnings)}`,
+  );
+  assert.equal([...h.tabs.values()].some((tab) => tab.sessionFile === fileA), false, "no live tab may remain for replaced fileA");
+  const snapAfterPrep = h.store.getSnapshot({ hiddenPathKeys: new Set() });
+  assert.ok(snapAfterPrep.records.some((r) => r.kind === "saved" && r.sessionId === "sid-prep-a" && r.pinOrder > 0), "A's pin stays intact");
+  assert.equal(snapAfterPrep.records.some((r) => r.sessionId === "sid-prep-b"), false, "B must never receive choices");
+
+  // 2. Contradictory RPC owner after spawn (Pi opens sid-prep-b despite pre-spawn check on A).
+  await atomicReplace(fileA, sessionLines({ id: "sid-prep-a", cwd: h.projectDir, name: "Saved A" }));
+  await switchToEmpty();
+  h.launchedHistory.length = 0;
+  h.discardedTabIds.length = 0;
+  postSpawnMode = "contradictory";
+  const cContra = h.identity.publicContext();
+  const contraRes = await h.workspaceSvc.loadWorkspace(savedWsA.workspace.id, {
+    ...cContra,
+    groups: [],
+    activeTabId: null,
+    hasLocalDraftsHint: false,
+    localDraftsDirty: false,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: [],
+  });
+  assert.equal(contraRes.partial, true);
+  assert.equal(contraRes.idMap[tabA.id], undefined, "contradictory owner must NOT publish idMap entry");
+  assert.ok(contraRes.idMap[tabG.id], "good sibling G must still restore");
+  assert.ok(
+    contraRes.warnings.some((w) => w.savedTabId === tabA.id && w.code === "session_identity_mismatch"),
+    `expected session_identity_mismatch warning for contradictory owner: ${JSON.stringify(contraRes.warnings)}`,
+  );
+  assert.ok(h.discardedTabIds.includes(tabA.id), "mismatched fresh owner must be discarded");
+  assert.equal([...h.tabs.values()].some((tab) => tab.sessionFile === fileA), false, "contradictory owner must not remain live");
+
+  // 3. Unverified RPC owner after spawn (missing sessionId).
+  await switchToEmpty();
+  h.launchedHistory.length = 0;
+  h.discardedTabIds.length = 0;
+  postSpawnMode = "unverified";
+  const cUnver = h.identity.publicContext();
+  const unverRes = await h.workspaceSvc.loadWorkspace(savedWsA.workspace.id, {
+    ...cUnver,
+    groups: [],
+    activeTabId: null,
+    hasLocalDraftsHint: false,
+    localDraftsDirty: false,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: [],
+  });
+  assert.equal(unverRes.partial, true);
+  assert.equal(unverRes.idMap[tabA.id], undefined, "unverified owner must NOT publish idMap entry");
+  assert.ok(unverRes.idMap[tabG.id], "good sibling G must still restore");
+  assert.ok(
+    unverRes.warnings.some((w) => w.savedTabId === tabA.id && w.code === "session_identity_mismatch"),
+    `expected session_identity_mismatch warning for unverified owner: ${JSON.stringify(unverRes.warnings)}`,
+  );
+  assert.ok(h.discardedTabIds.includes(tabA.id), "unverified fresh owner must be discarded");
+  assert.equal([...h.tabs.values()].some((tab) => tab.sessionFile === fileA), false, "unverified owner must not remain live");
+
+  // 4. Unrelated successor taking over tab.id must NEVER be discarded.
+  await switchToEmpty();
+  h.launchedHistory.length = 0;
+  h.discardedTabIds.length = 0;
+  unrelatedSuccessorTab = null;
+  postSpawnMode = "unrelated_successor";
+  const cSucc = h.identity.publicContext();
+  const succRes = await h.workspaceSvc.loadWorkspace(savedWsA.workspace.id, {
+    ...cSucc,
+    groups: [],
+    activeTabId: null,
+    hasLocalDraftsHint: false,
+    localDraftsDirty: false,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: [],
+  });
+  assert.equal(succRes.idMap[tabA.id], undefined, "stale/replaced member must NOT publish idMap entry");
+  assert.ok(succRes.warnings.some((w) => w.savedTabId === tabA.id && w.code === "session_identity_mismatch"));
+  assert.equal(h.discardedTabIds.length, 0, "must NEVER discard unrelated successor at tab.id");
+  assert.equal(h.tabs.get(tabA.id), unrelatedSuccessorTab, "unrelated successor must remain intact in tabs");
+
+  // 5. Positive matching restore succeeds with full idMap, groups, activeTabId, and zero warnings.
+  await switchToEmpty();
+  h.launchedHistory.length = 0;
+  h.discardedTabIds.length = 0;
+  postSpawnMode = "match";
+  const cOk = h.identity.publicContext();
+  const okRes = await h.workspaceSvc.loadWorkspace(savedWsA.workspace.id, {
+    ...cOk,
+    groups: [],
+    activeTabId: null,
+    hasLocalDraftsHint: false,
+    localDraftsDirty: false,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: [],
+  });
+  assert.equal(okRes.partial, false, `positive restore must not be partial: ${JSON.stringify(okRes.warnings)}`);
+  assert.equal(okRes.warnings.length, 0);
+  assert.ok(okRes.idMap[tabA.id] && okRes.idMap[tabG.id]);
+  assert.equal(okRes.activeTabId, okRes.idMap[tabA.id]);
+  assert.equal(okRes.tabs.find((tab) => tab.id === okRes.idMap[tabA.id])?.organizationTarget?.sessionId, "sid-prep-a");
+});
+
+test("real HTTP server: workspace restore blocks preparation-window replacement before Pi spawn, discards contradictory or unverified RPC owners during priming without orphans, and preserves matching named and automatic restores", async (t) => {
+  const root = await makeScratchDir("pi-ws-restore-race-");
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const project = path.join(root, "project");
+  const sessions = path.join(root, "sessions");
+  const home = path.join(root, "home");
+  const agent = path.join(root, "agent");
+  const configDir = path.join(root, "config");
+  const cacheDir = path.join(root, "cache");
+  const stateDir = path.join(root, "state");
+  const coordDir = path.join(root, "coord");
+  for (const dir of [project, sessions, home, agent, configDir, cacheDir, stateDir, coordDir]) {
+    await mkdir(dir, { recursive: true });
+  }
+  await writeFile(path.join(root, "settings.json"), "{}\n");
+
+  const fileA = path.join(sessions, "http-race-a.jsonl");
+  const fileG = path.join(sessions, "http-race-g.jsonl");
+  const contentA = sessionLines({ id: "sid-http-a", cwd: project, name: "HTTP Thread A" });
+  const contentB = sessionLines({ id: "sid-http-b", cwd: project, name: "HTTP Thread B" });
+  const contentG = sessionLines({ id: "sid-http-g", cwd: project, name: "HTTP Thread G" });
+  await writeFile(fileA, contentA, "utf8");
+  await writeFile(fileG, contentG, "utf8");
+  await delay(40);
+
+  const controlFile = path.join(root, "race-control.json");
+  const spawnLogFile = path.join(root, "pi-spawn-log.jsonl");
+  const prepTriggerFile = path.join(root, "prep-swap-trigger.json");
+  await writeFile(controlFile, JSON.stringify({ mode: "normal" }), "utf8");
+
+  // Test-only preload hook that deterministically replaces fileA -> contentB inside
+  // createTab's preparation window (after validateTarget and before phase:"spawn").
+  const preloadHook = path.join(root, "prep-swap-preload.mjs");
+  await writeFile(preloadHook, `
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+import path from "node:path";
+
+const triggerFile = ${JSON.stringify(prepTriggerFile)};
+const targetSessionFile = ${JSON.stringify(fileA)};
+const targetProjectDir = ${JSON.stringify(project)};
+const replacementContent = ${JSON.stringify(contentB)};
+
+let armedForSwap = false;
+let projectStatCount = 0;
+
+const origOpen = fsp.open;
+fsp.open = async function wrappedOpen(filePath, ...rest) {
+  const handle = await origOpen.call(this, filePath, ...rest);
+  if (typeof filePath === "string" && path.resolve(filePath) === path.resolve(targetSessionFile) && fs.existsSync(triggerFile)) {
+    armedForSwap = true;
+    projectStatCount = 0;
+  }
+  return handle;
+};
+
+const origStat = fsp.stat;
+fsp.stat = async function wrappedStat(filePath, ...rest) {
+  const result = await origStat.call(this, filePath, ...rest);
+  if (armedForSwap && typeof filePath === "string" && path.resolve(filePath) === path.resolve(targetProjectDir)) {
+    projectStatCount += 1;
+    // 1 = sessionFolderMissing inside validateTarget; 2 = resolveCwd in restoreVerifiedSavedMember;
+    // 3 = resolveCwd inside createTab AFTER phase:"prepare" and BEFORE phase:"spawn".
+    if (projectStatCount === 3) {
+      armedForSwap = false;
+      try { fs.unlinkSync(triggerFile); } catch {}
+      const tmp = targetSessionFile + ".prep-swap-" + process.pid;
+      fs.writeFileSync(tmp, replacementContent, "utf8");
+      fs.renameSync(tmp, targetSessionFile);
+    }
+  }
+  return result;
+};
+syncBuiltinESMExports();
+`, "utf8");
+
+  // Test-only Pi RPC stub logging every spawned PID + exit and supporting controlled post-spawn race modes.
+  const racePi = path.join(root, "race-pi.mjs");
+  await writeFile(racePi, `#!/usr/bin/env node
+import { createInterface } from "node:readline";
+import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+const controlFile = ${JSON.stringify(controlFile)};
+const spawnLogFile = ${JSON.stringify(spawnLogFile)};
+const targetFile = ${JSON.stringify(fileA)};
+const contentB = ${JSON.stringify(contentB)};
+
+const idx = process.argv.indexOf("--session");
+const sessionFile = idx !== -1 ? process.argv[idx + 1] : undefined;
+
+let control = { mode: "normal" };
+try { control = JSON.parse(readFileSync(controlFile, "utf8")); } catch {}
+
+const isTarget = Boolean(sessionFile && path.resolve(sessionFile) === path.resolve(targetFile));
+appendFileSync(spawnLogFile, JSON.stringify({ event: "spawn", pid: process.pid, sessionFile: sessionFile || null, mode: control.mode }) + "\\n");
+
+if (isTarget && control.mode === "swap-before-open") {
+  // Simulate external replacement right after spawn boundary, before Pi opens the file.
+  const tmp = targetFile + ".post-spawn-" + process.pid;
+  writeFileSync(tmp, contentB, "utf8");
+  renameSync(tmp, targetFile);
+  writeFileSync(controlFile, JSON.stringify({ mode: "normal" }), "utf8");
+}
+
+function readHeaderId(file) {
+  if (!file) return null;
+  try {
+    const first = readFileSync(file, "utf8").split("\\n", 1)[0];
+    const header = JSON.parse(first);
+    return header?.type === "session" && typeof header.id === "string" ? header.id : null;
+  } catch {
+    return null;
+  }
+}
+
+let sessionId = readHeaderId(sessionFile) || ("fresh-" + process.pid);
+if (isTarget && control.mode === "unverified-state") {
+  sessionId = undefined;
+  writeFileSync(controlFile, JSON.stringify({ mode: "normal" }), "utf8");
+}
+
+let exited = false;
+function finish(code = 0) {
+  if (exited) return;
+  exited = true;
+  try {
+    appendFileSync(spawnLogFile, JSON.stringify({ event: "exit", pid: process.pid, sessionFile: sessionFile || null }) + "\\n");
+  } catch {}
+  process.exit(code);
+}
+process.on("SIGTERM", () => finish(0));
+process.on("SIGINT", () => finish(0));
+
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on("close", () => finish(0));
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  let cmd;
+  try { cmd = JSON.parse(line); } catch { return; }
+  const respond = (data) => {
+    process.stdout.write(JSON.stringify({ id: cmd.id, type: "response", command: cmd.type, success: true, data }) + "\\n");
+  };
+  if (cmd.type === "get_state") {
+    respond({
+      sessionId,
+      sessionFile,
+      isStreaming: false,
+      isCompacting: false,
+      pendingMessageCount: 0,
+      messageCount: 2,
+      thinkingLevel: "off",
+      model: { provider: "fake", id: "fake-model" },
+    });
+    return;
+  }
+  if (cmd.type === "get_commands") { respond({ commands: [] }); return; }
+  if (cmd.type === "get_messages") { respond({ messages: [] }); return; }
+  respond({});
+});
+`, { mode: 0o755 });
+
+  const port = await freePort();
+  const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PI_") && !k.startsWith("FAKE_")));
+  const child = spawn(
+    process.execPath,
+    [
+      "--import", preloadHook,
+      serverScript,
+      "--host", "127.0.0.1",
+      "--port", String(port),
+      "--pi", racePi,
+      "--", "--session-dir", sessions,
+    ],
+    {
+      detached: !isWindows,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...cleanEnv,
+        NODE_ENV: "test",
+        HOME: home,
+        USERPROFILE: home,
+        XDG_CONFIG_HOME: configDir,
+        XDG_CACHE_HOME: cacheDir,
+        XDG_STATE_HOME: stateDir,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        PI_OFFLINE: "1",
+        PI_CODING_AGENT_DIR: agent,
+        PI_SESSION_SUMMARY_CONFIG_FILE: path.join(root, "session-summary.json"),
+        PI_WEBUI_SETTINGS_FILE: path.join(root, "settings.json"),
+        PI_WEBUI_WORKSPACES_FILE: path.join(configDir, "workspaces.json"),
+        PI_WEBUI_UPDATE_TEST_HOME: coordDir,
+        PI_WEBUI_RPC_SUPERVISOR: "0",
+      },
+    },
+  );
+  let logs = "";
+  child.stdout.on("data", (d) => { logs = (logs + d).slice(-16_000); });
+  child.stderr.on("data", (d) => { logs = (logs + d).slice(-16_000); });
+
+  const stop = async () => {
+    if (child.exitCode !== null) return;
+    const exited = new Promise((resolve) => child.once("exit", resolve));
+    if (isWindows) child.kill("SIGINT");
+    else {
+      try { process.kill(-child.pid, "SIGINT"); } catch { child.kill("SIGINT"); }
+    }
+    await Promise.race([exited, delay(5_000)]);
+    if (child.exitCode === null) {
+      if (isWindows) child.kill("SIGKILL");
+      else {
+        try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
+      }
+      await exited;
+    }
+  };
+  t.after(stop);
+
+  const baseURL = `http://127.0.0.1:${port}`;
+  const deadline = Date.now() + 25_000;
+  let ready = false;
+  while (Date.now() < deadline && child.exitCode === null) {
+    try {
+      const res = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(1_500) });
+      if (res.ok && (await res.json())?.data?.startupReady !== false) { ready = true; break; }
+    } catch {}
+    await delay(50);
+  }
+  assert.equal(ready, true, `server did not start:\n${logs}`);
+
+  const jsonFetch = async (pathname, { method = "GET", body } = {}) => {
+    const res = await fetch(`${baseURL}${pathname}`, {
+      method,
+      headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(10_000),
+    });
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+
+  const readSpawnLog = async () => {
+    const text = await readFile(spawnLogFile, "utf8").catch(() => "");
+    return text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  };
+
+  const waitForPidExit = async (pid) => {
+    const exitDeadline = Date.now() + 5_000;
+    while (Date.now() < exitDeadline) {
+      try {
+        process.kill(pid, 0);
+      } catch {
+        return true;
+      }
+      await delay(25);
+    }
+    return false;
+  };
+
+  const atomicRestoreA = async () => {
+    const tmp = `${fileA}.restore-${Date.now()}`;
+    await writeFile(tmp, contentA, "utf8");
+    await rename(tmp, fileA);
+  };
+
+  // Seed Named A (open A pinned + open G) and zero-tab Empty WS.
+  const hist = await jsonFetch("/api/tabs/history");
+  assert.equal(hist.status, 200);
+  const orgInit = (await jsonFetch("/api/tabs")).json.data.organization;
+  const emptyWs = await jsonFetch("/api/workspaces", {
+    method: "POST",
+    body: {
+      boot: orgInit.boot,
+      catalogId: orgInit.catalogId,
+      workspaceId: orgInit.workspaceId,
+      activationGeneration: orgInit.activationGeneration,
+      name: "HTTP Empty WS",
+      groups: [],
+      activeTabId: null,
+      hasLocalDraftsHint: true,
+      localDraftsDirty: false,
+    },
+  });
+  assert.equal(emptyWs.status, 201);
+
+  const openA = await jsonFetch("/api/tabs/history", {
+    method: "POST",
+    body: { sessionPath: fileA, sessionId: "sid-http-a" },
+  });
+  assert.equal(openA.status, 200);
+  const tabAId = openA.json.data.tab.id;
+
+  const openG = await jsonFetch("/api/tabs/history", {
+    method: "POST",
+    body: { sessionPath: fileG, sessionId: "sid-http-g" },
+  });
+  assert.equal(openG.status, 200);
+  const tabGId = openG.json.data.tab.id;
+
+  // Wait for priming of A and G, then Unsettle & Pin A and Unsettle G.
+  assert.equal((await jsonFetch(`/api/state?tab=${encodeURIComponent(tabAId)}`)).status, 200);
+  assert.equal((await jsonFetch(`/api/state?tab=${encodeURIComponent(tabGId)}`)).status, 200);
+  const org1 = (await jsonFetch("/api/tabs")).json.data.organization;
+  const putUnsettle = await jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: org1.boot,
+      catalogId: org1.catalogId,
+      workspaceId: org1.workspaceId,
+      activationGeneration: org1.activationGeneration,
+      actions: [
+        { action: "unsettle", target: { kind: "saved", path: fileA, sessionId: "sid-http-a" }, expectedRevision: 1 },
+        { action: "unsettle", target: { kind: "saved", path: fileG, sessionId: "sid-http-g" }, expectedRevision: 1 },
+      ],
+    },
+  });
+  assert.equal(putUnsettle.status, 200, JSON.stringify(putUnsettle.json));
+  const putPin = await jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: org1.boot,
+      catalogId: org1.catalogId,
+      workspaceId: org1.workspaceId,
+      activationGeneration: org1.activationGeneration,
+      actions: [
+        { action: "pin", target: { kind: "saved", path: fileA, sessionId: "sid-http-a" }, expectedRevision: putUnsettle.json.data.results[0].record.revision },
+      ],
+    },
+  });
+  assert.equal(putPin.status, 200);
+
+  const savedWsA = await jsonFetch("/api/workspaces", {
+    method: "POST",
+    body: {
+      boot: org1.boot,
+      catalogId: org1.catalogId,
+      workspaceId: org1.workspaceId,
+      activationGeneration: org1.activationGeneration,
+      name: "HTTP Named A",
+      groups: [{ title: "HTTP Group", tabIds: [tabAId, tabGId] }],
+      activeTabId: tabAId,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+    },
+  });
+  assert.equal(savedWsA.status, 201);
+  const wsAId = savedWsA.json.data.workspace.id;
+
+  // Also make A dirty (hasLocalDraftsHint via load to Empty WS) so automatic_draft holds A + G as well!
+  const loadEmpty = async ({ localDraftsDirty = false, discardCurrent = false } = {}) => {
+    const snap = (await jsonFetch("/api/tabs")).json.data;
+    const res = await jsonFetch(`/api/workspaces/${encodeURIComponent(emptyWs.json.data.workspace.id)}/load`, {
+      method: "POST",
+      body: {
+        boot: snap.organization.boot,
+        catalogId: snap.organization.catalogId,
+        workspaceId: snap.organization.workspaceId,
+        activationGeneration: snap.organization.activationGeneration,
+        groups: [],
+        activeTabId: null,
+        hasLocalDraftsHint: localDraftsDirty,
+        localDraftsDirty,
+        replaceOpenTabs: true,
+        ...(discardCurrent ? { discardCurrent: true } : { autoSaveCurrent: true }),
+        confirmedTabs: snap.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+      },
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    return res.json.data;
+  };
+
+  const switchedToEmpty = await loadEmpty({ localDraftsDirty: true });
+  assert.equal(switchedToEmpty.savedAutomaticDraft, true, "dirty A must be saved to automatic_draft");
+
+  // --- CASE 1: Replacement during createTab preparation window (after validateTarget, before phase:"spawn") ---
+  const logBeforePrep = (await readSpawnLog()).length;
+  await writeFile(prepTriggerFile, JSON.stringify({ armed: true }), "utf8");
+  const orgBeforePrep = (await jsonFetch("/api/tabs")).json.data.organization;
+  const loadPrep = await jsonFetch(`/api/workspaces/${encodeURIComponent(wsAId)}/load`, {
+    method: "POST",
+    body: {
+      boot: orgBeforePrep.boot,
+      catalogId: orgBeforePrep.catalogId,
+      workspaceId: orgBeforePrep.workspaceId,
+      activationGeneration: orgBeforePrep.activationGeneration,
+      groups: [],
+      activeTabId: null,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: [],
+    },
+  });
+  assert.equal(loadPrep.status, 200, JSON.stringify(loadPrep.json));
+  assert.equal(await readFile(prepTriggerFile, "utf8").then(() => true, () => false), false, "preparation swap hook must have fired before spawn");
+  assert.equal(loadPrep.json.data.partial, true, "preparation replacement must produce partial restore");
+  assert.equal(loadPrep.json.data.idMap[tabAId], undefined, "replaced A must NOT publish idMap entry");
+  assert.ok(loadPrep.json.data.idMap[tabGId], "sibling G must restore");
+  assert.equal(loadPrep.json.data.tabs.length, 1, `only sibling G should be live: ${JSON.stringify(loadPrep.json.data.tabs)}`);
+  assert.equal(loadPrep.json.data.tabs[0].organizationTarget?.sessionId, "sid-http-g");
+  assert.ok(
+    loadPrep.json.data.warnings.some((w) => w.savedTabId === tabAId && w.code === "session_identity_mismatch"),
+    `expected session_identity_mismatch warning: ${JSON.stringify(loadPrep.json.data.warnings)}`,
+  );
+  const newSpawnsPrep = (await readSpawnLog()).slice(logBeforePrep).filter((e) => e.event === "spawn");
+  assert.equal(
+    newSpawnsPrep.some((e) => e.sessionFile && path.resolve(e.sessionFile) === path.resolve(fileA)),
+    false,
+    `ZERO Pi process may spawn for fileA after preparation swap: ${JSON.stringify(newSpawnsPrep)}`,
+  );
+
+  // --- CASE 2: Contradictory RPC owner after spawn (file swapped right after spawn, Pi opens sid-http-b) ---
+  await atomicRestoreA();
+  await loadEmpty({ discardCurrent: true });
+  const logBeforeContra = (await readSpawnLog()).length;
+  await writeFile(controlFile, JSON.stringify({ mode: "swap-before-open" }), "utf8");
+  const orgBeforeContra = (await jsonFetch("/api/tabs")).json.data.organization;
+  const loadContra = await jsonFetch(`/api/workspaces/${encodeURIComponent(wsAId)}/load`, {
+    method: "POST",
+    body: {
+      boot: orgBeforeContra.boot,
+      catalogId: orgBeforeContra.catalogId,
+      workspaceId: orgBeforeContra.workspaceId,
+      activationGeneration: orgBeforeContra.activationGeneration,
+      groups: [],
+      activeTabId: null,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: [],
+    },
+  });
+  assert.equal(loadContra.status, 200, JSON.stringify(loadContra.json));
+  assert.equal(loadContra.json.data.partial, true, "contradictory RPC owner must produce partial restore");
+  assert.equal(loadContra.json.data.idMap[tabAId], undefined, "contradictory RPC owner must NOT publish idMap entry");
+  assert.ok(loadContra.json.data.idMap[tabGId], "sibling G must still restore");
+  assert.equal(loadContra.json.data.tabs.length, 1, `contradictory B tab must be discarded: ${JSON.stringify(loadContra.json.data.tabs)}`);
+  assert.equal(loadContra.json.data.tabs[0].organizationTarget?.sessionId, "sid-http-g");
+  assert.ok(
+    loadContra.json.data.warnings.some((w) => w.savedTabId === tabAId && w.code === "session_identity_mismatch"),
+    `expected session_identity_mismatch warning: ${JSON.stringify(loadContra.json.data.warnings)}`,
+  );
+  const contraEvents = (await readSpawnLog()).slice(logBeforeContra);
+  const spawnedContra = contraEvents.find((e) => e.event === "spawn" && e.sessionFile && path.resolve(e.sessionFile) === path.resolve(fileA));
+  assert.ok(spawnedContra, "test must have exercised actual post-spawn Pi child for fileA");
+  assert.equal(await waitForPidExit(spawnedContra.pid), true, `discarded contradictory child PID ${spawnedContra.pid} must exit (no orphan)`);
+  const tabsAfterContra = (await jsonFetch("/api/tabs")).json.data;
+  assert.equal(tabsAfterContra.tabs.length, 1);
+  assert.equal(tabsAfterContra.workspaceLayout.idMap[tabAId], undefined, "GET /api/tabs workspaceLayout must not map rejected A");
+  const orgSnapWhileReplaced = (await jsonFetch("/api/session-organization")).json.data;
+  assert.equal(orgSnapWhileReplaced.records.some((r) => r.sessionId === "sid-http-b"), false, "B must have zero organization choices");
+  await atomicRestoreA();
+  const orgSnapAfterRestoreA = (await jsonFetch("/api/session-organization")).json.data;
+  assert.ok(orgSnapAfterRestoreA.records.some((r) => r.kind === "saved" && r.sessionId === "sid-http-a" && r.pinOrder > 0), "A's pin preserved once A is back on disk");
+  assert.equal(orgSnapAfterRestoreA.records.some((r) => r.sessionId === "sid-http-b"), false, "B must still have zero organization choices");
+
+  // --- CASE 3: Unverified RPC owner after spawn (missing sessionId in get_state) ---
+  await loadEmpty({ discardCurrent: true });
+  const logBeforeUnver = (await readSpawnLog()).length;
+  await writeFile(controlFile, JSON.stringify({ mode: "unverified-state" }), "utf8");
+  const orgBeforeUnver = (await jsonFetch("/api/tabs")).json.data.organization;
+  const loadUnver = await jsonFetch(`/api/workspaces/${encodeURIComponent(wsAId)}/load`, {
+    method: "POST",
+    body: {
+      boot: orgBeforeUnver.boot,
+      catalogId: orgBeforeUnver.catalogId,
+      workspaceId: orgBeforeUnver.workspaceId,
+      activationGeneration: orgBeforeUnver.activationGeneration,
+      groups: [],
+      activeTabId: null,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: [],
+    },
+  });
+  assert.equal(loadUnver.status, 200, JSON.stringify(loadUnver.json));
+  assert.equal(loadUnver.json.data.partial, true);
+  assert.equal(loadUnver.json.data.idMap[tabAId], undefined, "unverified owner must NOT publish idMap entry");
+  assert.equal(loadUnver.json.data.tabs.length, 1, "unverified owner must be discarded");
+  assert.ok(loadUnver.json.data.warnings.some((w) => w.savedTabId === tabAId && w.code === "session_identity_mismatch"));
+  const unverEvents = (await readSpawnLog()).slice(logBeforeUnver);
+  const spawnedUnver = unverEvents.find((e) => e.event === "spawn" && e.sessionFile && path.resolve(e.sessionFile) === path.resolve(fileA));
+  assert.ok(spawnedUnver, "test must have exercised actual post-spawn Pi child for unverified case");
+  assert.equal(await waitForPidExit(spawnedUnver.pid), true, `discarded unverified child PID ${spawnedUnver.pid} must exit (no orphan)`);
+
+  // --- CASE 4: Positive matching restore of Named A AND Automatic draft ---
+  await atomicRestoreA();
+  await loadEmpty({ discardCurrent: true });
+  const orgBeforePosNamed = (await jsonFetch("/api/tabs")).json.data.organization;
+  const loadPosNamed = await jsonFetch(`/api/workspaces/${encodeURIComponent(wsAId)}/load`, {
+    method: "POST",
+    body: {
+      boot: orgBeforePosNamed.boot,
+      catalogId: orgBeforePosNamed.catalogId,
+      workspaceId: orgBeforePosNamed.workspaceId,
+      activationGeneration: orgBeforePosNamed.activationGeneration,
+      groups: [],
+      activeTabId: null,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: [],
+    },
+  });
+  assert.equal(loadPosNamed.status, 200, JSON.stringify(loadPosNamed.json));
+  assert.equal(loadPosNamed.json.data.partial, false, `positive named restore must succeed cleanly: ${JSON.stringify(loadPosNamed.json.data.warnings)}`);
+  assert.equal(loadPosNamed.json.data.warnings.length, 0);
+  assert.equal(loadPosNamed.json.data.tabs.length, 2);
+  const restoredNamedA = loadPosNamed.json.data.tabs.find((tab) => tab.id === loadPosNamed.json.data.idMap[tabAId]);
+  assert.equal(restoredNamedA?.sessionId, "sid-http-a");
+  assert.equal(restoredNamedA?.organizationTarget?.sessionId, "sid-http-a");
+
+  // Positive matching restore of Automatic draft as well.
+  const tabsForAuto = (await jsonFetch("/api/tabs")).json.data;
+  const loadPosAuto = await jsonFetch("/api/workspaces/automatic_draft/load", {
+    method: "POST",
+    body: {
+      boot: tabsForAuto.organization.boot,
+      catalogId: tabsForAuto.organization.catalogId,
+      workspaceId: tabsForAuto.organization.workspaceId,
+      activationGeneration: tabsForAuto.organization.activationGeneration,
+      groups: loadPosNamed.json.data.groups,
+      activeTabId: loadPosNamed.json.data.activeTabId,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: tabsForAuto.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+    },
+  });
+  assert.equal(loadPosAuto.status, 200, JSON.stringify(loadPosAuto.json));
+  assert.equal(loadPosAuto.json.data.partial, false, `positive automatic draft restore must succeed cleanly: ${JSON.stringify(loadPosAuto.json.data.warnings)}`);
+  assert.equal(loadPosAuto.json.data.warnings.length, 0);
+  assert.equal(loadPosAuto.json.data.tabs.length, 2);
+  const restoredAutoA = loadPosAuto.json.data.tabs.find((tab) => tab.organizationTarget?.sessionId === "sid-http-a");
+  assert.equal(restoredAutoA?.sessionId, "sid-http-a");
 });
