@@ -1,6 +1,6 @@
 ---
 name: review-extended
-description: Run exploratory GUI reviews of real workflows, including mistakes, recovery and save/resume. Record tested workflows in a shared project file. Have a different agent verify and fix each failure, the original finder review the fix, and a fresh GUI reviewer look for more. Use for requested interactive app testing. Ordinary code reviews keep their usual scope.
+description: Discover GUI workflows for exploratory testing and record them in a shared project file. For live reviews, test ordinary use, mistakes, recovery and save/resume. Have a different agent verify and fix each failure, the original finder review the fix, and a fresh GUI reviewer look for more. Ordinary code reviews keep their usual scope.
 license: MIT
 ---
 
@@ -9,11 +9,22 @@ license: MIT
 Portable instructions requiring authorized browser or GUI tools for live checks.
 The active harness owns tool routing, permissions and resource limits.
 
-Collect workflows people actually use, then exercise each repeatedly as a person
-with a goal: take a wrong turn, recover or exit safely, and check the result.
-Random clicking and screenshots of idle pages do not establish working behavior.
+A workflow is a sequence of at least two deliberate GUI actions that a user
+takes toward a specific goal with an observable outcome. Actions include
+pressing buttons, scrolling, dragging, typing, keyboard shortcuts and touch
+gestures. Count a continuous drag or scroll as one action. Waiting, observing
+the result and taking screenshots do not count.
 
-The main agent coordinates sequential reviews and repairs. Invocation includes
+Discover workflows as thoroughly as possible across the whole requested scope,
+including short two-action journeys, unusual paths, mistakes, cancellations,
+interruptions and recovery. Exercise each selected workflow repeatedly.
+
+For discovery alone, follow [workflow collection](references/workflows.md).
+Update the project catalog from available evidence, preserve existing results
+and stop before live execution or repairs.
+
+For live reviews, the main agent coordinates sequential reviews and repairs.
+Invocation includes
 reversible tests inside a verified disposable boundary, a shared workflow
 catalog and focused local fixes for verified failures in the authorized project.
 Honor review-only requests.
@@ -53,13 +64,12 @@ file, the project's existing catalog or, by default, `docs/gui-workflows.md`
 under the app or package root. Choose workflows from the user's actual tasks,
 requirements and usage guides. Ask for missing context when it would change
 the review. Label workflows inferred from the UI as assumptions.
-Screens and individual controls are steps within workflows, not a substitute
-for collecting goals, starting conditions and meaningful endpoints.
+Map all supported routes you can identify before choosing a test subset.
 
 Read [probe catalog](references/probe-catalog.md) to choose plausible deviations
-for those workflows. State a finite time and pass budget. Prefer fewer workflows
-tested repeatedly over many workflows touched once. For each selected workflow,
-complete the normal route, then repeat it at least twice with a different
+for those workflows. State a finite time and pass budget. Keep the full
+inventory even when only some routes fit the test budget. For each selected
+workflow, complete the normal route, then repeat it at least twice with a different
 deviation on each repeat. Report a blocked or unfinished repeat explicitly;
 one successful run does not establish recovery coverage.
 

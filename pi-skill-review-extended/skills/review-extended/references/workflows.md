@@ -9,11 +9,23 @@ leave unfinished work and what they expect when returning. Reuse a supplied
 workflow catalog when one exists, checking that it still matches the target.
 Do not inspect private activity histories merely to discover workflows.
 
-When examples are missing, use the visible app and its user documentation to
-propose a small catalog. Mark inferred workflows as assumptions; ask only when
-missing context prevents a meaningful expectation or changes the scope. Select
-representative workflows by user importance, consequence and the stated budget.
-Keep unselected workflows visible as NOT RUN rather than implying app coverage.
+Map each in-scope area using available guides, menus, screens, keyboard commands,
+UI code and tests. Look beyond the common path. Check empty and populated
+states, optional features, different roles and layouts, read-only tasks, edits,
+navigation, cross-view interactions, alternate input methods, bulk operations,
+cancel, undo, retry, interruption and return. Revisit areas with no entries.
+
+Trace at least two purposeful user actions to an observable result. Opening
+a list and scrolling to an older record qualifies. A lone click followed
+by a wait does not. Count a drag, scroll gesture, shortcut or text entry once,
+regardless of the number of input events. Split routes when the goal, state
+change or recovery differs. Avoid padding the list with equivalent clicks.
+
+When multiple agents help with discovery, divide the areas and have them
+return actions, outcomes and supporting references to the main agent for
+deduplication. This is separate from the single GUI reviewer per live round.
+Select live checks by user importance, consequence and budget. Keep unrun
+passes in the report as NOT RUN.
 
 ## Shared workflow file
 
@@ -29,20 +41,28 @@ expected outcomes without earlier verdicts. A past result never proves a new run
 Keep the file minimal. Use an optional title and exactly these three sections
 in order, with no subsections or run history.
 
-1. `## Workflows found` — List confirmed user goals in one line each.
+1. `## Workflows found` — List supported routes in one line each. Show at
+   least two user actions and the goal or result. A documented route can
+   belong here before a live test. For large lists, group routes by area
+   in collapsible blocks within this section.
 2. `## Workflows tested` — Use a two-column table, **Workflow** and
    **Evaluation**, with one short row per distinct tested route. Use only
    `PASS` for a verified success, `FAIL` for an unresolved failure and `FIXED`
    for a failure corrected and verified by its original finder. Keep `FIXED`
    on later clean repeats. A recurrence reopens the row as `FAIL`.
-3. `## Potential workflows` — List plausible untested scenarios without
-   ratings. Move each into the appropriate sections as evidence arrives.
+3. `## Potential workflows` — List plausible combinations and recovery paths
+   that still need confirmation, without ratings. Move confirmed routes to
+   Workflows found and add an evaluation only after testing.
 
 After each round or recheck, the main agent updates matching rows in place
 once the writer releases the tree. Preserve unrelated entries and user edits.
 Consolidate equivalent repeats. Keep blocked or unrun attempts, detailed
 steps, dates, evidence and repair history in the review report. If a section
 has no entries, write “None yet.” Never invent a result to fill the table.
+
+For a discovery-only request, update found and potential routes, preserve
+existing evaluations and report any unexplored areas. Do not launch live
+rounds or repairs solely to fill the catalog.
 
 Use synthetic examples and portable project links. Omit machine paths, private
 data, credentials and raw logs. Verify the saved file against the evidence and

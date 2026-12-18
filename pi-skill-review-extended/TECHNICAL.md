@@ -25,6 +25,16 @@ different agent and a way to resume the original reviewer.
 
 ## Workflow collection and execution
 
+A workflow takes at least two deliberate GUI actions toward one observable
+goal. Opening a list and scrolling to an older message counts. A single drag
+counts once, even if it generates many pointer events. Waiting for a response
+or inspecting a screenshot does not count as an action.
+
+Discovery spans short and long tasks, different input methods, alternate
+layouts, optional features and recovery paths. Ask for discovery alone to
+map routes from project evidence without exercising them. In a live review,
+the time budget determines which of those routes the reviewer repeats.
+
 Supply workflows you perform often or consider consequential: a goal, the usual
 starting point and actions, expected saved output, and where you might leave or
 return. Existing workflow catalogs, user guides and requirements can supply this
@@ -38,10 +48,11 @@ specify a file, or use the project's existing convention. For a new catalog the
 default is `docs/gui-workflows.md` inside the app or package being reviewed.
 The same file travels with the project across checkouts and reviewers.
 
-The file has exactly three sections. **Workflows found** lists confirmed
-goals. **Workflows tested** gives each tested route one evaluation — `PASS`,
-`FAIL` or `FIXED`. A failure stays open until the original finder verifies
-the fix. **Potential workflows** lists untested ideas.
+The file has exactly three sections. **Workflows found** lists supported
+routes, including those awaiting a first test. **Workflows tested** gives each
+tested route one evaluation — `PASS`, `FAIL` or `FIXED`. A failure stays open
+until the original finder verifies the fix. **Potential workflows** lists
+plausible scenarios still needing confirmation.
 
 The main agent updates the same rows after each round and recheck. The report
 links the file and keeps the detailed history. Review-only runs and targets without

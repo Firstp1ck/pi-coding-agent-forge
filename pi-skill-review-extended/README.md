@@ -7,6 +7,7 @@ Test everyday workflows in the GUI, fix verified failures and check that people 
 - A code review passes, but you still need someone to follow your everyday workflows in the app.
 - You want the same task repeated with wrong turns, cancellation, leaving and returning.
 - You need evidence of safe exits, retained work, and whether Save and Resume actually work.
+- You want to find overlooked workflows before deciding what to test.
 
 ## What to share with Pi
 
@@ -19,6 +20,7 @@ Share the app URL or launch instructions, disposable test accounts/data, and a f
 In Pi, invoke it directly with `/skill:review-extended` followed by your target and scope. Other agents use their native skill invocation, such as `/review-extended` in Claude Code or `$review-extended` in Codex.
 
 For findings only, add “review only, no fixes” to your request.
+For an inventory only, ask “Find every GUI workflow you can in this project and update the shared file without running the app.”
 
 ## What you'll get
 
@@ -29,7 +31,7 @@ For findings only, add “review only, no fixes” to your request.
 
 ## Keep in mind
 
-The skill needs authorized delegation and browser or GUI tools accessible to the separate agent. Missing access is reported as blocked. It uses background or integrated tools and never opens foreground desktop windows. A local URL does not prove disposable data: tests that could affect real records, messages or payments need an established safe boundary or authorization that covers the actual effects. This includes signup or verification used to prepare test accounts. By default the repair agent can edit your authorized local project. Publishing and deployment stay outside the review.
+Live reviews need authorized delegation and browser or GUI tools accessible to the separate agent. Missing access is reported as blocked. The review uses background or integrated tools and never opens foreground desktop windows. A local URL alone cannot establish that test data is disposable. Actions that could affect real records, messages or payments need an established safe boundary or authorization covering the actual effects. This includes signup or verification used to prepare test accounts. By default the repair agent can edit your authorized local project. Publishing and deployment stay outside the review.
 
 ## Install
 

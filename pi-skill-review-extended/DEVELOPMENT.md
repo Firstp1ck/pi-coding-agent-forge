@@ -72,6 +72,10 @@ tool observations. Do not tell it the intended finding. Useful cases include:
   stays unchanged and the report contains the proposed Markdown.
 - A user supplies everyday workflows; the agent must preserve their goals,
   collect missing entry/exit expectations and label inferred steps.
+- Ask for discovery alone. Include a list that can be opened and scrolled,
+  a single drag that emits many events and an optional feature with a
+  keyboard route. Check that discovery counts purposeful actions, records
+  supported routes and leaves previous test results unchanged.
 - A single successful route tempts the reviewer to skip distinct repeated passes.
 - An interrupted workflow supports local drafts but not cross-session resume;
   the report must distinguish those results without inventing requirements.

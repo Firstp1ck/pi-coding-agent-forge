@@ -1,6 +1,7 @@
 {
   "skill": "review-extended",
   "should_trigger": [
+    "Find GUI workflows for exploratory testing across this app and record the supported steps without executing them.",
     "Explore our app in the GUI, repeat the interrupted checkout workflow, and record the tested routes in our shared workflow file.",
     "Explore the app in the GUI, have another agent verify and fix failures, then ask the original finder to recheck and start a fresh review.",
     "Use /review-extended on our local app. Try wrong clicks, Back, refresh and recovery, and show screenshots.",
@@ -16,5 +17,5 @@
     "Check whether this release meets the agreed acceptance gates.",
     "Document the team's workflows without running the app or testing its GUI."
   ],
-  "notes": "Interactive exploratory review requires an app/GUI testing intent. Routine code review, design implementation and release acceptance retain their normal scope."
+  "notes": "Discovery covers GUI workflows for exploratory testing. Routine process documentation, code review, design implementation and release acceptance retain their normal scope."
 }
