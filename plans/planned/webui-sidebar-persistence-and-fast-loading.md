@@ -206,11 +206,13 @@ Run focused Node and Playwright checks during development, package and repositor
 
 ## Problems
 
-The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. A later review found one more way to miss a pending approval. A sidebar read can return the new placement before the activity event arrives. In Chromium the row moved to the top in 63 ms, but Settle remained enabled for the full 2.6-second check after the browser received the event.
+The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. A later review found one more way to miss a pending approval. A sidebar read can return the new placement before the activity event arrives. In Chromium the row moved to the top in 63 ms, but Settle remained enabled for the full 2.6-second check after the browser received the event. The browser now tracks activity refreshes separately from placement revisions. On the integrated branch, Settle disabled within 97 ms for the delayed event and 90 ms for the ordinary event. Both opened the correct approval dialog. All 88 focused checks passed.
 
 The independent preview pass verified pinning, Unsettle, draft recovery and the narrow drawer. Resume correctly left a Settled conversation in place. The second independent pass could not start because the provider reached its weekly limit.
 
 Focused checks confirmed these corrections.
+
+- The guides now distinguish ordinary selection from the active thread saved with a workspace, qualify draft privacy and project exceptions, and explain which errors make storage read-only. The older workspace limit counts open tabs. Independent review confirmed all five corrections, and all 81 local links resolved.
 
 - A background approval now disables Settle within 95 ms in the ordinary event order. Shift+F10 keeps the desktop menu open and focused across a sidebar update. Both keyboard reproductions, 114 focused Node checks and 22 Chromium cases passed.
 - Seventeen static checks still expected older startup, navigation and rendering code. The updated checks cover each behavior in its current handler. All 37 focused tests passed and independent review confirmed the assertions retain their intent.
