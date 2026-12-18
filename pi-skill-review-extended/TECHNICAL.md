@@ -20,8 +20,8 @@ You may limit the review by feature, role, viewport, platform or time.
 
 These are instructions, not a browser driver or command extension. Exact slash
 menus differ between clients. No particular test framework or runtime package
-is required. The review requires one separate GUI agent using the host's
-authorized delegation mechanism; it does not launch a council or parallel testers.
+is required. Each round uses one separate GUI reviewer. Repairs require a
+different agent and a way to resume the original reviewer.
 
 ## Workflow collection and execution
 
@@ -41,6 +41,21 @@ If delegation is unavailable or prohibited, or the child cannot access the GUI,
 execution is BLOCKED. Collection and safe preparation can still proceed. An
 explicit user request for parent-only execution overrides the default and is
 identified in the report; the agent does not silently make that substitution.
+
+## Fixes and fresh reviews
+
+A FAIL starts a focused repair in the authorized checkout. The main agent
+assigns a different agent to verify the problem independently before editing.
+The original finder then reviews the change and repeats the affected journey.
+The main agent starts a fresh GUI reviewer to look for more failures, even
+when every fix passed. It stops after a complete clean round or when a stated
+time, round or repair limit or a blocker prevents further work.
+
+Ask for **review only** to leave the code untouched and skip follow-up rounds.
+Missing edit access, an unavailable original finder or inconclusive verification
+leaves the failure open. The report keeps the initial result, each repair and
+its recheck separate. A missing fresh review leaves the result incomplete
+even when all known fixes passed.
 
 ## Test depth
 
@@ -84,8 +99,7 @@ verified. Shared/live writes, real notifications/payments and pre-existing data
 need authorization that covers the actual effects. Unsafe probes are blocked
 individually so safe exploration can continue.
 
-The review changes test data through the app but does not fix app code. It tracks
-its own fixture IDs and cleans up only those resources, reporting leftovers and
+Each agent tracks its own fixture IDs and cleans up only those resources, reporting leftovers and
 restoring temporary browser fault settings. It preserves user sessions and does
 not reset shared databases or services.
 

@@ -9,16 +9,16 @@ active client's supported display; do not provide only paths.
 
 Record the target, revision/build when available, reviewed tasks, environment
 and isolation evidence without secrets, test roles, driver, viewports/devices
-and selected workflow/pass budget. Name the separate GUI agent and its actual
+and selected workflow/pass budget. Name each round’s GUI agent and its actual
 execution role; disclose a user-authorized parent-only override or unavailable
 delegation. Explain intentional exclusions and unavailable capability.
 
 Give a scoped outcome:
 
-- **FAIL:** a checked behavior demonstrably failed. List coverage gaps as well.
-- **INCOMPLETE:** no confirmed failure, but a selected check lacks required
+- **FAIL:** an observed failure remains unresolved. List coverage gaps as well.
+- **INCOMPLETE:** no open failure, but a required check or fresh round lacks
   evidence or could not run. Identify what would unlock it.
-- **PASS within reviewed scope:** all selected checks passed with sufficient
+- **PASS within reviewed scope:** all required checks passed on the final candidate with sufficient
   evidence. State exclusions; do not imply whole-product release readiness.
 
 An observation without a known expected business rule is a question or evidence
@@ -83,7 +83,7 @@ For each finding provide:
 6. Reproduction frequency and whether it was safe to repeat. Label simulated
    failures and supplemental API/code evidence separately from GUI execution.
 7. A suspected cause or smallest repair when supported, clearly distinguished
-   from the observed failure. Do not edit the app as part of this report.
+   from the observed failure. Keep the finder’s report separate from the repair agent’s edits.
 
 Do not require irrelevant screenshots or database queries to report a clear
 keyboard/navigation defect. Conversely, a success toast cannot prove a write.
@@ -103,3 +103,17 @@ Never imply that a crash or blocked cleanup restored the environment.
 Confirm cleanup with a fresh read. Report an in-scope app cleanup/delete defect
 as a FAIL finding as well as residue; distinguish a demonstrated failure from
 an unknown commit outcome after a failed request.
+
+## Repair history and final outcome
+
+Keep each original FAIL in its round’s ledger. Add one row per repair attempt.
+
+| Finding and round | Original finder | Repair agent and independent verification | Change and checks | Same finder’s GUI recheck and evidence | Remaining issue |
+| --- | --- | --- | --- | --- | --- |
+
+Identify the fresh reviewer, candidate and result of each subsequent round.
+Record the stop reason and any outstanding failures or missing rechecks. Mark
+a finding resolved only after its original finder verifies the correction.
+Distinguish a successful recheck from an independent clean round. If repairs
+were made and the fresh round could not finish, report INCOMPLETE unless an
+unresolved failure requires FAIL.

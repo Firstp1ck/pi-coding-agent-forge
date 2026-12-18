@@ -29,23 +29,23 @@ an existing requirements document needs authorization for that separate edit.
 | Interruptions | Where someone plausibly makes a mistake, leaves, cancels or loses progress. |
 | Exit and return | Expected safe exit, restart/reentry points, and any stated draft/save/resume behavior. |
 
-## One separate agent owns GUI execution
+## One separate reviewer owns each exploration round
 
 Use the harness's authorized delegation mechanism. Launch one GUI agent for the
-whole review and keep its identity across workflow repeats. The agent must have
+whole round and keep its identity across workflow repeats and rechecks. It needs
 access to the actual target and approved driver. A separate agent means a real
 delegated session, not the parent adopting a reviewer persona or launching a
 shell process. The GUI agent must not delegate further.
 
 The parent may prepare isolated fixtures and provide read-only diagnostics, but
-only the GUI agent drives the review's app sessions. The parent reviews its
-evidence and assembles the final report. Do not run concurrent GUI reviewers or
-start another agent merely because one workflow or tool action failed.
+only the assigned reviewer drives its app sessions. The parent reviews its
+evidence and assembles the final report. Release the session before a repair
+agent independently reproduces a failure. Never run concurrent GUI reviewers.
 
 The brief contains the target/revision, workflow cards, independent expectations,
 verified data/effect boundary, allowed roles and fixtures, driver/session
 ownership, pass/time budget, evidence destination and cleanup responsibility.
-State that app source/config edits, installs and publication are outside scope.
+Keep source edits, installs and publication outside the GUI reviewer’s scope.
 Give the agent the skill and relevant runtime instructions without inventing
 tool access, credentials or permission it does not have.
 
@@ -122,3 +122,49 @@ inspection status, reproduction counts and cleanup results. Identify simulated
 backends/faults and unavailable checks. A partial handoff includes pending work
 and owned sessions/processes. The parent must inspect the evidence, keep coverage
 gaps explicit, show representative images and report using the report template.
+
+## Repair and review loop
+
+The main agent owns delegation and the list of findings across rounds. Children
+return results to the main agent and never launch the next agent. Set a deadline,
+a maximum number of fresh rounds and a per-defect attempt limit. Reserve time
+for rechecks and at least one fresh round after repairs. Apply the limits across
+rounds, including when a previous defect recurs.
+
+1. **Record the FAIL.** Keep the finding ID, original finder identity, revision,
+   fixture, starting state, steps, independent expectation, observed result and
+   captures. Finish safe independent checks on that revision. Release the GUI
+   and preserve the finder for follow-up. Group duplicate symptoms of the same
+   defect. Never route a preference, uncertain expectation, blocked probe or
+   driver failure to a fixer as a product defect.
+2. **Independently verify, then fix.** For each distinct FAIL, the main agent
+   starts a fresh repair agent different from the finder. Give it the evidence,
+   editable paths, approved target, test boundary and focused checks. Only one
+   agent writes at a time. Before editing, it reproduces the failure on the
+   current baseline in its own disposable session or a focused regression test.
+   For an unsafe repeat, independently verify with safe evidence. If inconclusive,
+   return the gap without editing. Otherwise make the smallest scoped correction,
+   add regression coverage where practical and rerun the relevant checks. Return
+   before/after evidence, changed files, tested revision and cleanup. Release
+   the session and write ownership.
+3. **Return to the finder.** The main agent checks the handoff and resumes the
+   exact agent that reported this FAIL. The finder reviews the diff read-only,
+   confirms the patched build is loaded, repeats the original GUI steps under
+   matching conditions and checks the nearby recovery path. Reopen saved state
+   where relevant and inspect new screenshots. Record PASS, FAIL or BLOCKED
+   with evidence. A fixer's checks cannot substitute for this review. If the
+   same defect remains, send that evidence to another repair agent within the
+   limit and return to the same finder. Track new failures separately.
+4. **Start the next round.** After processing the findings, the main agent
+   spawns a fresh GUI reviewer with new context on the latest candidate, even
+   when all rechecks passed. Give it the workflow catalog, requirements, scope,
+   budget and clean fixtures. Let it choose new plausible deviations without
+   priming it with previous conclusions. It runs the normal and repeated passes
+   and becomes the finder for its own failures. Repeat until a complete round
+   finds no failures or a limit or blocker prevents further work.
+
+If the user asks for review only, skip repairs and follow-up rounds. If a
+required role, original finder, editable target or safe verification path is
+unavailable, report the affected step as BLOCKED. Keep the original FAIL visible,
+continue independent work where possible and never silently substitute another
+reviewer for the finder. A clean later round cannot close an unresolved FAIL.

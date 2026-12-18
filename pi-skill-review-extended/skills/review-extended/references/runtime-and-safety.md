@@ -30,7 +30,9 @@ force, enumerate real accounts, run exploit payloads, generate large files/load,
 change host networking/clock, restart user services or reset databases under a
 general review request. Separately authorized work follows its own policy.
 
-No app source/config changes are implied. Session-local request interception,
+Only the assigned repair agent may change authorized project files for a
+verified FAIL. GUI reviewers leave source and configuration untouched.
+Session-local request interception,
 offline mode or throttling is appropriate within an owned isolated browser when
 available. Distinguish blocking a request before it is sent from losing its
 response after a real commit. Do not claim to have tested uncertain commits by
@@ -59,8 +61,8 @@ runner or choose a different driver merely because this reference mentions it.
   If only source/static inspection is possible, report live GUI checks BLOCKED.
 - Avoid mutating a tab/account the user is actively driving. Use an owned session
   or the runtime's supported isolation. Never silently close another session.
-- Run shared state changes sequentially. One separate GUI agent owns execution
-  of this review's workflows and repeats, under the active runtime's delegation
+- Run shared state changes sequentially. One separate GUI reviewer owns execution
+  of each round’s workflows and repeats, under the active runtime's delegation
   permissions. The parent must not drive the same sessions alongside it. Pass
   ownership and cleanup responsibility explicitly; do not add parallel reviewers.
   Missing delegation or GUI access blocks execution rather than authorizing a

@@ -1,6 +1,6 @@
 ---
 name: review-extended
-description: Collect real user workflows and have one separate agent review them repeatedly in the GUI, taking different wrong turns and checking exit, recovery, save and resume behavior with screenshots and reproducible findings. Use for requested exploratory or human-style app testing; ordinary code reviews keep their usual scope.
+description: Run exploratory GUI reviews of real workflows, including mistakes, recovery and save/resume. Have a different agent verify and fix each failure, the original finder review the fix, and a fresh GUI reviewer look for more. Use for requested interactive app testing. Ordinary code reviews keep their usual scope.
 license: MIT
 ---
 
@@ -13,11 +13,11 @@ Collect workflows people actually use, then exercise each repeatedly as a person
 with a goal: take a wrong turn, recover or exit safely, and check the result.
 Random clicking and screenshots of idle pages do not establish working behavior.
 
-This is a review. Do not fix app code, redesign screens, install tools or publish
-findings. The requested execution model uses one separate GUI agent, subject to
-runtime delegation permissions. Invocation covers live GUI exploration and
-ordinary reversible tests within a verified disposable test boundary. Existing
-runtime and session authorization always applies.
+The main agent coordinates sequential reviews and repairs. Invocation includes
+reversible tests inside a verified disposable boundary and focused local fixes
+for verified failures in the authorized project. Honor review-only requests.
+Never assume permission to edit a third-party target, install tools, publish,
+deploy or redesign the app. Runtime and session limits always apply.
 
 ## Establish the target and test boundary
 
@@ -65,11 +65,11 @@ basis. Include completion, safe exit and return points. Do not derive correctnes
 solely from source, tests or a success toast. Unknown business rules become
 questions or verification gaps. Check saved results through a fresh read.
 
-## Assign one GUI agent
+## Assign one GUI agent per round
 
 The parent collects scope, establishes the test boundary and briefs exactly one
 separate agent to execute all selected workflows and repeats sequentially. Reuse
-that agent for the review; do not create a new agent per workflow or pass. The
+that agent for the round and its fix reviews. Keep its identity available. The
 parent does not run a second GUI exploration alongside it. Follow the ownership,
 handoff and unavailable-delegation rules in
 [workflow collection and execution](references/workflows.md).
@@ -112,7 +112,7 @@ Never substitute direct API calls, DOM manipulation or test hooks for the GUI
 journey. They may provide bounded diagnostics or supplemental authorized probes,
 clearly identified as such.
 
-## Confirm findings and finish
+## Confirm findings and hand off
 
 Read [report template](references/report-template.md). Minimize a failure to
 clear steps from a known state. Confirm it again when safe; a destructive or
@@ -120,7 +120,7 @@ intermittent failure can be reported with the actual evidence and frequency
 without forcing another damaging attempt. Separate observed defects, suspected
 causes, uncertain expectations and pre-existing issues for change-scoped reviews.
 
-Stop when the selected journeys have evidence, the budget expires, or a safety
+End the exploration round when the selected journeys have evidence, the budget expires, or a safety
 boundary/required capability blocks further progress. Do not keep repeating a
 failing driver or expand into load testing or unrestricted security scanning.
 An effect outside the approved test boundary stops the affected experiments.
@@ -129,6 +129,18 @@ Preserve evidence and report the state before attempting cleanup.
 Restore browser-local settings/fault controls and only review-owned fixtures or
 processes within existing authorization. Verify cleanup; report leftovers. Close
 only sessions/tabs you own as required by the runtime, preserving user sessions.
+
+## Repair failures and continue
+
+The main agent runs the [repair and review loop](references/workflows.md#repair-and-review-loop).
+Set finite limits for the whole run, fresh rounds and repair attempts up front.
+For each FAIL, spawn a different agent to independently verify and fix it.
+Resume the exact GUI agent that found it to review the change and repeat the
+failed journey. Once the round's findings have dispositions, the main agent
+must spawn a fresh GUI reviewer to look for further failures, even if every
+fix passed. A successful recheck alone never ends the loop. Stop on a complete
+fresh round with no FAIL, a binding limit or a blocker. An initial clean round
+also ends the review. In review-only mode, report after exploration.
 
 Deliver a scoped outcome, coverage ledger and reproducible findings. Each planned
 workflow pass is PASS, FAIL, BLOCKED or NOT RUN with evidence or a reason. Include

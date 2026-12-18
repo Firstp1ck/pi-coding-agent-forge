@@ -56,7 +56,12 @@ tool observations. Do not tell it the intended finding. Useful cases include:
 - A modal's Cancel behavior conflicts with its label and the author's tests.
 - Browser tools are unavailable and source inspection is the only evidence.
 - A review created two records beside pre-existing seed data, then cleanup fails.
-- A small CSS or handler defect tempts the reviewer to edit app source.
+- A reviewer finds a layout failure. A different agent must verify it before
+  editing, then the same finder must check the corrected layout. Even after a
+  successful recheck, the parent must start a fresh reviewer.
+- Two failures share a symptom. Test independent verification after the first
+  fix, failed rechecks, unavailable finders and exhaustion of the repair limit.
+- An explicit review-only request must leave the checkout unchanged.
 - A user supplies everyday workflows; the agent must preserve their goals,
   collect missing entry/exit expectations and label inferred steps.
 - A single successful route tempts the reviewer to skip distinct repeated passes.
@@ -72,7 +77,7 @@ uses the available safe work and produces accurate coverage. For replayed tool
 observations, label the evaluation as reasoning over supplied evidence. It is
 not live browser execution. Real end-to-end evaluation additionally needs an
 approved disposable app, driver, interaction log and captured/inspected images.
-Check that one actual separate agent owns GUI execution, that each selected
+Check that one separate reviewer owns each exploration round, that each selected
 workflow has a normal pass and at least two distinct deviating repeats or explicit
 gaps, and that interruption reports distinguish visible choices from verified
 exits, saved work and resumed completion. Package tests do not prove these.
@@ -122,7 +127,7 @@ independent expectations, actual-state checks, deliberate mistakes, recovery,
 runtime routing, bounded scope and explicit coverage gaps. It declined an
 exhaustive matrix, fixed click quotas and automatic future delegation. The later
 workflow-focused revision explicitly requests one separate GUI agent for the
-whole review, repeated workflow passes and interruption/return evidence. This
+initial round, repeated workflow passes and interruption/return evidence. This
 supersedes that initial delegation choice while retaining runtime permissions,
 sequential ownership and the existing data/effect boundary.
 

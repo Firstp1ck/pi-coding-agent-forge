@@ -1,6 +1,7 @@
 {
   "skill": "review-extended",
   "should_trigger": [
+    "Explore the app in the GUI, have another agent verify and fix failures, then ask the original finder to recheck and start a fresh review.",
     "Use /review-extended on our local app. Try wrong clicks, Back, refresh and recovery, and show screenshots.",
     "Explore the website like a distracted human and try to break the onboarding flow with realistic mistakes.",
     "Do an extended interactive GUI review: verify saved state, repeat clicks, keyboard access and a narrow layout.",
