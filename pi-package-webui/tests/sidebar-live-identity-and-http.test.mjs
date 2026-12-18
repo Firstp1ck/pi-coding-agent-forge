@@ -1883,3 +1883,88 @@ test("paused Resume recording interrupted by A->B in-place replacement rejects b
 
   await assert.rejects(reuseB, (err) => err?.statusCode === 409);
 });
+
+test("noteTabActivityEvent broadcasts sanitized activity_wake reason only when woken and omits it for ordinary edits", async (t) => {
+  const h = await createTestHarness(t);
+  const file = path.join(h.sessionsDir, "wake-reason.jsonl");
+  await writeFile(file, makeSessionContent({ id: "sess-wake-reason", cwd: h.projectDir }));
+
+  const tab = h.addTab({
+    id: "tab-wake-reason",
+    sessionFile: file,
+    sessionId: "sess-wake-reason",
+    identityOptions: { verifiedSaved: { path: file, sessionId: "sess-wake-reason" } },
+  });
+  await h.identity.recordNewLiveTab(tab);
+  const target = h.identity.targetForTab(tab);
+  const ctx = h.identity.publicContext();
+
+  // Ordinary Settle PUT broadcasts without an activity_wake reason.
+  const revBeforeSettle = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-wake-reason").revision;
+  const settleRes = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "settle", target, expectedRevision: revBeforeSettle }],
+  });
+  assert.equal(settleRes.statusCode, 200);
+  const settleEvent = h.events.at(-1);
+  assert.equal(settleEvent.type, "webui_session_organization_changed");
+  assert.equal(Object.hasOwn(settleEvent, "reason"), false, "ordinary Settle must not emit activity_wake reason");
+  assert.deepEqual(
+    Object.keys(settleEvent).sort(),
+    ["activationGeneration", "boot", "catalogId", "revision", "type", "workspaceId"],
+  );
+
+  // Pending input wakes the settled conversation and emits sanitized activity_wake reason only.
+  tab.pendingInput = true;
+  const eventsBeforePendingWake = h.events.length;
+  const pendingWake = await h.identity.noteTabActivityEvent(tab, { reason: "pending_input" });
+  assert.equal(pendingWake.woken, true);
+  assert.equal(h.events.length, eventsBeforePendingWake + 1);
+  const pendingWakeEvent = h.events.at(-1);
+  assert.equal(pendingWakeEvent.reason, "activity_wake");
+  assert.deepEqual(
+    Object.keys(pendingWakeEvent).sort(),
+    ["activationGeneration", "boot", "catalogId", "reason", "revision", "type", "workspaceId"],
+    "activity_wake broadcast must never include private tab, session, path, or prompt metadata",
+  );
+
+  // Repeat activity while already awake skips store write and emits no broadcast.
+  const repeatWake = await h.identity.noteTabActivityEvent(tab, { reason: "pending_input" });
+  assert.equal(repeatWake.woken, false);
+  assert.equal(h.events.length, eventsBeforePendingWake + 1);
+
+  // Ordinary Pin PUT broadcasts without reason.
+  tab.pendingInput = false;
+  const revAfterWake = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-wake-reason").revision;
+  const pinRes = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target, expectedRevision: revAfterWake }],
+  });
+  assert.equal(pinRes.statusCode, 200);
+  assert.equal(Object.hasOwn(h.events.at(-1), "reason"), false, "ordinary Pin must not emit activity_wake reason");
+
+  // Work start waking a settled conversation also emits sanitized activity_wake reason.
+  const revAfterPin = pinRes.payload.data.results[0].record.revision;
+  const settleAgain = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "settle", target, expectedRevision: revAfterPin }],
+  });
+  assert.equal(settleAgain.statusCode, 200);
+  tab.working = true;
+  const workWake = await h.identity.noteTabActivityEvent(tab, { reason: "work_start" });
+  assert.equal(workWake.woken, true);
+  assert.equal(h.events.at(-1).reason, "activity_wake");
+
+  // Non-allowlisted reason values passed to broadcastRevision are stripped.
+  h.identity.broadcastRevision(999, { reason: "private_detail" });
+  assert.equal(Object.hasOwn(h.events.at(-1), "reason"), false);
+});
