@@ -7264,6 +7264,11 @@ function restoreTerminalCustomGroups() {
   } catch {
     return;
   }
+  const currentActivationKey = typeof workspaceActivationKey === "function" ? workspaceActivationKey() : "";
+  const storedActivationKey = typeof parsed?.activationKey === "string" ? parsed.activationKey : "";
+  if (storedActivationKey && currentActivationKey && storedActivationKey !== currentActivationKey) {
+    return;
+  }
   const records = Array.isArray(parsed?.groups) ? parsed.groups : Array.isArray(parsed) ? parsed : [];
   const usedTabIds = new Set();
   for (const record of records) {
@@ -7282,7 +7287,7 @@ function restoreTerminalCustomGroups() {
   }
 }
 
-function persistTerminalCustomGroups() {
+function persistTerminalCustomGroups({ syncDurable = true } = {}) {
   try {
     const groups = [...terminalCustomGroups.values()].map((group) => ({
       id: group.id,
@@ -7298,7 +7303,10 @@ function persistTerminalCustomGroups() {
   } catch {
     // Ignore storage failures; custom tab groups still work for this page load.
   }
-  markDurableUiLayoutDirty("terminalTabs", "customGroups");
+  if (syncDurable && typeof lastInstalledWorkspaceLayoutGroupKey !== "undefined") {
+    lastInstalledWorkspaceLayoutGroupKey = "";
+  }
+  if (syncDurable) markDurableUiLayoutDirty("terminalTabs", "customGroups");
 }
 
 function storedTerminalCustomGroupActivationKey() {
@@ -7612,8 +7620,17 @@ function applyWorkspaceLayoutFromTabsSnapshot(rawLayout, { orgAdoption = null, w
     : "";
   const isInitialAdoption = orgAdoption?.transition === "initial";
   const preserveStoredInitial = isInitialAdoption && Boolean(actKey) && storedGroupActKey === actKey;
+  // On the untouched initial unnamed workspace, workspaceLayout.groups is an
+  // empty default rather than a saved workspace snapshot; keep generic durable
+  // custom groups and avoid echo-writing empty groups on initial adoption.
+  const hasAuthoritativeInitialGroups = Boolean(
+    applicableLayout.groups.length > 0
+    || (Number.isSafeInteger(workspaceOrganizationContext.activationGeneration) && workspaceOrganizationContext.activationGeneration > 1)
+    || (typeof workspaceOrganizationContext.loadedRevisionId === "string" && workspaceOrganizationContext.loadedRevisionId.trim())
+    || (workspaceOrganizationContext.workspaceId && workspaceOrganizationContext.initialWorkspaceId && workspaceOrganizationContext.workspaceId !== workspaceOrganizationContext.initialWorkspaceId),
+  );
   if (Array.isArray(applicableLayout.groups)
-    && (workspaceSwitchedViaSnapshot || isInitialAdoption)
+    && (workspaceSwitchedViaSnapshot || (isInitialAdoption && hasAuthoritativeInitialGroups))
     && !hasHandledWorkspaceGroupActivation(workspaceOrganizationContext)) {
     markWorkspaceGroupActivationHandled(workspaceOrganizationContext);
     if (!preserveStoredInitial) {
@@ -8227,7 +8244,7 @@ async function refreshSavedWorkspaces({ force = false } = {}) {
   return pending;
 }
 
-function installLoadedWorkspaceGroups(groups, idMap = {}) {
+function installLoadedWorkspaceGroups(groups, idMap = {}, { syncDurable = !isWorkspaceOrganizationSupported() } = {}) {
   const liveTabIds = new Set(tabs.map((tab) => tab.id).filter(Boolean));
   const claimedTabIds = new Set();
   terminalCustomGroups = new Map();
@@ -8246,7 +8263,12 @@ function installLoadedWorkspaceGroups(groups, idMap = {}) {
       tabIds,
     });
   }
-  persistTerminalCustomGroups();
+  if (typeof lastInstalledWorkspaceLayoutGroupKey !== "undefined" && typeof workspaceActivationKey === "function") {
+    const actKey = workspaceActivationKey(workspaceOrganizationContext);
+    if (actKey) lastInstalledWorkspaceLayoutGroupKey = actKey;
+  }
+  if (syncDurable) persistTerminalCustomGroups();
+  else persistTerminalCustomGroups({ syncDurable: false });
 }
 
 function workspaceRestoreSummary(restoredCount, warnings) {
@@ -8905,7 +8927,7 @@ function retireClosedWorkspaceTabContexts(closedIds, { captureBeforeRetire = fal
     removeSubagentTerminalViewsForParent(id);
     lastObservedTabById.delete(id);
   }
-  syncTerminalCustomGroupsWithTabs(tabs);
+  syncTerminalCustomGroupsWithTabs(tabs, { persist: !isWorkspaceOrganizationSupported() });
   clearOpenTerminalTabGroup(null, { force: true });
   if (closed.has(activeTabId)) {
     setActiveTabId(null, { remember: true });
@@ -17138,6 +17160,20 @@ let durableLayoutWarned = false;
 let durableLayoutReadEpoch = 0;
 let durableLayoutAppliedReadEpoch = 0;
 let durableLayoutWriteFenceReadEpoch = 0;
+let restoringDurableLayoutPendingJournal = false;
+let deferredGenericTerminalCustomGroups = null;
+
+function isWorkspaceLayoutCustomGroupsAuthoritative(org = workspaceOrganizationContext) {
+  if (!org || typeof workspaceActivationKey !== "function") return false;
+  const actKey = workspaceActivationKey(org);
+  if (!actKey) return false;
+  return Boolean(
+    (typeof lastInstalledWorkspaceLayoutGroupKey === "string" && lastInstalledWorkspaceLayoutGroupKey === actKey)
+    || (Number.isSafeInteger(org.activationGeneration) && org.activationGeneration > 1)
+    || (typeof org.loadedRevisionId === "string" && org.loadedRevisionId.trim())
+    || (org.workspaceId && org.initialWorkspaceId && org.workspaceId !== org.initialWorkspaceId),
+  );
+}
 
 function readDurableLayoutCache(key) {
   try {
@@ -17289,25 +17325,35 @@ function collectDurableTerminalTabsLayout() {
     } catch {
       parsed = null;
     }
-    const records = Array.isArray(parsed?.groups) ? parsed.groups : Array.isArray(parsed) ? parsed : [];
-    const groups = [];
-    const groupIds = new Set();
-    const claimedTabIds = new Set();
-    for (const record of records) {
-      const id = String(record?.id || "").trim();
-      if (!id || id.length > UI_LAYOUT_ID_MAX_LENGTH || UI_LAYOUT_CONTROL_CHARACTERS.test(id) || groupIds.has(id)) continue;
-      const title = normalizeTerminalCustomGroupTitle(record?.title).slice(0, UI_LAYOUT_TITLE_MAX_LENGTH).trim();
-      const tabIds = (durableLayoutIdList(normalizeTerminalCustomGroupTabIds(record?.tabIds)) || []).filter((tabId) => {
-        if (claimedTabIds.has(tabId)) return false;
-        claimedTabIds.add(tabId);
-        return true;
-      });
-      if (!title || tabIds.length < 2) continue;
-      groupIds.add(id);
-      groups.push({ id, title, tabIds });
-      if (groups.length >= UI_LAYOUT_GROUP_MAX_COUNT) break;
+    const currentActivationKey = typeof workspaceActivationKey === "function" ? workspaceActivationKey() : "";
+    const storedActivationKey = typeof parsed?.activationKey === "string" ? parsed.activationKey : "";
+    const unverifiedActivation = Boolean(storedActivationKey && storedActivationKey !== currentActivationKey);
+    const passiveWorkspaceLayout = Boolean(
+      currentActivationKey
+      && typeof lastInstalledWorkspaceLayoutGroupKey === "string"
+      && lastInstalledWorkspaceLayoutGroupKey === currentActivationKey,
+    );
+    if (!unverifiedActivation && !passiveWorkspaceLayout) {
+      const records = Array.isArray(parsed?.groups) ? parsed.groups : Array.isArray(parsed) ? parsed : [];
+      const groups = [];
+      const groupIds = new Set();
+      const claimedTabIds = new Set();
+      for (const record of records) {
+        const id = String(record?.id || "").trim();
+        if (!id || id.length > UI_LAYOUT_ID_MAX_LENGTH || UI_LAYOUT_CONTROL_CHARACTERS.test(id) || groupIds.has(id)) continue;
+        const title = normalizeTerminalCustomGroupTitle(record?.title).slice(0, UI_LAYOUT_TITLE_MAX_LENGTH).trim();
+        const tabIds = (durableLayoutIdList(normalizeTerminalCustomGroupTabIds(record?.tabIds)) || []).filter((tabId) => {
+          if (claimedTabIds.has(tabId)) return false;
+          claimedTabIds.add(tabId);
+          return true;
+        });
+        if (!title || tabIds.length < 2) continue;
+        groupIds.add(id);
+        groups.push({ id, title, tabIds });
+        if (groups.length >= UI_LAYOUT_GROUP_MAX_COUNT) break;
+      }
+      customGroups = { version: 1, groups };
     }
-    customGroups = { version: 1, groups };
   }
   return {
     layout: TERMINAL_TABS_LAYOUTS.has(rawLayout) ? rawLayout : null,
@@ -17854,7 +17900,12 @@ function restoreDurableUiLayoutPendingJournal() {
     const patch = allowedSubfields && field !== "composerActions"
       ? Object.fromEntries(fieldCandidates.map((candidate) => [candidate.subfield, candidate.value]))
       : fieldCandidates[0].value;
-    applyDurableUiLayoutField(field, patch);
+    restoringDurableLayoutPendingJournal = true;
+    try {
+      applyDurableUiLayoutField(field, patch);
+    } finally {
+      restoringDurableLayoutPendingJournal = false;
+    }
     const generation = durableUiLayoutGeneration(field) + 1;
     const subfields = allowedSubfields && field !== "composerActions"
       ? new Set(fieldCandidates.map((candidate) => candidate.subfield))
@@ -17955,10 +18006,32 @@ function applyDurableTerminalTabsLayout(value) {
     restoreTerminalTabsSidebarWidthPreference();
   }
   if (value.customGroups && value.customGroups.version === 1) {
+    const normalizedGroups = Array.isArray(value.customGroups.groups) ? value.customGroups.groups : [];
+    const currentActivationKey = typeof workspaceActivationKey === "function" ? workspaceActivationKey() : "";
     const existingActivationKey = typeof storedTerminalCustomGroupActivationKey === "function" ? storedTerminalCustomGroupActivationKey() : "";
-    const payload = existingActivationKey && !value.customGroups.activationKey
-      ? { ...value.customGroups, activationKey: existingActivationKey }
-      : value.customGroups;
+    if (!restoringDurableLayoutPendingJournal) {
+      if (isWorkspaceLayoutCustomGroupsAuthoritative()) {
+        return;
+      }
+      // Generic server layout carries no workspace activation provenance. If local
+      // storage already holds an activation-scoped entry before GET /api/tabs
+      // identifies the active workspace, defer until tabs establish ownership.
+      if (!tabsAuthoritativeApplyCount && !workspaceOrganizationContext && existingActivationKey) {
+        deferredGenericTerminalCustomGroups = { version: 1, groups: normalizedGroups };
+        return;
+      }
+    }
+    const preservedActivationKey = existingActivationKey && (
+      (restoringDurableLayoutPendingJournal && !currentActivationKey)
+      || (currentActivationKey && existingActivationKey === currentActivationKey)
+    )
+      ? existingActivationKey
+      : "";
+    const payload = {
+      version: 1,
+      groups: normalizedGroups,
+      ...(preservedActivationKey ? { activationKey: preservedActivationKey } : {}),
+    };
     writeDurableLayoutCache(TERMINAL_CUSTOM_GROUPS_STORAGE_KEY, JSON.stringify(payload));
     restoreTerminalCustomGroups();
     if (startupViewReady) {
@@ -20219,7 +20292,7 @@ function tabCwdGroupKey(tab) {
 }
 
 function tabCwdGroups() {
-  syncTerminalCustomGroupsWithTabs(tabs);
+  syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
   const groups = [];
   const byKey = new Map();
   const customByTab = terminalCustomGroupByTabId();
@@ -20285,7 +20358,7 @@ function gitPanelSectionExpanded() {
 }
 
 function gitPanelTerminalGroups() {
-  const cwdGroups = tabCwdGroups();
+  const cwdGroups = startupViewReady ? tabCwdGroups() : [];
   const groups = [];
   for (const group of cwdGroups) {
     if (shouldRenderTerminalTabGroup(group, cwdGroups.length)) {
@@ -24825,7 +24898,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
         removeSubagentTerminalViewsForParent(id);
         lastObservedTabById.delete(id);
       }
-      syncTerminalCustomGroupsWithTabs(nextTabs);
+      syncTerminalCustomGroupsWithTabs(nextTabs, { persist: !isWorkspaceOrganizationSupported() });
       clearOpenTerminalTabGroup(null, { force: true });
     }
     savedWorkspacesLoaded = false;
@@ -26095,7 +26168,23 @@ async function initializeTabs() {
       && lastInstalledWorkspaceLayoutGroupKey === workspaceActivationKey(workspaceOrganizationContext),
     );
     if (!installedForCurrentActivation) {
-      restoreTerminalCustomGroups();
+      if (typeof deferredGenericTerminalCustomGroups !== "undefined" && deferredGenericTerminalCustomGroups) {
+        const pendingGenericGroups = deferredGenericTerminalCustomGroups;
+        deferredGenericTerminalCustomGroups = null;
+        const customGroupsDirty = typeof durableLayoutDirtyFields !== "undefined"
+          && durableLayoutDirtyFields?.get?.("terminalTabs")?.subfields?.has("customGroups") === true;
+        const workspaceAuthoritative = typeof isWorkspaceLayoutCustomGroupsAuthoritative === "function"
+          && isWorkspaceLayoutCustomGroupsAuthoritative();
+        if (!customGroupsDirty && !workspaceAuthoritative && typeof applyDurableTerminalTabsLayout === "function") {
+          applyDurableTerminalTabsLayout({ customGroups: pendingGenericGroups });
+        } else {
+          restoreTerminalCustomGroups();
+        }
+      } else {
+        restoreTerminalCustomGroups();
+      }
+    } else if (typeof deferredGenericTerminalCustomGroups !== "undefined") {
+      deferredGenericTerminalCustomGroups = null;
     }
     syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
     restoreMobileContinuityState();
