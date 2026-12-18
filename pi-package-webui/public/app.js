@@ -2169,11 +2169,23 @@ function persistMobileContinuityState() {
     const metadata = attachmentsForTab(tabId).map(mobileAttachmentMetadata).slice(0, ATTACHMENT_MAX_FILES);
     if (metadata.length) attachments[tabId] = metadata;
   }
+  const failedSubmission = mobileFailedSend?.submission && typeof mobileFailedSend.submission === "object" ? {
+    catalogId: mobileFailedSend.submission.catalogId || null,
+    workspaceId: mobileFailedSend.submission.workspaceId || null,
+    boot: mobileFailedSend.submission.boot || null,
+    activationGeneration: mobileFailedSend.submission.activationGeneration ?? null,
+    identityKey: mobileFailedSend.submission.identityKey || null,
+    target: mobileFailedSend.submission.target || "none",
+    lineageId: mobileFailedSend.submission.lineageId || null,
+    version: mobileFailedSend.submission.version || 0,
+    capturedAt: mobileFailedSend.submission.capturedAt || 0,
+  } : null;
   const failedSend = mobileFailedSend && (!Array.isArray(mobileFailedSend.body?.images) || mobileFailedSend.body.images.length === 0) ? {
     kind: mobileFailedSend.kind,
     tabId: mobileFailedSend.tabId,
     inputMessage: String(mobileFailedSend.inputMessage || "").slice(0, 200_000),
     body: { ...mobileFailedSend.body },
+    ...(failedSubmission ? { submission: failedSubmission } : {}),
   } : null;
   try {
     localStorage.setItem(MOBILE_CONTINUITY_STORAGE_KEY, JSON.stringify({ v: 1, route: mobileShellState.route, drafts, attachments, failedSend, savedAt: Date.now() }));
@@ -2296,7 +2308,17 @@ function restoreMobileContinuityState() {
   const failed = stored.failedSend;
   const recoveryAgeMs = Date.now() - Number(stored.savedAt || 0);
   if (failed && recoveryAgeMs >= 0 && recoveryAgeMs <= MOBILE_FAILED_SEND_RECOVERY_TTL_MS && liveIds.has(failed.tabId) && failed.kind === "prompt" && failed.body && typeof failed.body === "object" && (!Array.isArray(failed.body.images) || failed.body.images.length === 0)) {
-    mobileFailedSend = { kind: failed.kind, tabId: failed.tabId, inputMessage: String(failed.inputMessage || ""), body: failed.body, retrying: false };
+    const restoredSubmission = failed.submission && typeof failed.submission === "object" && !Array.isArray(failed.submission)
+      ? Object.freeze({ ...failed.submission })
+      : null;
+    mobileFailedSend = {
+      kind: failed.kind,
+      tabId: failed.tabId,
+      inputMessage: String(failed.inputMessage || ""),
+      body: failed.body,
+      ...(restoredSubmission ? { submission: restoredSubmission } : {}),
+      retrying: false,
+    };
   }
 }
 
@@ -7533,6 +7555,9 @@ function restoreScopedComposerDraftsForTabs(tabList = tabs, { overwriteEmptyOnly
     if (!restored) continue;
     if (!overwriteEmptyOnly || !composerStore.getDraft(tab.id)) {
       composerStore.setDraft(tab.id, restored);
+      if (typeof workspaceDraftStore.noteComposerDisplayedForTab === "function") {
+        workspaceDraftStore.noteComposerDisplayedForTab(tab, restored);
+      }
       clearLegacyHydratedComposerDraft(tab.id);
     }
   }
@@ -7583,13 +7608,13 @@ function reconcileLiveTabIdentityPromotions(previousTabs = [], nextTabs = []) {
 
 function bindDraftConversationsToWorkspaceStore(initialSnapshot = null, { preserveBlankSelection = false } = {}) {
   draftConversations.bindScopeAdapter({
-    writeSnapshot(snapshot, { markDirty = true, deletedIds = null } = {}) {
-      const result = workspaceDraftStore.saveStandaloneDrafts(snapshot, { markDirty, deletedIds });
+    writeSnapshot(snapshot, { markDirty = true, deletedIds = null, deletedGuards = null } = {}) {
+      const result = workspaceDraftStore.saveStandaloneDrafts(snapshot, { markDirty, deletedIds, deletedGuards });
       reportDraftStorageError();
       return result;
     },
-    onDispose(draftId, { reason = "discarded", revision = 0 } = {}) {
-      workspaceDraftStore.markDraftDisposed(draftId, { reason, revision });
+    onDispose(draftId, { reason = "discarded", revision = 0, submission = null } = {}) {
+      workspaceDraftStore.markDraftDisposed(draftId, { reason, revision, submission });
     },
   }, initialSnapshot, { preserveBlankSelection });
 }
@@ -7649,21 +7674,62 @@ function setLocalDraftPinOrder(draftId, pinOrder) {
   return result.ok !== false;
 }
 
-function markConversationComposerSent(tabOrId, { reason = "sent" } = {}) {
+function captureConversationComposerSubmission(tabOrId, { text = undefined } = {}) {
+  if (!isWorkspaceOrganizationSupported()) return null;
+  const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
+  if (!tab || typeof workspaceDraftStore.captureComposerSubmission !== "function") return null;
+  const excludedSettled = currentExcludedSettledTabIds();
+  const pinned = currentPinnedTabIds();
+  const isExcludedSettled = Boolean(tab.id && excludedSettled.has(tab.id) && !pinned.has(tab.id));
+  return workspaceDraftStore.captureComposerSubmission(tab, { text, isExcludedSettled });
+}
+
+function noteConversationComposerClearedForSend(tabOrId, submission = null) {
   if (!isWorkspaceOrganizationSupported()) return false;
   const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
-  if (!tab) return false;
-  const ok = workspaceDraftStore.markComposerSent(tab, { reason });
+  if ((!tab && !submission) || typeof workspaceDraftStore.noteComposerClearedForSend !== "function") return false;
+  return workspaceDraftStore.noteComposerClearedForSend(tab, submission);
+}
+
+function restoreConversationComposerAfterSendFailure(tabOrId, submission = null, restoredText = "") {
+  if (!isWorkspaceOrganizationSupported()) return false;
+  const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
+  if ((!tab && !submission) || typeof workspaceDraftStore.restoreComposerAfterSendFailure !== "function") return false;
+  return workspaceDraftStore.restoreComposerAfterSendFailure(tab, submission, restoredText);
+}
+
+function markConversationComposerSent(tabOrId, { reason = "sent", submission = null } = {}) {
+  if (!isWorkspaceOrganizationSupported()) return false;
+  const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
+  if (!tab && !submission) return false;
+  const ok = workspaceDraftStore.markComposerSent(tab || null, { reason, submission });
   reportDraftStorageError();
   return ok;
 }
 
-function markClientDraftDisposed(draftId, { reason = "discarded" } = {}) {
+function markClientDraftDisposed(draftId, { reason = "discarded", submission = null } = {}) {
   if (!isWorkspaceOrganizationSupported() || !draftId) return false;
   const existing = draftConversations.get(draftId);
-  const ok = workspaceDraftStore.markDraftDisposed(draftId, { reason, revision: existing?.revision || 0 });
+  const revision = Number.isSafeInteger(submission?.revision) && submission.revision >= 0
+    ? submission.revision
+    : (existing?.revision || 0);
+  const ok = workspaceDraftStore.markDraftDisposed(draftId, { reason, revision, submission });
   reportDraftStorageError();
   return ok;
+}
+
+function syncSurvivingStandaloneDraftsAfterSend(draftId, { clearActiveSelection = false } = {}) {
+  if (!isWorkspaceOrganizationSupported() || !draftId) return false;
+  if (typeof workspaceDraftStore.hasLiveStandaloneDraft !== "function"
+    || !workspaceDraftStore.hasLiveStandaloneDraft(draftId)) {
+    return false;
+  }
+  const snap = workspaceDraftStore.getStandaloneDraftsSnapshot();
+  draftConversations.replaceScopedSnapshot({
+    ...snap,
+    activeId: clearActiveSelection || activeTabId ? null : snap.activeId,
+  }, { preserveBlankSelection: false });
+  return true;
 }
 
 function getWorkspaceDraftSignals() {
@@ -23565,12 +23631,12 @@ async function openSidebarRename(key) {
 }
 
 /** Moves a draft's local title and pin to the thread it just started. */
-function promoteDraftOrganization(draftId, tab) {
+function promoteDraftOrganization(draftId, tab, { submission = null } = {}) {
   const draftItem = sidebarItem(`draft:${draftId}`);
-  const title = draftItem?.title || getLocalDraftTitle(draftId) || "";
-  const pinned = Boolean(draftItem?.pin) || isLocalDraftPinned(draftId);
+  const title = draftItem?.title || getLocalDraftTitle(draftId) || submission?.title || "";
+  const pinned = Boolean(draftItem?.pin) || isLocalDraftPinned(draftId) || Boolean(submission?.pinOrder);
   if (isWorkspaceOrganizationSupported()) {
-    markClientDraftDisposed(draftId, { reason: "sent" });
+    markClientDraftDisposed(draftId, { reason: "sent", submission });
     onDraftPromotedToTabHook?.({ draftId, tab, title, pinned });
   } else {
     reportSessionShelfResult(sessionOrganization.transfer({ draftId }, sessionRefForTab(tab)));
@@ -53544,6 +53610,10 @@ function userBashOutputSummary(result = {}, excludeFromContext = false) {
 
 function clearComposerAfterUserBash({ usesPromptInput, targetTabId, tabContext }) {
   if (!usesPromptInput) return;
+  const currentText = isCurrentTabContext(tabContext)
+    ? (elements.promptInput.value || "")
+    : (composerStore.getDraft(targetTabId) || "");
+  const submission = captureConversationComposerSubmission(targetTabId, { text: currentText });
   clearAttachments(targetTabId);
   if (isCurrentTabContext(tabContext)) {
     elements.promptInput.value = "";
@@ -53551,7 +53621,8 @@ function clearComposerAfterUserBash({ usesPromptInput, targetTabId, tabContext }
   } else {
     composerStore.setDraft(targetTabId, "");
   }
-  markConversationComposerSent(targetTabId, { reason: "sent" });
+  noteConversationComposerClearedForSend(targetTabId, submission);
+  markConversationComposerSent(targetTabId, { reason: "sent", submission });
 }
 
 function enqueueUserBashCommand(parsed, { usesPromptInput = false, targetTabId = activeTabId } = {}) {
@@ -53704,6 +53775,11 @@ function createBrowserGuidedGitLaunchId() {
 async function retryMobileFailedSend() {
   const pending = mobileFailedSend;
   if (!pending || pending.retrying) return;
+  const hasTrackedSubmission = Boolean(pending.submission?.lineageId);
+  const retrySubmission = hasTrackedSubmission
+    ? pending.submission
+    : captureConversationComposerSubmission(pending.tabId, { text: pending.inputMessage });
+  const ownedFallbackSubmission = !hasTrackedSubmission && Boolean(retrySubmission);
   pending.retrying = true;
   renderMobileFailedSendRecovery();
   recordMobileDiagnostic("manual send retry", pending.kind);
@@ -53715,8 +53791,9 @@ async function retryMobileFailedSend() {
       elements.promptInput.value = "";
       composerStore.setDraft(pending.tabId, "");
       resizePromptInput();
+      noteConversationComposerClearedForSend(pending.tabId, retrySubmission);
     }
-    markConversationComposerSent(pending.tabId, { reason: "sent" });
+    markConversationComposerSent(pending.tabId, { reason: "sent", submission: retrySubmission });
     clearAttachments(pending.tabId);
     mobileFailedSend = null;
     renderMobileFailedSendRecovery();
@@ -53724,6 +53801,9 @@ async function retryMobileFailedSend() {
     addEvent("failed send retried manually with the original request identity", "info");
     scheduleForegroundReconcile("manual failed-send retry", 0);
   } catch (error) {
+    if (ownedFallbackSubmission) {
+      restoreConversationComposerAfterSendFailure(pending.tabId, retrySubmission, "");
+    }
     pending.retrying = false;
     renderMobileFailedSendRecovery();
     addEvent(`manual retry was not confirmed: ${error.message || String(error)}`, "error");
@@ -53777,8 +53857,13 @@ async function startActiveDraftThread() {
   if (activeTabId) return "";
   const draftId = draftConversations.activeId;
   if (!draftId || draftSubmissions.has(draftId) || !draftConversations.get(draftId)) return "";
-  draftConversations.edit(draftId, elements.promptInput.value || "");
-  const cwd = draftConversations.get(draftId).cwd || "";
+  const initialDraftText = elements.promptInput.value || "";
+  draftConversations.edit(draftId, initialDraftText);
+  const initialDraft = draftConversations.get(draftId);
+  const sourceDraftSubmission = isWorkspaceOrganizationSupported()
+    ? workspaceDraftStore.captureDraftSubmission(initialDraft)
+    : null;
+  const cwd = initialDraft.cwd || "";
   const selection = draftSelectionsById.get(draftId) ? { ...draftSelectionsById.get(draftId) } : null;
   const sourceContext = activeTabContext();
   const sourceNavigation = focusedShellState;
@@ -53788,10 +53873,27 @@ async function startActiveDraftThread() {
     const tab = await createTerminalTab(cwd, { workspaceKind: cwd ? "project" : "no-project", triggerButton: null, activate: false });
     if (!tab?.id) return "";
     const selected = !activeTabId && draftConversations.activeId === draftId;
-    if (selected) draftConversations.edit(draftId, elements.promptInput.value || "");
-    composerStore.setDraft(tab.id, draftConversations.get(draftId)?.text || "");
-    promoteDraftOrganization(draftId, tab);
-    draftConversations.remove(draftId, { reason: "sent" });
+    let disposalSubmission = sourceDraftSubmission;
+    let carryOverText = draftConversations.get(draftId)?.text || "";
+    if (selected) {
+      const currentInput = elements.promptInput.value || "";
+      if (currentInput !== initialDraftText) {
+        carryOverText = currentInput;
+        if (currentInput.trim()) {
+          draftConversations.edit(draftId, currentInput);
+          if (isWorkspaceOrganizationSupported()) {
+            disposalSubmission = workspaceDraftStore.captureDraftSubmission(draftConversations.get(draftId)) || sourceDraftSubmission;
+          }
+        }
+      }
+    }
+    composerStore.setDraft(tab.id, carryOverText);
+    if (disposalSubmission && sourceDraftSubmission && disposalSubmission !== sourceDraftSubmission) {
+      markClientDraftDisposed(draftId, { reason: "sent", submission: sourceDraftSubmission });
+    }
+    promoteDraftOrganization(draftId, tab, { submission: disposalSubmission });
+    draftConversations.remove(draftId, { reason: "sent", submission: disposalSubmission });
+    syncSurvivingStandaloneDraftsAfterSend(draftId, { clearActiveSelection: true });
     draftSelectionsById.delete(draftId);
     if (selection?.model?.provider && selection?.model?.id) {
       await api("/api/model", { method: "POST", body: { provider: selection.model.provider, modelId: selection.model.id }, tabId: tab.id }).catch(() => {});
@@ -53844,6 +53946,9 @@ async function sendEmptyStartPrompt(inputMessage) {
   const sourceDraftSelection = draftSelectionsById.get(sourceDraftId) ? { ...draftSelectionsById.get(sourceDraftId) } : null;
   draftSubmissions.add(sourceDraftId);
   saveClientDraft();
+  const sourceDraftSubmission = isWorkspaceOrganizationSupported()
+    ? workspaceDraftStore.captureDraftSubmission(draftConversations.get(sourceDraftId))
+    : null;
   // Slash commands need the new session's command catalog before dispatch;
   // plain prompts can be shown and sent as soon as the thread exists.
   const needsSessionCatalog = inputMessage.trim().startsWith("/");
@@ -53866,14 +53971,43 @@ async function sendEmptyStartPrompt(inputMessage) {
       return;
     }
     const selected = !activeTabId && draftConversations.activeId === sourceDraftId;
-    if (selected) draftConversations.edit(sourceDraftId, elements.promptInput.value);
-    const draft = draftConversations.get(sourceDraftId);
-    const unchanged = draft?.text === inputMessage && draft.revision === sourceDraftRevision;
-    composerStore.setDraft(tab.id, draft && !unchanged ? draft.text : "");
-    // Retire only the submitted client identity. Other blank conversations and
-    // edits remain independent even when two creation responses cross.
-    promoteDraftOrganization(sourceDraftId, tab);
-    draftConversations.remove(sourceDraftId, { reason: "sent" });
+    const localDraft = draftConversations.get(sourceDraftId);
+    let carryOverText = "";
+    let disposalSubmission = sourceDraftSubmission;
+    if (selected) {
+      const currentInput = elements.promptInput.value || "";
+      if (!needsSessionCatalog) {
+        if (currentInput.trim()) {
+          carryOverText = currentInput;
+          if (localDraft?.text !== currentInput) draftConversations.edit(sourceDraftId, currentInput);
+          if (isWorkspaceOrganizationSupported()) {
+            disposalSubmission = workspaceDraftStore.captureDraftSubmission(draftConversations.get(sourceDraftId)) || sourceDraftSubmission;
+          }
+        }
+      } else if (currentInput !== inputMessage) {
+        carryOverText = currentInput.trim() ? currentInput : "";
+        if (carryOverText && localDraft?.text !== carryOverText) {
+          draftConversations.edit(sourceDraftId, carryOverText);
+          if (isWorkspaceOrganizationSupported()) {
+            disposalSubmission = workspaceDraftStore.captureDraftSubmission(draftConversations.get(sourceDraftId)) || sourceDraftSubmission;
+          }
+        }
+      }
+    } else if (localDraft && (localDraft.text !== inputMessage || localDraft.revision !== sourceDraftRevision)) {
+      carryOverText = localDraft.text;
+      if (isWorkspaceOrganizationSupported()) {
+        disposalSubmission = workspaceDraftStore.captureDraftSubmission(localDraft) || sourceDraftSubmission;
+      }
+    }
+    composerStore.setDraft(tab.id, carryOverText);
+    // Retire only the submitted client version (and any same-pane follow-up moved into tab.id).
+    // Newer peer revisions of the standalone draft survive durably and stay visible.
+    if (disposalSubmission && sourceDraftSubmission && disposalSubmission !== sourceDraftSubmission) {
+      markClientDraftDisposed(sourceDraftId, { reason: "sent", submission: sourceDraftSubmission });
+    }
+    promoteDraftOrganization(sourceDraftId, tab, { submission: disposalSubmission });
+    draftConversations.remove(sourceDraftId, { reason: "sent", submission: disposalSubmission });
+    syncSurvivingStandaloneDraftsAfterSend(sourceDraftId, { clearActiveSelection: true });
     draftSelectionsById.delete(sourceDraftId);
     if (selected) {
       elements.promptInput.value = "";
@@ -54042,7 +54176,14 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
   const busyBehavior = normalizeBusyPromptBehavior(busyPromptBehavior);
   const startsRun = kind === "prompt" && !targetWasBusy;
   let optimisticPromptId = "";
+  const promptSubmission = usesPromptInput
+    ? captureConversationComposerSubmission(targetTabId, { text: inputMessage })
+    : null;
+  let promptSubmissionSettled = false;
   clearPromptInputForRouting({ usesPromptInput, targetTabId, tabContext });
+  if (usesPromptInput && promptSubmission) {
+    noteConversationComposerClearedForSend(targetTabId, promptSubmission);
+  }
   resumeChatAutoFollow();
   updateJumpToLatestButton();
   setComposerActionsOpen(false);
@@ -54085,10 +54226,22 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
     } else {
       const body = { ...bodyBase };
       if (targetWasBusy) body.streamingBehavior = streamingBehavior || busyBehavior;
-      dispatchedRequest = { kind, body, tabId: targetTabId, inputMessage };
+      dispatchedRequest = {
+        kind,
+        body,
+        tabId: targetTabId,
+        inputMessage,
+        ...(promptSubmission ? { submission: promptSubmission } : {}),
+      };
       response = await api("/api/prompt", { method: "POST", body, tabId: targetTabId });
     }
-    if (!sessionContext.isLifetimeCurrent(lifetime)) return;
+    if (!sessionContext.isLifetimeCurrent(lifetime)) {
+      if (usesPromptInput && promptSubmission) {
+        promptSubmissionSettled = true;
+        markConversationComposerSent(null, { reason: "sent", submission: promptSubmission });
+      }
+      return;
+    }
     if (response?.nextTabId || response?.data?.nextTabId) {
       promptRoutingTabs.delete(targetTabId);
       discardOptimisticUserPrompt(optimisticPromptId);
@@ -54102,13 +54255,17 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
           hideCommandSuggestions();
         }
         if (usesPromptInput) {
-          markConversationComposerSent(targetTabId, { reason: "sent" });
+          promptSubmissionSettled = true;
+          markConversationComposerSent(targetTabId, { reason: "sent", submission: promptSubmission });
           for (const attachment of attachments) {
             if (attachmentsForTab(targetTabId).includes(attachment)) removeAttachment(attachment.id, targetTabId);
           }
         }
         persistMobileContinuityState();
         persistDesktopDrafts();
+      } else if (usesPromptInput && promptSubmission) {
+        promptSubmissionSettled = true;
+        markConversationComposerSent(targetTabId, { reason: "sent", submission: promptSubmission });
       }
       await followFreshConversationResponse(response, tabContext, {
         expectedScopeKey: promptStartScopeKey,
@@ -54141,7 +54298,8 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
       applyNativeSlashCommandEffects(response, message, tabContext);
     }
     if (usesPromptInput) {
-      markConversationComposerSent(targetTabId, { reason: "sent" });
+      promptSubmissionSettled = true;
+      markConversationComposerSent(targetTabId, { reason: "sent", submission: promptSubmission });
       for (const attachment of attachments) {
         if (attachmentsForTab(targetTabId).includes(attachment)) removeAttachment(attachment.id, targetTabId);
       }
@@ -54161,6 +54319,13 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
     }
     if (guidedGitPermitGranted) guidedGitLaunchPermits.clearTab(targetTabId);
     restorePromptInputAfterRoutingError(inputMessage, { usesPromptInput, targetTabId, tabContext });
+    if (usesPromptInput && promptSubmission) {
+      promptSubmissionSettled = true;
+      const restoredText = isCurrentTabContext(tabContext)
+        ? (elements.promptInput.value === inputMessage ? inputMessage : "")
+        : (composerStore.getDraft(targetTabId) === inputMessage ? inputMessage : "");
+      restoreConversationComposerAfterSendFailure(targetTabId, promptSubmission, restoredText);
+    }
     if (dispatchedRequest?.kind === "prompt" && dispatchedRequest.body?.requestId && error?.backendOffline === true && isMobileShellV2Active()) {
       mobileFailedSend = { ...dispatchedRequest, retrying: false };
       renderMobileFailedSendRecovery();
@@ -54178,6 +54343,10 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
       addTransientMessage({ role: "error", title: message.startsWith("/") ? message.split(/\s+/, 1)[0] : "error", content: error.message, level: "error" });
     }
     if (throwOnError) throw error;
+  } finally {
+    if (usesPromptInput && promptSubmission && !promptSubmissionSettled) {
+      restoreConversationComposerAfterSendFailure(targetTabId, promptSubmission, "");
+    }
   }
 }
 
@@ -57141,7 +57310,12 @@ window.addEventListener("storage", (event) => {
       for (const tab of tabs) {
         if (!tab?.id || tab.id === activeTabId) continue;
         const nextText = workspaceDraftStore.getComposerTextForTab(tab);
-        if (nextText) composerStore.setDraft(tab.id, nextText);
+        if (nextText) {
+          composerStore.setDraft(tab.id, nextText);
+          if (typeof workspaceDraftStore.noteComposerDisplayedForTab === "function") {
+            workspaceDraftStore.noteComposerDisplayedForTab(tab, nextText);
+          }
+        }
       }
       renderTabs();
     }

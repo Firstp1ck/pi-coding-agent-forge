@@ -62,6 +62,25 @@ export function createDraftConversations({ storage = () => globalThis.localStora
   let scopeAdapter = null;
   let pendingDirty = false;
   const pendingDeletedIds = new Set();
+  const pendingDeletedGuards = new Map();
+
+  function normalizeDeletedGuard(guard) {
+    if (!guard || typeof guard !== "object") return null;
+    const maxRevision = Number.isSafeInteger(guard.maxRevision) && guard.maxRevision >= 0
+      ? guard.maxRevision
+      : (Number.isSafeInteger(guard.revision) && guard.revision >= 0 ? guard.revision : null);
+    if (maxRevision === null) return null;
+    const out = { maxRevision };
+    if (Number.isSafeInteger(guard.maxUpdatedAt) && guard.maxUpdatedAt >= 0) {
+      out.maxUpdatedAt = guard.maxUpdatedAt;
+    } else if (Number.isSafeInteger(guard.updatedAt) && guard.updatedAt >= 0) {
+      out.maxUpdatedAt = guard.updatedAt;
+    }
+    if (typeof guard.contentHash === "string" && guard.contentHash.trim()) {
+      out.contentHash = guard.contentHash.trim();
+    }
+    return out;
+  }
 
   function loadLegacyFromStorage() {
     records.clear();
@@ -70,6 +89,7 @@ export function createDraftConversations({ storage = () => globalThis.localStora
     unreadable = false;
     pendingDirty = false;
     pendingDeletedIds.clear();
+    pendingDeletedGuards.clear();
     try {
       const raw = storage().getItem(DRAFT_STORAGE_KEY);
       if (raw !== null) {
@@ -119,17 +139,34 @@ export function createDraftConversations({ storage = () => globalThis.localStora
     };
   }
 
-  function persist({ markDirty = true, deletedIds = [] } = {}) {
+  function persist({ markDirty = true, deletedIds = [], deletedGuards = null } = {}) {
     const saved = savedRecordsSnapshot();
     const savedIds = new Set(saved.map(record => record.id));
-    for (const id of savedIds) pendingDeletedIds.delete(id);
+    for (const id of savedIds) {
+      pendingDeletedIds.delete(id);
+      pendingDeletedGuards.delete(id);
+    }
     const incomingDeleted = Array.isArray(deletedIds) ? deletedIds : [];
     const mergedDeletedIds = [...new Set([...pendingDeletedIds, ...incomingDeleted])].filter(id => !savedIds.has(id));
+    const mergedDeletedIdSet = new Set(mergedDeletedIds);
+    const mergedGuardsObj = {};
+    for (const [id, guard] of pendingDeletedGuards) {
+      if (mergedDeletedIdSet.has(id)) mergedGuardsObj[id] = { ...guard };
+    }
+    if (deletedGuards && typeof deletedGuards === "object") {
+      for (const [id, rawGuard] of Object.entries(deletedGuards)) {
+        if (!mergedDeletedIdSet.has(id)) continue;
+        const normalized = normalizeDeletedGuard(rawGuard);
+        if (normalized) mergedGuardsObj[id] = normalized;
+      }
+    }
+    const hasMergedGuards = Object.keys(mergedGuardsObj).length > 0;
     const effectiveMarkDirty = Boolean(markDirty || pendingDirty);
     if (scopeAdapter) {
       if (saved.length > DRAFT_LIMITS.records || saved.some(record => record.text.length > DRAFT_LIMITS.text)) {
         if (effectiveMarkDirty) pendingDirty = true;
         for (const id of mergedDeletedIds) pendingDeletedIds.add(id);
+        for (const [id, guard] of Object.entries(mergedGuardsObj)) pendingDeletedGuards.set(id, { ...guard });
         error = "Browser drafts could not be saved. The browser draft storage limit was reached. Edits remain in this page only; copy them before closing or reloading.";
         return false;
       }
@@ -140,15 +177,18 @@ export function createDraftConversations({ storage = () => globalThis.localStora
       const result = scopeAdapter.writeSnapshot(snapshot, {
         markDirty: effectiveMarkDirty,
         deletedIds: mergedDeletedIds,
+        ...(hasMergedGuards ? { deletedGuards: mergedGuardsObj } : {}),
       });
       error = result?.error || "";
       const ok = result?.ok !== false;
       if (ok) {
         pendingDirty = false;
         pendingDeletedIds.clear();
+        pendingDeletedGuards.clear();
       } else {
         if (effectiveMarkDirty) pendingDirty = true;
         for (const id of mergedDeletedIds) pendingDeletedIds.add(id);
+        for (const [id, guard] of Object.entries(mergedGuardsObj)) pendingDeletedGuards.set(id, { ...guard });
       }
       return ok;
     }
@@ -166,11 +206,13 @@ export function createDraftConversations({ storage = () => globalThis.localStora
       storage().setItem(DRAFT_STORAGE_KEY, serialized);
       pendingDirty = false;
       pendingDeletedIds.clear();
+      pendingDeletedGuards.clear();
       error = "";
       return true;
     } catch (cause) {
       if (effectiveMarkDirty) pendingDirty = true;
       for (const id of mergedDeletedIds) pendingDeletedIds.add(id);
+      for (const [id, guard] of Object.entries(mergedGuardsObj)) pendingDeletedGuards.set(id, { ...guard });
       error = `Browser drafts could not be saved. ${cause.message || cause} Edits remain in this page only; copy them before closing or reloading.`;
       return false;
     }
@@ -179,6 +221,7 @@ export function createDraftConversations({ storage = () => globalThis.localStora
   function applyScopedSnapshot(snapshot, { preserveBlankSelection = false } = {}) {
     pendingDirty = false;
     pendingDeletedIds.clear();
+    pendingDeletedGuards.clear();
     const previousActive = activeId ? records.get(activeId) : null;
     const reuseEmptyBlank = preserveBlankSelection
       && previousActive
@@ -294,6 +337,8 @@ export function createDraftConversations({ storage = () => globalThis.localStora
       if (!record) return false;
       const next = String(text);
       const hadText = Boolean(record.text.trim());
+      const prevRevision = record.revision;
+      const prevUpdatedAt = record.updatedAt;
       const changed = record.text !== next;
       if (changed) {
         record.text = next;
@@ -302,21 +347,30 @@ export function createDraftConversations({ storage = () => globalThis.localStora
       }
       if (record.saved && changed) {
         const emptied = hadText && !next.trim();
-        persist({ markDirty: true, deletedIds: emptied ? [id] : [] });
+        const deletedGuards = emptied && Number.isSafeInteger(prevRevision) && prevRevision > 0
+          ? { [id]: { maxRevision: prevRevision, maxUpdatedAt: prevUpdatedAt } }
+          : null;
+        persist({ markDirty: true, deletedIds: emptied ? [id] : [], deletedGuards });
       }
       return true;
     },
     save(id) {
       const record = records.get(id);
       const prevSavedFlag = Boolean(record?.saved);
+      const prevRevision = record?.revision || 0;
+      const prevUpdatedAt = record?.updatedAt || 0;
       const wasSaved = Boolean(record?.saved && record.text.trim());
       const nextSaved = Boolean(record && record.text.trim());
       if (record) record.saved = nextSaved;
       const becameSaved = !wasSaved && nextSaved;
       const clearedSaved = (wasSaved || prevSavedFlag) && !nextSaved;
+      const deletedGuards = clearedSaved && prevRevision > 0
+        ? { [id]: { maxRevision: prevRevision, maxUpdatedAt: prevUpdatedAt } }
+        : null;
       return persist({
         markDirty: becameSaved || clearedSaved,
         deletedIds: clearedSaved ? [id] : [],
+        deletedGuards,
       });
     },
     select(id) {
@@ -325,15 +379,31 @@ export function createDraftConversations({ storage = () => globalThis.localStora
       persist({ markDirty: false, deletedIds: [] });
       return true;
     },
-    remove(id, { reason = null } = {}) {
+    remove(id, { reason = null, submission = null } = {}) {
       const existing = records.get(id);
       const removed = records.delete(id);
       if (activeId === id) activeId = null;
       const removedSaved = Boolean(removed && existing?.saved);
+      const guard = submission
+        ? normalizeDeletedGuard(submission)
+        : (removedSaved && Number.isSafeInteger(existing.revision) && existing.revision > 0
+            ? { maxRevision: existing.revision, maxUpdatedAt: existing.updatedAt || 0 }
+            : null);
       if (removedSaved && reason && scopeAdapter?.onDispose) {
-        scopeAdapter.onDispose(id, { reason, revision: existing.revision });
+        const disposeRevision = Number.isSafeInteger(submission?.revision) && submission.revision >= 0
+          ? submission.revision
+          : existing.revision;
+        scopeAdapter.onDispose(id, {
+          reason,
+          revision: disposeRevision,
+          ...(submission ? { submission } : {}),
+        });
       }
-      persist({ markDirty: removedSaved, deletedIds: removedSaved ? [id] : [] });
+      persist({
+        markDirty: removedSaved,
+        deletedIds: removedSaved ? [id] : [],
+        deletedGuards: removedSaved && guard ? { [id]: guard } : null,
+      });
       return removed;
     },
     persist,

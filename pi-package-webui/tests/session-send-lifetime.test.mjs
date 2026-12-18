@@ -5,10 +5,19 @@ import { test } from 'node:test';
 import { createSessionContext } from '../public/session-context.mjs';
 import { createSessionComposerStore } from '../public/session-composer-store.mjs';
 import { createExtensionRequestStore } from '../public/session-extension-requests.mjs';
+import { createDraftConversations } from '../public/draft-conversations.mjs';
+import { createWorkspaceDraftStore, WORKSPACE_DRAFT_STORAGE_KEY } from '../public/workspace-draft-store.mjs';
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const names=['activeTabContext','isCurrentTabContext','reconcileReplacedSession','observeSessionState','invalidateActiveSession','sendDialogResponse','createDialogResponder','sendPrompt','clearPromptInputForRouting','clearAttachments','attachmentsForTab','removeAttachment','retireSessionDialogs','restorePromptInputAfterRoutingError'];
 names.push('submitQueuedActionFeedback','queuedActionFeedback','actionFeedbackSteerMessage','postQueuedFeedback','serializeActionFeedback');
 const functions=names.map(name=>{const start=source.search(new RegExp(`^(?:async )?function ${name}\\(`,'m'));assert.ok(start>=0,name);return source.slice(start,source.indexOf('\n}',start)+2)}).join('\n');
+function extractFunctions(fnNames) {
+  return fnNames.map((name) => {
+    const start = source.search(new RegExp(`^(?:async )?function ${name}\\(`, 'm'));
+    assert.ok(start >= 0, `expected function ${name} in public/app.js`);
+    return source.slice(start, source.indexOf('\n}', start) + 2);
+  }).join('\n');
+}
 function fixture() {
 const context=vm.createContext({ sessionShelfState: { restore() {} }, scheduleTabsRender() {},assert,createSessionContext,createSessionComposerStore,createExtensionRequestStore,console,Blob});
 vm.runInContext(`
@@ -36,9 +45,14 @@ const runIndicatorIsActive=()=>false,scheduleRefreshState=noop,showNextDialog=no
 const voiceConversationActiveFor=()=>false,handleNativeSlashSelectorCommand=async()=>false,parseUserBashInput=()=>null;
 const commandCatalogForTab=()=>null,guidedGitWorkflowCommandForTabCatalog=()=>false,normalizeBusyPromptBehavior=()=>'follow-up';
 const busyPromptBehavior='follow-up',resizePromptInput=noop,resumeChatAutoFollow=noop,updateJumpToLatestButton=noop,setComposerActionsOpen=noop;
-const markTabWorkingLocally=noop,appendOptimisticUserPrompt=()=>'',setRunIndicatorActivity=noop,createBrowserPromptRequestId=()=> 'browser-id';
-const rememberPromptHistory=noop,rememberLastUserPrompt=noop,persistMobileContinuityState=noop,hideCommandSuggestions=noop,scheduleRefreshTabs=noop;
+const markTabWorkingLocally=noop,markTabIdleLocally=noop,appendOptimisticUserPrompt=()=>'',discardOptimisticUserPrompt=noop,setRunIndicatorActivity=noop,clearRunIndicatorActivity=noop,createBrowserPromptRequestId=()=>'browser-id';
+const rememberPromptHistory=noop,rememberLastUserPrompt=noop,persistMobileContinuityState=noop,persistDesktopDrafts=noop,hideCommandSuggestions=noop,scheduleRefreshTabs=noop;
 const renderAttachmentTray=noop,closeTextAttachmentEditor=noop,closeNativeCommandDialog=noop;
+const isWorkspaceOrganizationSupported=()=>false,workspaceContextOwnershipKey=()=>'',captureBrowserContextRequestToken=()=>({boot:null,historyBoot:null,scopeKey:null});
+const serverBootIdentity=null,historyBoot=null,draftNavigationRevision=0,isMobileShellV2Active=()=>false;
+const sessionOrganizationSync={noteSupersededTarget:noop};
+const markConversationComposerSent=()=>false,captureConversationComposerSubmission=()=>null,noteConversationComposerClearedForSend=noop,restoreConversationComposerAfterSendFailure=noop;
+const followFreshConversationResponse=async()=>false;
 let prepareGate=null; const prepareAttachmentsForPrompt=async()=>prepareGate || ({images:[],uploadedFiles:[],inlineImageIds:new Set()}),composeMessageWithAttachments=message=>message;
 const api=(path,options)=>new Promise((resolve,reject)=>network.push({path,options,resolve,reject}));
 ${functions}
@@ -196,4 +210,439 @@ test('a retired rendered responder cannot run its onAccept UI mutation',()=>{
   assert.equal(respond({confirmed:true},()=>accepts++),false);
   assert.equal(sends,0);assert.equal(accepts,0);
  `);
+});
+
+function createSharedSendPane({
+  memMap,
+  org,
+  tabs: initialTabs,
+  activeTabId: initialActiveTabId = 'tab-a',
+  instanceId = 'pane-1',
+  mobile = false,
+  clockRef = { now: 10_000 },
+  createTabImpl = null,
+}) {
+  const storage = {
+    getItem(key) { return memMap.has(key) ? memMap.get(key) : null; },
+    setItem(key, val) { memMap.set(key, String(val)); },
+    removeItem(key) { memMap.delete(key); },
+  };
+  const nextNow = () => (clockRef.now += 10);
+  const workspaceDraftStore = createWorkspaceDraftStore({ storage: () => storage, now: nextNow, instanceId });
+  const draftConversations = createDraftConversations({ storage: () => storage, randomId: () => `${instanceId}-d1`, now: nextNow });
+  const sharedFnNames = [
+    'activeTabContext',
+    'isCurrentTabContext',
+    'workspaceContextOwnershipKey',
+    'currentPromptInputOwner',
+    'syncPromptInputOwner',
+    'promptInputMatchesCurrentOwner',
+    'flushScopedComposerDrafts',
+    'bindDraftConversationsToWorkspaceStore',
+    'markConversationComposerSent',
+    'markClientDraftDisposed',
+    'getLocalDraftTitle',
+    'getLocalDraftPinOrder',
+    'isLocalDraftPinned',
+    'saveClientDraft',
+    'restoreActiveDraft',
+    'promoteDraftOrganization',
+    'clearPromptInputForRouting',
+    'restorePromptInputAfterRoutingError',
+    'retryMobileFailedSend',
+    'restoreUnstartedDraftPrompt',
+    'sendEmptyStartPrompt',
+    'sendPrompt',
+    'persistDesktopDrafts',
+    'persistMobileContinuityState',
+    'clearAttachments',
+    'attachmentsForTab',
+    'removeAttachment',
+  ];
+  // Extract optional helper functions added for send ownership if present in app.js.
+  for (const optionalName of [
+    'captureConversationComposerSubmission',
+    'noteConversationComposerClearedForSend',
+    'restoreConversationComposerAfterSendFailure',
+    'syncSurvivingStandaloneDraftsAfterSend',
+  ]) {
+    if (source.search(new RegExp(`^(?:async )?function ${optionalName}\\(`, 'm')) >= 0) {
+      sharedFnNames.push(optionalName);
+    }
+  }
+  const extracted = extractFunctions(sharedFnNames);
+  const sandbox = {
+    assert,
+    console,
+    Blob,
+    localStorage: storage,
+    setTimeout,
+    clearTimeout,
+    createSessionContext,
+    createSessionComposerStore,
+    workspaceDraftStore,
+    draftConversations,
+    WORKSPACE_DRAFT_STORAGE_KEY,
+    MOBILE_CONTINUITY_STORAGE_KEY: 'pi-webui-mobile-continuity-v1',
+    MOBILE_CONTINUITY_PERSIST_DEBOUNCE_MS: 500,
+    MOBILE_CONTINUITY_MAX_SESSIONS: 24,
+    DESKTOP_DRAFT_STORAGE_KEY: 'pi-webui-composer-drafts-v1',
+    DESKTOP_DRAFT_PERSIST_DEBOUNCE_MS: 500,
+    DESKTOP_DRAFT_MAX_TABS: 24,
+    ATTACHMENT_MAX_FILES: 10,
+    NATIVE_SELECTOR_COMMANDS: new Set(),
+    createTabImpl,
+    initialTabs: structuredClone(initialTabs),
+    initialActiveTabId,
+    initialOrg: structuredClone(org),
+    isMobile: mobile,
+  };
+  const ctx = vm.createContext(sandbox);
+  vm.runInContext(`
+    const sessionContext = createSessionContext();
+    const composerStore = createSessionComposerStore();
+    let tabs = initialTabs;
+    let activeTabId = initialActiveTabId;
+    if (activeTabId) sessionContext.activate(activeTabId);
+    let activeTabGeneration = sessionContext.generation;
+    let workspaceOrganizationContext = initialOrg;
+    let serverBootIdentity = initialOrg.boot;
+    let historyBoot = initialOrg.boot;
+    let draftNavigationRevision = 0;
+    let focusedShellState = { view: 'chat' };
+    let promptInputOwner = null;
+    let mobileFailedSend = null;
+    let mobileShellState = { route: 'chat' };
+    let desktopDraftPersistTimer = null;
+    let mobileContinuityPersistTimer = null;
+    let lastDesktopDrafts = new Map();
+    let currentState = { isStreaming: false, isCompacting: false };
+    let agentBackend = 'pi';
+    let remoteTitleSupport = { rename: false };
+    let onDraftPromotedToTabHook = null;
+    const legacyHydratedComposerDrafts = new Map();
+    const draftSubmissions = new Set();
+    const draftSelectionsById = new Map();
+    const tabStateCache = new Map();
+    const promptRoutingTabs = new Set();
+    const guidedGitLaunchPermits = { clearTab() {}, grant() { return true; } };
+    const elements = { promptInput: { value: '' } };
+    const network = [];
+    const followedResponses = [];
+    const events = [];
+    const noop = () => {};
+    const isWorkspaceOrganizationSupported = () => Boolean(workspaceOrganizationContext);
+    const isMobileShellV2Active = () => Boolean(isMobile);
+    const currentExcludedSettledTabIds = () => new Set();
+    const currentPinnedTabIds = () => new Set();
+    const captureBrowserContextRequestToken = () => ({ boot: serverBootIdentity, historyBoot, scopeKey: workspaceContextOwnershipKey() });
+    const reportDraftStorageError = noop;
+    const readMobileContinuityState = () => {
+      try { return JSON.parse(localStorage.getItem(MOBILE_CONTINUITY_STORAGE_KEY) || 'null'); } catch { return null; }
+    };
+    const mobileAttachmentMetadata = (a) => a;
+    const renderMobileFailedSendRecovery = noop;
+    const recordMobileDiagnostic = noop;
+    const scheduleForegroundReconcile = noop;
+    const sidebarItem = () => null;
+    const sessionOrganization = { entry: () => null, transfer: () => ({ ok: true }) };
+    const reportSessionShelfResult = noop;
+    const sessionRefForTab = (tab) => ({ tabId: tab.id });
+    const applyTabMetadata = noop;
+    const noteTitleRouteRefusal = noop;
+    const addEvent = (...args) => events.push(args);
+    const addTransientMessage = noop;
+    const resetPromptHistoryNavigation = noop;
+    const resizePromptInput = noop;
+    const renderCommandSuggestions = noop;
+    const renderAttachmentTray = noop;
+    const renderTabs = noop;
+    const hideCommandSuggestions = noop;
+    const resumeChatAutoFollow = noop;
+    const updateJumpToLatestButton = noop;
+    const setComposerActionsOpen = noop;
+    const markTabWorkingLocally = noop;
+    const markTabIdleLocally = noop;
+    const appendOptimisticUserPrompt = () => 'opt-1';
+    const discardOptimisticUserPrompt = noop;
+    const setRunIndicatorActivity = noop;
+    const clearRunIndicatorActivity = noop;
+    const voiceConversationActiveFor = () => false;
+    const handleNativeSlashSelectorCommand = async () => false;
+    const parseUserBashInput = () => null;
+    const commandCatalogForTab = () => null;
+    const guidedGitWorkflowCommandForTabCatalog = () => false;
+    const normalizeBusyPromptBehavior = () => 'follow-up';
+    const busyPromptBehavior = 'follow-up';
+    const createBrowserPromptRequestId = () => 'req-1';
+    const createBrowserGuidedGitLaunchId = () => 'git-1';
+    const prepareAttachmentsForPrompt = async () => ({ images: [], uploadedFiles: [], inlineImageIds: new Set() });
+    const composeMessageWithAttachments = (m) => m;
+    const resolveRpcSlashCommandMessage = (m) => m;
+    const rememberPromptHistory = noop;
+    const rememberLastUserPrompt = noop;
+    const forgetLastUserPrompt = noop;
+    const applyResponseTab = () => true;
+    const applyNativeSlashCommandEffects = noop;
+    const scheduleRefreshState = noop;
+    const scheduleRefreshTabs = noop;
+    const slashCommandName = (m) => m.trim().startsWith('/') ? m.trim().slice(1).split(/\\s+/, 1)[0] : '';
+    const threadDisplayTitle = (t) => t || '';
+    const followFreshConversationResponse = async (res, ctxArg, opts) => { followedResponses.push({ res, ctxArg, opts }); return true; };
+    const switchTab = async (tabId) => {
+      activeTabId = tabId;
+      sessionContext.activate(tabId);
+      activeTabGeneration = sessionContext.generation;
+      draftConversations.select(null);
+      restoreActiveDraft();
+    };
+    const createTerminalTab = async (...args) => createTabImpl(...args);
+    const api = (path, options) => new Promise((resolve, reject) => network.push({ path, options, resolve, reject }));
+    ${extracted}
+    const adopted = workspaceDraftStore.adoptContext(workspaceOrganizationContext, { tabs });
+    bindDraftConversationsToWorkspaceStore(adopted.restoredDrafts, { preserveBlankSelection: false });
+    for (const [tabId, text] of adopted.composerByTabId) {
+      composerStore.setDraft(tabId, text);
+    }
+    restoreActiveDraft();
+  `, ctx);
+  return {
+    ctx,
+    run: (code) => vm.runInContext(code, ctx),
+    store: workspaceDraftStore,
+    drafts: draftConversations,
+  };
+}
+
+function assertNoLocalRefsInPayload(body, label) {
+  const raw = JSON.stringify(body || {});
+  for (const forbidden of ['lineageId', 'draftId', 'submission', 'contentHash', 'maxVersion', 'draft:']) {
+    assert.equal(raw.includes(forbidden), false, `${label} must not transmit local ref "${forbidden}": ${raw}`);
+  }
+}
+
+test('shared sendPrompt (normal and /new): peer edit during held response survives ack, original retires when unedited, and no local refs hit wire', async () => {
+  for (const promptText of ['synthetic original to submit', '/new']) {
+    const memMap = new Map();
+    const clockRef = { now: 50_000 };
+    const org = {
+      boot: 'boot-1',
+      catalogId: 'cat-1',
+      workspaceId: 'ws-a',
+      initialWorkspaceId: 'ws-a',
+      activationGeneration: 1,
+      revision: 1,
+      status: 'ready',
+      readOnly: false,
+      errorCode: null,
+      sourceNamedWorkspaceId: null,
+      sourceNamedRevisionId: null,
+      loadedRevisionId: null,
+      loadedOriginActivationGeneration: null,
+    };
+    const liveTab = {
+      id: 'tab-a',
+      organizationTarget: { kind: 'saved', path: '/proj/session-a.jsonl', sessionId: 'sess-a' },
+    };
+
+    const sender = createSharedSendPane({ memMap, org, tabs: [liveTab], activeTabId: 'tab-a', instanceId: 'sender', clockRef });
+    sender.run(`
+      elements.promptInput.value = ${JSON.stringify(promptText)};
+      composerStore.setDraft('tab-a', ${JSON.stringify(promptText)});
+      persistDesktopDrafts();
+    `);
+
+    const peer = createSharedSendPane({ memMap, org, tabs: [liveTab], activeTabId: 'tab-a', instanceId: 'peer', clockRef });
+    assert.equal(peer.run(`elements.promptInput.value`), promptText);
+
+    const pending = sender.run(`sendPrompt('prompt')`);
+    for (let i = 0; i < 6 && sender.run(`network.length`) === 0; i++) await Promise.resolve();
+    assert.equal(sender.run(`network.length`), 1);
+    assertNoLocalRefsInPayload(sender.run(`network[0].options.body`), promptText);
+
+    // Peer edits while /api/prompt is held, and sender observes storage merge.
+    peer.run(`
+      elements.promptInput.value = 'synthetic second pane edit';
+      composerStore.setDraft('tab-a', 'synthetic second pane edit');
+      persistDesktopDrafts();
+    `);
+    sender.store.mergeExternalStorageChange();
+
+    // Release 200 response (normal or /new nextTabId).
+    sender.run(promptText === '/new'
+      ? `network[0].resolve({ data: { nextTabId: 'tab-new', tab: { id: 'tab-new' }, tabs: [tabs[0], { id: 'tab-new' }], sourceTab: tabs[0] } })`
+      : `network[0].resolve({ data: {} })`);
+    await pending;
+
+    assert.equal(sender.run(`network.length`), 1, 'must send exactly once');
+    // Fresh reload MUST restore peer's newer text!
+    const fresh = createSharedSendPane({ memMap, org, tabs: [liveTab], activeTabId: 'tab-a', instanceId: 'fresh', clockRef });
+    assert.equal(fresh.run(`elements.promptInput.value`), 'synthetic second pane edit', `peer edit must survive late ack for ${promptText}`);
+  }
+
+  // Control: normal send WITHOUT peer edit retires original cleanly on fresh reload.
+  const memCtrl = new Map();
+  const clockCtrl = { now: 60_000 };
+  const orgCtrl = {
+    boot: 'boot-1', catalogId: 'cat-1', workspaceId: 'ws-a', initialWorkspaceId: 'ws-a',
+    activationGeneration: 1, revision: 1, status: 'ready', readOnly: false, errorCode: null,
+    sourceNamedWorkspaceId: null, sourceNamedRevisionId: null, loadedRevisionId: null, loadedOriginActivationGeneration: null,
+  };
+  const tabCtrl = { id: 'tab-a', organizationTarget: { kind: 'saved', path: '/proj/session-a.jsonl', sessionId: 'sess-a' } };
+  const ctrl = createSharedSendPane({ memMap: memCtrl, org: orgCtrl, tabs: [tabCtrl], activeTabId: 'tab-a', instanceId: 'ctrl', clockRef: clockCtrl });
+  ctrl.run(`
+    elements.promptInput.value = 'retire me';
+    composerStore.setDraft('tab-a', 'retire me');
+    persistDesktopDrafts();
+  `);
+  const ctrlPending = ctrl.run(`sendPrompt('prompt')`);
+  for (let i = 0; i < 6 && ctrl.run(`network.length`) === 0; i++) await Promise.resolve();
+  ctrl.run(`network[0].resolve({ data: {} })`);
+  await ctrlPending;
+  const freshCtrl = createSharedSendPane({ memMap: memCtrl, org: orgCtrl, tabs: [tabCtrl], activeTabId: 'tab-a', instanceId: 'fresh-ctrl', clockRef: clockCtrl });
+  assert.equal(freshCtrl.run(`elements.promptInput.value`), '', 'original submitted prompt must retire when unedited');
+});
+
+test('shared sendEmptyStartPrompt: peer edit during held POST /api/tabs survives launch and fresh reload while control retires original', async () => {
+  const memMap = new Map();
+  const clockRef = { now: 70_000 };
+  const org = {
+    boot: 'boot-1', catalogId: 'cat-1', workspaceId: 'ws-a', initialWorkspaceId: 'ws-a',
+    activationGeneration: 1, revision: 1, status: 'ready', readOnly: false, errorCode: null,
+    sourceNamedWorkspaceId: null, sourceNamedRevisionId: null, loadedRevisionId: null, loadedOriginActivationGeneration: null,
+  };
+  let releaseCreate;
+  let createCalls = 0;
+  const createdTab = {
+    id: 'tab-created',
+    organizationTarget: { kind: 'transient', token: 'tok-created' },
+  };
+  const sender = createSharedSendPane({
+    memMap,
+    org,
+    tabs: [],
+    activeTabId: null,
+    instanceId: 'st-sender',
+    clockRef,
+    createTabImpl: async () => {
+      createCalls += 1;
+      await new Promise((r) => { releaseCreate = r; });
+      sender.run(`tabs.push(${JSON.stringify(createdTab)})`);
+      return createdTab;
+    },
+  });
+  const draftId = sender.run(`
+    const id = draftConversations.create();
+    draftConversations.edit(id, 'synthetic original to submit');
+    draftConversations.save(id);
+    draftConversations.select(id);
+    restoreActiveDraft();
+    id;
+  `);
+
+  const peer = createSharedSendPane({ memMap, org, tabs: [], activeTabId: null, instanceId: 'st-peer', clockRef });
+  peer.run(`draftConversations.select(${JSON.stringify(draftId)}); restoreActiveDraft();`);
+  assert.equal(peer.run(`elements.promptInput.value`), 'synthetic original to submit');
+
+  const pending = sender.run(`sendPrompt('prompt')`);
+  for (let i = 0; i < 6 && !releaseCreate; i++) await Promise.resolve();
+  assert.equal(createCalls, 1);
+
+  // Peer revises draft while POST /api/tabs is held, and sender observes storage merge.
+  peer.run(`
+    elements.promptInput.value = 'synthetic second pane edit';
+    draftConversations.edit(${JSON.stringify(draftId)}, 'synthetic second pane edit');
+  `);
+  sender.store.mergeExternalStorageChange();
+
+  // Release POST /api/tabs and then resolve the single POST /api/prompt on the new tab.
+  releaseCreate();
+  for (let i = 0; i < 12 && sender.run(`network.length`) === 0; i++) await Promise.resolve();
+  assert.equal(sender.run(`network.length`), 1);
+  assertNoLocalRefsInPayload(sender.run(`network[0].options.body`), 'standalone first prompt');
+  sender.run(`network[0].resolve({ data: {} })`);
+  await pending;
+
+  assert.equal(createCalls, 1);
+  assert.equal(sender.run(`network.length`), 1);
+  const fresh = createSharedSendPane({ memMap, org, tabs: [createdTab], activeTabId: null, instanceId: 'st-fresh', clockRef });
+  assert.equal(fresh.drafts.get(draftId)?.text, 'synthetic second pane edit', 'peer standalone edit must survive launch and reload');
+
+  // Control: without peer edit, original standalone draft retires cleanly on fresh reload.
+  const memCtrl = new Map();
+  const clockCtrl = { now: 80_000 };
+  let ctrlCreates = 0;
+  const ctrlSender = createSharedSendPane({
+    memMap: memCtrl,
+    org,
+    tabs: [],
+    activeTabId: null,
+    instanceId: 'stc-sender',
+    clockRef: clockCtrl,
+    createTabImpl: async () => {
+      ctrlCreates += 1;
+      ctrlSender.run(`tabs.push(${JSON.stringify(createdTab)})`);
+      return createdTab;
+    },
+  });
+  const ctrlDraftId = ctrlSender.run(`
+    const id = draftConversations.create();
+    draftConversations.edit(id, 'retire standalone');
+    draftConversations.save(id);
+    draftConversations.select(id);
+    restoreActiveDraft();
+    id;
+  `);
+  const ctrlPending = ctrlSender.run(`sendPrompt('prompt')`);
+  for (let i = 0; i < 12 && ctrlSender.run(`network.length`) === 0; i++) await Promise.resolve();
+  ctrlSender.run(`network[0].resolve({ data: {} })`);
+  await ctrlPending;
+  assert.equal(ctrlCreates, 1);
+  const freshCtrl = createSharedSendPane({ memMap: memCtrl, org, tabs: [createdTab], activeTabId: null, instanceId: 'stc-fresh', clockRef: clockCtrl });
+  assert.equal(freshCtrl.drafts.get(ctrlDraftId), null, 'original standalone draft must retire when unedited');
+});
+
+test('shared failed send and explicit mobile retry preserve newer peer edit and never leak local refs on wire', async () => {
+  const memMap = new Map();
+  const clockRef = { now: 90_000 };
+  const org = {
+    boot: 'boot-1', catalogId: 'cat-1', workspaceId: 'ws-a', initialWorkspaceId: 'ws-a',
+    activationGeneration: 1, revision: 1, status: 'ready', readOnly: false, errorCode: null,
+    sourceNamedWorkspaceId: null, sourceNamedRevisionId: null, loadedRevisionId: null, loadedOriginActivationGeneration: null,
+  };
+  const liveTab = {
+    id: 'tab-a',
+    organizationTarget: { kind: 'saved', path: '/proj/session-a.jsonl', sessionId: 'sess-a' },
+  };
+  const mobile = createSharedSendPane({ memMap, org, tabs: [liveTab], activeTabId: 'tab-a', instanceId: 'mob-1', mobile: true, clockRef });
+  mobile.run(`
+    elements.promptInput.value = 'mobile original';
+    composerStore.setDraft('tab-a', 'mobile original');
+    persistMobileContinuityState();
+  `);
+  const peer = createSharedSendPane({ memMap, org, tabs: [liveTab], activeTabId: 'tab-a', instanceId: 'mob-peer', clockRef });
+
+  const firstAttempt = mobile.run(`sendPrompt('prompt')`);
+  for (let i = 0; i < 6 && mobile.run(`network.length`) === 0; i++) await Promise.resolve();
+  mobile.run(`network[0].reject(Object.assign(new Error('offline'), { backendOffline: true }))`);
+  await firstAttempt;
+  assert.equal(mobile.run(`elements.promptInput.value`), 'mobile original');
+  assert.ok(mobile.run(`mobileFailedSend`));
+
+  // Peer edits while mobile awaits manual retry, and mobile observes storage event.
+  peer.run(`
+    elements.promptInput.value = 'peer newer before mobile retry';
+    composerStore.setDraft('tab-a', 'peer newer before mobile retry');
+    persistDesktopDrafts();
+  `);
+  mobile.store.mergeExternalStorageChange();
+
+  const retryPending = mobile.run(`retryMobileFailedSend()`);
+  for (let i = 0; i < 6 && mobile.run(`network.length`) < 2; i++) await Promise.resolve();
+  assertNoLocalRefsInPayload(mobile.run(`network[1].options.body`), 'mobile retry payload');
+  mobile.run(`network[1].resolve({ data: {} })`);
+  await retryPending;
+
+  const fresh = createSharedSendPane({ memMap, org, tabs: [liveTab], activeTabId: 'tab-a', instanceId: 'mob-fresh', clockRef });
+  assert.equal(fresh.run(`elements.promptInput.value`), 'peer newer before mobile retry', 'explicit mobile retry must not erase newer peer edit');
 });

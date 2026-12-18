@@ -2638,3 +2638,254 @@ test("§7b split-pane no-op draft view/leave never overwrites equal-clock edits,
   }), { tabs: [] });
   assert.equal(autoCheck.restoredDrafts.records[0]?.text, "Late edit from stale Act 1 pane");
 });
+
+test("§7b send ownership: immutable composer submission retires only submitted version across peer edits, stale UI, captured activation, promotion, excluded Settled, unpersisted input, and failure", () => {
+  let clock = 200_000;
+  const mem = memoryStorage();
+  const orgA1 = makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  const tab1 = savedTab("t1", "/proj/s1.jsonl", "sess-1");
+
+  // 1. Live peer edit observed via storage merge while send is in flight:
+  const sender = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "send-1" });
+  const peer = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "peer-1" });
+  sender.adoptContext(orgA1, { tabs: [tab1] });
+  sender.setComposerTextForTab(tab1, "original to submit");
+  sender.snapshotNamedRevision("rev-A1", {
+    tabs: [tab1],
+    composerEntries: [["t1", "original to submit"]],
+    draftSnapshot: { activeId: null, records: [] },
+    sourceNamedWorkspaceId: "ws-a",
+  });
+  peer.adoptContext(orgA1, { tabs: [tab1] });
+  assert.equal(peer.getComposerTextForTab(tab1), "original to submit");
+
+  // Capture immutable submission BEFORE clearing/await, then note programmatic clear.
+  const sub1 = sender.captureComposerSubmission(tab1, { text: "original to submit" });
+  assert.ok(sub1 && sub1.lineageId && sub1.version === 1);
+  assert.equal(Object.isFrozen(sub1), true);
+  sender.noteComposerClearedForSend(tab1, sub1);
+
+  // Peer types a newer version while response is held, and sender observes storage event.
+  peer.setComposerTextForTab(tab1, "peer edit during send");
+  sender.mergeExternalStorageChange();
+
+  // Programmatic empty flush while in flight must NOT delete peer's newer text.
+  assert.equal(sender.setComposerTextForTab(tab1, ""), false);
+
+  // Delayed ack retires ONLY submitted version (v1); peer's v2 MUST survive on disk and fresh reload!
+  assert.equal(sender.markComposerSent(tab1, { reason: "sent", submission: sub1 }), true);
+  const freshAfterPeer = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const rAfterPeer = freshAfterPeer.adoptContext(orgA1, { tabs: [tab1] });
+  assert.equal(rAfterPeer.composerByTabId.get("t1"), "peer edit during send");
+
+  // Reloading named rev-A1 must NOT resurrect the retired v1!
+  const revCheck = freshAfterPeer.adoptContext(
+    makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 2, revision: 2, loadedRevisionId: "rev-A1" }),
+    { tabs: [tab1] },
+  );
+  assert.equal(revCheck.composerByTabId.has("t1"), false, "retired v1 copy in rev-A1 must not resurrect");
+
+  // 2. Stale same-origin UI (peer edited BEFORE sender even clicked Send) + unpersisted input:
+  const memStaleUi = memoryStorage();
+  const staleSender = createWorkspaceDraftStore({ storage: () => memStaleUi.storage, now: () => (clock += 10), instanceId: "su-1" });
+  const stalePeer = createWorkspaceDraftStore({ storage: () => memStaleUi.storage, now: () => (clock += 10), instanceId: "su-2" });
+  staleSender.adoptContext(orgA1, { tabs: [tab1] });
+  stalePeer.adoptContext(orgA1, { tabs: [tab1] });
+  stalePeer.setComposerTextForTab(tab1, "peer independent text");
+  staleSender.mergeExternalStorageChange();
+  // Sender never persisted its quick input "quick unpersisted"; capturing must NOT steal peer's lineage.
+  const subUnpersisted = staleSender.captureComposerSubmission(tab1, { text: "quick unpersisted" });
+  assert.equal(subUnpersisted.lineageId, null);
+  staleSender.noteComposerClearedForSend(tab1, subUnpersisted);
+  staleSender.markComposerSent(tab1, { reason: "sent", submission: subUnpersisted });
+  const checkUnpersisted = createWorkspaceDraftStore({ storage: () => memStaleUi.storage, now: () => (clock += 10) });
+  assert.equal(checkUnpersisted.adoptContext(orgA1, { tabs: [tab1] }).composerByTabId.get("t1"), "peer independent text");
+
+  // 3. First-save promotion (transient -> saved) during in-flight send:
+  const memPromo = memoryStorage();
+  const liveBlankTab = blankTab("t-blank", "tok-first");
+  const promotedTab = { ...savedTab("t-blank", "/proj/first.jsonl", "sess-first"), organizationPromotedFromToken: "tok-first" };
+  const pSender = createWorkspaceDraftStore({ storage: () => memPromo.storage, now: () => (clock += 10), instanceId: "pr-1" });
+  const pPeer = createWorkspaceDraftStore({ storage: () => memPromo.storage, now: () => (clock += 10), instanceId: "pr-2" });
+  pSender.adoptContext(orgA1, { tabs: [liveBlankTab] });
+  pSender.setComposerTextForTab(liveBlankTab, "first blank prompt");
+  pPeer.adoptContext(orgA1, { tabs: [liveBlankTab] });
+  const subPromo = pSender.captureComposerSubmission(liveBlankTab, { text: "first blank prompt" });
+  pSender.noteComposerClearedForSend(liveBlankTab, subPromo);
+  // First save promotes transient -> saved, and peer writes v2 under the promoted saved identity!
+  pPeer.promoteTabIdentity(liveBlankTab, promotedTab);
+  pPeer.setComposerTextForTab(promotedTab, "peer edit after promotion");
+  pSender.mergeExternalStorageChange();
+  pSender.promoteTabIdentity(liveBlankTab, promotedTab);
+  assert.equal(pSender.markComposerSent(promotedTab, { reason: "sent", submission: subPromo }), true);
+  const checkPromo = createWorkspaceDraftStore({ storage: () => memPromo.storage, now: () => (clock += 10) });
+  assert.equal(checkPromo.adoptContext(orgA1, { tabs: [promotedTab] }).composerByTabId.get("t-blank"), "peer edit after promotion");
+
+  // Control: first-save promotion with NO peer edit retires the promoted v1 copy cleanly.
+  const memPromoCtrl = memoryStorage();
+  const pcSender = createWorkspaceDraftStore({ storage: () => memPromoCtrl.storage, now: () => (clock += 10), instanceId: "prc-1" });
+  pcSender.adoptContext(orgA1, { tabs: [liveBlankTab] });
+  pcSender.setComposerTextForTab(liveBlankTab, "first blank to retire");
+  const subPromoCtrl = pcSender.captureComposerSubmission(liveBlankTab, { text: "first blank to retire" });
+  pcSender.noteComposerClearedForSend(liveBlankTab, subPromoCtrl);
+  pcSender.promoteTabIdentity(liveBlankTab, promotedTab);
+  assert.equal(pcSender.markComposerSent(promotedTab, { reason: "sent", submission: subPromoCtrl }), true);
+  const checkPromoCtrl = createWorkspaceDraftStore({ storage: () => memPromoCtrl.storage, now: () => (clock += 10) });
+  assert.equal(checkPromoCtrl.adoptContext(orgA1, { tabs: [promotedTab] }).composerByTabId.has("t-blank"), false);
+
+  // 4. Excluded Settled composer: peer edit during held send survives; no-peer-edit retires cleanly.
+  const memSettled = memoryStorage();
+  const sSender = createWorkspaceDraftStore({ storage: () => memSettled.storage, now: () => (clock += 10), instanceId: "st-1" });
+  const sPeer = createWorkspaceDraftStore({ storage: () => memSettled.storage, now: () => (clock += 10), instanceId: "st-2" });
+  sSender.adoptContext(orgA1, { tabs: [tab1] });
+  sSender.setComposerTextForTab(tab1, "settled v1", { isExcludedSettled: true });
+  sPeer.adoptContext(orgA1, { tabs: [tab1] });
+  const subSettled = sSender.captureComposerSubmission(tab1, { text: "settled v1", isExcludedSettled: true });
+  assert.equal(subSettled.target, "settled");
+  sSender.noteComposerClearedForSend(tab1, subSettled);
+  sPeer.setComposerTextForTab(tab1, "settled v2", { isExcludedSettled: true });
+  sSender.mergeExternalStorageChange();
+  assert.equal(sSender.markComposerSent(tab1, { reason: "sent", submission: subSettled }), true);
+  const checkSettled = createWorkspaceDraftStore({ storage: () => memSettled.storage, now: () => (clock += 10) });
+  assert.equal(checkSettled.adoptContext(orgA1, { tabs: [tab1] }).composerByTabId.get("t1"), "settled v2");
+
+  // 5. Captured activation: A1 -> B2 -> A3 while A1 send is in flight retires A1 outgoing copy without touching A3.
+  const memAct = memoryStorage();
+  const actSender = createWorkspaceDraftStore({ storage: () => memAct.storage, now: () => (clock += 10), instanceId: "act-1" });
+  const actPeer = createWorkspaceDraftStore({ storage: () => memAct.storage, now: () => (clock += 10), instanceId: "act-2" });
+  actSender.adoptContext(orgA1, { tabs: [tab1] });
+  actSender.setComposerTextForTab(tab1, "act1 prompt");
+  const subAct1 = actSender.captureComposerSubmission(tab1, { text: "act1 prompt" });
+  actSender.noteComposerClearedForSend(tab1, subAct1);
+  // Peer switches A1 -> B2 -> A3 (new independent text in A3).
+  actPeer.adoptContext(orgA1, { tabs: [tab1] });
+  actPeer.adoptContext(makeOrg({ workspaceId: "ws-b", initialWorkspaceId: "ws-a", activationGeneration: 2, revision: 2 }), {
+    tabs: [],
+    previousTabs: [tab1],
+    previousComposerEntries: [["t1", "act1 prompt"]],
+    savedAutomaticDraft: true,
+    automaticDraft: { slotId: AUTOMATIC_WORKSPACE_SLOT_ID, revisionId: "rev-auto-act1", originWorkspaceId: "ws-a", originActivationGeneration: 1 },
+  });
+  actPeer.adoptContext(makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 3, revision: 3 }), { tabs: [tab1] });
+  actPeer.setComposerTextForTab(tab1, "act3 independent prompt");
+  // Sender's delayed ack for subAct1 arrives after sender also adopted A3:
+  actSender.adoptContext(makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 3, revision: 3 }), { tabs: [tab1] });
+  assert.equal(actSender.markComposerSent(tab1, { reason: "sent", submission: subAct1 }), true);
+  const checkAct = createWorkspaceDraftStore({ storage: () => memAct.storage, now: () => (clock += 10) });
+  assert.equal(
+    checkAct.adoptContext(makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 3, revision: 3 }), { tabs: [tab1] }).composerByTabId.get("t1"),
+    "act3 independent prompt",
+  );
+  // And reloading rev-auto-act1 must NOT resurrect the sent act1 prompt!
+  assert.equal(
+    checkAct.adoptContext(
+      makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 4, revision: 4, loadedRevisionId: "rev-auto-act1", loadedOriginActivationGeneration: 1 }),
+      { tabs: [tab1] },
+    ).composerByTabId.has("t1"),
+    false,
+  );
+
+  // 6. Same-pane identical re-type during held send creates v2 and survives ack of v1; failed send restores ownership.
+  const memSame = memoryStorage();
+  const sameSender = createWorkspaceDraftStore({ storage: () => memSame.storage, now: () => (clock += 10), instanceId: "same-1" });
+  sameSender.adoptContext(orgA1, { tabs: [tab1] });
+  sameSender.setComposerTextForTab(tab1, "repeat me");
+  const subFail = sameSender.captureComposerSubmission(tab1, { text: "repeat me" });
+  sameSender.noteComposerClearedForSend(tab1, subFail);
+  sameSender.restoreComposerAfterSendFailure(tab1, subFail, "repeat me");
+  // Retry send, and while in flight user types identical "repeat me" again!
+  const subRetry = sameSender.captureComposerSubmission(tab1, { text: "repeat me" });
+  assert.equal(subRetry.lineageId, subFail.lineageId);
+  assert.equal(subRetry.version, 1);
+  sameSender.noteComposerClearedForSend(tab1, subRetry);
+  assert.equal(sameSender.setComposerTextForTab(tab1, "repeat me"), true, "re-typing identical text during in-flight send must create v2");
+  assert.equal(sameSender.markComposerSent(tab1, { reason: "sent", submission: subRetry }), true);
+  const checkSame = createWorkspaceDraftStore({ storage: () => memSame.storage, now: () => (clock += 10) });
+  assert.equal(checkSame.adoptContext(orgA1, { tabs: [tab1] }).composerByTabId.get("t1"), "repeat me");
+});
+
+test("§7b standalone draft send ownership: markDraftDisposed and version-guarded deletes preserve newer peer revision and concurrent equal-revision edits while retiring original", () => {
+  let clock = 250_000;
+  const mem = memoryStorage();
+  const orgA1 = makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+
+  const senderStore = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "ds-1" });
+  const peerStore = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "ds-2" });
+  senderStore.adoptContext(orgA1, { tabs: [] });
+
+  const senderDrafts = createDraftConversations({ storage: () => mem.storage, randomId: () => "shared1", now: () => (clock += 10) });
+  senderDrafts.bindScopeAdapter({
+    writeSnapshot: (snapshot, opts) => senderStore.saveStandaloneDrafts(snapshot, opts),
+    onDispose: (id, opts) => senderStore.markDraftDisposed(id, opts),
+  }, { activeId: null, records: [] });
+
+  const draftId = senderDrafts.create();
+  senderDrafts.edit(draftId, "original standalone");
+  senderDrafts.save(draftId);
+  senderStore.snapshotNamedRevision("rev-D1", {
+    tabs: [],
+    composerEntries: [],
+    draftSnapshot: senderDrafts.exportSnapshot(),
+    sourceNamedWorkspaceId: "ws-a",
+  });
+
+  const peerInit = peerStore.adoptContext(orgA1, { tabs: [] });
+  const peerDrafts = createDraftConversations({ storage: () => mem.storage, randomId: () => "peer-unused", now: () => (clock += 10) });
+  peerDrafts.bindScopeAdapter({
+    writeSnapshot: (snapshot, opts) => peerStore.saveStandaloneDrafts(snapshot, opts),
+    onDispose: (id, opts) => peerStore.markDraftDisposed(id, opts),
+  }, peerInit.restoredDrafts);
+  assert.equal(peerDrafts.get(draftId)?.text, "original standalone");
+
+  // Capture immutable submission BEFORE clearing/awaiting POST /api/tabs.
+  const sub = senderStore.captureDraftSubmission(senderDrafts.get(draftId));
+  assert.ok(sub && sub.draftId === draftId && sub.revision === 1 && sub.contentHash);
+  assert.equal(Object.isFrozen(sub), true);
+
+  // Peer revises draft while POST /api/tabs is held, and sender observes storage event.
+  peerDrafts.edit(draftId, "peer standalone revision");
+  senderStore.mergeExternalStorageChange();
+
+  // Launch succeeds: dispose & remove ONLY captured submission!
+  assert.equal(senderStore.markDraftDisposed(draftId, { reason: "sent", submission: sub }), true);
+  assert.equal(senderDrafts.remove(draftId, { reason: "sent", submission: sub }), true);
+
+  // Fresh reload MUST restore peer's revision!
+  const fresh = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const restored = fresh.adoptContext(orgA1, { tabs: [] });
+  assert.equal(restored.restoredDrafts.records.find(r => r.id === draftId)?.text, "peer standalone revision");
+
+  // Reloading named rev-D1 must NOT resurrect the retired v1 original!
+  const revD1 = fresh.adoptContext(
+    makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 2, revision: 2, loadedRevisionId: "rev-D1" }),
+    { tabs: [] },
+  );
+  assert.equal(revD1.restoredDrafts.records.some(r => r.id === draftId), false, "retired v1 in rev-D1 must not resurrect");
+
+  // Concurrent equal-revision edit (both panes increment 1 -> 2 independently with different text):
+  const memEq = memoryStorage();
+  let eqClock = 300_000;
+  const eqSender = createWorkspaceDraftStore({ storage: () => memEq.storage, now: () => eqClock, instanceId: "eq-1" });
+  const eqPeer = createWorkspaceDraftStore({ storage: () => memEq.storage, now: () => eqClock, instanceId: "eq-2" });
+  eqSender.adoptContext(orgA1, { tabs: [] });
+  eqSender.saveStandaloneDrafts({
+    activeId: "draft:eq1",
+    records: [{ id: "draft:eq1", text: "base v1", revision: 1, updatedAt: eqClock }],
+  });
+  eqPeer.adoptContext(orgA1, { tabs: [] });
+  // Sender edits locally to rev 2 and submits at same clock tick, while peer independently writes rev 2 with different text.
+  const senderRec = { id: "draft:eq1", text: "sender v2", revision: 2, updatedAt: eqClock };
+  const eqSub = eqSender.captureDraftSubmission(senderRec);
+  eqPeer.saveStandaloneDrafts({
+    activeId: "draft:eq1",
+    records: [{ id: "draft:eq1", text: "peer concurrent v2", revision: 2, updatedAt: eqClock }],
+  });
+  eqSender.mergeExternalStorageChange();
+  eqSender.markDraftDisposed("draft:eq1", { reason: "sent", submission: eqSub });
+  const freshEq = createWorkspaceDraftStore({ storage: () => memEq.storage, now: () => (eqClock += 10) });
+  assert.equal(
+    freshEq.adoptContext(orgA1, { tabs: [] }).restoredDrafts.records.find(r => r.id === "draft:eq1")?.text,
+    "peer concurrent v2",
+    "concurrent equal-revision peer edit must survive disposal of sender's different v2",
+  );
+});
