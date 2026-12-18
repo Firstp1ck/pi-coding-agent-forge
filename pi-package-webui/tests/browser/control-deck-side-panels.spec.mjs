@@ -489,3 +489,190 @@ test("Control Deck keyboard resize works in both directions, stays clamped at li
   await expect.poll(async () => (await readAria(leftResizeHandle)).now).toBe(targetLeftWidth);
   await expect.poll(async () => (await readAria(rightResizeHandle)).now).toBe(targetRightWidth);
 });
+
+test("Both mode keeps opposite handle ARIA and keyboard steps synced to rendered width without erasing stored preferences", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 2200, height: 1000 });
+  await page.goto(baseURL);
+  await expect(page.locator("#promptInput")).toBeEditable();
+  await expect(page.locator("body")).toHaveClass(/control-deck-(right|left|both)/);
+  await dismissUpdateNotification(page);
+
+  const leftResizeHandle = page.locator("#sidePanelLeftResizeHandle");
+  const rightResizeHandle = page.locator("#sidePanelResizeHandle");
+  const snapshot = () => page.evaluate(() => {
+    const read = (suffix) => {
+      const panel = document.getElementById(`sidePanel${suffix}`);
+      const handle = document.getElementById(`sidePanel${suffix}ResizeHandle`);
+      return {
+        rendered: Math.round(panel?.getBoundingClientRect?.().width || 0),
+        ariaNow: Number(handle?.getAttribute("aria-valuenow")),
+        ariaMin: Number(handle?.getAttribute("aria-valuemin")),
+        ariaMax: Number(handle?.getAttribute("aria-valuemax")),
+      };
+    };
+    return { left: read("Left"), right: read("") };
+  });
+  const storedPanelWidths = () => page.evaluate(() => JSON.parse(localStorage.getItem("pi-webui-control-deck-layout-v2") || "null")?.panelWidths || null);
+
+  // Part 1: Clamp left preference via Left -> Both, then shrink right to raise left allowance.
+  await selectPlacement(page, "left");
+  await expect(leftResizeHandle).toBeVisible();
+  await leftResizeHandle.focus();
+  await leftResizeHandle.press("End");
+  const leftOnly = (await snapshot()).left;
+  expect(leftOnly.rendered).toBe(leftOnly.ariaMax);
+  expect(leftOnly.ariaNow).toBe(leftOnly.ariaMax);
+  const leftStoredPref = leftOnly.ariaNow;
+
+  await selectPlacement(page, "both");
+  await expect(leftResizeHandle).toBeVisible();
+  await expect(rightResizeHandle).toBeVisible();
+  await expect.poll(async () => {
+    const state = await snapshot();
+    return state.left.rendered < leftStoredPref
+      && state.left.ariaNow === state.left.rendered
+      && state.left.ariaNow === state.left.ariaMax;
+  }).toBe(true);
+  const clampedLeftBeforeRightShrink = (await snapshot()).left;
+  expect((await storedPanelWidths())?.left).toBe(leftStoredPref);
+
+  await rightResizeHandle.focus();
+  await rightResizeHandle.press("Home");
+  await expect.poll(async () => {
+    const state = await snapshot();
+    return state.right.rendered === state.right.ariaMin && state.left.ariaMax > clampedLeftBeforeRightShrink.ariaMax;
+  }).toBe(true);
+  const afterRightShrink = await snapshot();
+  expect(afterRightShrink.left.rendered).toBe(clampedLeftBeforeRightShrink.rendered);
+  expect(afterRightShrink.left.ariaNow).toBe(clampedLeftBeforeRightShrink.rendered);
+  expect((await storedPanelWidths())?.left).toBe(leftStoredPref);
+
+  // First shrink keypress on left must shrink immediately from its rendered width.
+  await leftResizeHandle.focus();
+  await leftResizeHandle.press("ArrowLeft");
+  await expect.poll(async () => {
+    const { left } = await snapshot();
+    return { rendered: left.rendered, ariaNow: left.ariaNow };
+  }).toEqual({
+    rendered: clampedLeftBeforeRightShrink.rendered - 24,
+    ariaNow: clampedLeftBeforeRightShrink.rendered - 24,
+  });
+
+  // Verify End, Home, and widening on left.
+  await leftResizeHandle.press("End");
+  const leftAtIncreasedMax = (await snapshot()).left;
+  expect(leftAtIncreasedMax.rendered).toBe(afterRightShrink.left.ariaMax);
+  expect(leftAtIncreasedMax.ariaNow).toBe(afterRightShrink.left.ariaMax);
+  await leftResizeHandle.press("Home");
+  await expect.poll(async () => {
+    const { left } = await snapshot();
+    return { rendered: left.rendered, ariaNow: left.ariaNow };
+  }).toEqual({ rendered: leftAtIncreasedMax.ariaMin, ariaNow: leftAtIncreasedMax.ariaMin });
+
+  // Part 2: Symmetric check where right preference is clamped and left shrinks to raise right allowance.
+  await leftResizeHandle.press("Shift+ArrowRight");
+  await leftResizeHandle.press("Shift+ArrowRight");
+  await leftResizeHandle.press("Shift+ArrowRight");
+  const wideLeftTarget = leftAtIncreasedMax.ariaMin + 240;
+  await expect.poll(async () => (await snapshot()).left.rendered).toBe(wideLeftTarget);
+
+  await rightResizeHandle.focus();
+  await rightResizeHandle.press("End");
+  const rightWidePref = (await snapshot()).right.ariaNow;
+  expect(rightWidePref).toBeGreaterThan(wideLeftTarget);
+  await expect.poll(async () => (await storedPanelWidths())).toMatchObject({ left: wideLeftTarget, right: rightWidePref });
+  await expect.poll(async () => {
+    const response = await page.request.get(`${baseURL}/api/interface-preferences`);
+    return (await response.json()).data?.layout?.sidePanel?.panelWidths;
+  }).toMatchObject({ left: wideLeftTarget, right: rightWidePref });
+
+  await page.setViewportSize({ width: 1700, height: 1000 });
+  const narrowedPrefsLoaded = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  await page.reload();
+  await narrowedPrefsLoaded;
+  await expect(page.locator("#promptInput")).toBeEditable();
+  await expect(page.locator("body")).toHaveClass(/control-deck-both/);
+  await expect(leftResizeHandle).toBeVisible();
+  await expect(rightResizeHandle).toBeVisible();
+  await expect.poll(async () => {
+    const state = await snapshot();
+    return state.left.rendered === wideLeftTarget
+      && state.right.rendered < rightWidePref
+      && state.right.ariaNow === state.right.rendered
+      && state.right.ariaNow === state.right.ariaMax;
+  }).toBe(true);
+  const clampedRightBeforeLeftShrink = (await snapshot()).right;
+  expect((await storedPanelWidths())?.right).toBe(rightWidePref);
+
+  // Shrink left to Home -> right allowance increases while right rendered width and aria-valuenow stay clamped.
+  await leftResizeHandle.focus();
+  await leftResizeHandle.press("Home");
+  await expect.poll(async () => {
+    const state = await snapshot();
+    return state.left.rendered === state.left.ariaMin && state.right.ariaMax > clampedRightBeforeLeftShrink.ariaMax;
+  }).toBe(true);
+  const afterLeftShrink = await snapshot();
+  expect(afterLeftShrink.right.rendered).toBe(clampedRightBeforeLeftShrink.rendered);
+  expect(afterLeftShrink.right.ariaNow).toBe(clampedRightBeforeLeftShrink.rendered);
+  expect((await storedPanelWidths())?.right).toBe(rightWidePref);
+
+  // First shrink keypress on right (ArrowRight) must shrink immediately from its rendered width.
+  await rightResizeHandle.focus();
+  await rightResizeHandle.press("ArrowRight");
+  await expect.poll(async () => {
+    const { right } = await snapshot();
+    return { rendered: right.rendered, ariaNow: right.ariaNow };
+  }).toEqual({
+    rendered: clampedRightBeforeLeftShrink.rendered - 24,
+    ariaNow: clampedRightBeforeLeftShrink.rendered - 24,
+  });
+
+  // Verify End, Home, step, and reload persistence on both sides.
+  await rightResizeHandle.press("End");
+  const rightAtIncreasedMax = (await snapshot()).right;
+  expect(rightAtIncreasedMax.rendered).toBe(afterLeftShrink.right.ariaMax);
+  expect(rightAtIncreasedMax.ariaNow).toBe(afterLeftShrink.right.ariaMax);
+  await rightResizeHandle.press("Home");
+  await rightResizeHandle.press("Shift+ArrowLeft");
+  const finalRightWidth = rightAtIncreasedMax.ariaMin + 80;
+  const finalLeftWidth = afterLeftShrink.left.ariaMin;
+  await expect.poll(async () => (await snapshot()).right.rendered).toBe(finalRightWidth);
+  await expect.poll(async () => (await storedPanelWidths())).toMatchObject({ left: finalLeftWidth, right: finalRightWidth });
+  await expect.poll(async () => {
+    const response = await page.request.get(`${baseURL}/api/interface-preferences`);
+    return (await response.json()).data?.layout?.sidePanel?.panelWidths;
+  }).toMatchObject({ left: finalLeftWidth, right: finalRightWidth });
+
+  await page.reload();
+  await expect(page.locator("body")).toHaveClass(/control-deck-both/);
+  await expect.poll(async () => {
+    const state = await snapshot();
+    return {
+      leftRendered: state.left.rendered,
+      leftAria: state.left.ariaNow,
+      rightRendered: state.right.rendered,
+      rightAria: state.right.ariaNow,
+    };
+  }).toEqual({
+    leftRendered: finalLeftWidth,
+    leftAria: finalLeftWidth,
+    rightRendered: finalRightWidth,
+    rightAria: finalRightWidth,
+  });
+
+  // Stored preferences remain intact across non-editing viewport shrink and widen.
+  await page.setViewportSize({ width: 2200, height: 1000 });
+  await rightResizeHandle.focus();
+  await rightResizeHandle.press("End");
+  const rightMaxAt2200 = (await snapshot()).right.ariaNow;
+  await expect.poll(async () => (await storedPanelWidths())?.right).toBe(rightMaxAt2200);
+  await page.setViewportSize({ width: 1700, height: 1000 });
+  await expect.poll(async () => (await snapshot()).right.rendered).toBeLessThan(rightMaxAt2200);
+  expect((await storedPanelWidths())?.right).toBe(rightMaxAt2200);
+  await page.setViewportSize({ width: 2200, height: 1000 });
+  await expect.poll(async () => {
+    const { right } = await snapshot();
+    return { rendered: right.rendered, ariaNow: right.ariaNow };
+  }).toEqual({ rendered: rightMaxAt2200, ariaNow: rightMaxAt2200 });
+});

@@ -5876,7 +5876,7 @@ function reconcileControlDeckHosts() {
   syncControlDeckCollapsedClasses();
   updateSidePanelResizeHandle(controlDeckLayout.panelWidths?.left || SIDE_PANEL_WIDTH_DEFAULT_PX, "left");
   updateSidePanelResizeHandle(controlDeckLayout.panelWidths?.right || readStoredSidePanelWidth() || SIDE_PANEL_WIDTH_DEFAULT_PX, "right");
-  requestAnimationFrame(syncResizablePanelWidthsForViewport);
+  scheduleResizablePanelWidthsForViewport();
   for (const record of records) updateSidePanelSectionEditAffordance(record);
 }
 
@@ -11361,7 +11361,7 @@ function setSidePanelCollapsed(collapsed, { persist = true, focusPanel = false, 
   syncMobileSidePanelState(presentation === "overlay" ? collapsed : true);
   updateSidePanelResizeHandle(currentSidePanelWidth(targetSide), targetSide);
   reconcileControlDeckHosts();
-  requestAnimationFrame(syncResizablePanelWidthsForViewport);
+  scheduleResizablePanelWidthsForViewport();
   syncUsageVisibility();
   if (collapsed) closeSidePanelContextMenu({ returnFocus: false });
   if (focusPanel && !collapsed) (targetSide === "left" ? elements.toggleSidePanelLeftButton : elements.toggleSidePanelButton)?.focus?.({ preventScroll: true });
@@ -18871,6 +18871,7 @@ function updateSidePanelResizeHandle(width = currentSidePanelWidth("right"), sid
 }
 
 function applySidePanelWidth(width, { persist = false, side = "right" } = {}) {
+  if (persist) cancelScheduledResizablePanelWidthsForViewport();
   const clamped = clampSidePanelWidth(width, side);
   const variable = side === "left" ? "--side-panel-left-width" : "--side-panel-right-width";
   document.documentElement.style.setProperty(variable, `${Math.round(clamped)}px`);
@@ -18878,7 +18879,7 @@ function applySidePanelWidth(width, { persist = false, side = "right" } = {}) {
   updateSidePanelResizeHandle(clamped, side);
   if (effectiveControlDeckPresentation() === "both") {
     const otherSide = side === "left" ? "right" : "left";
-    updateSidePanelResizeHandle(controlDeckLayout.panelWidths?.[otherSide] || currentSidePanelWidth(otherSide), otherSide);
+    updateSidePanelResizeHandle(currentSidePanelWidth(otherSide), otherSide);
   }
   if (persist) persistSidePanelWidth(clamped, side);
   return clamped;
@@ -18924,6 +18925,7 @@ function beginSidePanelResize(event, forcedSide = null) {
   if (!controlDeckSideResizeAvailable(side)) return;
   if (event.button !== undefined && event.button !== 0) return;
   event.preventDefault();
+  cancelScheduledResizablePanelWidthsForViewport();
   const startWidth = clampSidePanelWidth(currentSidePanelWidth(side), side);
   sidePanelResizeState = { side, pointerId: event.pointerId, startX: event.clientX, startWidth, width: startWidth };
   document.body.classList.add("side-panel-resizing");
@@ -18958,7 +18960,7 @@ function handleSidePanelResizeKeydown(event) {
   const side = event.currentTarget === elements.sidePanelResizeHandleLeft ? "left" : "right";
   if (!controlDeckSideResizeAvailable(side)) return;
   const step = event.shiftKey ? 80 : 24;
-  const current = clampSidePanelWidth(controlDeckLayout.panelWidths?.[side] || currentSidePanelWidth(side), side);
+  const current = Math.round(clampSidePanelWidth(currentSidePanelWidth(side), side));
   let next = current;
   if (event.key === "ArrowLeft") next = side === "left" ? current - step : current + step;
   else if (event.key === "ArrowRight") next = side === "left" ? current + step : current - step;
@@ -19111,7 +19113,24 @@ function syncFileViewerWidthForViewport() {
   applyFileViewerWidth(currentFileViewerWidth());
 }
 
+let resizablePanelWidthsSyncFrame = null;
+
+function cancelScheduledResizablePanelWidthsForViewport() {
+  if (resizablePanelWidthsSyncFrame === null) return;
+  cancelAnimationFrame(resizablePanelWidthsSyncFrame);
+  resizablePanelWidthsSyncFrame = null;
+}
+
+function scheduleResizablePanelWidthsForViewport() {
+  cancelScheduledResizablePanelWidthsForViewport();
+  resizablePanelWidthsSyncFrame = requestAnimationFrame(() => {
+    resizablePanelWidthsSyncFrame = null;
+    syncResizablePanelWidthsForViewport();
+  });
+}
+
 function syncResizablePanelWidthsForViewport() {
+  cancelScheduledResizablePanelWidthsForViewport();
   syncSidePanelWidthForViewport();
   syncFileViewerWidthForViewport();
   syncTerminalTabsSidebarWidthForViewport();
@@ -58434,6 +58453,7 @@ if (elements.controlDeckPlacementSelect) {
     cacheControlDeckLayout(controlDeckLayout, "placement");
     markDurableUiLayoutDirty("sidePanel", "placement");
     reconcileControlDeckHosts();
+    syncResizablePanelWidthsForViewport();
     addEvent(`Control Deck placement changed to ${placement}.`);
   });
 }
