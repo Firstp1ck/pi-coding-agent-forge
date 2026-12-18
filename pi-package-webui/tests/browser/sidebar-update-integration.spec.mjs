@@ -349,7 +349,7 @@ test('completed update preserves elapsed duration and dismissal across page relo
   await expect(page.locator('#updateNotification')).toBeHidden();
 });
 
-test('sidebar update icon shows upgradable count and menu lists upgradable targets', async ({ page, emptyStartup }, info) => {
+for (const layout of ['focused', 'classic']) test(`sidebar update icon shows upgradable count and menu lists upgradable targets in ${layout}`, async ({ page, emptyStartup }, info) => {
   const status = {
     updateAvailable: true,
     canRunUpdate: true,
@@ -364,15 +364,19 @@ test('sidebar update icon shows upgradable count and menu lists upgradable targe
     contentType: 'application/json',
     body: JSON.stringify({ ok: true, data: status }),
   }));
-  await page.addInitScript(() => {
-    localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' }));
+  await page.addInitScript(layout => {
+    localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: layout }));
     localStorage.setItem('pi-webui-update-notification-dismissed', '1.10.0|0.12.0');
-  });
+  }, layout);
   await page.goto(emptyStartup.baseURL);
   const triggerBadge = page.locator('#sidebarUpdateButton .sidebar-update-trigger-badge');
   await expect(triggerBadge).toHaveText('2', { timeout: 10_000 });
-  const settings = page.locator('.terminal-settings-button');
-  const withBadge = await settings.boundingBox();
+  if (layout === 'classic') {
+    await page.locator('#toggleSidePanelButton').click();
+    await expect(page.locator('#systemUpdateButton')).toBeHidden();
+  }
+  const fallback = page.locator(layout === 'classic' ? '#workspaceMenuButton' : '.terminal-settings-button');
+  const withBadge = await fallback.boundingBox();
   await page.locator('#sidebarUpdateButton').click();
   await expect(page.locator('.sidebar-update-menu-count')).toHaveText('2 available');
   await expect(page.locator('.sidebar-update-menu-choice[data-mode="all"] .sidebar-update-menu-badge')).toHaveText('2 updates');
@@ -398,6 +402,6 @@ test('sidebar update icon shows upgradable count and menu lists upgradable targe
   await expect(page.locator('.sidebar-update-menu-count')).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(page.locator('#sidebarUpdateButton')).toBeHidden();
-  await expect(settings).toBeFocused();
-  expect(await settings.boundingBox()).toEqual(withBadge);
+  await expect(fallback).toBeFocused();
+  if (layout === 'focused') expect(await fallback.boundingBox()).toEqual(withBadge);
 });

@@ -626,7 +626,7 @@ These routes come from project guides, GUI controls and test definitions. Some r
 | More · Scroll the narrow tray, open Options with the keyboard and dismiss it without moving Send | PASS |
 | Workspaces · Open Threads and Workspaces on a legacy phone, then press Escape twice to close one layer at a time | FIXED |
 | Queues and Agents · Tab from Prompt lists and Panel options into the revealed controls at 390 and 768 px | FIXED |
-| Updates · Close the sidebar menu after the last update disappears and return focus to Settings | FIXED |
+| Updates · Close the sidebar menu after the last update disappears and return focus to Settings in Compact or Workspaces with the Classic Control Deck collapsed | FIXED |
 | Updates · Finish a simulated update and open Details without the result card moving to the top left | FIXED |
 | Prompt/context · Expand Calibration, refresh and run a simulated calibration with its running state visible | FIXED |
 

@@ -200,7 +200,8 @@ export function createSidebarUpdateMenu({ button, systemButton, onSelect }) {
 
   function visibleTrigger(preferred) {
     const settings = button.parentElement?.querySelector('.terminal-settings-button');
-    return [preferred, ...triggers, settings].find(target => target?.getClientRects().length);
+    const workspaces = button.parentElement?.querySelector('#workspaceMenuButton');
+    return [preferred, ...triggers, settings, workspaces].find(target => target?.getClientRects().length);
   }
 
   function positionCard() {
