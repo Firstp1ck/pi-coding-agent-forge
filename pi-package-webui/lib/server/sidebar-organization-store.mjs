@@ -3106,21 +3106,56 @@ export function createSidebarOrganizationStore({
   /**
    * Wakes a stale settlement when newer work, pending input, or completion
    * supersedes the stored mark, serialized under the same lock as Settle (§6).
+   *
+   * Callers with live tab state should supply synchronous `verifyLiveTarget`
+   * so owner liveness, identity, generation, activation, and live activity are
+   * re-checked under the serialized store lock rather than trusting a pre-lock
+   * activity snapshot.
    */
   async function wakeConversationIfStale({
     target,
     activity,
+    verifyLiveTarget = null,
     workspaceId = state.activeWorkspaceId,
     activationGeneration = state.activationGeneration,
   } = {}) {
     const normalized = normalizeOrganizationTarget(target);
     if (!normalized) throw storeError(400, "INVALID_TARGET", "Valid target required");
+    if (verifyLiveTarget !== null && verifyLiveTarget !== undefined && typeof verifyLiveTarget !== "function") {
+      throw storeError(400, "INVALID_ARGUMENT", "verifyLiveTarget must be a function");
+    }
 
     return runSerializedWrite(async (workingState) => {
       assertEnvelopeContext({ boot: bootIdentity, catalogId, workspaceId, activationGeneration }, workingState, {
         requireBoot: false,
         requireCatalog: false,
       });
+
+      let effectiveActivity = activity;
+      if (verifyLiveTarget) {
+        const liveCheck = verifyLiveTarget(normalized, {
+          boot: bootIdentity,
+          catalogId,
+          workspaceId: workingState.activeWorkspaceId,
+          activationGeneration: workingState.activationGeneration,
+        });
+        if (!liveCheck || liveCheck.ok !== true) {
+          return {
+            commit: false,
+            result: {
+              ok: true,
+              woken: false,
+              revision: workingState.revision,
+              record: null,
+              ...(typeof liveCheck?.reason === "string" && liveCheck.reason ? { reason: liveCheck.reason } : {}),
+            },
+          };
+        }
+        if (liveCheck.activity !== undefined) {
+          effectiveActivity = liveCheck.activity;
+        }
+      }
+
       const wc = workingState.activeWorkingCopy;
       const existing = wc.records[normalized.key] || null;
       if (!existing || existing.place !== "settled") {
@@ -3135,7 +3170,7 @@ export function createSidebarOrganizationStore({
           result: { ok: true, woken: false, revision: workingState.revision, record: publicRecordView(existing) },
         };
       }
-      if (!isActivityNewerThanMark(activity, existing.mark, bootIdentity)) {
+      if (!isActivityNewerThanMark(effectiveActivity, existing.mark, bootIdentity)) {
         return {
           commit: false,
           result: { ok: true, woken: false, revision: workingState.revision, record: publicRecordView(existing) },

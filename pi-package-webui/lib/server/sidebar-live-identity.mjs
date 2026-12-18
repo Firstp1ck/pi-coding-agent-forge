@@ -2116,11 +2116,22 @@ export function createSidebarLiveIdentityService({
     void reconcileTabIdentity(tab).catch(() => {});
   }
 
+  function sameInternalTarget(a, b) {
+    if (!a || !b || a.kind !== b.kind) return false;
+    if (a.kind === "saved") {
+      return a.pathKey === b.pathKey && a.sessionId === b.sessionId;
+    }
+    if (a.kind === "transient") {
+      return transientIdentitiesMatch(a, b);
+    }
+    return false;
+  }
+
   /**
    * Serializes work, pending input, completion, and app-runner wake transitions
-   * per tab and against in-flight Settle writes. Always re-evaluates current
-   * live server activity when executing so a delayed wake cannot resurrect a
-   * newer settlement.
+   * per tab and against in-flight Settle writes. Re-verifies live tab ownership
+   * and resamples live server activity under the store lock so a queued wake
+   * cannot undo a newer Settle or mutate state for a stale owner.
    */
   function noteTabActivityEvent(tab, { reason = "activity", touchActivityAt = true } = {}) {
     if (!tab || tabIsClosing(tab)) return Promise.resolve({ ok: true, woken: false, reason: "closed" });
@@ -2132,42 +2143,78 @@ export function createSidebarLiveIdentityService({
     const capturedGeneration = state.generation;
     const capturedActivation = getCurrentActivation();
 
-    return enqueueTabWork(tab, async () => {
+    const validateLiveWakeOwner = (expectedTarget = null, expectedStoreActivation = null) => {
       if (tabIsClosing(tab) || getTabById(tab.id) !== tab) {
-        return { ok: true, woken: false, reason: "closed" };
+        return { ok: false, reason: "closed" };
       }
-      if (state.generation !== capturedGeneration || state.unresolved) {
-        return { ok: true, woken: false, reason: "stale_generation" };
+      const currentState = identities.get(tab);
+      if (!currentState || currentState !== state) {
+        return { ok: false, reason: "closed" };
+      }
+      if (currentState.generation !== capturedGeneration) {
+        return { ok: false, reason: "stale_generation" };
+      }
+      if (currentState.replacementInFlight) {
+        return { ok: false, reason: "replacement_in_flight" };
+      }
+      if (currentState.unresolved) {
+        return { ok: false, reason: "unresolved" };
       }
       if (isWorkspaceSwitchInProgress()) {
-        return { ok: true, woken: false, reason: "workspace_switch" };
+        return { ok: false, reason: "workspace_switch" };
       }
       const currentActivation = getCurrentActivation();
       if (
-        currentActivation.workspaceId !== capturedActivation.workspaceId
-        || currentActivation.activationGeneration !== capturedActivation.activationGeneration
+        !activationsMatch(currentActivation, capturedActivation)
+        || !activationsMatch(currentState.activation, capturedActivation)
+        || (expectedStoreActivation && !activationsMatch(expectedStoreActivation, capturedActivation))
       ) {
-        return { ok: true, woken: false, reason: "stale_activation" };
+        return { ok: false, reason: "stale_activation" };
+      }
+      const currentTarget = internalTargetForTab(tab);
+      if (!currentTarget) {
+        return { ok: false, reason: "unresolved" };
+      }
+      if (expectedTarget && !sameInternalTarget(currentTarget, expectedTarget)) {
+        return { ok: false, reason: "stale_identity" };
+      }
+      return {
+        ok: true,
+        target: currentTarget,
+        activation: currentActivation,
+      };
+    };
+
+    return enqueueTabWork(tab, async () => {
+      const preCheck = validateLiveWakeOwner();
+      if (!preCheck.ok) {
+        return { ok: true, woken: false, reason: preCheck.reason };
       }
       if (store.getStatus().readOnly) {
         return { ok: true, woken: false, reason: "degraded" };
       }
-      const target = internalTargetForTab(tab);
-      if (!target) {
-        return { ok: true, woken: false, reason: "unresolved" };
-      }
+      const target = preCheck.target;
+      const currentActivation = preCheck.activation;
       // Skip lock acquisition when no record is settled and no store write is
       // in flight; serialize through the store lock whenever either holds.
       if (inFlightStoreWrites === 0 && !isKeySettledInCache(target.key)) {
         return { ok: true, woken: false, skipped: true, reason };
       }
-      const activity = currentActivityForTab(tab);
       try {
         const res = await withStoreWrite(() => store.wakeConversationIfStale({
           target,
-          activity,
           workspaceId: currentActivation.workspaceId,
           activationGeneration: currentActivation.activationGeneration,
+          verifyLiveTarget: (normalizedTarget, storeActivation) => {
+            const liveCheck = validateLiveWakeOwner(normalizedTarget, storeActivation);
+            if (!liveCheck.ok) {
+              return { ok: false, reason: liveCheck.reason };
+            }
+            return {
+              ok: true,
+              activity: currentActivityForTab(tab),
+            };
+          },
         }));
         if (res?.woken === true) {
           broadcastRevision(res.revision, { reason: "activity_wake" });

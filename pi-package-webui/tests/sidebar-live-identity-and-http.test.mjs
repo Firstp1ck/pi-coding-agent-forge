@@ -2438,3 +2438,508 @@ test("delayed negative stat across first save, reappearance, and same-path repla
   assert.equal(identity.isSavedFileObservedAbsent(sameTab, samePathFile), false);
   assert.equal(tabHasSavedSession(sameTab, samePathFile), true);
 });
+
+test("PR77 R1: stale queued activity wake behind Settle resamples under lock without undoing newer Settle (saved & transient) and preserves genuine wakes and fast path", async (t) => {
+  const h = await createTestHarness(t, { bootIdentity: "boot-pr77-r1-wake" });
+  const fileA = path.join(h.sessionsDir, "pr77-saved-a.jsonl");
+  const fileB = path.join(h.sessionsDir, "pr77-saved-b.jsonl");
+  await writeFile(fileA, makeSessionContent({ id: "sess-pr77-a", cwd: h.projectDir }));
+  await writeFile(fileB, makeSessionContent({ id: "sess-pr77-b", cwd: h.projectDir }));
+
+  const tabA = h.addTab({
+    id: "tab-pr77-a",
+    sessionFile: fileA,
+    sessionId: "sess-pr77-a",
+    identityOptions: { verifiedSaved: { path: fileA, sessionId: "sess-pr77-a" } },
+  });
+  const tabB = h.addTab({
+    id: "tab-pr77-b",
+    sessionFile: fileB,
+    sessionId: "sess-pr77-b",
+    identityOptions: { verifiedSaved: { path: fileB, sessionId: "sess-pr77-b" } },
+  });
+  const tabTransient = h.addTab({ id: "tab-pr77-transient" });
+
+  await h.identity.recordNewLiveTab(tabA);
+  await h.identity.recordNewLiveTab(tabB);
+  await h.identity.recordNewLiveTab(tabTransient);
+
+  const targetA = h.identity.targetForTab(tabA);
+  const targetB = h.identity.targetForTab(tabB);
+  const targetTransient = h.identity.targetForTab(tabTransient);
+  const ctx = h.identity.publicContext();
+
+  // Fast path: when tab is unsettled (top) and no store write is in flight,
+  // noteTabActivityEvent must skip store lock acquisition entirely.
+  let wakeStoreCalls = 0;
+  let onWakeStoreCall = null;
+  const origWake = h.store.wakeConversationIfStale;
+  h.store.wakeConversationIfStale = (...args) => {
+    wakeStoreCalls += 1;
+    const cb = onWakeStoreCall;
+    onWakeStoreCall = null;
+    cb?.();
+    return origWake(...args);
+  };
+
+  tabA.working = true;
+  const fastPathEventsBefore = h.events.length;
+  const fastPathRes = await h.identity.noteTabActivityEvent(tabA, { reason: "work_start" });
+  assert.equal(fastPathRes.ok, true);
+  assert.equal(fastPathRes.woken, false);
+  assert.equal(fastPathRes.skipped, true, "fast path must skip store wake when unsettled and idle");
+  assert.equal(wakeStoreCalls, 0, "fast path must not acquire store lock");
+  assert.equal(h.events.length, fastPathEventsBefore, "fast path must not emit broadcast");
+  tabA.working = false;
+
+  // Install deterministic validation gate for Settle.
+  const origValidate = h.sessionHistory.validateTarget;
+  let activeGate = null;
+  h.sessionHistory.validateTarget = async (...args) => {
+    const gate = activeGate;
+    activeGate = null;
+    if (gate) await gate.wait();
+    return origValidate(...args);
+  };
+
+  // 1. Saved target reproduction:
+  //    Hold Settle inside async target validation, start work (working=true) so
+  //    noteTabActivityEvent queues wakeConversationIfStale behind Settle, then
+  //    finish the turn (working=false, completionSerial=2) and release Settle.
+  //    Settle commits mark.serial=2; stale queued wake MUST resample and NOT undo Settle.
+  tabA.completionSerial = 1;
+  tabA.activityAt = 1_700_000_010_000;
+  const revA0 = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-pr77-a").revision;
+
+  activeGate = createTestGate();
+  const savedSettleGate = activeGate;
+  const savedSettlePromise = h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "settle", target: targetA, expectedRevision: revA0 }],
+  });
+  await savedSettleGate.reached;
+
+  tabA.working = true;
+  const savedWakeQueued = new Promise((resolve) => { onWakeStoreCall = resolve; });
+  const queuedSavedWorkWake = h.identity.noteTabActivityEvent(tabA, { reason: "work_start" });
+  await savedWakeQueued;
+
+  // Finish the turn BEFORE Settle finishes target validation.
+  tabA.working = false;
+  tabA.completionSerial = 2;
+  tabA.activityAt = 1_700_000_020_000;
+  const queuedSavedDoneWake = h.identity.noteTabActivityEvent(tabA, { reason: "turn_done" });
+
+  const eventsBeforeRelease = h.events.length;
+  savedSettleGate.release();
+
+  const savedSettleRes = await savedSettlePromise;
+  const savedWorkWakeRes = await queuedSavedWorkWake;
+  const savedDoneWakeRes = await queuedSavedDoneWake;
+
+  assert.equal(savedSettleRes.statusCode, 200);
+  assert.equal(savedSettleRes.payload.data.results[0].record.place, "settled");
+  assert.equal(savedSettleRes.payload.data.results[0].record.mark.serial, 2);
+  assert.equal(savedWorkWakeRes.woken, false, "stale queued work_start wake must not undo newer Settle");
+  assert.equal(savedDoneWakeRes.woken, false, "queued turn_done for already-settled serial must not undo Settle");
+
+  let recA = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-pr77-a");
+  assert.equal(recA.place, "settled", "saved thread must remain settled after stale queued wake drains");
+  assert.equal(recA.revision, savedSettleRes.payload.data.results[0].record.revision, "no spurious record write");
+  assert.equal(h.store.getStatus().revision, savedSettleRes.payload.data.revision, "no spurious store revision bump");
+  assert.equal(h.events.length, eventsBeforeRelease + 1, "only Settle broadcast should fire, no spurious activity_wake");
+  assert.equal(Object.hasOwn(h.events.at(-1), "reason"), false);
+
+  // 2. Positive controls on saved target: genuine later completion, work, and pending input still wake!
+  // 2a. Pin while settled so we also verify wake preserves pins on genuine completion.
+  const pinSettledA = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target: targetA, expectedRevision: recA.revision }],
+  });
+  assert.equal(pinSettledA.statusCode, 200);
+  assert.equal(pinSettledA.payload.data.results[0].record.place, "settled");
+  const pinOrderA = pinSettledA.payload.data.results[0].record.pinOrder;
+  assert.ok(pinOrderA > 0);
+
+  const eventsBeforeLaterDone = h.events.length;
+  tabA.completionSerial = 3;
+  tabA.activityAt = 1_700_000_030_000;
+  const laterDoneRes = await h.identity.noteTabActivityEvent(tabA, { reason: "turn_done" });
+  assert.equal(laterDoneRes.woken, true, "genuine later completion must still wake settled thread");
+  recA = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-pr77-a");
+  assert.equal(recA.place, "top");
+  assert.equal(recA.pinOrder, pinOrderA, "genuine wake must preserve pin");
+  assert.equal(h.events.length, eventsBeforeLaterDone + 1);
+  assert.equal(h.events.at(-1).reason, "activity_wake");
+
+  // 2b. Re-settle, then genuine later work wakes.
+  const settleA2 = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "settle", target: targetA, expectedRevision: recA.revision }],
+  });
+  assert.equal(settleA2.statusCode, 200);
+  tabA.working = true;
+  const laterWorkRes = await h.identity.noteTabActivityEvent(tabA, { reason: "work_start" });
+  assert.equal(laterWorkRes.woken, true, "genuine later work_start must still wake");
+  assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === "sess-pr77-a").place, "top");
+  assert.equal(h.events.at(-1).reason, "activity_wake");
+
+  // 2c. Finish work, re-settle, then genuine later pending input wakes.
+  tabA.working = false;
+  tabA.completionSerial = 4;
+  recA = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-pr77-a");
+  const settleA3 = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "settle", target: targetA, expectedRevision: recA.revision }],
+  });
+  assert.equal(settleA3.statusCode, 200);
+  tabA.pendingInput = true;
+  const laterPendingRes = await h.identity.noteTabActivityEvent(tabA, { reason: "pending_input" });
+  assert.equal(laterPendingRes.woken, true, "genuine later pending_input must still wake");
+  assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === "sess-pr77-a").place, "top");
+  assert.equal(h.events.at(-1).reason, "activity_wake");
+  tabA.pendingInput = false;
+
+  // 3. Transient target reproduction (batch Settle paused on saved target B validation):
+  //    Transient tab starts working -> queues wake behind batch Settle -> finishes turn ->
+  //    batch Settle releases and settles transient tab with mark.serial=2 ->
+  //    stale queued wake MUST NOT undo transient Settle.
+  tabTransient.completionSerial = 1;
+  tabTransient.activityAt = 1_700_000_040_000;
+  const revB0 = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-pr77-b").revision;
+  const revT0 = h.store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === targetTransient.token).revision;
+
+  activeGate = createTestGate();
+  const transientBatchGate = activeGate;
+  const batchSettlePromise = h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [
+      { action: "settle", target: targetB, expectedRevision: revB0 },
+      { action: "settle", target: targetTransient, expectedRevision: revT0 },
+    ],
+  });
+  await transientBatchGate.reached;
+
+  tabTransient.working = true;
+  const transientWakeQueued = new Promise((resolve) => { onWakeStoreCall = resolve; });
+  const queuedTransientWake = h.identity.noteTabActivityEvent(tabTransient, { reason: "work_start" });
+  await transientWakeQueued;
+
+  // Finish transient turn before validation releases.
+  tabTransient.working = false;
+  tabTransient.completionSerial = 2;
+  tabTransient.activityAt = 1_700_000_050_000;
+
+  const eventsBeforeTransientRelease = h.events.length;
+  transientBatchGate.release();
+
+  const batchSettleRes = await batchSettlePromise;
+  const transientWakeRes = await queuedTransientWake;
+
+  assert.equal(batchSettleRes.statusCode, 200);
+  assert.equal(batchSettleRes.payload.data.results[1].record.place, "settled");
+  assert.equal(batchSettleRes.payload.data.results[1].record.mark.serial, 2);
+  assert.equal(transientWakeRes.woken, false, "stale queued wake must not undo newer transient Settle");
+  const recT = h.store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === targetTransient.token);
+  assert.equal(recT.place, "settled");
+  assert.equal(recT.revision, batchSettleRes.payload.data.results[1].record.revision);
+  assert.equal(h.store.getStatus().revision, batchSettleRes.payload.data.revision);
+  assert.equal(h.events.length, eventsBeforeTransientRelease + 1, "no spurious broadcast for transient stale wake");
+
+  // Positive control on transient target: genuine later pending input wakes it.
+  tabTransient.pendingInput = true;
+  const transientPendingWake = await h.identity.noteTabActivityEvent(tabTransient, { reason: "pending_input" });
+  assert.equal(transientPendingWake.woken, true, "genuine later pending_input must wake transient thread");
+  assert.equal(
+    h.store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === targetTransient.token).place,
+    "top",
+  );
+  assert.equal(h.events.at(-1).reason, "activity_wake");
+  tabTransient.pendingInput = false;
+
+  // 4. Stale queued pending_input wake behind Settle (cleared before validation releases) must not undo Settle.
+  const revT1 = h.store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === targetTransient.token).revision;
+  const revB1 = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-pr77-b").revision;
+  await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "unsettle", target: targetB, expectedRevision: revB1 }],
+  });
+  const revB2 = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-pr77-b").revision;
+
+  activeGate = createTestGate();
+  const pendingInputGate = activeGate;
+  const pendingBatchSettle = h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [
+      { action: "settle", target: targetB, expectedRevision: revB2 },
+      { action: "settle", target: targetTransient, expectedRevision: revT1 },
+    ],
+  });
+  await pendingInputGate.reached;
+
+  tabTransient.pendingInput = true;
+  const pendingWakeQueued = new Promise((resolve) => { onWakeStoreCall = resolve; });
+  const queuedPendingWake = h.identity.noteTabActivityEvent(tabTransient, { reason: "pending_input" });
+  await pendingWakeQueued;
+
+  tabTransient.pendingInput = false;
+  tabTransient.completionSerial = 3;
+  tabTransient.activityAt = 1_700_000_060_000;
+  const eventsBeforePendingRelease = h.events.length;
+  pendingInputGate.release();
+
+  const pendingBatchRes = await pendingBatchSettle;
+  const pendingWakeRes = await queuedPendingWake;
+  assert.equal(pendingBatchRes.statusCode, 200);
+  assert.equal(pendingBatchRes.payload.data.results[1].record.place, "settled");
+  assert.equal(pendingBatchRes.payload.data.results[1].record.mark.serial, 3);
+  assert.equal(pendingWakeRes.woken, false, "stale queued pending_input wake must not undo newer Settle");
+  assert.equal(
+    h.store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === targetTransient.token).place,
+    "settled",
+  );
+  assert.equal(h.events.length, eventsBeforePendingRelease + 1);
+});
+
+test("PR77 R1: queued activity wake re-verifies live owner liveness, generation, identity, and activation under serialized write", async (t) => {
+  const h = await createTestHarness(t, { bootIdentity: "boot-pr77-r1-stale-owner" });
+  const blockerFile = path.join(h.sessionsDir, "pr77-blocker.jsonl");
+  const fileClose = path.join(h.sessionsDir, "pr77-close.jsonl");
+  const fileRemoved = path.join(h.sessionsDir, "pr77-removed.jsonl");
+  const fileGen = path.join(h.sessionsDir, "pr77-gen.jsonl");
+  const fileIdent = path.join(h.sessionsDir, "pr77-ident.jsonl");
+  const fileIdentOther = path.join(h.sessionsDir, "pr77-ident-other.jsonl");
+  const fileSwitch = path.join(h.sessionsDir, "pr77-switch.jsonl");
+  const fileAct = path.join(h.sessionsDir, "pr77-act.jsonl");
+
+  await Promise.all([
+    writeFile(blockerFile, makeSessionContent({ id: "sess-blocker", cwd: h.projectDir })),
+    writeFile(fileClose, makeSessionContent({ id: "sess-close", cwd: h.projectDir })),
+    writeFile(fileRemoved, makeSessionContent({ id: "sess-removed", cwd: h.projectDir })),
+    writeFile(fileGen, makeSessionContent({ id: "sess-gen", cwd: h.projectDir })),
+    writeFile(fileIdent, makeSessionContent({ id: "sess-ident", cwd: h.projectDir })),
+    writeFile(fileIdentOther, makeSessionContent({ id: "sess-ident-other", cwd: h.projectDir })),
+    writeFile(fileSwitch, makeSessionContent({ id: "sess-switch", cwd: h.projectDir })),
+    writeFile(fileAct, makeSessionContent({ id: "sess-act-change", cwd: h.projectDir })),
+  ]);
+
+  const blockerTarget = { kind: "saved", path: blockerFile, sessionId: "sess-blocker" };
+  const ctx = h.identity.publicContext();
+
+  const origValidate = h.sessionHistory.validateTarget;
+  let blockerGate = null;
+  h.sessionHistory.validateTarget = async (arg) => {
+    if (blockerGate && arg.sessionId === "sess-blocker") {
+      const gate = blockerGate;
+      blockerGate = null;
+      await gate.wait();
+    }
+    return origValidate(arg);
+  };
+
+  let onWakeStoreCall = null;
+  const origWake = h.store.wakeConversationIfStale;
+  h.store.wakeConversationIfStale = (...args) => {
+    const cb = onWakeStoreCall;
+    onWakeStoreCall = null;
+    cb?.();
+    return origWake(...args);
+  };
+
+  async function setupSettledSavedTab(id, file, sessionId) {
+    const tab = h.addTab({
+      id,
+      sessionFile: file,
+      sessionId,
+      identityOptions: { verifiedSaved: { path: file, sessionId } },
+    });
+    await h.identity.recordResumeTab(tab);
+    assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === sessionId).place, "settled");
+    return tab;
+  }
+
+  let blockerActionToggle = true;
+  async function runWhileBlockerHeld(tab, mutateWhileQueued) {
+    const curCtx = h.identity.publicContext();
+    const blockerRev = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-blocker")?.revision ?? 0;
+    const action = blockerActionToggle ? "pin" : "unpin";
+    blockerActionToggle = !blockerActionToggle;
+
+    blockerGate = createTestGate();
+    const gate = blockerGate;
+    const blockerPromise = h.httpPut({
+      boot: curCtx.boot,
+      catalogId: curCtx.catalogId,
+      workspaceId: curCtx.workspaceId,
+      activationGeneration: curCtx.activationGeneration,
+      actions: [{ action, target: blockerTarget, expectedRevision: blockerRev }],
+    });
+    await gate.reached;
+
+    tab.working = true;
+    const wakeQueued = new Promise((resolve) => { onWakeStoreCall = resolve; });
+    const wakePromise = h.identity.noteTabActivityEvent(tab, { reason: "work_start" });
+    await wakeQueued;
+
+    // Mutate live owner state while wake is queued behind the held store write,
+    // keeping tab.working === true so only owner verification can reject it.
+    await mutateWhileQueued();
+
+    const eventsBeforeRelease = h.events.length;
+    gate.release();
+
+    const blockerRes = await blockerPromise;
+    const wakeRes = await wakePromise;
+    return { blockerRes, wakeRes, eventsAdded: h.events.length - eventsBeforeRelease };
+  }
+
+  // 1. Tab begins closing while wake is queued -> must NOT wake settled record.
+  const tabClose = await setupSettledSavedTab("tab-stale-close", fileClose, "sess-close");
+  const closeOut = await runWhileBlockerHeld(tabClose, () => {
+    tabClose.closing = true;
+  });
+  assert.equal(closeOut.blockerRes.statusCode, 200);
+  assert.equal(closeOut.wakeRes.woken, false);
+  assert.equal(closeOut.wakeRes.reason, "closed");
+  assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === "sess-close").place, "settled");
+  assert.equal(closeOut.eventsAdded, 1, "only blocker edit should broadcast");
+
+  // 2. Tab removed / ID reused by a different tab object while wake is queued -> must NOT wake.
+  const tabRemoved = await setupSettledSavedTab("tab-stale-removed", fileRemoved, "sess-removed");
+  const removedOut = await runWhileBlockerHeld(tabRemoved, () => {
+    h.tabs.set(tabRemoved.id, { id: tabRemoved.id, closing: false });
+  });
+  assert.equal(removedOut.blockerRes.statusCode, 200);
+  assert.equal(removedOut.wakeRes.woken, false);
+  assert.equal(removedOut.wakeRes.reason, "closed");
+  assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === "sess-removed").place, "settled");
+  assert.equal(removedOut.eventsAdded, 1);
+
+  // 3. In-place replacement begins while wake is queued -> must NOT wake predecessor.
+  const tabGen = await setupSettledSavedTab("tab-stale-gen", fileGen, "sess-gen");
+  const genOut = await runWhileBlockerHeld(tabGen, () => {
+    h.identity.beginInPlaceReplacement(tabGen);
+  });
+  assert.equal(genOut.blockerRes.statusCode, 200);
+  assert.equal(genOut.wakeRes.woken, false);
+  assert.equal(genOut.wakeRes.reason, "replacement_in_flight");
+  assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === "sess-gen").place, "settled");
+  assert.equal(genOut.eventsAdded, 1);
+
+  // 4. Live tab identity re-bound to a different conversation while wake is queued -> must NOT wake old target.
+  const tabIdent = await setupSettledSavedTab("tab-stale-ident", fileIdent, "sess-ident");
+  const identOut = await runWhileBlockerHeld(tabIdent, () => {
+    h.identity.initTabIdentity(tabIdent, {
+      verifiedSaved: { path: fileIdentOther, sessionId: "sess-ident-other" },
+    });
+  });
+  assert.equal(identOut.blockerRes.statusCode, 200);
+  assert.equal(identOut.wakeRes.woken, false);
+  assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === "sess-ident").place, "settled");
+  assert.equal(identOut.eventsAdded, 1);
+
+  // 4b. Same-state live identity transition (transient -> saved) while transient wake is queued -> stale_identity.
+  const tabPromote = h.addTab({ id: "tab-stale-promote" });
+  await h.identity.recordNewLiveTab(tabPromote);
+  const transientPromoteTarget = h.identity.targetForTab(tabPromote);
+  const revPromote0 = h.store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === transientPromoteTarget.token).revision;
+  const settlePromote = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "settle", target: transientPromoteTarget, expectedRevision: revPromote0 }],
+  });
+  assert.equal(settlePromote.statusCode, 200);
+  let resumeInFlight = null;
+  const promoteOut = await runWhileBlockerHeld(tabPromote, () => {
+    resumeInFlight = h.identity.recordResumeTab(tabPromote, {
+      verifiedSaved: { path: fileIdentOther, sessionId: "sess-ident-other" },
+    });
+  });
+  await resumeInFlight;
+  assert.equal(promoteOut.blockerRes.statusCode, 200);
+  assert.equal(promoteOut.wakeRes.woken, false);
+  assert.equal(promoteOut.wakeRes.reason, "stale_identity");
+  assert.equal(
+    h.store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === transientPromoteTarget.token).place,
+    "settled",
+  );
+
+  // 5. Workspace switch starts while wake is queued -> must NOT wake.
+  const tabSwitch = await setupSettledSavedTab("tab-stale-switch", fileSwitch, "sess-switch");
+  const switchOut = await runWhileBlockerHeld(tabSwitch, () => {
+    h.setWorkspaceSwitching(true);
+  });
+  h.setWorkspaceSwitching(false);
+  assert.equal(switchOut.wakeRes.woken, false);
+  assert.equal(switchOut.wakeRes.reason, "workspace_switch");
+  assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === "sess-switch").place, "settled");
+  assert.equal(switchOut.eventsAdded, 0, "blocker itself conflicts during workspace switch and wake must not broadcast");
+
+  // 6. Queued wake behind commitWorkspaceSwitch AND post-switch stale-activation wake must NOT wake new activation.
+  const tabAct = await setupSettledSavedTab("tab-stale-act", fileAct, "sess-act-change");
+  const revAct0 = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-act-change").revision;
+  const pinAct = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target: h.identity.targetForTab(tabAct), expectedRevision: revAct0 }],
+  });
+  assert.equal(pinAct.statusCode, 200);
+  assert.equal(pinAct.payload.data.results[0].record.place, "settled");
+
+  const savedWs = await h.store.saveNamedWorkspace({
+    name: "Next",
+    hasLocalDraftsHint: true,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+  });
+  assert.equal(savedWs.ok, true);
+  const switchStage = await h.store.stageWorkspaceSwitch({
+    targetKind: "named",
+    targetId: savedWs.workspace.id,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+  });
+  assert.equal(switchStage.ok, true);
+
+  tabAct.working = true;
+  const eventsBeforeCommitSwitch = h.events.length;
+  const commitPromise = h.identity.withStoreWrite(() => h.store.commitWorkspaceSwitch(switchStage.switchId));
+  const queuedBehindSwitchWake = h.identity.noteTabActivityEvent(tabAct, { reason: "work_start" });
+  const [switchCommit, behindSwitchWakeRes] = await Promise.all([commitPromise, queuedBehindSwitchWake]);
+  assert.equal(switchCommit.ok, true);
+  assert.notEqual(h.identity.getCurrentActivation().activationGeneration, ctx.activationGeneration);
+  assert.equal(behindSwitchWakeRes.woken, false, "wake queued behind commitWorkspaceSwitch must not wake new workspace");
+  assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === "sess-act-change").place, "settled");
+  assert.equal(h.events.length, eventsBeforeCommitSwitch);
+
+  const staleActWake = await h.identity.noteTabActivityEvent(tabAct, { reason: "work_start" });
+  assert.equal(staleActWake.woken, false);
+  assert.equal(staleActWake.reason, "stale_activation");
+  assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === "sess-act-change").place, "settled");
+  assert.equal(h.events.length, eventsBeforeCommitSwitch);
+});

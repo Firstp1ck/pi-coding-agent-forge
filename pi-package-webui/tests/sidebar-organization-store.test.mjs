@@ -1177,3 +1177,131 @@ test("R1-2: recordCloseSettlement guards retries with expected revisions inside 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("wakeConversationIfStale supports under-lock verifyLiveTarget resampling and owner checks without spurious disk writes", async () => {
+  const { root, agentDir, sessionRoot } = await makeFixture("wake-verify-live-");
+  try {
+    const store = createSidebarOrganizationStore({ agentDir, sessionRoot, bootIdentity: "boot-wake-live" });
+    await store.open();
+    const st = store.getStatus();
+    const s1 = saved(sessionRoot, "wake-live.jsonl", "sid-wake-live");
+
+    await store.recordNewLiveConversation({ target: s1 });
+    const rev1 = store.getSnapshot().records.find((r) => r.sessionId === "sid-wake-live").revision;
+
+    let releaseVerify;
+    let verifyReached;
+    const verifyReachedPromise = new Promise((resolve) => { verifyReached = resolve; });
+    const verifyHoldPromise = new Promise((resolve) => { releaseVerify = resolve; });
+
+    let liveState = {
+      alive: true,
+      working: false,
+      pendingInput: false,
+      completionSerial: 1,
+      activityAt: 1000,
+    };
+
+    // Hold Settle inside async verifyTarget while a wake queues behind it with stale working=true.
+    const settlePromise = store.applyActions({
+      boot: "boot-wake-live",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "settle", target: s1, expectedRevision: rev1 }],
+      verifyTarget: async () => {
+        verifyReached();
+        await verifyHoldPromise;
+        return { ok: true };
+      },
+      verifyLiveTarget: () => ({
+        ok: true,
+        activity: {
+          working: liveState.working,
+          pendingInput: liveState.pendingInput,
+          completionSerial: liveState.completionSerial,
+          activityAt: liveState.activityAt,
+        },
+      }),
+    });
+    await verifyReachedPromise;
+
+    liveState.working = true;
+    const queuedWakePromise = store.wakeConversationIfStale({
+      target: s1,
+      activity: { working: true, pendingInput: false, completionSerial: 1, activityAt: 1500 },
+      verifyLiveTarget: () => {
+        if (!liveState.alive) return { ok: false, reason: "closed" };
+        return {
+          ok: true,
+          activity: {
+            working: liveState.working,
+            pendingInput: liveState.pendingInput,
+            completionSerial: liveState.completionSerial,
+            activityAt: liveState.activityAt,
+          },
+        };
+      },
+    });
+
+    // Turn finishes before Settle releases validation.
+    liveState.working = false;
+    liveState.completionSerial = 2;
+    liveState.activityAt = 2000;
+    releaseVerify();
+
+    const settleRes = await settlePromise;
+    const wakeRes = await queuedWakePromise;
+    assert.equal(settleRes.statusCode, 200);
+    assert.equal(settleRes.results[0].record.place, "settled");
+    assert.equal(settleRes.results[0].record.mark.serial, 2);
+    assert.equal(wakeRes.ok, true);
+    assert.equal(wakeRes.woken, false, "under-lock resampled idle activity must not undo newer Settle");
+
+    const settledRev = store.getStatus().revision;
+    const diskAfterSettle = await readFile(store.getStatus().storageFile, "utf8");
+    assert.equal(store.getSnapshot().records.find((r) => r.sessionId === "sid-wake-live").place, "settled");
+
+    // Stale owner rejection under lock must not wake or touch disk even when working=true.
+    liveState.alive = false;
+    liveState.working = true;
+    const closedWake = await store.wakeConversationIfStale({
+      target: s1,
+      verifyLiveTarget: () => ({ ok: false, reason: "closed" }),
+    });
+    assert.equal(closedWake.ok, true);
+    assert.equal(closedWake.woken, false);
+    assert.equal(closedWake.reason, "closed");
+    assert.equal(store.getStatus().revision, settledRev);
+    assert.equal(await readFile(store.getStatus().storageFile, "utf8"), diskAfterSettle);
+
+    // Positive control: live owner with newer completion serial wakes cleanly.
+    liveState.alive = true;
+    liveState.working = false;
+    liveState.completionSerial = 3;
+    liveState.activityAt = 3000;
+    const newerWake = await store.wakeConversationIfStale({
+      target: s1,
+      verifyLiveTarget: () => ({
+        ok: true,
+        activity: {
+          working: liveState.working,
+          pendingInput: liveState.pendingInput,
+          completionSerial: liveState.completionSerial,
+          activityAt: liveState.activityAt,
+        },
+      }),
+    });
+    assert.equal(newerWake.ok, true);
+    assert.equal(newerWake.woken, true);
+    assert.equal(newerWake.record.place, "top");
+
+    // Non-function verifyLiveTarget is rejected with 400 INVALID_ARGUMENT.
+    await assert.rejects(
+      store.wakeConversationIfStale({ target: s1, verifyLiveTarget: "not-a-fn" }),
+      (err) => err?.statusCode === 400 && err?.code === "INVALID_ARGUMENT",
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
