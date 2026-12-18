@@ -109,12 +109,16 @@ On Windows, enter `C:/` or `D:/project` in the folder picker. From a drive root,
 To open a project directly, run `/webui-start --cwd ~/src/my-project` in Pi or `pi-webui --cwd ~/src/my-project` in your shell.
 
 - The top of the compact sidebar lists threads that need you, finished threads, blank terminals and drafts. **Working** and **Settled** stay at the bottom. Open **Attention** to review pending decisions.
-- Right-click a thread, long-press it on a touch screen, or press `Shift+F10` to see its actions: **Pin**, **Rename…**, **Settle**, **Close terminal**, **Delete session…** and more.
+- Right-click a thread, long-press it on a touch screen, or press `Shift+F10` to see its actions: **Pin**, **Rename…**, **Settle**, **Unsettle**, **Close terminal**, **Delete session…** and more.
+- With persistent Pi sessions, the Web UI server saves the active workspace's pins, pin order, and settled placement and shares them with authorized remote clients, including phones. Pin a thread on desktop and it appears pinned on your phone; settle it from your phone and desktop moves it to **Settled** with the pin cleared. Both devices remember the result after a Web UI restart.
+- Choose **Unsettle** on a closed **Saved** thread to move it back to the top list without starting Pi. Select its title when you want to reopen it in its original folder.
 - Choose **New thread** and pick a folder. If you type a message and switch away before sending it, this browser saves the text and folder as a **Draft**. **Discard draft…** removes it.
+- Choose **New session** or type `/new` in a Pi thread to open a fresh conversation in a separate thread for the same project folder, or a fresh folder for **No Project**. Your current thread stays open and unchanged. With OMP, **New session** and `/new` still switch the active thread in place.
+- Use **Save workspace** to capture the active workspace's open threads, saved unsettled rows, pins, and layout by name. When you switch through **Load workspace**, Web UI saves unsaved outgoing changes to **Automatic draft** first, tells you where to find it, and leaves shared **Settled** history untouched. Load **Automatic draft** to get those threads and choices back.
 - **Close terminal** stops Pi but keeps the conversation. It moves to **Settled** with a **Saved** label. Select it to reopen it in its original folder.
 - **Delete session…** removes the saved conversation, even while it is working. Check the dialog first: it names the thread and folder and says what will be stopped.
 - In **Rename…**, type a title or choose **Suggest with AI**. Nothing is sent until you choose it, and only **Save** changes the title.
-- Pins, settled threads and section choices stay in this browser after a reload or a Web UI restart. See [Session sidebar organization](TECHNICAL.md#session-sidebar-organization).
+- Unsent composer text, standalone drafts, draft titles, draft pins, section collapse state, scroll position, and your active thread stay in this browser and are never synced to other devices. See [Session sidebar organization](TECHNICAL.md#session-sidebar-organization) and [Saved workspaces](TECHNICAL.md#saved-workspaces).
 - Use **Stop** to end managed sessions. A [Web UI restart](TECHNICAL.md#session-continuity) normally keeps them running.
 
 ### Tools and settings
@@ -181,7 +185,9 @@ Open **Overview → Changes** and pick a file. If you staged only part of it, co
 
 **Delete session…** moves the conversation file to the system trash when one is available. Without a trash, the file is deleted permanently, so treat every delete as permanent. Files in the project folder are not touched.
 
-For another device on a trusted network, use [Remote Web UI](TECHNICAL.md#remote-access) and enable PIN protection. Everyone with access shares the agent’s permissions. Close network access when you finish. For a reverse proxy, check [allowed host names](TECHNICAL.md#allowed-host-names).
+Shared sidebar sync and saved workspaces store thread titles, folder paths, pins, and placement on the server for authorized clients. Unsent drafts, draft titles, draft pins, and composer text stay local to each browser and are never sent to shared sidebar storage or other devices.
+
+For another device on a trusted network, use [Remote Web UI](TECHNICAL.md#remote-access) and enable PIN protection. Everyone with access shares the agent's permissions and can edit shared sidebar state or switch workspaces. Close network access when you finish. For a reverse proxy, check [allowed host names](TECHNICAL.md#allowed-host-names).
 
 ## Updates
 
