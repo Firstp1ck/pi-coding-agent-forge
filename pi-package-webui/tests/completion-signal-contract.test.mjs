@@ -29,6 +29,27 @@ vm.runInContext(`
   // only needs to prove assistant message ends request it.
   const savedSessionProbes = [];
   function noteTabSessionMaybeSaved(tab) { savedSessionProbes.push(tab); }
+  // Sidebar activity wake notifications serialize against the store lock and
+  // return a promise; capture each invocation with the tab's updated activity
+  // snapshot so transitions verify both emitted reasons and rejection safety.
+  const activityEvents = [];
+  let nextActivityEventError = null;
+  const sidebarOrganization = {
+    noteTabActivityEvent(tab, { reason = "activity", touchActivityAt = true } = {}) {
+      activityEvents.push({
+        tab,
+        reason,
+        touchActivityAt,
+        activity: tabActivitySnapshot(tab),
+      });
+      if (nextActivityEventError) {
+        const error = nextActivityEventError;
+        nextActivityEventError = null;
+        return Promise.reject(error);
+      }
+      return Promise.resolve({ ok: true, woken: false, skipped: true, reason });
+    },
+  };
 
   ${functionSource(server, "createTabActivity")}
   ${functionSource(server, "tabActivitySnapshot")}
@@ -48,10 +69,25 @@ vm.runInContext(`
     start(tab, timestamp) { markTabWorking(tab, timestamp, { runStarted: true }); return tabActivitySnapshot(tab); },
     reconcile(tab, state, timestamp) { return reconcileTabActivityFromState(tab, state, timestamp); },
     savedSessionProbes,
+    activityEventsFor(tab) { return activityEvents.filter((entry) => entry.tab === tab); },
+    failNextActivityEvent(error) { nextActivityEventError = error; },
   };
 `, context);
 
 const contract = context.activityContract;
+const activityEventsFor = (targetTab) => Array.from(
+  contract.activityEventsFor(targetTab),
+  ({ reason, touchActivityAt, activity }) => ({
+    reason,
+    touchActivityAt,
+    status: activity.status,
+    isWorking: activity.isWorking,
+    runStarted: activity.runStarted,
+    completionSerial: activity.completionSerial,
+  }),
+);
+const activityReasonsFor = (targetTab) => activityEventsFor(targetTab).map((entry) => entry.reason);
+
 const tab = contract.createTab();
 assert.equal(tab.activity.completionSerial, 0);
 assert.equal(tab.activity.runStarted, false);
@@ -60,46 +96,100 @@ contract.event(tab, { type: "agent_start" });
 assert.equal(tab.activity.isWorking, true);
 assert.equal(tab.activity.runStarted, true);
 assert.equal(tab.lastState.isStreaming, true);
+assert.deepEqual(
+  activityEventsFor(tab),
+  [{ reason: "work_start", touchActivityAt: true, status: "working", isWorking: true, runStarted: true, completionSerial: 0 }],
+  "agent_start must notify sidebar activity with work_start after updating tab activity",
+);
 
 contract.event(tab, { type: "agent_end" });
 assert.equal(tab.activity.isWorking, true, "agent_end is only a low-level run boundary");
 assert.equal(tab.activity.completionSerial, 0, "agent_end must not create a completion");
 assert.equal(tab.lastState.isStreaming, true, "agent_end must not expose an idle window before continuation");
+assert.deepEqual(activityReasonsFor(tab), ["work_start"], "agent_end must not emit a completion activity event");
 
 contract.event(tab, { type: "agent_settled" });
 assert.equal(tab.activity.isWorking, false);
 assert.equal(tab.activity.status, "done");
 assert.equal(tab.activity.completionSerial, 1, "settlement should create exactly one completion");
 assert.equal(tab.lastState.isStreaming, false);
+assert.deepEqual(
+  activityEventsFor(tab),
+  [
+    { reason: "work_start", touchActivityAt: true, status: "working", isWorking: true, runStarted: true, completionSerial: 0 },
+    { reason: "turn_done", touchActivityAt: true, status: "done", isWorking: false, runStarted: false, completionSerial: 1 },
+  ],
+  "successful settlement must notify sidebar activity with turn_done after updating completion state",
+);
 
 contract.event(tab, { type: "agent_settled" });
 assert.equal(tab.activity.status, "done", "duplicate settlement should preserve the completed state");
 assert.equal(tab.activity.completionSerial, 1, "duplicate settlement must be idempotent");
+assert.deepEqual(
+  activityReasonsFor(tab),
+  ["work_start", "turn_done"],
+  "duplicate settlement must not emit a second turn_done activity event",
+);
 
 const handledPromptTab = contract.createTab();
 contract.submit(handledPromptTab, "2020-01-01T00:00:00.000Z");
 contract.reconcile(handledPromptTab, { isStreaming: false, isCompacting: false, pendingMessageCount: 0 }, "2020-01-01T00:00:02.000Z");
 assert.equal(handledPromptTab.activity.status, "idle", "a handled prompt without agent_start should return to idle");
 assert.equal(handledPromptTab.activity.completionSerial, 0, "a handled prompt must not look completed");
+assert.deepEqual(
+  activityReasonsFor(handledPromptTab),
+  ["work_start"],
+  "returning an unstarted prompt to idle must not emit a completion activity event",
+);
 
 const missedSettlementTab = contract.createTab();
 contract.start(missedSettlementTab, "2020-01-01T00:00:00.000Z");
 contract.reconcile(missedSettlementTab, { isStreaming: false, isCompacting: false, pendingMessageCount: 0 }, "2020-01-01T00:00:02.000Z");
 assert.equal(missedSettlementTab.activity.completionSerial, 1, "authoritative idle may recover a missed settlement only after a real start");
+assert.deepEqual(
+  activityEventsFor(missedSettlementTab),
+  [
+    { reason: "work_start", touchActivityAt: true, status: "working", isWorking: true, runStarted: true, completionSerial: 0 },
+    { reason: "turn_done", touchActivityAt: true, status: "done", isWorking: false, runStarted: false, completionSerial: 1 },
+  ],
+  "recovering a missed settlement must emit turn_done once after work_start",
+);
 
 const compactionTab = contract.createTab();
 contract.event(compactionTab, { type: "compaction_start" });
 contract.event(compactionTab, { type: "compaction_end" });
 assert.equal(compactionTab.activity.status, "idle");
 assert.equal(compactionTab.activity.completionSerial, 0, "standalone compaction must not emit agent completion");
+assert.deepEqual(
+  activityReasonsFor(compactionTab),
+  ["work_start"],
+  "standalone compaction must not emit a completion activity event",
+);
 
 const failedTurnTab = contract.createTab();
 contract.event(failedTurnTab, { type: "agent_start" });
 contract.event(failedTurnTab, { type: "message_end", message: { role: "assistant", stopReason: "error" } });
+assert.equal(contract.savedSessionProbes.filter((probed) => probed === failedTurnTab).length, 1, "an assistant message end should check once whether the session was saved");
 contract.event(failedTurnTab, { type: "agent_settled" });
 assert.equal(failedTurnTab.activity.status, "failed", "a terminal assistant error must remain distinct from successful completion");
 assert.equal(failedTurnTab.activity.completionSerial, 1);
-assert.equal(contract.savedSessionProbes.filter((probed) => probed === failedTurnTab).length, 1, "an assistant message end should check once whether the session was saved");
+assert.equal(contract.savedSessionProbes.filter((probed) => probed === failedTurnTab).length, 2, "agent_settled should also request saved-session reconciliation on completion");
+assert.deepEqual(
+  activityEventsFor(failedTurnTab),
+  [
+    { reason: "work_start", touchActivityAt: true, status: "working", isWorking: true, runStarted: true, completionSerial: 0 },
+    { reason: "turn_failed", touchActivityAt: true, status: "failed", isWorking: false, runStarted: false, completionSerial: 1 },
+  ],
+  "a terminal assistant error must notify sidebar activity with turn_failed",
+);
+contract.event(failedTurnTab, { type: "agent_settled" });
+assert.equal(failedTurnTab.activity.status, "failed", "duplicate settlement after a failed turn must preserve the failed state");
+assert.equal(failedTurnTab.activity.completionSerial, 1, "duplicate settlement after a failed turn must be idempotent");
+assert.deepEqual(
+  activityReasonsFor(failedTurnTab),
+  ["work_start", "turn_failed"],
+  "duplicate settlement after a failed turn must not emit a second turn_failed activity event",
+);
 
 const savedProbeTab = contract.createTab();
 contract.event(savedProbeTab, { type: "message_end", message: { role: "user" } });
@@ -112,6 +202,35 @@ contract.event(failedProcessTab, { type: "agent_start" });
 contract.event(failedProcessTab, { type: "pi_process_error" });
 assert.equal(failedProcessTab.activity.status, "failed");
 assert.equal(failedProcessTab.activity.completionSerial, 1, "a failed process must create one failed completion, not a successful one");
+assert.deepEqual(
+  activityEventsFor(failedProcessTab),
+  [
+    { reason: "work_start", touchActivityAt: true, status: "working", isWorking: true, runStarted: true, completionSerial: 0 },
+    { reason: "turn_failed", touchActivityAt: true, status: "failed", isWorking: false, runStarted: false, completionSerial: 1 },
+  ],
+  "a failed process must notify sidebar activity with turn_failed",
+);
+
+const rejectedActivityTab = contract.createTab();
+contract.failNextActivityEvent(new Error("sidebar store busy on work_start"));
+contract.event(rejectedActivityTab, { type: "agent_start" });
+assert.equal(rejectedActivityTab.activity.status, "working");
+contract.failNextActivityEvent(new Error("sidebar store busy on turn_done"));
+contract.event(rejectedActivityTab, { type: "agent_settled" });
+assert.equal(rejectedActivityTab.activity.status, "done");
+assert.equal(rejectedActivityTab.activity.completionSerial, 1);
+contract.event(rejectedActivityTab, { type: "agent_start" });
+contract.event(rejectedActivityTab, { type: "message_end", message: { role: "assistant", stopReason: "error" } });
+contract.failNextActivityEvent(new Error("sidebar store busy on turn_failed"));
+contract.event(rejectedActivityTab, { type: "agent_settled" });
+assert.equal(rejectedActivityTab.activity.status, "failed");
+assert.equal(rejectedActivityTab.activity.completionSerial, 2);
+await new Promise((resolve) => setImmediate(resolve));
+assert.deepEqual(
+  activityReasonsFor(rejectedActivityTab),
+  ["work_start", "turn_done", "work_start", "turn_failed"],
+  "rejected noteTabActivityEvent promises must be caught without disrupting activity transitions",
+);
 
 assert.match(app, /case "agent_settled":[\s\S]*?notifyAgentDone\(/, "the browser should notify only from settlement");
 assert.doesNotMatch(functionSource(app, "handleInactiveTabEvent"), /event\.type === "agent_end"[\s\S]*?notifyAgentDone/, "background low-level run ends must not notify");

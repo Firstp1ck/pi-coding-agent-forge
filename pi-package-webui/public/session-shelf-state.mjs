@@ -30,22 +30,22 @@ function normalizeRecord(value) {
   }
 }
 
-function readState(storage) {
+export function readSessionShelfRecord(storage) {
   const fallback = { settled: new Map(), expanded: { inbox: true, working: true, settled: false } };
   let raw;
   try {
     raw = storage.getItem(SESSION_SHELF_STORAGE_KEY);
   } catch {
-    return { ...fallback, blockedReason: "unavailable" };
+    return { ...fallback, present: false, blockedReason: "unavailable" };
   }
-  if (raw === null) return { ...fallback, blockedReason: null };
+  if (raw === null) return { ...fallback, present: false, blockedReason: null };
   if (typeof raw !== "string" || raw.length > MAX_STORAGE_LENGTH) {
-    return { ...fallback, blockedReason: "invalid-storage" };
+    return { ...fallback, present: true, blockedReason: "invalid-storage" };
   }
   try {
     const value = JSON.parse(raw);
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid");
-    if (Number.isSafeInteger(value.v) && value.v > 1) return { ...fallback, blockedReason: "future-storage" };
+    if (Number.isSafeInteger(value.v) && value.v > 1) return { ...fallback, present: true, blockedReason: "future-storage" };
     if (value.v !== 1 || !Array.isArray(value.settled) || value.settled.length > MAX_SETTLED
       || !value.expanded || typeof value.expanded !== "object" || Array.isArray(value.expanded)
       || !SECTIONS.every((section) => typeof value.expanded[section] === "boolean")) throw new Error("invalid");
@@ -59,16 +59,17 @@ function readState(storage) {
       settled,
       initialBoot: validString(value.initialBoot, MAX_ID_LENGTH) ? value.initialBoot : undefined,
       expanded: Object.fromEntries(SECTIONS.map((section) => [section, value.expanded[section]])),
+      present: true,
       blockedReason: null,
     };
   } catch {
-    return { ...fallback, blockedReason: "invalid-storage" };
+    return { ...fallback, present: true, blockedReason: "invalid-storage" };
   }
 }
 
 /** Browser-local organization only. Caller owns record identity and activity precedence. */
 export function createSessionShelfState({ storage } = {}) {
-  const state = readState(storage);
+  const state = readSessionShelfRecord(storage);
   const { settled, expanded, blockedReason } = state;
   let persistence = { ok: blockedReason === null, reason: blockedReason };
 

@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { test } from './session-fixture.mjs';
+import { routeMatchedScopedModels } from './scoped-models-fixture.mjs';
 
 test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1440, height: 1200 }, actionTimeout: 5000 });
 
@@ -43,6 +44,7 @@ test('drafts and sessions share folder, branches and worktrees, changes, model a
   await page.route('**/api/models?*', route => route.fulfill({ json: { ok: true, data: {
     models: [model, claude], defaultProvider: model.provider, defaultModel: model.id, enabledModels: [model.id, claude.id], defaultThinkingLevel: 'high',
   } } }));
+  await routeMatchedScopedModels(page, [model, claude]);
   await page.goto(ownership.baseURL);
   await expect(page.locator('#chat')).toContainText('fake answer');
   const card = page.locator('.conversation-overview');

@@ -133,6 +133,12 @@ for (const node of panel.querySelectorAll('[data-composer-action-id]')) {
 closeOptionsSubmenus();
 syncOptionsSubmenuAvailability();
 setMore(false);
+// Mirror post-hydration composer ownership since this isolated fixture never boots app.js.
+for (const id of ['promptInput', 'attachButton', 'attachmentInput', 'sendButton']) {
+  const control = byId(id);
+  if (control) control.disabled = false;
+}
+byId('composer').dataset.startupOwnership = 'ready';
 byId('promptInput').value = 'Keep my unsent draft';
 window.ready = true;
 </script></body></html>`;

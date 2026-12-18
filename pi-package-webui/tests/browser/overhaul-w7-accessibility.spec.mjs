@@ -7,12 +7,19 @@ test.setTimeout(60_000);
 
 const destinations = page => page.getByRole('navigation', { name: 'Workspace destinations' });
 const destination = (page, name) => destinations(page).getByRole('button', { name, exact: true });
+const settingsGear = page => page.locator('#focusedWorkspace .terminal-sidebar-actions').getByRole('button', { name: 'Settings', exact: true });
+const workspaceOverviewToggle = page => page.locator('#focusedWorkspace #workspaceDashboardToggleButton');
+const overviewToggle = page => page.locator('#focusedWorkspace').getByRole('button', { name: 'Overview', exact: true });
+const inspectorToggle = page => page.locator('#focusedWorkspace').getByRole('button', { name: 'Inspector', exact: true });
+const inspectorTabs = page => page.getByRole('tablist', { name: 'Inspector destinations', exact: true }).getByRole('tab');
+const inspectorTab = (page, name) => page.getByRole('tablist', { name: 'Inspector destinations', exact: true }).getByRole('tab', { name, exact: true });
 
 async function open(page, ownership) {
   await page.addInitScript(() => {
     const key = 'pi-webui-shell-preferences-v1';
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ v: 1, desktopLayout: 'focused' }));
   });
+  await page.route('**/api/update-status*', route => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
   await page.goto(`${ownership.baseURL}/?tab=${ownership.tabs[0].id}`);
   await expect(page.locator('#focusedWorkspace')).toBeVisible();
   await expect(page.locator('#chat')).toContainText('fake answer');
@@ -60,12 +67,46 @@ test.afterEach(async ({ page }, info) => {
 
 test('changed desktop destinations and all Settings categories have zero selected WCAG violations', async ({ page, ownership }, info) => {
   await open(page, ownership);
-  for (const name of ['Conversation', 'Home', 'Project', 'Activity', 'Settings']) {
-    await destination(page, name).click();
-    await expect(destination(page, name)).toHaveAttribute('aria-current', 'page');
-    await audit(page, '#focusedWorkspace', info, name);
-  }
+  await expect(destination(page, 'New No Project conversation')).toBeVisible();
+
+  await destination(page, 'Conversation').click();
+  await expect(destination(page, 'Conversation')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-destination', 'conversation');
+  await audit(page, '#focusedWorkspace', info, 'Conversation');
+
+  await overviewToggle(page).click();
+  await expect(overviewToggle(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#focusedWorkspaceOverview')).toBeVisible();
+  await audit(page, '#focusedWorkspace', info, 'Overview');
+  await overviewToggle(page).click();
+  await expect(overviewToggle(page)).toHaveAttribute('aria-expanded', 'false');
+
+  await workspaceOverviewToggle(page).click();
+  await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-destination', 'home');
+  await expect(workspaceOverviewToggle(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#workspaceDashboard')).toBeVisible();
+  await audit(page, '#focusedWorkspace', info, 'Home');
+
+  await inspectorToggle(page).click();
+  await expect(inspectorToggle(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-destination', 'project');
+  await expect(inspectorTab(page, 'Project')).toHaveAttribute('aria-selected', 'true');
+  await expect(inspectorTab(page, 'Project')).toHaveAttribute('aria-current', 'page');
+  await audit(page, '#focusedWorkspace', info, 'Project');
+
+  await inspectorTab(page, 'Activity').click();
+  await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-destination', 'activity');
+  await expect(inspectorTab(page, 'Activity')).toHaveAttribute('aria-selected', 'true');
+  await expect(inspectorTab(page, 'Activity')).toHaveAttribute('aria-current', 'page');
+  await audit(page, '#focusedWorkspace', info, 'Activity');
+
+  await settingsGear(page).click();
+  await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-destination', 'settings');
+  await expect(settingsGear(page)).toHaveAttribute('aria-current', 'page');
+  await audit(page, '#focusedWorkspace', info, 'Settings');
+
   const categories = page.getByRole('navigation', { name: 'Settings categories' }).getByRole('button');
+  expect(await categories.count()).toBeGreaterThan(0);
   for (let index = 0; index < await categories.count(); index += 1) {
     const category = categories.nth(index);
     const label = await category.innerText();
@@ -80,8 +121,10 @@ test('Settings keyboard entry arrows Home End search Escape and conversation ret
   const prompt = page.locator('#promptInput');
   await prompt.fill('Keep this selected draft');
   await prompt.evaluate(node => node.setSelectionRange(5, 9, 'backward'));
-  await enterByTab(page, destination(page, 'Settings'));
+  await enterByTab(page, settingsGear(page));
   await page.keyboard.press('Enter');
+  await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-destination', 'settings');
+  await expect(settingsGear(page)).toHaveAttribute('aria-current', 'page');
   const categories = page.getByRole('navigation', { name: 'Settings categories' }).getByRole('button');
   await enterByTab(page, categories.first());
   for (const [key, index] of [['End', -1], ['Home', 0], ['ArrowDown', 1], ['ArrowUp', 0], ['ArrowRight', 1], ['ArrowLeft', 0]]) {
@@ -106,16 +149,44 @@ test('Settings keyboard entry arrows Home End search Escape and conversation ret
 
 test('Project inspector tabs support arrows Home End and selected panel names', async ({ page, ownership }, info) => {
   await open(page, ownership);
-  await enterByTab(page, destination(page, 'Project'));
+  await enterByTab(page, inspectorToggle(page));
   await page.keyboard.press('Enter');
-  const tabs = page.getByRole('tablist', { name: 'Inspector topics' }).getByRole('tab');
+  await expect(inspectorToggle(page)).toHaveAttribute('aria-expanded', 'true');
+  const tabs = inspectorTabs(page);
+  await expect(tabs).toHaveCount(2);
   await enterByTab(page, tabs.first());
   for (const [key, index] of [['End', -1], ['Home', 0], ['ArrowRight', 1], ['ArrowLeft', 0]]) {
     await page.keyboard.press(key);
     await expect(tabs.nth(index)).toBeFocused();
   }
+  await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
-  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  await expect(inspectorTab(page, 'Activity')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel', { name: 'Activity', exact: true })).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect(inspectorTab(page, 'Project')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tabpanel', { name: 'Project', exact: true })).toBeVisible();
+  const picker = page.getByRole('combobox', { name: 'Project section', exact: true });
+  await enterByTab(page, picker);
+  const initialSection = await picker.inputValue();
+  const initialLabel = await picker.evaluate(node => node.selectedOptions[0]?.textContent?.trim() || '');
+  await expect(page.locator('#focusedWorkspaceInspectorPanel')).toHaveAccessibleName(initialLabel);
+  await page.keyboard.press('ArrowDown');
+  if (await picker.evaluate(node => node.matches(':open'))) {
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+  }
+  await expect(picker).not.toHaveValue(initialSection);
+  const nextLabel = await picker.evaluate(node => node.selectedOptions[0]?.textContent?.trim() || '');
+  await expect(page.locator('#focusedWorkspaceInspectorPanel')).toHaveAccessibleName(nextLabel);
+  await page.keyboard.press('ArrowUp');
+  if (await picker.evaluate(node => node.matches(':open'))) {
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+  }
+  await expect(picker).toHaveValue(initialSection);
+  await expect(page.locator('#focusedWorkspaceInspectorPanel')).toHaveAccessibleName(initialLabel);
   await audit(page, '#focusedWorkspace', info, 'project-keyboard');
 });
 
@@ -148,7 +219,7 @@ test('directory dialog reached from launcher is named trapped and restores its i
   await page.keyboard.press('Enter');
   const dialog = page.locator('dialog:modal');
   await expect(dialog).toHaveCount(1);
-  await expect(dialog).toHaveAccessibleName('Choose CWD for new tab');
+  await expect(dialog).toHaveAccessibleName('Choose a folder for new session');
   await audit(page, 'dialog:modal', info, 'directory');
   await containTab(page, dialog);
   await page.keyboard.press('Escape');

@@ -12,11 +12,11 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=180" />
+    <link rel="stylesheet" href="/styles.css?v=182" />
     <link rel="stylesheet" href="/shell-workspace.css?v=10" />
     <link rel="stylesheet" href="/shell-tools-launcher.css?v=3" />
     <link rel="stylesheet" href="/focused-shell-adapter.css?v=16" />
-    <link rel="stylesheet" href="/session-shelves.css?v=8" />
+    <link rel="stylesheet" href="/session-shelves.css?v=10" />
     <link rel="stylesheet" href="/focused-composer-controls.css?v=3" />
     <link rel="stylesheet" href="/shell-context-actions.css?v=2" />
     <link rel="stylesheet" href="/shell-attention-inbox.css?v=2" />
@@ -108,15 +108,15 @@
 
     <section id="serverOfflinePanel" class="server-offline-panel" aria-live="assertive" hidden>
       <div class="server-offline-card" role="status">
-        <span class="server-offline-kicker">Backend unavailable</span>
-        <h1>Pi Web UI server is offline</h1>
-        <p>Run this on the machine that hosts Pi Web UI, then retry the connection.</p>
+        <span id="serverOfflineKicker" class="server-offline-kicker">Backend unavailable</span>
+        <h1 id="serverOfflineTitle">Pi Web UI server is offline</h1>
+        <p id="serverOfflineMessage">Run this on the machine that hosts Pi Web UI, then retry the connection.</p>
         <code id="serverOfflineCommand" class="server-offline-command">pi-webui</code>
         <div class="server-offline-actions">
           <button id="copyServerCommandButton" class="primary" type="button">Copy start command</button>
           <button id="retryServerConnectionButton" type="button">Retry connection</button>
         </div>
-        <p class="server-offline-note muted">From an existing Pi terminal you can also run <code id="serverOfflineSlashCommand">/webui-start</code>.</p>
+        <p id="serverOfflineNote" class="server-offline-note muted">From an existing Pi terminal you can also run <code id="serverOfflineSlashCommand">/webui-start</code>.</p>
       </div>
     </section>
 
@@ -245,7 +245,7 @@
           <div id="terminalTabsDrawerContent" class="terminal-tabs-drawer-content" role="region" aria-label="Thread navigation">
           <div id="tabBar" class="terminal-tabs" role="group" aria-label="Pi threads">
             <div id="newTabMenu" class="terminal-new-tab-menu">
-              <button id="newTabButton" class="terminal-new-tab-button" type="button" aria-label="New thread" aria-haspopup="dialog" aria-controls="newThreadDialog"><svg class="terminal-new-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.6 3.6a2 2 0 0 1 2.8 2.8L12 14.8l-3.6.8.8-3.6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+              <button id="newTabButton" class="terminal-new-tab-button" type="button" aria-label="New thread" aria-haspopup="dialog" aria-controls="newThreadDialog" disabled><svg class="terminal-new-tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.6 3.6a2 2 0 0 1 2.8 2.8L12 14.8l-3.6.8.8-3.6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
             </div>
           </div>
           <div class="terminal-sidebar-actions" aria-label="Thread and workspace actions" data-visibility-region="workspace">
@@ -416,8 +416,8 @@
                 <span class="composer-busy-mode-menu-description">Guide the active run immediately.</span>
               </button>
             </div>
-            <div id="citationEditor" contenteditable="plaintext-only" role="textbox" aria-label="Prompt with citations" aria-multiline="true" hidden></div>
-            <textarea id="promptInput" rows="1" enterkeyhint="enter" placeholder="Ask Pi…" role="combobox" aria-autocomplete="list" aria-controls="commandSuggest" aria-expanded="false" autofocus></textarea>
+            <div id="citationEditor" contenteditable="false" role="textbox" aria-label="Prompt with citations" aria-multiline="true" aria-disabled="true" hidden></div>
+            <textarea id="promptInput" rows="1" enterkeyhint="enter" placeholder="Ask Pi…" role="combobox" aria-autocomplete="list" aria-controls="commandSuggest" aria-expanded="false" autofocus disabled></textarea>
             <button id="followUpQueueTrigger" class="follow-up-queue-trigger" type="button" aria-controls="followUpQueueOverlay" aria-expanded="false" hidden>
               <span>Queue</span><span id="followUpQueueTriggerCount" class="follow-up-queue-trigger-count">0</span>
             </button>
@@ -429,8 +429,9 @@
               title="Attach files"
               aria-label="Attach images, videos, documents, audio, or other files"
               data-tooltip="Attach files:&#10;• Click to choose images, videos, audio, PDFs, docs, text/code, or other files.&#10;• Paste images/docs from the clipboard.&#10;• Drag and drop files onto the composer."
+              disabled
             ><svg class="composer-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21.44 11.05 12.25 20.24a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.82-2.82l8.48-8.49" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <input id="attachmentInput" class="attachment-input" type="file" multiple accept="image/*,video/*,audio/*,text/*,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/json,application/xml,.md,.markdown,.csv,.ts,.tsx,.js,.jsx,.mjs,.cjs,.py,.rs,.go,.java,.c,.cpp,.h,.hpp,.sh,.bash,.zsh,.fish,.yaml,.yml,.toml,.ini,.log" />
+            <input id="attachmentInput" class="attachment-input" type="file" multiple disabled accept="image/*,video/*,audio/*,text/*,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/json,application/xml,.md,.markdown,.csv,.ts,.tsx,.js,.jsx,.mjs,.cjs,.py,.rs,.go,.java,.c,.cpp,.h,.hpp,.sh,.bash,.zsh,.fish,.yaml,.yml,.toml,.ini,.log" />
           </div>
           <section id="followUpQueueOverlay" class="follow-up-queue-overlay" aria-label="Queued follow-ups" hidden>
             <header class="follow-up-queue-overlay-header">
@@ -657,6 +658,7 @@
               title="Type your message first, then tap Steer to guide the active Pi run without sending a normal prompt. Use it for corrections or direction changes while Pi is working."
               aria-label="Steer: type your message first, then tap this button to guide the active Pi run."
               data-tooltip="Steer usage:&#10;1. Type your steering message in the textarea.&#10;2. Tap Steer to guide the active Pi run.&#10;Use for corrections or direction changes while Pi is working."
+              disabled
             >Steer</button>
             <button
               id="followUpButton"
@@ -667,6 +669,7 @@
               title="Type your message first, then tap Follow-up to send it as a follow-up instead of a normal prompt. Use it to add extra context or the next request."
               aria-label="Follow-up: type your message first, then tap this button to send it as a follow-up."
               data-tooltip="Follow-up usage:&#10;1. Type your message in the textarea.&#10;2. Tap Follow-up to send it as a follow-up.&#10;Use for extra context or the next request."
+              disabled
             >Follow-up</button>
             <div id="conversationVoiceMenu" class="composer-publish-menu composer-conversation-voice-menu" data-composer-action-id="conversation-voice" data-composer-action-span="1" hidden>
               <button id="conversationVoiceButton" class="composer-publish-button composer-conversation-voice-button" type="button" title="Switch the spoken Piper voice. Voices marked with a size are downloaded when selected; progress shows on the voice chip." aria-label="Conversation voice" aria-haspopup="menu" aria-expanded="false" aria-controls="conversationVoiceMenuPanel"><span id="conversationVoiceButtonLabel">Voice</span></button>
@@ -685,8 +688,9 @@
               aria-label="Ask the current composer text as a /btw side question"
               data-tooltip="/btw side question:&#10;Type a question, then tap /btw to ask without adding it to the main conversation."
               hidden
+              disabled
             ><svg class="composer-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5.5 6.5h10.75a2.25 2.25 0 0 1 2.25 2.25v4.5a2.25 2.25 0 0 1-2.25 2.25h-4.4L8 18.25V15.5H5.5a2.25 2.25 0 0 1-2.25-2.25v-4.5A2.25 2.25 0 0 1 5.5 6.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="m15.75 5.25 1.1-2.1 1.1 2.1 2.3 1.1-2.3 1.1-1.1 2.1-1.1-2.1-2.3-1.1 2.3-1.1Z" fill="currentColor"/><path d="M7.25 10.25h5.8M7.25 12.75h4.1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></button>
-            <button id="sendButton" type="submit" class="primary" title="Send prompt — Shift+F10 opens visibility options" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown ContextMenu Shift+F10" data-composer-action-id="send" data-composer-action-span="2">Send</button>
+            <button id="sendButton" type="submit" class="primary" title="Send prompt — Shift+F10 opens visibility options" aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown ContextMenu Shift+F10" data-composer-action-id="send" data-composer-action-span="2" disabled>Send</button>
             <div id="composerActionGridGuide" class="composer-action-grid-guide" aria-hidden="true" hidden></div>
           </div>
           <p id="composerActionOrderStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -1569,17 +1573,19 @@
 
     <dialog id="workspaceReplaceDialog" class="extension-dialog workspace-replace-dialog" aria-labelledby="workspaceReplaceDialogTitle" aria-describedby="workspaceReplaceDialogDescription">
       <form method="dialog">
-        <span class="workspace-replace-dialog-kicker">Replace open threads</span>
+        <span id="workspaceReplaceDialogKicker" class="workspace-replace-dialog-kicker">Replace open threads</span>
         <h2 id="workspaceReplaceDialogTitle">Load saved workspace</h2>
         <p id="workspaceReplaceDialogDescription">Loading <strong id="workspaceReplaceTargetName"></strong> will terminate the current Pi processes. Choose whether to save the open threads first.</p>
-        <section class="workspace-replace-current-tabs" aria-labelledby="workspaceReplaceCurrentTabsTitle">
+        <p id="workspaceReplaceAutoSaveNotice" class="workspace-replace-autosave-notice" hidden></p>
+        <section id="workspaceReplaceWarnings" class="workspace-replace-warnings" aria-label="Workspace switch warnings" hidden></section>
+        <section id="workspaceReplaceCurrentTabsSection" class="workspace-replace-current-tabs" aria-labelledby="workspaceReplaceCurrentTabsTitle">
           <div class="workspace-replace-current-tabs-heading">
             <strong id="workspaceReplaceCurrentTabsTitle">Current threads</strong>
             <span id="workspaceReplaceCurrentTabsCount" class="muted"></span>
           </div>
           <ul id="workspaceReplaceCurrentTabsList" class="workspace-replace-current-tabs-list"></ul>
         </section>
-        <label class="workspace-replace-save-name" for="workspaceReplaceSaveName">
+        <label id="workspaceReplaceSaveNameLabel" class="workspace-replace-save-name" for="workspaceReplaceSaveName">
           <span>Save current workspace as</span>
           <input id="workspaceReplaceSaveName" class="dialog-input" type="text" maxlength="160" autocomplete="off" />
         </label>
@@ -1588,6 +1594,7 @@
           <button id="workspaceReplaceCancelButton" type="button">Cancel</button>
           <button id="workspaceReplaceDiscardButton" class="danger" type="button">Load without saving</button>
           <button id="workspaceReplaceSaveButton" class="primary" type="button">Save &amp; load</button>
+          <button id="workspaceReplaceSwitchButton" class="primary" type="button" hidden>Switch workspace</button>
         </menu>
       </form>
     </dialog>
@@ -2017,7 +2024,7 @@
       <textarea rows="2" aria-label="Comment on selected text" placeholder="Add an optional comment…"></textarea>
       <div><button type="button">Cancel</button><button type="button" class="primary">Save</button></div>
     </div>
-    <script id="webuiBootLoader" data-app-src="/app.js?v=236">
+    <script id="webuiBootLoader" data-app-src="/app.js?v=239">
       (() => {
         "use strict";
 
@@ -2035,6 +2042,13 @@
         const appSource = loader?.dataset?.appSrc || "/app.js";
         const bootStartedAt = new Date();
         const DIAGNOSTIC_REQUEST_TIMEOUT_MS = 3_000;
+        // Keep import probes bounded in concurrency, count, and wall-clock time while covering app.js direct imports.
+        const DIAGNOSTIC_IMPORT_CONCURRENCY = 6;
+        const DIAGNOSTIC_IMPORT_BUDGET_MS = 6_000;
+        const MAX_STARTUP_IMPORT_PROBES = 128;
+        const MAX_REPORT_FAILING_CHECKS = 32;
+        const MAX_REPORT_ALL_IMPORT_CHECKS = 32;
+        const MAX_SUMMARY_FAILING_PATHS = 5;
         const JAVASCRIPT_CONTENT_TYPES = ["text/javascript", "application/javascript"];
         let bootSettled = false;
         let bootFailed = false;
@@ -2053,7 +2067,7 @@
           const sanitized = String(value || "Unknown startup failure")
             .replace(/https?:\/\/[^\s)\]}]+/gi, (url) => sanitizedUrl(url))
             .replace(/\b(Bearer\s+)[^\s]+/gi, "$1[redacted]")
-            .replace(/\b(token|password|secret|api[-_]?key)\s*[=:]\s*[^\s,;]+/gi, "$1=[redacted]");
+            .replace(/\b(pin|token|password|secret|api[-_]?key)\s*[=:]\s*[^\s,;&]+/gi, "$1=[redacted]");
           return sanitized.length > limit ? `${sanitized.slice(0, limit)}…` : sanitized;
         }
 
@@ -2062,15 +2076,31 @@
           return boundedSafeText(error);
         }
 
-        async function responseSummary(url, label, { parseHealth = false, readSource = false, expectedTypes = [] } = {}) {
+        function prioritizeFailureProbes(probes) {
+          const missing = [];
+          const otherErrors = [];
+          const timedOut = [];
+          for (const probe of probes) {
+            if (probe.ok) continue;
+            if (probe.label === "imported module" && probe.status === 404) missing.push(probe);
+            else if (!probe.timedOut) otherErrors.push(probe);
+            else timedOut.push(probe);
+          }
+          return [...missing, ...otherErrors, ...timedOut];
+        }
+
+        async function responseSummary(url, label, { parseHealth = false, readSource = false, expectedTypes = [], timeoutMs = DIAGNOSTIC_REQUEST_TIMEOUT_MS, onBudgetExpired = null } = {}) {
           const safeUrl = sanitizedUrl(url);
+          const effectiveTimeoutMs = Math.max(1, Number.isFinite(timeoutMs) ? timeoutMs : DIAGNOSTIC_REQUEST_TIMEOUT_MS);
           const controller = typeof AbortController === "function" ? new AbortController() : null;
           let timedOut = false;
+          let timedOutByBudget = false;
           let timeoutId = null;
+          let unsubscribeBudget = null;
           try {
             const request = (async () => {
               const response = await fetch(url, { cache: "no-store", credentials: "same-origin", ...(controller ? { signal: controller.signal } : {}) });
-              const type = String(response.headers?.get?.("content-type") || "unknown").split(";", 1)[0].trim().toLowerCase();
+              const type = boundedSafeText(String(response.headers?.get?.("content-type") || "unknown").split(";", 1)[0].trim().toLowerCase(), 80);
               const contentTypeMismatch = response.ok && expectedTypes.length > 0 && !expectedTypes.includes(type);
               let suffix = contentTypeMismatch ? ` (expected ${expectedTypes.join(" or ")})` : "";
               let source = "";
@@ -2097,44 +2127,135 @@
                 source,
               };
             })();
+            // Prevent unhandled rejections if the timeout or batch budget settles first and aborts fetch later.
+            request.catch(() => {});
             const timeout = new Promise((_, reject) => {
-              timeoutId = setTimeout(() => {
+              let settled = false;
+              const triggerTimeout = (byBudget) => {
+                if (settled) return;
+                settled = true;
                 timedOut = true;
+                timedOutByBudget = byBudget;
                 controller?.abort();
-                const timeoutError = new Error(`Diagnostic request timed out after ${DIAGNOSTIC_REQUEST_TIMEOUT_MS / 1_000} seconds`);
+                const seconds = Math.round(effectiveTimeoutMs / 100) / 10;
+                const timeoutError = new Error(
+                  byBudget
+                    ? `Diagnostic probe budget exceeded (${DIAGNOSTIC_IMPORT_BUDGET_MS / 1_000} seconds)`
+                    : `Diagnostic request timed out after ${seconds} seconds`
+                );
                 timeoutError.name = "DiagnosticTimeoutError";
                 reject(timeoutError);
-              }, DIAGNOSTIC_REQUEST_TIMEOUT_MS);
+              };
+              timeoutId = setTimeout(() => triggerTimeout(false), effectiveTimeoutMs);
+              if (typeof onBudgetExpired === "function") {
+                unsubscribeBudget = onBudgetExpired(() => triggerTimeout(true));
+              }
             });
             return await Promise.race([request, timeout]);
           } catch (error) {
+            const seconds = Math.round(effectiveTimeoutMs / 100) / 10;
             const detail = timedOut
-              ? `diagnostic timed out after ${DIAGNOSTIC_REQUEST_TIMEOUT_MS / 1_000} seconds`
+              ? (timedOutByBudget
+                  ? `diagnostic timed out (probe budget reached after ${DIAGNOSTIC_IMPORT_BUDGET_MS / 1_000} seconds)`
+                  : `diagnostic timed out after ${seconds} seconds`)
               : `request failed (${boundedSafeText(errorText(error), 240)})`;
             return { ok: false, status: null, type: "unknown", safeUrl, label, timedOut, contentTypeMismatch: false, invalidJson: false, line: `- ${label}: ${detail} — ${safeUrl}`, source: "" };
           } finally {
             clearTimeout(timeoutId);
+            unsubscribeBudget?.();
           }
         }
 
         async function startupAssetReport() {
           const appUrl = new URL(appSource, window.location.href);
           const app = await responseSummary(appUrl.href, "entry module", { readSource: true, expectedTypes: JAVASCRIPT_CONTENT_TYPES });
-          if (!app.source) return { probes: [app], lines: [app.line], failures: app.ok ? [] : [app] };
-
-          const imported = [];
-          const importPattern = /(?:\bfrom\s+|\bimport\s*(?:\(\s*)?)["'](\.\/[^"']+)["']/g;
-          for (const match of app.source.matchAll(importPattern)) {
-            const assetUrl = new URL(match[1], appUrl);
-            if (assetUrl.origin !== window.location.origin) continue;
-            const key = `${assetUrl.origin}${assetUrl.pathname}`;
-            if (!imported.some((item) => item.key === key)) imported.push({ key, url: assetUrl.href });
-            if (imported.length >= 24) break;
+          if (!app.source) {
+            return {
+              entryProbe: app,
+              importProbes: [],
+              probes: [app],
+              failures: app.ok ? [] : [app],
+              discoveredImportCount: 0,
+              probedImportCount: 0,
+              omittedByLimitCount: 0,
+              skippedByBudgetCount: 0,
+            };
           }
 
-          const importedProbes = await Promise.all(imported.map((item) => responseSummary(item.url, "imported module", { expectedTypes: JAVASCRIPT_CONTENT_TYPES })));
-          const probes = [app, ...importedProbes];
-          return { probes, lines: probes.map((probe) => probe.line), failures: probes.filter((probe) => !probe.ok) };
+          const seenKeys = new Set();
+          const planned = [];
+          const importPattern = /(?:\bfrom\s+|\bimport\s*(?:\(\s*)?)["'](\.\/[^"']+)["']/g;
+          for (const match of app.source.matchAll(importPattern)) {
+            let assetUrl;
+            try {
+              assetUrl = new URL(match[1], appUrl);
+            } catch {
+              continue;
+            }
+            if (assetUrl.origin !== window.location.origin) continue;
+            const key = `${assetUrl.origin}${assetUrl.pathname}`;
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            if (planned.length < MAX_STARTUP_IMPORT_PROBES) planned.push({ key, url: assetUrl.href });
+          }
+
+          const completedByIndex = new Array(planned.length);
+          if (planned.length > 0) {
+            const batchDeadline = Date.now() + DIAGNOSTIC_IMPORT_BUDGET_MS;
+            let budgetExpired = false;
+            const budgetListeners = new Set();
+            const onBudgetExpired = (listener) => {
+              if (budgetExpired) {
+                listener();
+                return () => {};
+              }
+              budgetListeners.add(listener);
+              return () => budgetListeners.delete(listener);
+            };
+            let nextIndex = 0;
+            const workerCount = Math.min(DIAGNOSTIC_IMPORT_CONCURRENCY, planned.length);
+            const runWorker = async () => {
+              while (!budgetExpired && nextIndex < planned.length) {
+                const remainingMs = batchDeadline - Date.now();
+                if (remainingMs <= 0) {
+                  budgetExpired = true;
+                  break;
+                }
+                const currentIndex = nextIndex++;
+                const item = planned[currentIndex];
+                completedByIndex[currentIndex] = await responseSummary(item.url, "imported module", {
+                  expectedTypes: JAVASCRIPT_CONTENT_TYPES,
+                  timeoutMs: Math.min(DIAGNOSTIC_REQUEST_TIMEOUT_MS, remainingMs),
+                  onBudgetExpired,
+                });
+              }
+            };
+            const workers = Array.from({ length: workerCount }, () => runWorker());
+            const budgetTimer = setTimeout(() => {
+              budgetExpired = true;
+              for (const listener of [...budgetListeners]) listener();
+              budgetListeners.clear();
+            }, DIAGNOSTIC_IMPORT_BUDGET_MS);
+            try {
+              await Promise.all(workers);
+            } finally {
+              clearTimeout(budgetTimer);
+              budgetListeners.clear();
+            }
+          }
+
+          const importProbes = completedByIndex.filter(Boolean);
+          const probes = [app, ...importProbes];
+          return {
+            entryProbe: app,
+            importProbes,
+            probes,
+            failures: prioritizeFailureProbes(probes),
+            discoveredImportCount: seenKeys.size,
+            probedImportCount: importProbes.length,
+            omittedByLimitCount: Math.max(0, seenKeys.size - planned.length),
+            skippedByBudgetCount: Math.max(0, planned.length - importProbes.length),
+          };
         }
 
         async function webManifestReport() {
@@ -2156,10 +2277,14 @@
           const firstFailure = assets.failures[0] || (!health.ok ? health : null);
           const originalError = boundedSafeText(errorText(error));
           const failureText = `${boundedSafeText(reason)}\n${originalError}`;
+          const unprobedCount = (assets.omittedByLimitCount || 0) + (assets.skippedByBudgetCount || 0);
           if (missingImports.length) {
-            const paths = missingImports.map((probe) => new URL(probe.safeUrl).pathname);
+            const paths = missingImports.map((probe) => boundedSafeText(new URL(probe.safeUrl).pathname, 160));
+            const shownPaths = paths.slice(0, MAX_SUMMARY_FAILING_PATHS);
+            const extraCount = paths.length - shownPaths.length;
+            const pathSummary = extraCount > 0 ? `${shownPaths.join(", ")} (+${extraCount} more)` : shownPaths.join(", ");
             return {
-              summary: `Missing startup module${paths.length === 1 ? "" : "s"}: ${paths.join(", ")} (HTTP 404).`,
+              summary: `Missing startup module${paths.length === 1 ? "" : "s"}: ${pathSummary} (HTTP 404).`,
               likelyCause: health.ok
                 ? "The backend is healthy, but the running server's static asset allowlist is out of sync with app.js."
                 : "The startup module is unavailable and the backend health check also failed; verify the server process first.",
@@ -2167,7 +2292,7 @@
             };
           }
           if (firstFailure) {
-            const path = new URL(firstFailure.safeUrl).pathname;
+            const path = boundedSafeText(new URL(firstFailure.safeUrl).pathname, 160);
             if (firstFailure.timedOut) {
               return {
                 summary: `A diagnostic check timed out while probing ${path}.`,
@@ -2209,6 +2334,15 @@
               failingUrls: [],
             };
           }
+          if (unprobedCount > 0) {
+            return {
+              summary: `Probed startup URLs responded successfully, but ${unprobedCount} direct import${unprobedCount === 1 ? "" : "s"} ${unprobedCount === 1 ? "was" : "were"} not probed within diagnostic limits.`,
+              likelyCause: assets.skippedByBudgetCount > 0
+                ? "The diagnostic time budget expired before every direct import could be checked, or module evaluation failed for another reason."
+                : "app.js declares more direct imports than the bounded diagnostic probe cap; check the remaining imports or browser DevTools.",
+              failingUrls: [],
+            };
+          }
           return {
             summary: "All probed startup URLs currently respond successfully, but module evaluation still failed.",
             likelyCause: "The failure may be a stale browser/PWA cache, a transient request failure, or a JavaScript evaluation error rather than a current HTTP 404.",
@@ -2230,8 +2364,45 @@
             : "The optional web manifest is valid and is not the startup blocker.";
           const failedProbes = [...(!health.ok ? [health] : []), ...assets.failures];
           const failingChecks = failedProbes.length
-            ? failedProbes.map((probe) => probe.line)
+            ? [
+                ...failedProbes.slice(0, MAX_REPORT_FAILING_CHECKS).map((probe) => probe.line),
+                ...(failedProbes.length > MAX_REPORT_FAILING_CHECKS
+                  ? [`- … ${failedProbes.length - MAX_REPORT_FAILING_CHECKS} additional failing check${failedProbes.length - MAX_REPORT_FAILING_CHECKS === 1 ? "" : "s"} omitted`]
+                  : []),
+              ]
             : ["- none detected by the HTTP probes"];
+          const failedImports = prioritizeFailureProbes(assets.importProbes);
+          const passedImports = assets.importProbes.filter((probe) => probe.ok);
+          const prioritizedImports = [...failedImports, ...passedImports];
+          const visibleImports = prioritizedImports.slice(0, MAX_REPORT_ALL_IMPORT_CHECKS);
+          const omittedImportLines = prioritizedImports.length - visibleImports.length;
+          const allCheckLines = [
+            health.line,
+            assets.entryProbe.line,
+            ...visibleImports.map((probe) => probe.line),
+          ];
+          if (omittedImportLines > 0) {
+            const visibleFailedCount = visibleImports.filter((probe) => !probe.ok).length;
+            const omittedFailedCount = failedImports.length - visibleFailedCount;
+            const omittedPassedCount = omittedImportLines - omittedFailedCount;
+            const omittedParts = [
+              omittedFailedCount > 0 ? `${omittedFailedCount} failing` : "",
+              omittedPassedCount > 0 ? `${omittedPassedCount} passing` : "",
+            ].filter(Boolean);
+            allCheckLines.push(
+              `- … ${omittedParts.join(" and ")} imported module check${omittedImportLines === 1 ? "" : "s"} omitted (${assets.probedImportCount} of ${assets.discoveredImportCount} direct imports probed; ${passedImports.length} passed, ${failedImports.length} failed)`
+            );
+          }
+          if (assets.omittedByLimitCount > 0) {
+            allCheckLines.push(
+              `- probe cap reached: checked ${assets.probedImportCount} of ${assets.discoveredImportCount} direct imports (${assets.omittedByLimitCount} not probed; limit ${MAX_STARTUP_IMPORT_PROBES})`
+            );
+          }
+          if (assets.skippedByBudgetCount > 0) {
+            allCheckLines.push(
+              `- probe time budget reached: stopped after ${DIAGNOSTIC_IMPORT_BUDGET_MS / 1_000} seconds (${assets.probedImportCount} of ${assets.discoveredImportCount} direct imports probed; ${assets.skippedByBudgetCount} not probed)`
+            );
+          }
           const failingAssetCommand = assessment.failingUrls[0]
             ? `3. Recheck the failing asset: curl -i ${assessment.failingUrls[0]}`
             : "3. Reload once with the browser cache bypassed, then compare the new report.";
@@ -2257,8 +2428,7 @@
             "",
             "All checks",
             "----------",
-            health.line,
-            ...assets.lines,
+            ...allCheckLines,
             "",
             "Related browser checks",
             "----------------------",

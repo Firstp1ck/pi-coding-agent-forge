@@ -15,6 +15,7 @@ export function createSurfaceCoordinator({ document, getFocusableElements, onEsc
 
   function handleKeydown(event) {
     if (!active || event.defaultPrevented || document.querySelector('dialog:modal') || !canFocus(active.surface)) return;
+    if (document.activeElement?.closest?.('[role="menu"]:not([hidden])')) return;
     if (event.key === 'Escape') {
       const record = active;
       event.preventDefault();

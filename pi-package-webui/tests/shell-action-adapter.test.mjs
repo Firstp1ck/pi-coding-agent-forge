@@ -8,6 +8,8 @@ import { checkActionTarget } from '../public/shell-actions.mjs';
 
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const names = ['threadDisplayTitle', 'activeTabContext', 'isCurrentTabContext', 'invalidateShellSessionActions', 'shellActionTarget',
+  'isWorkspaceOrganizationSupported', 'isWorkspaceOrganizationDegraded', 'hasLocalWorkspaceDrafts',
+  'hasSharedWorkspaceChoices', 'canSaveCurrentWorkspace',
   'commandPaletteCoreItems', 'commandPaletteTabItems', 'commandPaletteModelItems',
   'commandPaletteSlashItems', 'buildCommandPaletteItems', 'closeCommandPalette',
   'executeCommandPaletteItem', 'refreshState', 'requestManualCompaction'];
@@ -37,10 +39,16 @@ let tabStateCache=new Map(), availableModels=[];
 let workspaceDashboardCollapsed=false, thinkingOutputVisible=false;
 let toolOutputGloballyExpanded=false, mobilePhoneExperienceInstalled=false;
 let focusedShell={active:false}, focusedShellState={destination:'conversation',inspector:null};
-let draftConversations={activeId:null}, draftCwd='', agentBackend='pi';
+let draftList=[], draftConversations={activeId:null,list(){return draftList;}}, draftCwd='', agentBackend='pi';
+let workspaceOrganizationContext=null;
+let workspaceDraftSignals={hasLocalDraftsHint:false};
+const getWorkspaceDraftSignals=()=>workspaceDraftSignals;
+let sharedWorkspacePresenceProvider=null;
+let sidebarProjection={pinned:[],top:[]};
 const activeDraftCwd=()=>draftCwd;
 const document={body:{classList:{contains(){return false;}}}};
 const elements={compactButton:{disabled:false,textContent:'Compact'},
+  promptInput:{value:''},
   commandPaletteDialog:{open:true,close(){this.open=false;}}};
 const noop=()=>{};
 const contextUsageDetail=()=>'', footerAutoCompactionEnabled=()=>true;
@@ -237,5 +245,48 @@ test('draft-ok Runtime settings captures draft identity and rejects same-folder 
       assert.match(item.unavailableReason, /OMP backend/);
       assert.equal(checkActionTarget(item, shellActionTarget()).ok, false);
     }
+  })()`);
+});
+
+test('Workspace: Save follows legacy, shared organization, and degraded availability rules', async () => {
+  const run = fixture();
+  await run(`(async () => {
+    // Explicit legacy mode (no workspace organization): requires at least one open tab.
+    assert.equal(isWorkspaceOrganizationSupported(), false);
+    const legacySave = buildCommandPaletteItems().find(action => action.id === 'workspace:save');
+    assert.ok(legacySave, 'legacy mode with open tabs should offer Workspace: Save');
+    assert.match(legacySave.description, /Capture all open threads/);
+
+    tabs = [];
+    activeTabId = null;
+    draftList = [{ id: 'draft-1', cwd: '/project' }];
+    assert.equal(buildCommandPaletteItems().find(action => action.id === 'workspace:save'), undefined, 'legacy mode without open tabs must not offer Workspace: Save');
+
+    // Shared organization mode: zero-tab workspaces with local drafts or shared choices remain saveable.
+    workspaceOrganizationContext = {
+      boot: 'boot-1',
+      catalogId: 'cat-1',
+      workspaceId: 'ws-1',
+      activationGeneration: 1,
+      status: 'ready',
+      readOnly: false,
+    };
+    assert.equal(isWorkspaceOrganizationSupported(), true);
+    const sharedDraftSave = buildCommandPaletteItems().find(action => action.id === 'workspace:save');
+    assert.ok(sharedDraftSave, 'shared mode with local drafts should offer Workspace: Save even with zero open tabs');
+    assert.match(sharedDraftSave.description, /saved Unsettled threads, pins, groups, and local drafts/);
+
+    draftList = [];
+    assert.equal(buildCommandPaletteItems().find(action => action.id === 'workspace:save'), undefined, 'shared mode with no tabs, drafts, or shared choices should omit Workspace: Save');
+
+    sharedWorkspacePresenceProvider = () => ({ hasSharedChoices: true, savedUnsettledCount: 1, pinCount: 1 });
+    assert.ok(buildCommandPaletteItems().find(action => action.id === 'workspace:save'), 'shared mode with saved unsettled or pinned choices should offer Workspace: Save');
+
+    // Degraded shared storage blocks saving even when tabs and choices exist, while keeping Load available.
+    tabs = [{ id: 'tab_12345678', title: 'A', cwd: '/project' }];
+    workspaceOrganizationContext = { ...workspaceOrganizationContext, status: 'degraded', readOnly: true };
+    assert.equal(isWorkspaceOrganizationDegraded(), true);
+    assert.equal(buildCommandPaletteItems().find(action => action.id === 'workspace:save'), undefined, 'degraded organization storage must omit Workspace: Save');
+    assert.ok(buildCommandPaletteItems().find(action => action.id === 'workspace:load'), 'Workspace: Load should remain listed in degraded mode');
   })()`);
 });

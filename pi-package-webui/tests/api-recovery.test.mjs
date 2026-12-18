@@ -14,6 +14,14 @@ import {
 } from "../public/api-recovery.mjs";
 import { createSessionContext } from "../public/session-context.mjs";
 import { scopeSensitiveRequestKey } from "../public/scoped-models-editor.mjs";
+import {
+  evaluateBootObservation,
+  evaluateSidebarContextTransition,
+  isStaleHealthProbeResult,
+  sidebarCatalogKey,
+  sidebarContextScopeKey,
+} from "../public/sidebar-context-policy.mjs";
+import { normalizeWorkspaceOrganizationContext } from "../public/workspace-draft-store.mjs";
 
 const appSource = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 
@@ -346,36 +354,84 @@ test("app.js api() + apiUncached() evict hung GET dedup entries on header and bo
 });
 
 test("app.js handleSessionStreamError parses /api/health bootIdentity and times out stalled probes", async () => {
-  const fnSource = extractTopLevelFunction(appSource, "handleSessionStreamError");
+  const fnSource = [
+    "syncTabPolling",
+    "getWorkspaceOrganizationContext",
+    "browserRetiredBootSets",
+    "isBrowserBootRetired",
+    "retireBrowserBoot",
+    "recordBrowserOnlineObservation",
+    "captureBrowserContextRequestToken",
+    "evaluateIncomingBrowserBoot",
+    "isStaleBrowserHealthFailure",
+    "handleSessionStreamError",
+  ].map((name) => extractTopLevelFunction(appSource, name)).join("\n");
   const bootIdentities = [];
   const offlineCalls = [];
   const events = [];
+  let pollingSyncs = 0;
 
   let healthBehavior = "new-boot";
   const context = vm.createContext({
     AbortController,
     Promise,
     Error,
+    Map,
+    Set,
     setTimeout,
     clearTimeout,
     HEALTH_PROBE_TIMEOUT_MS: 30,
     createBoundedFetchSignal,
     readJsonBodyWithDeadline,
+    evaluateBootObservation,
+    isStaleHealthProbeResult,
+    sidebarContextScopeKey,
+    sessionStreamState: "open",
+    workspaceOrganizationContext: null,
+    serverBootIdentity: "",
+    historyBoot: "",
+    retiredWorkspaceOrganizationBoots: new Set(),
+    retiredServerBootIdentities: new Set(),
+    highestSidebarActivationByCatalog: new Map(),
+    browserBootObservationSeq: 0,
+    browserContextObservationSeq: 0,
+    browserOnlineObservationSeq: 0,
+    attentionScheduler: { sync() { pollingSyncs += 1; } },
+    historyVersionWatcher: { sync() { pollingSyncs += 1; } },
     streamOutputController: { flush() {}, cancel() {} },
     flushNormalStreamRenders() {},
     fallbackStreamDerivedOutput() {},
     compactOutputActive: () => false,
     compactLiveScheduler: { flushNow() {} },
     addEvent: (msg, level) => events.push({ msg, level }),
-    noteServerBootIdentity: (id) => bootIdentities.push(id),
+    noteServerBootIdentity: (id) => {
+      bootIdentities.push(id);
+      if (context.serverBootIdentity && context.serverBootIdentity !== id) {
+        context.retireBrowserBoot(context.serverBootIdentity);
+      }
+      context.serverBootIdentity = id;
+      context.browserBootObservationSeq += 1;
+      context.browserContextObservationSeq += 1;
+      context.recordBrowserOnlineObservation();
+    },
     backendOffline: false,
-    setBackendOffline: (offline, error) => offlineCalls.push({ offline, error }),
+    setBackendOffline: (offline, error) => {
+      context.backendOffline = Boolean(offline);
+      offlineCalls.push({ offline, error });
+    },
     fetch: (_url, init) => {
       if (healthBehavior === "new-boot") {
         return Promise.resolve({
           ok: true,
           status: 200,
           json: async () => ({ ok: true, bootIdentity: "boot-restarted-2" }),
+        });
+      }
+      if (healthBehavior === "retired-boot") {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, bootIdentity: "boot-retired-1" }),
         });
       }
       return new Promise((_resolve, reject) => {
@@ -391,6 +447,8 @@ test("app.js handleSessionStreamError parses /api/health bootIdentity and times 
   await new Promise((resolve) => setTimeout(resolve, 15));
   assert.deepEqual(bootIdentities, ["boot-restarted-2"]);
   assert.equal(offlineCalls.some((c) => c.offline === true), false);
+  assert.equal(context.sessionStreamState, "error");
+  assert.ok(pollingSyncs >= 2, "stream error must sync both tab polling schedulers");
 
   // Stalled /api/health probe times out within HEALTH_PROBE_TIMEOUT_MS and marks backend offline.
   healthBehavior = "hang";
@@ -400,10 +458,32 @@ test("app.js handleSessionStreamError parses /api/health bootIdentity and times 
   assert.equal(offlineCalls[0].offline, true);
   assert.equal(isApiTimeoutError(offlineCalls[0].error), true);
   assert.ok(HEALTH_PROBE_TIMEOUT_MS >= 1000, "production health probe timeout should be >= 1s");
+
+  // Retired boot from /api/health must be rejected by evaluateIncomingBrowserBoot without clearing offline state.
+  context.retireBrowserBoot("boot-retired-1");
+  healthBehavior = "retired-boot";
+  context.handleSessionStreamError();
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  assert.deepEqual(bootIdentities, ["boot-restarted-2"]);
+  assert.equal(context.backendOffline, true);
+  assert.equal(offlineCalls.length, 1);
 });
 
 test("app.js handleEvent syncs bootIdentity and handles webui_tab_closing, webui_cwd_change_failed, and pi_stdin_error", async () => {
-  const fnSource = extractTopLevelFunction(appSource, "handleEvent");
+  const fnSource = [
+    "getWorkspaceOrganizationContext",
+    "isWorkspaceOrganizationSupported",
+    "browserRetiredBootSets",
+    "isBrowserBootRetired",
+    "retireBrowserBoot",
+    "recordBrowserOnlineObservation",
+    "evaluateIncomingBrowserOrganizationContext",
+    "isSidebarOrganizationShared",
+    "handleSidebarOrganizationStreamGreeting",
+    "handleSessionHistoryStreamGreeting",
+    "syncTabPolling",
+    "handleEvent",
+  ].map((name) => extractTopLevelFunction(appSource, name)).join("\n");
 
   const bootIdentities = [];
   const diagnostics = [];
@@ -417,17 +497,37 @@ test("app.js handleEvent syncs bootIdentity and handles webui_tab_closing, webui
   let resetUiCalls = 0;
   let reconnectCalls = 0;
   let refreshAllCalls = 0;
+  let pollingSyncs = 0;
   let tabAClosedOnServer = false;
 
   const context = vm.createContext({
     Promise,
     Set,
+    Map,
     setTimeout,
     performance: { now: () => 10_000 },
     document: {
       documentElement: { dataset: {} },
       querySelector: () => null,
     },
+    evaluateSidebarContextTransition,
+    normalizeWorkspaceOrganizationContext,
+    sidebarCatalogKey,
+    sessionStreamState: "connecting",
+    workspaceOrganizationContext: null,
+    sessionOrganizationSync: null,
+    serverBootIdentity: "",
+    historyBoot: "",
+    activeWorkspaceSwitchState: null,
+    pendingExternalBootReconcile: false,
+    retiredWorkspaceOrganizationBoots: new Set(),
+    retiredServerBootIdentities: new Set(["boot-sse-retired"]),
+    highestSidebarActivationByCatalog: new Map(),
+    browserBootObservationSeq: 0,
+    browserContextObservationSeq: 0,
+    browserOnlineObservationSeq: 0,
+    attentionScheduler: { sync() { pollingSyncs += 1; } },
+    historyVersionWatcher: { sync() { pollingSyncs += 1; } },
     dispatchTranscriptStreamEvent: () => false,
     flushTranscriptStreamBarrier: () => {},
     eventHasTabActivityPayload: () => false,
@@ -439,7 +539,7 @@ test("app.js handleEvent syncs bootIdentity and handles webui_tab_closing, webui
     tabs: [{ id: "tab-a", title: "Thread A" }, { id: "tab-b", title: "Thread B" }],
     closingTerminalTabIds: new Set(),
     draftNavigationRevision: 1,
-    draftConversations: { activeId: null, select() {}, create: () => "draft-1" },
+    draftConversations: { activeId: null, select() {}, create: () => "draft-1", ensureBlank() { this.activeId = "draft-1"; } },
     activeTabContext: (tabId = context.activeTabId) => ({ tabId, generation: 1 }),
     activityIntercom: { scheduleRefresh() {} },
     projectTargetFromContext: (ctx) => ctx,
@@ -448,7 +548,13 @@ test("app.js handleEvent syncs bootIdentity and handles webui_tab_closing, webui
     foregroundReconnectSnapshotFreshUntil: 0,
     clearFeatureDecisionStateForTab() {},
     acceptOutputModeAcknowledgement() {},
-    noteServerBootIdentity: (id) => bootIdentities.push(id),
+    noteServerBootIdentity: (id) => {
+      bootIdentities.push(id);
+      context.serverBootIdentity = id;
+      context.browserBootObservationSeq += 1;
+      context.browserContextObservationSeq += 1;
+      return false;
+    },
     setWebuiVersion() {},
     agentBackend: "pi",
     setPiVersion() {},
@@ -486,6 +592,20 @@ test("app.js handleEvent syncs bootIdentity and handles webui_tab_closing, webui
 
   vm.runInContext(fnSource, context);
 
+  // 0. webui_connected from a retired boot is ignored by isBrowserBootRetired before side effects.
+  context.handleEvent({
+    type: "webui_connected",
+    tabId: "tab-a",
+    tabTitle: "Thread A",
+    bootIdentity: "boot-sse-retired",
+    version: "0.11.7",
+    piVersion: "0.1.0",
+    cwd: "/tmp/demo",
+  });
+  assert.deepEqual(bootIdentities, []);
+  assert.equal(context.sessionStreamState, "connecting");
+  assert.equal(pollingSyncs, 0);
+
   // 1. webui_connected syncs bootIdentity
   context.handleEvent({
     type: "webui_connected",
@@ -497,6 +617,8 @@ test("app.js handleEvent syncs bootIdentity and handles webui_tab_closing, webui
     cwd: "/tmp/demo",
   });
   assert.deepEqual(bootIdentities, ["boot-sse-99"]);
+  assert.equal(context.sessionStreamState, "open");
+  assert.ok(pollingSyncs >= 2);
 
   // 2. webui_cwd_change_failed surfaces diagnostic + reconciles state
   context.handleEvent({
@@ -523,6 +645,7 @@ test("app.js handleEvent syncs bootIdentity and handles webui_tab_closing, webui
   assert.match(diagnostics[1].content, /write EPIPE/);
 
   // 4. webui_tab_closing closes EventSource immediately, refreshes tabs, and transitions to tab-b
+  const syncsBeforeClose = pollingSyncs;
   tabAClosedOnServer = true;
   context.activeTabId = "tab-a";
   context.sessionEvents.source = { active: true };
@@ -532,6 +655,8 @@ test("app.js handleEvent syncs bootIdentity and handles webui_tab_closing, webui
     tabTitle: "Thread A",
   });
   assert.equal(streamClosed, 1, "webui_tab_closing must immediately close EventSource");
+  assert.equal(context.sessionStreamState, "closed");
+  assert.ok(pollingSyncs >= syncsBeforeClose + 2, "webui_tab_closing must sync tab polling");
   assert.equal(streamCancelled, 1);
   assert.equal(runIndicatorCleared, 1);
   await new Promise((resolve) => setTimeout(resolve, 15));
@@ -543,7 +668,10 @@ test("app.js handleEvent syncs bootIdentity and handles webui_tab_closing, webui
 });
 
 test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>250ms) and reconnects on failed close timeout", async () => {
-  const fnSource = extractTopLevelFunction(appSource, "handleEvent");
+  const fnSource = [
+    extractTopLevelFunction(appSource, "syncTabPolling"),
+    extractTopLevelFunction(appSource, "handleEvent"),
+  ].join("\n");
 
   // Case A: server deletion completes on poll #4 (after 750ms > old 250ms limit).
   {
@@ -551,6 +679,7 @@ test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>
     let resetUiCalls = 0;
     let reconnectCalls = 0;
     let refreshAllCalls = 0;
+    let pollingSyncs = 0;
     const scheduled = [];
     const context = vm.createContext({
       Promise,
@@ -561,7 +690,10 @@ test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>
       tabs: [{ id: "tab-a", title: "Thread A" }, { id: "tab-b", title: "Thread B" }],
       closingTerminalTabIds: new Set(),
       draftNavigationRevision: 1,
-      draftConversations: { activeId: null, create: () => "d-1", select() {} },
+      draftConversations: { activeId: null, create: () => "d-1", ensureBlank() { this.activeId = "d-1"; }, select() {} },
+      sessionStreamState: "open",
+      attentionScheduler: { sync() { pollingSyncs += 1; } },
+      historyVersionWatcher: { sync() { pollingSyncs += 1; } },
       sessionEvents: { source: { active: true }, close() { this.source = null; } },
       streamOutputController: { cancel() {} },
       dispatchTranscriptStreamEvent: () => false,
@@ -593,6 +725,8 @@ test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>
     });
     vm.runInContext(fnSource, context);
     context.handleEvent({ type: "webui_tab_closing", tabId: "tab-a", tabTitle: "Thread A" });
+    assert.equal(context.sessionStreamState, "closed");
+    assert.ok(pollingSyncs >= 2);
     for (let i = 0; i < 6; i += 1) {
       await Promise.resolve();
       await new Promise((resolve) => setImmediate(resolve));
@@ -615,6 +749,7 @@ test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>
     let pollCount = 0;
     let reconnectCalls = 0;
     let refreshAllCalls = 0;
+    let pollingSyncs = 0;
     const events = [];
     const scheduled = [];
     const context = vm.createContext({
@@ -626,7 +761,10 @@ test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>
       tabs: [{ id: "tab-a", title: "Thread A" }, { id: "tab-b", title: "Thread B" }],
       closingTerminalTabIds: new Set(),
       draftNavigationRevision: 1,
-      draftConversations: { activeId: null, create: () => "d-1", select() {} },
+      draftConversations: { activeId: null, create: () => "d-1", ensureBlank() { this.activeId = "d-1"; }, select() {} },
+      sessionStreamState: "open",
+      attentionScheduler: { sync() { pollingSyncs += 1; } },
+      historyVersionWatcher: { sync() { pollingSyncs += 1; } },
       sessionEvents: { source: { active: true }, close() { this.source = null; } },
       streamOutputController: { cancel() {} },
       dispatchTranscriptStreamEvent: () => false,
@@ -652,6 +790,8 @@ test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>
     });
     vm.runInContext(fnSource, context);
     context.handleEvent({ type: "webui_tab_closing", tabId: "tab-a", tabTitle: "Thread A" });
+    assert.equal(context.sessionStreamState, "closed");
+    assert.ok(pollingSyncs >= 2);
     for (let i = 0; i < 25; i += 1) {
       await Promise.resolve();
       await new Promise((resolve) => setImmediate(resolve));
@@ -670,6 +810,7 @@ test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>
     let resetUiCalls = 0;
     let reconnectCalls = 0;
     let refreshAllCalls = 0;
+    let pollingSyncs = 0;
     const scheduled = [];
     const context = vm.createContext({
       Promise,
@@ -680,7 +821,10 @@ test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>
       tabs: [{ id: "tab-a", title: "Thread A" }, { id: "tab-b", title: "Thread B" }],
       closingTerminalTabIds: new Set(),
       draftNavigationRevision: 1,
-      draftConversations: { activeId: null, create: () => "d-1", select() {} },
+      draftConversations: { activeId: null, create: () => "d-1", ensureBlank() { this.activeId = "d-1"; }, select() {} },
+      sessionStreamState: "open",
+      attentionScheduler: { sync() { pollingSyncs += 1; } },
+      historyVersionWatcher: { sync() { pollingSyncs += 1; } },
       sessionEvents: { source: { active: true }, close() { this.source = null; } },
       streamOutputController: { cancel() {} },
       dispatchTranscriptStreamEvent: () => false,
@@ -706,6 +850,8 @@ test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>
     });
     vm.runInContext(fnSource, context);
     context.handleEvent({ type: "webui_tab_closing", tabId: "tab-a", tabTitle: "Thread A" });
+    assert.equal(context.sessionStreamState, "closed");
+    assert.ok(pollingSyncs >= 2);
     await Promise.resolve();
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(scheduled.length, 1, "first attempt should schedule a retry while tab-a is still listed");
@@ -750,6 +896,9 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
       Map,
       sessionContext,
       activeTabId: null,
+      isWorkspaceOrganizationSupported: () => false,
+      markClientDraftDisposed: () => false,
+      syncSurvivingStandaloneDraftsAfterSend: () => false,
       focusedShellState: "conversation",
       draftNavigationRevision: 1,
       draftSubmissions: new Set(),
@@ -893,6 +1042,9 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
       Map,
       sessionContext,
       activeTabId: null,
+      isWorkspaceOrganizationSupported: () => false,
+      markClientDraftDisposed: () => false,
+      syncSurvivingStandaloneDraftsAfterSend: () => false,
       focusedShellState: "conversation",
       draftNavigationRevision: 1,
       draftSubmissions: new Set(),

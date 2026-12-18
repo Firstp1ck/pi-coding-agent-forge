@@ -51,11 +51,7 @@ window.gitSetupTest = {
       await route.abort();
     });
     await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
-    await page.goto(`${fixture.baseURL}/?tab=${tabs[0].id}`);
-    await expect(page.locator('#promptInput')).toBeEditable();
-    await expect(page.locator('#statusBar .footer-branch.footer-meta-action')).toBeVisible();
-    await expect.poll(async () => !!JSON.parse(await readFile(join(fixture.root, 'settings.json'), 'utf8')).gitWorkflow).toBe(true);
-    await page.waitForFunction(() => window.gitSetupTest.layoutSettled());
+    const startupSettings = await readFile(join(fixture.root, 'settings.json'), 'utf8');
     const mutations = [];
     page.on('request', request => {
       const url = new URL(request.url());
@@ -64,6 +60,13 @@ window.gitSetupTest = {
         mutations.push({ path: url.pathname, tab: url.searchParams.get('tab'), body: request.postDataJSON() });
       }
     });
+    await page.goto(`${fixture.baseURL}/?tab=${tabs[0].id}`);
+    await expect(page.locator('#promptInput')).toBeEditable();
+    await expect(page.locator('#statusBar .footer-branch.footer-meta-action')).toBeVisible();
+    await page.waitForFunction(() => window.gitSetupTest.layoutSettled());
+    expect(await readFile(join(fixture.root, 'settings.json'), 'utf8')).toBe(startupSettings);
+    expect(JSON.parse(startupSettings).gitWorkflow).toBeUndefined();
+    expect(mutations).toEqual([]);
     await use({ ...fixture, tabs, mutations });
     expect(external).toEqual([]);
   },
@@ -139,6 +142,43 @@ test('username Cancel preserves the active workflow and an unrelated workflow', 
   expect(await settings(page, gitSetup)).toEqual(before);
   expect(gitSetup.mutations).toEqual([]);
   await capture(page, info, 'username-cancel-keeps-workflows');
+});
+
+test('username Cancel preserves persisted nondefault Git workflow preferences', async ({ page, gitSetup }) => {
+  const [original] = gitSetup.tabs;
+  const savedPreferences = {
+    generation: {
+      provider: 'fake',
+      modelId: 'fake-model',
+      thinkingLevel: 'off',
+      unavailablePolicy: 'ask',
+      fallback: { provider: 'fake', modelId: 'fake-model-alt', thinkingLevel: 'off' },
+    },
+    commit: { language: 'de', defaultVariant: 'long', scope: 'required' },
+    stagingPolicy: 'preserve',
+    reviewProcessEnabled: false,
+    deliveryMode: 'pr-worktree',
+    verificationPolicy: 'none',
+  };
+  await gitSetup.api(`/api/git-workflow/preferences?tab=${encodeURIComponent(original.id)}`, { preferences: savedPreferences });
+  const persistedBefore = JSON.parse(await readFile(join(gitSetup.root, 'settings.json'), 'utf8')).gitWorkflow;
+  expect(persistedBefore).toMatchObject(savedPreferences);
+  const before = await settings(page, gitSetup);
+  gitSetup.mutations.length = 0;
+  await page.reload();
+  await expect(page.locator('#promptInput')).toBeEditable();
+  await expect(footer(page)).toBeVisible();
+  await page.waitForFunction(() => window.gitSetupTest.layoutSettled());
+  expect(await settings(page, gitSetup)).toEqual(before);
+  expect(gitSetup.mutations).toEqual([]);
+  const workflows = await Promise.all(gitSetup.tabs.map(tab => snapshot(page, tab)));
+  await respondToPrompt(page, () => footer(page).click());
+  await expect(page.locator('#gitWorkflowPanel')).toBeHidden();
+  expect(await Promise.all(gitSetup.tabs.map(tab => snapshot(page, tab)))).toEqual(workflows);
+  expect(await settings(page, gitSetup)).toEqual(before);
+  expect(JSON.parse(await readFile(join(gitSetup.root, 'settings.json'), 'utf8')).gitWorkflow).toEqual(persistedBefore);
+  expect((await gitSetup.api(`/api/git-workflow/preferences?tab=${encodeURIComponent(original.id)}&includeModels=false`)).preferences).toEqual(persistedBefore);
+  expect(gitSetup.mutations).toEqual([]);
 });
 
 test('valid username continues to real local git init for the original project', async ({ page, gitSetup }, info) => {

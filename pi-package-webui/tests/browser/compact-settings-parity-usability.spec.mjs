@@ -102,6 +102,8 @@ test('layout scoping, idle busy-prompt control, Control visibility filtering, an
   await stubBaselineRoutes(page);
   // Start in Classic and set Control Deck placement to Left first
   await page.goto(`${ownership.baseURL}/?tab=${ownership.tabs[0].id}`);
+  await expect(page.locator('body')).toHaveClass(/control-deck-/);
+  await expect(page.locator('#modelSelect')).not.toBeEmpty();
   await page.locator('#sidePanelSectionToggleControls').click();
   await expect(page.locator('#sidePanelSectionControls')).toBeVisible();
 
@@ -188,10 +190,14 @@ test('search never mutates settings; read-first Setup dialogs open cleanly and r
     }
   });
 
+  const initialPrefsLoaded = page.waitForResponse(
+    res => res.url().includes('/api/interface-preferences') && res.request().method() === 'GET',
+  );
   await page.goto(`${ownership.baseURL}/?tab=${ownership.tabs[0].id}`);
+  await initialPrefsLoaded;
   await expect(page.locator('#modelSelect')).not.toBeEmpty();
   await navigateFocused(page, 'Settings');
-  writes.length = 0;
+  expect(writes).toEqual([]);
 
   // Seed a hidden control so Show all controls / Reset control visibility would visibly mutate if invoked
   await page.evaluate(() => localStorage.setItem('pi-webui-control-visibility-hidden-ids-v1', JSON.stringify(['workspace.save'])));

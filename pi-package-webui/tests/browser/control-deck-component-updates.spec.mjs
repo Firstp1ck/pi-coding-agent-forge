@@ -45,6 +45,7 @@ test.afterAll(async () => {
 
 test("Pi and Web UI actions start independent native targets and show durable receipts", async ({ page }) => {
   const requests = [];
+  const polledTransactionIds = [];
   const jobs = { pi: null, webui: null };
   const status = () => ({ updateAvailable: true, updateInProgress: Object.values(jobs).some((job) => job?.phase === "running"), canRunUpdate: !Object.values(jobs).some((job) => job?.phase === "running"), nativeJobs: jobs, nativeJobDiscoveryError: "", pi: { checked: true, currentVersion: "0.87.1", activeRuntimeVersion: "0.80.10", pathInstallationVersion: "0.87.1", latestVersion: "0.88.0", updateAvailable: true }, webui: { checked: true, currentVersion: "0.8.1", latestVersion: "0.8.2", updateAvailable: true } });
   await page.route("**/api/update-status*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: status() }) }));
@@ -63,14 +64,18 @@ test("Pi and Web UI actions start independent native targets and show durable re
     return route.fulfill({ status: 202, contentType: "application/json", body: JSON.stringify({ ok: true, data: { transactionId: body.transactionId, phase: "running" } }) });
   });
   await page.route("**/api/update/transactions/*", (route) => {
-    const job = Object.values(jobs).find((item) => item?.transactionId === route.request().url().split("/").pop());
+    const id = route.request().url().split("/").pop();
+    polledTransactionIds.push(id);
+    const job = Object.values(jobs).find((item) => item?.transactionId === id);
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: job }) });
   });
   await page.goto(baseURL);
   await page.locator("#piVersionButton").click();
   await page.locator("#piComponentUpdateButton").click();
-  await expect(page.locator("#piComponentUpdateStatus")).toContainText("fixture-pi");
   await expect(page.locator("#piComponentUpdateStatus")).toHaveAttribute("data-update-running");
+  await expect(page.locator("#piComponentUpdateStatus")).toHaveText(/Pi: (?:Step 1 of 1|Running update command)\./);
+  await expect(page.locator("#piComponentUpdateStatus")).not.toContainText("fixture-pi");
+  await expect.poll(() => polledTransactionIds).toContain("fixture-pi");
   jobs.pi = { ...jobs.pi, phase: "unchanged", receipts: [{ id: "pi", status: "unchanged", stdout: "Already current", stderr: "" }] };
   await expect(page.locator("#piComponentUpdateStatus")).toContainText("Already up to date. No restart is needed.", { timeout: 8_000 });
   await expect(page.locator("#piComponentUpdateOutput")).toContainText("Already current");
@@ -80,28 +85,42 @@ test("Pi and Web UI actions start independent native targets and show durable re
   await page.locator("#webuiVersionButton").click();
   await page.locator("#webuiComponentUpdateButton").click();
   await expect.poll(() => jobs.webui?.transactionId).toBe("fixture-webui");
+  await expect.poll(() => polledTransactionIds).toContain("fixture-webui");
   jobs.webui = { ...jobs.webui, phase: "partial", outcome: "partial", receipts: [{ id: "webui:npm-global", status: "changed", stdout: "updated" }, { id: "webui:pi-user", status: "failed", stderr: "fixture failure" }], verifiedTargets: [{ id: "webui:npm-global", status: "healthy" }] };
-  await expect(page.locator("#webuiComponentUpdateStatus")).toContainText("partial result", { timeout: 8_000 });
+  await expect(page.locator("#webuiComponentUpdateStatus")).toContainText("Partial result. Some commands failed.", { timeout: 8_000 });
+  await expect(page.locator("#webuiComponentUpdateStatus")).not.toContainText("fixture-webui");
   await expect(page.locator("#webuiComponentUpdateOutput")).toContainText("fixture failure");
+  await expect(page.locator("#webuiComponentUpdateOutput")).toContainText("webui:npm-global: verification healthy");
   assert.deepEqual(requests, [{ targets: ["pi"] }, { transactionId: "fixture-pi", planDigest: "a".repeat(64) }, { targets: ["webui"] }, { transactionId: "fixture-webui", planDigest: "a".repeat(64) }]);
 });
 
 test("ambiguous apply observes confirmed ID before authoritative discovery clears retry block", async ({ page }) => {
   let applyCount = 0;
+  let statusCount = 0;
+  let statusCountAtApply = 0;
+  const inspectedTransactionIds = [];
   let releaseReceipt;
   const receiptGate = new Promise((resolve) => { releaseReceipt = resolve; });
   const plan = { requested: "pi", transactionId: "uncertain-pi-job", digest: "b".repeat(64),
     active: { pi: "0.80.10", piRoot: "/active/pi" }, pathPi: { eligible: true, version: "0.87.1", packageRoot: "/path/pi", executable: "/node", cli: "/path/pi/cli.js" },
     context: { cwd: "/state", agentDir: "/agent", shell: "/bin/bash", npmPrefix: "/prefix" },
     targets: [{ id: "pi", installedRoot: "/path/pi", effectRoot: "/prefix", beforeVersion: "0.87.1", command: { command: "/node", args: ["/path/pi/cli.js", "update"] } }], refusals: [], warning: "Lifecycle scripts run." };
-  await page.route("**/api/update-status*", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: {
-    canRunUpdate: true, updateInProgress: false, nativeJobs: { pi: null, webui: null }, nativeJobDiscoveryError: "",
-    pi: { currentVersion: "0.87.1", activeRuntimeVersion: "0.80.10", latestVersion: "0.88.0", checked: true, updateAvailable: true }, webui: {},
-  } }) }));
+  await page.route("**/api/update-status*", (route) => {
+    statusCount += 1;
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: {
+      canRunUpdate: true, updateInProgress: false, nativeJobs: { pi: null, webui: null }, nativeJobDiscoveryError: "",
+      pi: { currentVersion: "0.87.1", activeRuntimeVersion: "0.80.10", latestVersion: "0.88.0", checked: true, updateAvailable: true }, webui: {},
+    } }) });
+  });
   await page.route("**/api/pi-release-notes", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: { version: "0.88.0", body: "Release notes" } }) }));
   await page.route("**/api/update/plan", (route) => route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ ok: true, data: { plan } }) }));
-  await page.route("**/api/update/apply", (route) => { applyCount += 1; return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false, error: "Reply lost after launch attempt" }) }); });
+  await page.route("**/api/update/apply", (route) => {
+    applyCount += 1;
+    statusCountAtApply = statusCount;
+    return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false, error: "Reply lost after launch attempt" }) });
+  });
   await page.route("**/api/update/transactions/*", async (route) => {
+    inspectedTransactionIds.push(route.request().url().split("/").pop());
     await receiptGate;
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: { transactionId: plan.transactionId, plan, phase: "planned", receipts: [], verifiedTargets: [] } }) });
   });
@@ -110,9 +129,21 @@ test("ambiguous apply observes confirmed ID before authoritative discovery clear
     await page.locator("#piVersionButton").click();
     await page.locator("#piComponentUpdateButton").click();
     await expect(page.locator("#piComponentUpdateButton")).toBeDisabled();
-    await expect(page.locator("#piComponentUpdateStatus")).toContainText("uncertain-pi-job");
+    await expect(page.locator("#piComponentUpdateStatus")).toContainText("Update status cannot be verified: Reply lost after launch attempt");
+    await expect(page.locator("#piComponentUpdateStatus")).not.toContainText("uncertain-pi-job");
+    await expect(page.locator("#piVersionButton")).toHaveAttribute("data-update-state", "unknown");
+    await expect.poll(() => inspectedTransactionIds).toContain("uncertain-pi-job");
+    // A background /api/update-status poll returning null for an unconfirmed launch
+    // must not hide the launch-verification error before transaction inspection completes.
+    await expect.poll(() => statusCount, { timeout: 8_000 }).toBeGreaterThan(statusCountAtApply);
+    await expect(page.locator("#piComponentUpdateStatus")).toContainText("Update status cannot be verified: Reply lost after launch attempt");
+    await expect(page.locator("#piComponentUpdateStatus")).toHaveAttribute("data-level", "error");
+    await expect(page.locator("#piVersionButton")).toHaveAttribute("data-update-state", "unknown");
+    await expect(page.locator("#piComponentUpdateButton")).toBeDisabled();
     assert.equal(applyCount, 1, "no second apply before job inspection");
   } finally { releaseReceipt(); }
   await expect(page.locator("#piComponentUpdateButton")).toBeEnabled({ timeout: 8_000 });
+  await expect(page.locator("#piComponentUpdateStatus")).toContainText("Pi v0.87.1 → v0.88.0 is available.");
+  await expect(page.locator("#piVersionButton")).toHaveAttribute("data-update-state", "available");
   assert.equal(applyCount, 1, "authoritative planned/no-running discovery does not apply automatically");
 });

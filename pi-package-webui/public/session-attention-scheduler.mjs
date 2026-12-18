@@ -249,7 +249,7 @@ export function createHistoryVersionWatcher({
     }
     Promise.resolve(result).then(
       () => settle(owned, owned.controller.signal.aborted && !owned.cancelled),
-      () => settle(owned, true),
+      () => settle(owned, !owned.cancelled),
     );
   }
 

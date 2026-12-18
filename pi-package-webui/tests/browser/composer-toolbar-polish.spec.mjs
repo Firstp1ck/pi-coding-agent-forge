@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './session-fixture.mjs';
 import { newReturningContext } from './returning-browser-fixture.mjs';
+import { routeMatchedScopedModels } from './scoped-models-fixture.mjs';
 
 test.use({ video: 'off', serviceWorkers: 'block', reducedMotion: 'reduce', actionTimeout: 8_000 });
 test.setTimeout(60_000);
@@ -11,8 +12,9 @@ const effort = page => page.locator('#statusBar .footer-thinking.footer-meta-act
 const componentModel = page => page.locator('.focused-composer-controls').getByRole('button', { name: /^Model:/ });
 const componentEffort = page => page.locator('.focused-composer-controls').getByRole('button', { name: /^Effort:/ });
 
-async function ready(page, ownership, { width = 1440, height = 900, theme = 'dark', inspector = false } = {}) {
+async function ready(page, ownership, { width = 1440, height = 900, theme = 'dark', inspector = false, scopedModels = false } = {}) {
   await page.setViewportSize({ width, height });
+  if (scopedModels) await routeMatchedScopedModels(page);
   await page.addInitScript(({ theme }) => {
     localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' }));
     localStorage.setItem('pi-webui-theme', theme === 'light' ? 'catppuccin-latte' : 'catppuccin-mocha');
@@ -197,7 +199,7 @@ async function checkMore(page, info, name) {
 for (const [width, height, inspector] of [[1440, 900, false], [1100, 900, true], [1440, 500, false], [1100, 500, true]]) {
   for (const theme of ['dark', 'light']) {
     test(`compact toolbar at ${width}x${height}, ${theme}${inspector ? ', Project inspector' : ''}`, async ({ page, ownership }, info) => {
-      await ready(page, ownership, { width, height, theme, inspector });
+      await ready(page, ownership, { width, height, theme, inspector, scopedModels: true });
       await expect(page.locator('#sendButton')).toHaveText('Send');
       await expectToolbar(page);
       await screenshot(page, info, 'idle');
@@ -230,7 +232,7 @@ test('focused desktop keeps coarse-pointer targets at least 44px', async ({ brow
   const context = await newReturningContext(browser, { hasTouch: true, serviceWorkers: 'block', reducedMotion: 'reduce' });
   try {
     const page = await context.newPage();
-    await ready(page, ownership, { width: 1440, height: 900 });
+    await ready(page, ownership, { width: 1440, height: 900, scopedModels: true });
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
     await expectToolbar(page, { coarse: true });
     await checkPickers(page);

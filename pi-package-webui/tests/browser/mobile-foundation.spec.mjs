@@ -189,6 +189,16 @@ test("legacy phone keeps terminal navigation and secondary composer actions coll
   await expect(page.locator("#terminalTabsDrawerContent")).toBeHidden();
   await expect(page.locator("#terminalTabsToggleButton")).toBeFocused();
   await page.setViewportSize({ width: 320, height: 720 });
+  // Wait for Chromium's resize cycle to update visualViewport and WebUI's CSS height token before opening the drawer.
+  await expect.poll(() => page.evaluate(() => ({
+    width: Math.round(window.visualViewport?.width ?? window.innerWidth),
+    height: Math.round(window.visualViewport?.height ?? window.innerHeight),
+    visualViewportHeightVar: getComputedStyle(document.documentElement).getPropertyValue("--visual-viewport-height").trim(),
+  }))).toEqual({
+    width: 320,
+    height: 720,
+    visualViewportHeightVar: "720px",
+  });
   await page.locator("#terminalTabsToggleButton").focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#terminalTabsDrawerContent")).toBeVisible();
@@ -500,6 +510,8 @@ test("phone v2 destinations, canonical actions, history, and presentation remain
   await expect(page.locator(".layout")).toHaveAttribute("aria-hidden", "true");
   await expect(page.locator("#mobileShellDestination")).toHaveAttribute("role", "main");
   await expect(page.locator("#mobileSessionsSearchInput")).toBeVisible();
+  await expect(page.locator("#mobileSessionsList .mobile-session-row.is-active .terminal-tab-meta")).toBeVisible();
+  await assertAxeClean(page, "phone Sessions route");
   await page.locator("#promptInput").evaluate((node) => { node.value = "draft survives switch"; node.dispatchEvent(new Event("input", { bubbles: true })); });
   await page.locator("#mobileNewCurrentDirectoryButton").click();
   await expect(page.locator("#newThreadDialog")).toBeVisible();
@@ -507,10 +519,12 @@ test("phone v2 destinations, canonical actions, history, and presentation remain
   await expect(page.locator("#emptyStartTitle")).toHaveText("Start a conversation");
   await expect(page.locator("#promptInput")).toHaveValue("");
   await phoneNav.getByRole("button", { name: "Sessions", exact: true }).click();
+  await expect(page.locator("#mobileSessionsRoute")).toBeVisible();
   await expect(page.locator(".mobile-session-select"), "a thread draft is not a server session").toHaveCount(1);
+  await assertAxeClean(page, "phone Sessions route with draft");
   await page.locator(".mobile-session-select").first().click();
+  await expect(page.locator("#mobileSessionsRoute")).toBeHidden();
   await expect(page.locator("#promptInput")).toHaveValue("draft survives switch");
-  await assertAxeClean(page, "phone Sessions route");
 
   await phoneNav.getByRole("button", { name: "Activity", exact: true }).click();
   await expect(page.locator("#mobileActivityRoute")).toBeVisible();
@@ -771,20 +785,31 @@ test("desktop remains equivalent at required viewport fixtures", async ({ page }
 test("desktop left-sidebar actions are compact accessible icon buttons", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${baseURL}/?shell=classic`);
+  await expect(page.locator("#promptInput")).toBeEnabled();
   await page.locator("body").evaluate((body) => body.classList.add("terminal-tabs-left"));
 
   const actions = page.locator(".terminal-sidebar-actions > button:visible");
-  await expect(actions).toHaveCount(3);
-  const snapshots = await actions.evaluateAll((buttons) => buttons.map((button) => ({
-    text: button.textContent.trim(),
-    ariaLabel: button.getAttribute("aria-label"),
-    width: button.getBoundingClientRect().width,
-    height: button.getBoundingClientRect().height,
-  })));
+  await expect(actions).toHaveCount(4);
+  const snapshots = await actions.evaluateAll((buttons) => buttons.map((button) => {
+    const clone = button.cloneNode(true);
+    for (const badge of clone.querySelectorAll(".sidebar-update-trigger-badge")) badge.remove();
+    return {
+      id: button.id,
+      text: clone.textContent.trim(),
+      ariaLabel: button.getAttribute("aria-label"),
+      width: button.getBoundingClientRect().width,
+      height: button.getBoundingClientRect().height,
+    };
+  }));
+  assert.deepEqual(
+    snapshots.map((action) => action.ariaLabel),
+    ["Save workspace", "Open command palette", "Show workspace overview", "Updates"],
+    "left-sidebar action buttons should expose the expected accessible names",
+  );
   for (const action of snapshots) {
-    assert.equal(action.text, "", "left-sidebar action buttons should not render visible text");
+    assert.equal(action.text, "", `left-sidebar action ${action.id} should not render visible text`);
     assert.ok(action.ariaLabel, "each icon-only action must retain an accessible name");
-    assert.ok(action.width >= 44 && action.height >= 44, `icon action must retain a 44px target, got ${action.width}×${action.height}`);
+    assert.ok(action.width >= 44 && action.height >= 44, `icon action ${action.id} must retain a 44px target, got ${action.width}×${action.height}`);
   }
   assert.ok(Math.max(...snapshots.map((action) => action.width)) - Math.min(...snapshots.map((action) => action.width)) <= 1, "icon actions should remain equal width");
 });
@@ -891,6 +916,7 @@ test("shell modules survive the service-worker offline cache and online refresh"
   }
   await page.reload();
   await expect(page.locator('#promptInput')).toBeVisible();
+  await expect(page.locator('#promptInput')).toBeEnabled();
   await page.locator('#commandPaletteButton').click();
   await expect(page.locator('[data-action-id="conversation:search"]')).toBeVisible();
 });
@@ -898,8 +924,15 @@ test("shell modules survive the service-worker offline cache and online refresh"
 test("shell breakpoint return restores focus and selection into the expanded Classic Files view", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${baseURL}/?mobileShell=v2&tabletShell=legacy&mobileRoute=project`);
-  await page.locator('#sidePanelSectionToggleFiles').click();
+  await expect(page.locator('#promptInput')).toBeEnabled();
+  await expect(page.locator('#mobileShellV2')).toBeHidden();
+  await expect(page.locator('#sidePanel')).toBeVisible();
+  const filesToggle = page.locator('#sidePanelSectionToggleFiles');
   const input = page.locator('#fileTreeSearchInput');
+  await expect(filesToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(input).toBeHidden();
+  await filesToggle.click();
+  await expect(filesToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(input).toBeVisible();
   await input.fill('tablet-example');
   await input.evaluate(node => {
@@ -908,11 +941,21 @@ test("shell breakpoint return restores focus and selection into the expanded Cla
     node.setSelectionRange(2, 6, 'backward');
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('navigation', { name: 'Phone destinations' }).getByRole('button', { name: 'Project', exact: true }).click();
+  const projectNav = page.getByRole('navigation', { name: 'Phone destinations' }).getByRole('button', { name: 'Project', exact: true });
+  await page.evaluate(() => {
+    document.addEventListener('click', () => {
+      const field = document.querySelector('#fileTreeSearchInput');
+      field?.focus();
+      field?.setSelectionRange(2, 6, 'backward');
+    }, { once: true });
+  });
+  await projectNav.click();
   await expect(page.locator('#mobileProjectRoute')).toBeVisible();
-  await input.focus();
-  await input.evaluate(node => node.setSelectionRange(2, 6, 'backward'));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve())));
+  await expect(input).toBeFocused();
   await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator('#mobileShellV2')).toBeHidden();
+  await expect(filesToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(input).toBeVisible();
   await expect(input).toBeFocused();
   assert.deepEqual(await input.evaluate(node => ({ same: node === window.focusedFilesInput, value: node.value, start: node.selectionStart, end: node.selectionEnd, direction: node.selectionDirection })), { same: true, value: 'tablet-example', start: 2, end: 6, direction: 'backward' });

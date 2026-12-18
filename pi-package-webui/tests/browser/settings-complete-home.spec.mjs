@@ -1,6 +1,7 @@
 import { navigateFocused } from './focused-navigation-fixture.mjs';
 import { expect } from '@playwright/test';
 import { test } from './session-fixture.mjs';
+import { routeMatchedScopedModels } from './scoped-models-fixture.mjs';
 
 test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
 test.setTimeout(45_000);
@@ -71,8 +72,9 @@ test('all six homes and Runtime aliases are discoverable; navigation preserves c
   page.on('request', request => {
     const url = new URL(request.url());
     if (/sampling-parameters|codex-fast-mode/.test(url.pathname) && request.method() === 'GET') reads.push(url.pathname);
-    if (/sampling-parameters|codex-fast-mode|session-summary\/(preferences|generate)|app-runner(?:-config)?$|\/prompt$/.test(url.pathname) && request.method() !== 'GET') writes.push(url.pathname);
+    if (/sampling-parameters|codex-fast-mode|scoped-models|session-summary\/(preferences|generate)|app-runner(?:-config)?$|\/prompt$/.test(url.pathname) && request.method() !== 'GET') writes.push(url.pathname);
   });
+  await routeMatchedScopedModels(page);
   await open(page, ownership);
   await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
   await page.locator('#promptInput').fill('Keep this unsent draft');
@@ -409,12 +411,11 @@ test('a replacement session cannot reuse a held sampling load from the same tab'
   await page.locator('#reloadSamplingParametersButton').click();
   await expect.poll(() => Boolean(held)).toBe(true);
   await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
-  if (!await page.locator('#newSessionButton').isVisible()) await page.locator('#composerActionsButton').click();
-  await page.locator('#newSessionButton').click();
-  await expect(page.locator('#confirmationDialog')).toBeVisible();
-  await page.locator('#confirmationConfirmButton').click();
+  const replaced = await page.request.post(`${ownership.baseURL}/api/new-session?tab=${encodeURIComponent(ownership.tabs[0].id)}`, {
+    data: { parentSession: 'explicit-parent-session' },
+  });
+  expect(replaced.ok()).toBe(true);
   await expect.poll(async () => (await ownership.api(`/api/state?tab=${ownership.tabs[0].id}`)).sessionId).not.toBe(original);
-  await expect(page.locator('#confirmationDialog')).toBeHidden();
   await navigateFocused(page, 'Settings');
   await category(page, 'Models and resources').click();
   const temperature = page.locator('[data-sampling-parameter="temperature"] input[type=number]');

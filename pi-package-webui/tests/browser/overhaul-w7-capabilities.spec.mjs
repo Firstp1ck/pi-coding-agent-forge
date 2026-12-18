@@ -34,16 +34,16 @@ const reachability = [
     await expect(tab(page, ownership.tabs[1].id)).toHaveAttribute('aria-selected', 'true');
   }],
   ['change model', 2, async (page, ownership, act) => {
-    await act('open model picker', () => page.locator('.focused-composer-setting-button:has(.focused-composer-model-value)').click());
+    await act('open model picker', () => page.locator('#statusBar .footer-model.footer-meta-action, #statusBar .footer-tui-model').click());
     const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/model' && r.request().method() === 'POST');
     await page.locator('#nativeCommandDialog').getByRole('option', { name: /fake\/fake-model-alt/ }).click();
     expect(new URL((await response).url()).searchParams.get('tab')).toBe(ownership.tabs[0].id);
     expect((await ownership.api(`/api/state?tab=${ownership.tabs[0].id}`)).model.id).toBe('fake-model-alt');
   }],
   ['change effort', 2, async (page, ownership, act) => {
-    await act('open effort picker', () => page.locator('.focused-composer-setting-button:has(.focused-composer-effort-value)').click());
-    await page.locator('#nativeCommandDialog').getByRole('option', { name: /^high/ }).click();
-    await expect.poll(async () => (await ownership.api(`/api/state?tab=${ownership.tabs[0].id}`)).thinkingLevel).toBe('high');
+    await act('open effort picker', () => page.locator('#statusBar .footer-thinking.footer-meta-action').click());
+    const [response] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === '/api/thinking' && r.request().method() === 'POST'), page.getByRole('listbox', { name: 'Thinking effort', exact: true }).getByRole('option', { name: 'high', exact: true }).click()]);
+    expect(new URL(response.url()).searchParams.get('tab')).toBe(ownership.tabs[0].id); await expect(page.locator('#statusBar .footer-thinking.footer-meta-action')).toContainText('high'); await expect.poll(async () => (await ownership.api(`/api/state?tab=${ownership.tabs[0].id}`)).thinkingLevel).toBe('high');
   }],
   ['attach file', 2, async (page, _ownership, act) => {
     const chooser = page.waitForEvent('filechooser');

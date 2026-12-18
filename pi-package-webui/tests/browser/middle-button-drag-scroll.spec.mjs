@@ -61,9 +61,14 @@ test.afterAll(async () => {
   await rm(tempRoot, { recursive: true, force: true });
 });
 
-test("middle-button displacement automatically scrolls in both directions and releases outside", async ({ page }) => {
+async function openReadyPage(page) {
   await page.setViewportSize({ width: 1000, height: 700 });
   await page.goto(baseURL);
+  await expect(page.locator("#promptInput")).toBeEnabled();
+}
+
+test("middle-button displacement automatically scrolls in both directions and releases outside", async ({ page }) => {
+  await openReadyPage(page);
   await page.evaluate(() => {
     const surface = document.createElement("div");
     surface.dataset.middleDragFixture = "true";
@@ -109,8 +114,7 @@ test("middle-button displacement automatically scrolls in both directions and re
 });
 
 test("middle-clicking an interactive control keeps native behavior and does not pan", async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 700 });
-  await page.goto(baseURL);
+  await openReadyPage(page);
   await page.evaluate(() => {
     const surface = document.createElement("div");
     surface.dataset.middleDragInteractiveSurface = "true";

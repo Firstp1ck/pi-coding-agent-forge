@@ -119,14 +119,24 @@ test("model selector supports Enter-to-select and arrow-key navigation from the 
   const search = page.locator("#nativeCommandSearch");
   await expect(search).toBeFocused();
   await expect(page.locator("#nativeCommandBody .native-selector-item")).toHaveCount(4);
+  // Models are grouped by provider and sorted alphabetically when undated:
+  // fake/alpha-one (0), fake/beta-two (1), fake/fake-model (2), other/gamma-three (3).
   // The current model is highlighted before any filtering.
   await expect(page.locator("#nativeCommandBody .native-selector-item.keyboard-active")).toContainText("fake/fake-model");
+  await expect(search).toHaveAttribute("aria-activedescendant", /nativeSelectorItem-2/);
 
   await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#nativeCommandBody .native-selector-item.keyboard-active")).toContainText("other/gamma-three");
+  await expect(search).toHaveAttribute("aria-activedescendant", /nativeSelectorItem-3/);
+  await page.keyboard.press("Home");
   await expect(page.locator("#nativeCommandBody .native-selector-item.keyboard-active")).toContainText("fake/alpha-one");
+  await expect(search).toHaveAttribute("aria-activedescendant", /nativeSelectorItem-0/);
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#nativeCommandBody .native-selector-item.keyboard-active")).toContainText("fake/beta-two");
   await expect(search).toHaveAttribute("aria-activedescendant", /nativeSelectorItem-1/);
   await page.keyboard.press("End");
   await expect(page.locator("#nativeCommandBody .native-selector-item.keyboard-active")).toContainText("other/gamma-three");
+  await expect(search).toHaveAttribute("aria-activedescendant", /nativeSelectorItem-3/);
 
   await search.fill("beta");
   await expect(page.locator("#nativeCommandBody .native-selector-item")).toHaveCount(1);
@@ -165,7 +175,8 @@ test("errors surface as a toast and an Events unread badge", async ({ page }) =>
     await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "tab spawn exploded" }) });
   });
   await page.goto(baseURL);
-  await expect(page.locator("#promptInput")).toBeVisible();
+  await expect(page.locator("#promptInput")).toBeEditable();
+  await expect(page.locator("#promptInput")).toBeFocused();
   await expect(page.locator("#eventsUnreadBadge")).toBeHidden();
 
   // Palette → "New thread" opens a draft; its first message fails to start the thread server-side.
@@ -195,7 +206,8 @@ test("errors surface as a toast and an Events unread badge", async ({ page }) =>
 test("Escape closes the composer options menu while its trigger keeps focus", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(baseURL);
-  await expect(page.locator("#promptInput")).toBeVisible();
+  await expect(page.locator("#promptInput")).toBeEditable();
+  await expect(page.locator("#promptInput")).toBeFocused();
   const trigger = page.locator("#optionsMenuButton");
   const panel = page.locator("#optionsMenu");
   await trigger.click();

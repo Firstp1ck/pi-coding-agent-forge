@@ -89,11 +89,15 @@ test('System update keeps its job through destination changes and a real browser
   await openSystem(page);
   await page.locator('#serverActionSelect').selectOption('update-webui');
   await page.locator('#runServerActionButton').click();
-  await expect(page.locator('#confirmationSummary')).toContainText('/fixture/npm-global/webui');
-  await expect(page.locator('#confirmationSummary')).toContainText('/fixture/pi-user/webui');
-  await expect(page.locator('#confirmationSummary')).toContainText('/fixture/updater');
-  await page.locator('#confirmationConfirmButton').click();
+  await expect(page.locator('#confirmationDialog')).toBeHidden();
   await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'running');
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
+  const commandResults = page.getByLabel('Command results', { exact: true });
+  await expect(commandResults).toContainText('/fixture/npm-global/webui');
+  await expect(commandResults).toContainText('/fixture/pi-user/webui');
+  await expect(commandResults).toContainText('/fixture/updater');
+  await expect(commandResults).not.toContainText(plan.transactionId);
+  await page.keyboard.press('Escape');
   await navigateFocused(page, 'Project');
   await expect(page.locator('#fileTreeSearchInput')).toBeVisible();
   await page.locator('#fileTreeSearchInput').fill('retained project filter');
@@ -111,13 +115,16 @@ test('System update keeps its job through destination changes and a real browser
   state.networkAvailable = true;
   await expect.poll(() => streams.length, { timeout: 15_000 }).toBeGreaterThan(streamCount);
   await expect(page.locator('#serverOfflinePanel')).toBeHidden();
+  await expect.poll(() => state.reads, { timeout: 12_000 }).toContain(plan.transactionId);
   state.job = partialJob();
   await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'partial', { timeout: 12_000 });
   await expect.soft(page.locator('#fileTreeSearchInput'), 'Reconnect in the same tab must preserve the Project filter').toHaveValue('retained project filter');
   await openSystem(page);
   await page.locator('#webuiVersionButton').click();
-  await expect(page.locator('#webuiComponentUpdateStatus')).toContainText(plan.transactionId);
-  await expect(page.locator('#webuiComponentUpdateStatus')).toContainText('partial result');
+  expect(state.reads).toContain(plan.transactionId);
+  await expect(page.locator('#webuiComponentUpdateStatus')).toContainText('Partial result. Some commands failed.');
+  await expect(page.locator('#webuiComponentUpdateStatus')).not.toContainText(plan.transactionId);
+  await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('W7 simulated npm receipt');
   await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('W7 simulated installation failure');
   await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('verification healthy');
   await page.screenshot({ path: info.outputPath('system-update-reconnected-receipts.png') });
@@ -141,17 +148,23 @@ for (const phase of ['unknown']) {
     await openFocused(page, ownership);
     await openSystem(page);
     await page.locator('#webuiVersionButton').click();
-    await expect(page.locator('#webuiComponentUpdateStatus')).toContainText(plan.transactionId);
+    await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'unknown');
+    await expect(page.locator('#webuiComponentUpdateStatus')).toContainText('Update completion is unknown');
+    await expect(page.locator('#webuiComponentUpdateStatus')).not.toContainText(plan.transactionId);
+    await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('W7 simulated installation failure');
     await page.reload();
     await openSystem(page);
     await page.locator('#webuiVersionButton').click();
-    await expect(page.locator('#webuiComponentUpdateStatus')).toContainText(phase === 'unknown' ? 'completion is unknown' : 'partial result');
+    await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'unknown');
+    await expect(page.locator('#webuiComponentUpdateStatus')).toContainText(phase === 'unknown' ? 'Update completion is unknown' : 'Partial result');
+    await expect(page.locator('#webuiComponentUpdateStatus')).not.toContainText(plan.transactionId);
     await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('W7 simulated installation failure');
     await page.screenshot({ path: info.outputPath(`${phase}-recovered-job.png`) });
     await expect.soft(page.locator('#webuiComponentUpdateButton'), `${phase} receipts require recovery before a second plan`).toBeDisabled();
     await page.keyboard.press('Escape');
     await page.locator('#serverActionSelect').selectOption('update-webui');
     await page.locator('#runServerActionButton').click();
+    await expect(page.locator('#serverActionStatus')).toContainText('Update completion is unknown');
     const evidencePath = info.outputPath('update-mutation-requests.json');
     await writeFile(evidencePath, JSON.stringify(state.writes, null, 2));
     await info.attach('update mutation requests', { path: evidencePath, contentType: 'application/json' });
@@ -160,36 +173,142 @@ for (const phase of ['unknown']) {
   });
 }
 
-test('partial results permit an explicit new preview without automatically retrying commands', async ({ page, ownership }) => {
+test('partial results permit an explicit new update without automatically retrying commands', async ({ page, ownership }) => {
   const state = await mockUpdates(page, partialJob());
   await openFocused(page, ownership);
   await openSystem(page);
+  await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'partial');
+  await page.locator('#webuiVersionButton').click();
+  await expect(page.locator('#webuiComponentUpdateStatus')).toContainText('Partial result. Some commands failed.');
+  await expect(page.locator('#webuiComponentUpdateButton')).toBeEnabled();
+  await page.keyboard.press('Escape');
   expect(state.writes).toEqual([]);
   await page.locator('#serverActionSelect').selectOption('update-webui');
   await page.locator('#runServerActionButton').click();
-  await expect(page.locator('#confirmationDialog')).toBeVisible();
-  await page.locator('#confirmationCancelButton').click();
-  expect(state.writes).toEqual([{ pathname: '/api/update/plan', body: { targets: ['webui'] } }]);
+  await expect(page.locator('#confirmationDialog')).toBeHidden();
+  await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'running');
+  await expect.poll(() => state.writes.length).toBe(2);
+  expect(state.writes).toEqual([
+    { pathname: '/api/update/plan', body: { targets: ['webui'] } },
+    { pathname: '/api/update/apply', body: { transactionId: plan.transactionId, planDigest: plan.digest } },
+  ]);
 });
 
 test('System restart reconnect rejects the old boot identity and retains the live draft', async ({ page, ownership }, info) => {
   const state = await mockUpdates(page, { ...partialJob(), phase: 'unknown' });
   const originalHealth = await (await page.request.get(`${ownership.baseURL}/api/health`)).json();
+  const oldBoot = originalHealth.bootIdentity;
   let restarting = false;
   let oldBootReads = 0;
   let newBootReads = 0;
   let restartRequests = 0;
   let permitNewBoot = false;
+  let stalePostRestartTabsServed = 0;
+  let reconciledPostRestartTabsServed = 0;
+  let postRestartOrgReads = 0;
+  let postRestartEventStreams = 0;
+  const postRestartOrgRequestedBoots = [];
+  let latestPostRestartTabsData = null;
   const changedBoot = '77777777-7777-4777-8777-777777777777';
+  const staleTabTitle = 'Stale retired-boot tab';
+  const reconciledTabTitle = 'Reconciled after restart';
+  const rewriteBootDeep = (value) => {
+    if (value === oldBoot) return changedBoot;
+    if (Array.isArray(value)) return value.map(rewriteBootDeep);
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, rewriteBootDeep(entry)]));
+    }
+    return value;
+  };
   await page.route('**/api/health*', route => {
     const changed = restarting && permitNewBoot;
     if (restarting) changed ? newBootReads += 1 : oldBootReads += 1;
-    return route.fulfill({ json: { ...originalHealth, bootIdentity: changed ? changedBoot : originalHealth.bootIdentity } });
+    return route.fulfill({ json: { ...originalHealth, bootIdentity: changed ? changedBoot : oldBoot } });
   });
   await page.route('**/api/restart', route => {
     restartRequests += 1;
     restarting = true;
     return route.fulfill({ json: { ok: true, data: { restarting: true } } });
+  });
+  await page.route('**/api/tabs', async route => {
+    const url = new URL(route.request().url());
+    if (route.request().method() !== 'GET' || url.pathname !== '/api/tabs' || !(restarting && permitNewBoot)) {
+      return route.fallback();
+    }
+    const response = await route.fetch();
+    const payload = await response.json();
+    // Deliver one retired-boot /api/tabs snapshot after health switches to verify
+    // the client rejects stale boot catalogs rather than accepting them.
+    if (stalePostRestartTabsServed === 0) {
+      stalePostRestartTabsServed += 1;
+      const stalePayload = structuredClone(payload);
+      if (Array.isArray(stalePayload?.data?.tabs) && stalePayload.data.tabs[0]) {
+        stalePayload.data.tabs[0].title = staleTabTitle;
+      }
+      return route.fulfill({ status: response.status(), json: stalePayload });
+    }
+    const rewritten = rewriteBootDeep(payload);
+    if (Array.isArray(rewritten?.data?.tabs) && rewritten.data.tabs[0]) {
+      rewritten.data.tabs[0].title = reconciledTabTitle;
+    }
+    latestPostRestartTabsData = rewritten?.data || null;
+    reconciledPostRestartTabsServed += 1;
+    return route.fulfill({ status: response.status(), json: rewritten });
+  });
+  await page.route('**/api/session-organization*', async route => {
+    if (!(restarting && permitNewBoot)) return route.fallback();
+    const url = new URL(route.request().url());
+    const requestedBoot = url.searchParams.get('boot') || '';
+    postRestartOrgReads += 1;
+    postRestartOrgRequestedBoots.push(requestedBoot);
+    if (requestedBoot === changedBoot) url.searchParams.set('boot', oldBoot);
+    const response = await route.fetch({ url: url.toString() });
+    const payload = await response.json();
+    return route.fulfill({ status: response.status(), json: rewriteBootDeep(payload) });
+  });
+  await page.route('**/api/tabs/history*', async route => {
+    if (route.request().method() !== 'GET' || !(restarting && permitNewBoot)) return route.fallback();
+    const response = await route.fetch();
+    const payload = await response.json();
+    return route.fulfill({ status: response.status(), json: rewriteBootDeep(payload) });
+  });
+  await page.route('**/api/events*', async route => {
+    if (!(restarting && permitNewBoot)) return route.fallback();
+    postRestartEventStreams += 1;
+    const url = new URL(route.request().url());
+    const requestedTabId = url.searchParams.get('tab') || ownership.tabs[0].id;
+    const matchedTab = latestPostRestartTabsData?.tabs?.find(tab => tab.id === requestedTabId) || latestPostRestartTabsData?.tabs?.[0];
+    const connectedEvent = {
+      type: 'webui_connected',
+      bootIdentity: changedBoot,
+      version: originalHealth.webuiVersion,
+      agent: originalHealth.agent || 'pi',
+      piVersion: originalHealth.piVersion,
+      outputMode: {
+        protocolVersion: 1,
+        requestedMode: url.searchParams.get('outputMode') || 'auto',
+        activeMode: 'normal',
+        serverDefault: 'normal',
+        serverDefaultSource: 'default',
+      },
+      tabId: matchedTab?.id || requestedTabId,
+      tabTitle: matchedTab?.title || reconciledTabTitle,
+      cwd: matchedTab?.cwd || originalHealth.cwd,
+      historyBoot: changedBoot,
+      historyVersion: latestPostRestartTabsData?.historyVersion ?? 0,
+      ...(latestPostRestartTabsData?.organization ? {
+        organization: latestPostRestartTabsData.organization,
+        automaticDraft: latestPostRestartTabsData.automaticDraft ?? null,
+      } : {}),
+    };
+    return route.fulfill({
+      status: 200,
+      headers: {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache, no-transform',
+      },
+      body: `: connected\n\ndata: ${JSON.stringify(connectedEvent)}\n\n`,
+    }).catch(() => {});
   });
   await openFocused(page, ownership);
   await page.locator('#promptInput').fill('same document restart draft');
@@ -204,13 +323,32 @@ test('System restart reconnect rejects the old boot identity and retains the liv
   await expect(page.locator('#serverActionStatus')).toContainText('Server restarted and reconnected.');
   expect(newBootReads).toBeGreaterThan(0);
   expect(restartRequests).toBe(1);
+  expect(stalePostRestartTabsServed).toBe(1);
+  expect(reconciledPostRestartTabsServed).toBeGreaterThan(0);
+  await expect(page.locator(`#tabBar [data-tab-id="${ownership.tabs[0].id}"]`)).toContainText(reconciledTabTitle);
+  await expect(page.locator('#tabBar')).not.toContainText(staleTabTitle);
+  await expect.poll(() => postRestartOrgReads).toBeGreaterThan(0);
+  expect(postRestartOrgRequestedBoots.every(boot => boot !== oldBoot)).toBe(true);
+  await expect.poll(() => postRestartEventStreams).toBeGreaterThan(0);
   await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
   await expect(page.locator('#promptInput')).toHaveValue('same document restart draft');
+  await expect(page.locator('#promptInput')).toBeEditable();
   expect(await page.evaluate(() => window.w7Prompt === document.querySelector('#promptInput'))).toBe(true);
   await page.screenshot({ path: info.outputPath('changed-boot-reconnect.png') });
   expect(state.writes).toEqual([]);
   const evidencePath = info.outputPath('boot-handshake.json');
-  await writeFile(evidencePath, JSON.stringify({ oldBoot: originalHealth.bootIdentity, changedBoot, oldBootReads, newBootReads, restartRequests }, null, 2));
+  await writeFile(evidencePath, JSON.stringify({
+    oldBoot,
+    changedBoot,
+    oldBootReads,
+    newBootReads,
+    restartRequests,
+    stalePostRestartTabsServed,
+    reconciledPostRestartTabsServed,
+    postRestartOrgReads,
+    postRestartOrgRequestedBoots,
+    postRestartEventStreams,
+  }, null, 2));
   await info.attach('simulated boot handshake', { path: evidencePath, contentType: 'application/json' });
 });
 

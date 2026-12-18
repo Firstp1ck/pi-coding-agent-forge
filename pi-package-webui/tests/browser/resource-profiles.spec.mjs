@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "./returning-browser-fixture.mjs";
+import { expect, newReturningContext, test } from "./returning-browser-fixture.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const serverScript = join(root, "bin", "pi-webui.mjs");
@@ -131,9 +131,11 @@ test("Optional features exposes Skills Setup and Tools Setup on the loaded TUI c
   await installResourceCommands(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(baseURL);
+  await expect(page.locator("#promptInput")).toBeEditable();
   await page.addStyleTag({ content: "#optionalFeatureMigrationSurface, #updateNotification { display: none !important; }" });
 
   await page.locator("#sidePanelSectionToggleOptionalFeatures").click();
+  await expect(page.locator("#sidePanelSectionOptionalFeatures")).toBeVisible();
 
   const questionnaireRow = page.locator(".optional-feature-row").filter({ hasText: "Native questionnaires" });
   await expect(questionnaireRow.getByRole("button", { name: "Set up Native questionnaires" })).toHaveCount(0);
@@ -157,16 +159,19 @@ test("Optional features exposes Skills Setup and Tools Setup on the loaded TUI c
 });
 
 test("mobile keyboard navigation opens Skills Setup from the dedicated resource menu", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const context = await newReturningContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await installResourceCommands(page);
   await page.goto(`${baseURL}/?mobileShell=legacy`);
+  await expect(page.locator("#promptInput")).toBeEditable();
+  await expect(page.locator("#promptInput")).toBeFocused();
   await page.addStyleTag({ content: "#optionalFeatureMigrationSurface, #updateNotification { display: none !important; }" });
 
   await page.locator("#composerActionsButton").focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#composerActionsPanel")).toBeVisible();
   await expect(page.locator("#optionsToolsSetupButton, #optionsSkillsSetupButton")).toHaveCount(0);
+  await expect(page.locator("#nativeCommandMenuButton")).toBeVisible();
   await page.locator("#nativeCommandMenuButton").focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#nativeCommandMenu")).toBeVisible();

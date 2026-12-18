@@ -15,6 +15,8 @@ Before the first message, the footer shows the Git footer chips for the draft: t
 
 Choose **New thread** to start a draft in the current folder, a pinned folder, or one of up to 12 recent folders. Use **Browse…** to find another folder or **No project** to leave the folder unset. On an empty draft, **Workspace** opens the same choices and changes only that draft. Pi starts the thread when you send the first nonempty prompt. **Branch worktree…** starts a thread immediately.
 
+In a Pi project thread, **New session** and `/new` open a fresh conversation in a separate thread using the same project folder, including Git worktrees. The source thread keeps its running terminal, transcript, unsent text, pin, and placement unchanged, and the new thread starts unpinned at the top of the sidebar. Only the browser that started the new thread switches to it, and only while it is still viewing that source thread. In a **No Project** thread, both actions always open a separate thread with its own new folder, including with **OMP**. In an **OMP** project thread, or in a project-thread new-session request that explicitly specifies a parent session for that operation, Web UI keeps replacing the active thread in place.
+
 New threads default to `Thread N`. Older `Terminal N` titles appear as `Thread N` without changing the saved title.
 ## Compact desktop preview
 
@@ -65,7 +67,7 @@ The compact layout is verified in Linux Chromium, including keyboard navigation 
 
 Drag the compact sidebar’s right edge to resize it. Your width is saved in this browser. Focus the edge and use Left/Right arrows to adjust it, Shift for larger steps, or Home/End for the limits. Double-click the edge to reset its width; Escape cancels an active drag. Narrow windows temporarily limit the width to keep the conversation usable.
 
-The compact left sidebar starts with one unlabeled list of threads waiting for input, idle, completed and failed threads, blank terminals and drafts. It keeps your folder groups. **Working** and **Settled** stay anchored at the bottom with their counts. The top list takes the remaining height, and each expanded bottom section scrolls on its own, so both toggles stay reachable. A thread waiting for input moves to the top list even when it also runs agents, app runners or workflows, and returns when the input is answered or the work ends.
+The compact left sidebar starts with one unlabeled list of threads waiting for input, idle, completed and failed threads, blank terminals, and drafts. It keeps your folder groups. **Working** and **Settled** stay anchored at the bottom with their counts. The top list takes the remaining height, and each expanded bottom section scrolls on its own, so both toggles stay reachable. A thread waiting for input moves to the top list even when it also runs agents, app runners, or workflows, and returns when the input is answered or the work ends. Both legacy mobile navigation and Mobile Experience v2 **Sessions** show the same sections and shared choices.
 
 A closed conversation shows a **Saved** label. It has no running Pi process until you open it. An open terminal never shows that label.
 
@@ -79,32 +81,40 @@ The menu shows only actions that apply to that thread:
 
 | Action | What it does |
 | --- | --- |
-| **Open thread** / **Resume thread** | Shows the thread. A closed one starts Pi in its saved folder. Opening by title keeps a settled thread in **Settled**. |
-| **Pin** / **Unpin** | Pinned threads appear first, newest pin first, with a pin marker. Pinning a saved conversation does not start Pi. Unpin returns the thread to where it belongs now. |
+| **Open thread** / **Resume thread** | Shows the thread. A closed one starts Pi in its saved folder and keeps its latest placement and pin. An unknown saved thread defaults to **Settled**. |
+| **Pin** / **Unpin** | Pinned threads appear first, newest pin first, with a pin marker. Pinning a saved conversation does not start Pi. Unpin reveals the underlying placement. |
 | **Rename…** | Opens the title editor. See [Rename a thread](#rename-a-thread). |
-| **Settle** / **Unsettle** | Moves an idle thread to **Settled** or back. Unsettle on a closed thread starts Pi in its saved folder and returns it to the top list. Settle is unavailable during work or pending input. |
+| **Settle** / **Unsettle** | Moves an idle thread to **Settled** or back to the top list. **Unsettle** on a closed **Saved** thread moves it to the top immediately without starting Pi and keeps any pin. **Settle** moves an idle thread to **Settled** and clears its pin in one step. Settle is unavailable during work or pending input. |
 | **Stop run** | Stops the current run and keeps the terminal open. |
-| **Close terminal** | Stops Pi and keeps the saved conversation in **Settled**. After closing a single idle thread, **Undo** reopens it in its previous place. |
-| **Delete session…** | Deletes the saved conversation. See [Delete a session](#delete-a-session). |
+| **Close terminal** | Stops Pi, moves surviving history to **Settled**, and clears its pin. After closing a single idle thread, **Undo** reopens it with its previous placement and pin only if the conversation, active workspace, and sidebar state have not changed since close. |
+| **Delete session…** | Deletes the saved conversation and retires its sidebar choices across workspaces. See [Delete a session](#delete-a-session). |
 | **Discard draft…** | Removes a browser draft after confirmation. |
 
 Split and Summary remain available from their usual controls. Classic and top-tab navigation keep **×** on each thread.
 
 Closing a thread with pending input, agents, app runners or workflows asks first and names what will stop. Closing a group closes only the members shown in that section. App runners and known workflow runs count as active work. The Web UI checks the thread again before it stops anything. If a conversation was never saved, or its folder is missing, the message says so. Settle never stops work or closes a terminal. Settle and close never delete a conversation, and there is no bulk delete.
 
-#### What this browser remembers
+#### Shared choices and browser-local state
 
-Pins, settled threads, the order within the top list and section expansion survive a page reload and a Web UI restart. They are stored in this browser for this Web UI address, including port, and are not synchronized to another browser or device. Saved workspaces, Classic and top-tab navigation keep their own presentation. Choices follow a conversation by its saved file and session ID, so they survive a new terminal ID, the first save of a new thread and a restart.
+With persistent Pi sessions, the Web UI server stores the active workspace's pins, pin order, and placement, whether top list or **Settled**, in a private file inside the active Pi profile's `webui` directory at `~/.pi/agent/webui/`, or under `PI_CODING_AGENT_DIR` when set. Storage is scoped per profile, canonical session folder in default per-project or `--session-dir` flat mode, and agent backend. Desktop and authorized remote browsers, including phones, connected to the same Web UI server share these choices and stay in sync live or on reconnect and tab return. An incoming sidebar pin or placement update never steals focus, switches your active thread, or starts Pi. Ordinary thread switches stay independent per browser, while **Save workspace** records the active thread and **Load workspace** restores it across connected browsers.
 
-A thread this browser has not seen before starts in **Settled** when it is idle and saved or retained, and in the top list otherwise. Later, a new run, new input, a newer completion or a replaced conversation brings a settled thread back to the top list. An explicit Settle or Close clears its pin; **Undo** restores it. Deleting or discarding clears only that thread's choices.
+Choices follow a conversation by its canonical session file and verified session ID, so they survive a new terminal ID, the first save of a new thread, retained restarts such as `SIGTERM` or Web UI restart, and non-preserving shutdowns such as `SIGINT`, a crash, or explicit shutdown. After a non-preserving shutdown, saved threads keep their pins and placements without launching Pi automatically.
 
-The Web UI never treats a thread as removed because a history page failed to load or was only partly loaded. If browser storage is unavailable, full or written by a newer Web UI version, the app keeps the stored data unchanged, uses your choices for the current page only and shows a warning. Older Web UI versions can still read the stored section and settle choices. Clearing browser storage removes all of these choices but no conversations.
+**Defaults and activity wake.** A thread with no recorded choice starts in **Settled** if it is an idle saved conversation, and in the top list if it is newly created, working, or waiting for input. New work, pending input, or a newer completion wakes a settled thread back to the top list while keeping any pin. An explicit **Settle** or **Close terminal** clears its pin; **Undo** restores the prior placement and pin unless another edit, a workspace switch, or a file replacement superseded it. A saved thread held as unsettled only by an inactive workspace stays hidden from the active workspace's sidebar and counts while remaining available in the full Resume history picker; **Settled** history remains shared across workspaces.
+
+**What stays local to this browser.** Standalone drafts, unsent composer text, draft titles, draft pins, draft folder choices, sidebar width, **Working**/**Settled** section expansion, scroll position, ordinary thread selection, and open splits stay local to each browser and do not sync through sidebar organization. Shared sidebar and workspace requests never include draft text, titles, pins, or local draft references. Workspace save and load requests may send only boolean flags showing whether local drafts exist or changed, and **Save workspace** and **Load workspace** transmit and restore the saved workspace's active thread across connected browsers. Deliberate actions outside sidebar sync keep their normal behavior: sending a message delivers your prompt to the agent, attachments upload when sent, transcripts load from the server, and choosing **Suggest with AI** on a draft sends a short draft excerpt to your configured summary model. If browser storage is blocked or full, shared server sidebar reads and edits still work; only browser-local drafts, selection, and layout preferences stay limited to the current page with a warning.
+
+**Upgrade and one-time import.** On the first visit after upgrading, a browser imports verified choices from its earlier browser-local sidebar records into the initial workspace once per session catalog. Only recorded values are offered. If two browsers upgrade against the same server, the first accepted value for each missing field wins without overwriting an existing server choice or an explicit Unpin, Settle, or Close. Ambiguous or unverified entries are skipped instead of guessed, and saved threads whose project folder is temporarily missing are reconsidered if the folder returns. The original browser records are left untouched for rollback.
+
+**Conflicts, read-only mode, and errors.** If another device changes a thread before your edit lands, the sidebar updates to the latest server state, shows a notice explaining the conflict, and offers an explicit **Retry** button for your intended change instead of replaying it automatically. If the server's sidebar file is unreadable, corrupted, or written by a newer Web UI version, Web UI leaves the file untouched and switches sidebar organization to read-only mode with a visible notice. In read-only mode, ordinary thread work, creating threads, resuming saved sessions, and closing tabs keep working, while pins, settlement, legacy import, and workspace save, load, and delete stay disabled until storage recovers. Ordinary lock timeouts and transient write failures reject that request without turning the store read-only, so you can retry. Web UI rejects oversize batches above 100 edits or 256 KiB with HTTP 413 before applying any change. Additions that would exceed the 20,000-record or 8 MiB catalog store limit fail with HTTP 507 without evicting saved choices or entering read-only mode, so other edits that stay within the limit can still apply. If a close or delete stops the terminal or removes the file but cannot save the sidebar update, Web UI reports the partial result and lets you retry only the metadata update without repeating the stop or delete.
+
+**Modes without shared sync.** Shared server sidebar organization requires persistent Pi sessions. With `--no-session` or **OMP**, shared sync is disabled and each browser keeps local-only behavior.
 
 #### Saved session list
 
-The sidebar lists saved Pi sessions across projects in the current profile, or in the folder selected with `--session-dir`. An ellipsis in **Settled** means the list is loading. If you see **!**, expand the section and retry. The badge shows **999+** for larger collections. **Show more saved sessions** reveals older entries in batches of 50. Opening the list starts no Pi processes, and a private local index cache under `~/.pi/agent/webui/session-history-cache.v1.json` (or under `PI_CODING_AGENT_DIR` when set) avoids rescanning unchanged session files after a restart. Selecting a closed thread starts it in its original folder. For saved sessions up to 64 MiB (up to 24 MiB of active projected messages), the Web UI can show the conversation while Pi starts and confirm it when Pi connects. Larger sessions and files that change during the read wait for Pi. Closing its terminal leaves its saved history available. Settled hides saved sessions whose original folder is missing or has been replaced by a file. The saved conversations stay on disk. Restore the folder at its original path and reload the page to see them again. Anyone with access to this Web UI can see session titles, folders and previews of first messages used as titles. Use `--no-session` to disable persistent sessions. OMP keeps its native session picker.
+The sidebar lists saved Pi sessions across projects in the current profile, or in the folder selected with `--session-dir`. An ellipsis in **Settled** means the list is loading. If you see **!**, expand the section and retry. The badge shows **999+** for larger collections. **Show more saved sessions** reveals older entries in batches of 50. Opening the list or unsettling a saved row starts no Pi processes, and a private local index cache under `~/.pi/agent/webui/session-history-cache.v1.json` (or under `PI_CODING_AGENT_DIR` when set) avoids rescanning unchanged session files after a restart. Incomplete scans, such as an inaccessible session root or interrupted read, never erase saved pins or placements. Selecting a closed thread starts it in its original folder. For saved sessions up to 64 MiB (up to 24 MiB of active projected messages), the Web UI can paint the conversation while Pi starts and confirm it when Pi connects. Larger sessions and files that change during the read wait for Pi. Closing its terminal leaves its saved history available. Settled hides saved sessions whose original folder is missing or has been replaced by a file; the saved conversations and their sidebar choices stay intact and return once you restore the folder and reload. Anyone with access to this Web UI can see session titles, folders, and previews of first messages used as titles. Use `--no-session` to disable persistent sessions. OMP keeps its native session picker.
 
-A group can appear in more than one section. Its membership is unchanged; closing a group fragment closes only the sessions listed in that section. If browser storage is unavailable, changes last for the current page and the app reports that they could not be saved. Read-only subagent views appear in the top list or **Working** and keep their existing close behavior.
+A group can appear in more than one section. Its membership is unchanged; closing a group fragment closes only the sessions listed in that section. Read-only subagent views appear in the top list or **Working** and keep their existing close behavior.
 
 ### Rename a thread
 
@@ -127,9 +137,27 @@ The request uses your Pi profile's credentials for that provider. It has a 30-se
 
 The Web UI moves the session file to the system trash when one is available. If none is available, it deletes the file permanently. That fallback is covered by the warning you confirmed. Before removing anything, the Web UI checks that the file is still the conversation you confirmed. If the conversation changed, opened elsewhere or gained a new run in the meantime, the delete stops and the list refreshes. The working folder and project files stay in place, including No Project folders.
 
-A delete can partly succeed. If the thread stopped but the file could not be deleted, the dialog reports both results and the conversation returns to **Settled** so you can open it or try again. If the file was deleted but the list could not refresh, the thread stays removed and only the list reload is retried.
+A delete can partly succeed. If the thread stopped but the file could not be deleted, the dialog reports both results and the conversation returns to **Settled** so you can open it or try again. If the file was deleted but the sidebar metadata or list refresh failed, the thread stays removed and Web UI lets you retry only the metadata update or list reload without repeating deletion.
 
 Delete is unavailable for OMP threads, read-only subagent views, sessions started with `--no-session`, and from remote clients. Saved-session deletion coordinates with this Web UI server only. Another Pi process writing the same file is not coordinated.
+
+## Saved workspaces
+
+Workspaces separate groups of active threads, saved unsettled rows, pins, folder groups, and browser drafts even when two workspaces point at the same project folder.
+
+**What a workspace captures.** Saving or switching captures open terminals, saved-only unsettled rows, pin order, custom folder groups, the active thread, and each browser's local drafts for that workspace. An unpinned **Settled** terminal stays outside the workspace even while open. A workspace with zero open terminals can still be saved and loaded when it holds saved unsettled rows, pins, or local drafts. **Settled** history stays shared across workspaces: switching never copies Settled history into a workspace, relaunches settled threads, or settles outgoing threads just because their tabs stopped.
+
+**Named saves and one automatic draft.** You can keep up to 20 named workspaces. **Save workspace** records a named revision; later changes to your working copy leave that saved revision intact until you explicitly overwrite it under the same name. Deleting a named workspace removes only that saved entry and never deletes conversation files, active tabs, or other revisions.
+
+Outside the 20 named slots, Web UI keeps one **Automatic draft** per session catalog. When you load another workspace and the current workspace has unsaved changes or was never saved by name, Web UI saves the outgoing sidebar to **Automatic draft** before stopping tabs and tells you where to find it in **Load workspace**. Switching away from an explicitly saved, unchanged workspace leaves **Automatic draft** alone. A newer automatic save replaces only the previous **Automatic draft** and never deletes conversation files or unsent text. Saved conversations that lose their last workspace reference remain discoverable in **Settled** and the full Resume history picker.
+
+**Local draft recovery across switches.** Standalone drafts and unsent composer text, including text typed in an open Settled terminal, remain private in each browser, scoped by catalog, workspace, and revision or working copy. Returning to a named workspace or loading **Automatic draft** restores the matching local drafts without overwriting newer unsent text, including after another device switched workspaces or after a page reload. If browser storage is full or unavailable, Web UI warns and keeps an accessible copy instead of clearing the composer.
+
+**Switching, confirmation, and recovery.** Loading a workspace stops outgoing tabs without marking them **Settled** or recording **Undo**, and clears any earlier **Undo** target. Active work or unsaved terminals require confirmation. While a **Save workspace** or overwrite dialog is open, Web UI cancels if the active workspace scope changes or storage becomes read-only. While a **Load workspace** confirmation is open, Web UI also rechecks the confirmed open tabs, their identities, and their activity, cancelling without switching if anything changed so you can review the updated list first. If storage fails or the server restarts mid-switch, Web UI reconciles the recorded switch state on recovery without repeating already-confirmed stops or launches and preserves **Automatic draft** when available. If a saved file at a restored path was replaced by a different conversation, Web UI skips launching that member, warns you, and keeps your local unsent text separate for manual recovery instead of attaching it to the wrong conversation.
+
+**Permissions and privacy.** Both localhost and authorized remote clients can list, save, load, and delete workspaces. Shared sidebar and workspace sync stores only thread metadata, folder paths, layout, saved active thread, pins, and placement, and workspace requests may include only boolean flags showing whether local drafts exist or changed. Shared sidebar and workspace sync never transmits unsent draft text, draft titles, draft pins, local draft references, attachments, or message transcripts. Deliberate actions outside sidebar sync keep their normal behavior: sending a message delivers your prompt to the agent, attachments upload when sent, transcripts load from the server, and choosing **Suggest with AI** on a draft sends a short draft excerpt to your configured summary model.
+
+**Storage files and older client limits.** Named v1-compatible workspaces live in `~/.config/pi-webui/workspaces.json`, or `$XDG_CONFIG_HOME/pi-webui/workspaces.json`, and you can override that path with `PI_WEBUI_WORKSPACES_FILE`. Active workspace state, saved revisions, **Automatic draft**, and full sidebar snapshots live in the profile's private `webui` sidebar store. Older Web UI clients read only v1 named entries in `workspaces.json` that contain 1 to 30 open tabs, and saved-only unsettled rows do not count toward that open-tab limit. Older clients cannot see **Automatic draft**, saved-only unsettled rows, pins, zero-tab workspaces, or named workspaces with more than 30 open tabs. Legacy v1 workspaces saved by older clients remain loadable, though path-only legacy entries without a verified session ID cannot prove continuity for private local drafts or shared sidebar choices.
 
 ## Managed startup and retained sessions
 
@@ -247,6 +275,7 @@ These controls require the host CLI in OMP mode:
 - Editing or reordering native queued prompts. Sending follow-ups and aborting are still available.
 - Cross-thread fork/clone operations and offline session renaming. Use OMP's native branching and session naming instead.
 - Reviewer model defaults applied to Pi's subagent protocol. When those defaults are configured, OMP `task` and `eval` fail closed because that protocol cannot enforce the configured slots. With no configured reviewer defaults and readable preferences, enabled native `task` and `eval` remain available. No default permits a reviewer mismatch.
+- Shared server-side sidebar organization for cross-device pin and settlement sync and **Automatic draft** workspace sync, as well as separate-thread **New session** / `/new` creation. OMP keeps browser-local sidebar behavior, existing workspace switching, and in-place thread switching on **New session** and `/new`.
 
 OMP's TUI entry renderer differs from Pi's. Session summary state and commands remain available to the browser; the Pi-specific TUI summary renderer is not loaded in OMP. External summary inference and provider login flows are not part of the local compatibility verification.
 
@@ -276,10 +305,11 @@ Common overrides:
 - `PI_WEBUI_ALLOWED_HOSTS=name1,name2:port` adds allowed `Host` names, like repeated `--allowed-host` options. Both sources are combined.
 - `PI_WEBUI_OUTPUT_MODE=normal|compact-v1` sets the default output style.
 - `PI_WEBUI_SETTINGS_FILE` chooses another settings file.
+- `PI_WEBUI_WORKSPACES_FILE` chooses another named workspaces file, defaulting to `~/.config/pi-webui/workspaces.json` or `$XDG_CONFIG_HOME/pi-webui/workspaces.json`.
 - `PI_SESSION_SUMMARY_CONFIG_FILE` chooses another session-summary profile.
 - `PI_WEBUI_FAST_PICKS_FILE` chooses another saved-folder list.
 
-Private runtime and recovery files should not be edited or removed while Web UI tabs are active.
+Per-catalog sidebar organization stores and the session history index cache live in `~/.pi/agent/webui/` (or under `PI_CODING_AGENT_DIR` when set). Private runtime and recovery files should not be edited or removed while Web UI tabs are active.
 
 ## Pi and Web UI updates
 
@@ -301,7 +331,7 @@ Only localhost can start updates. Package lifecycle scripts run with your existi
 
 ## Session continuity
 
-Each browser tab remembers its own active thread or draft on refresh. Opening a session link still selects the linked thread. If you switch threads afterward, refreshing returns to the one you selected. A split reopens only while both threads are still available. Refreshing never creates a replacement thread or sends a prompt.
+Each browser tab remembers its own active thread or draft on refresh. Opening a session link still selects the linked thread. If you switch threads afterward, refreshing returns to the one you selected. A split reopens only while both threads are still available. Refreshing never creates a replacement thread or sends a prompt. On initial load or reconnect, the composer waits until the active thread or draft finishes loading before accepting input so early typing is not lost.
 
 The compact sidebar remembers how many saved sessions you revealed and restores its scroll position once the list loads. Width and section preferences still apply across the browser. The phone layout returns to your last destination. The transcript keeps following new output if you were at the bottom. If you scrolled up, it restores the previous scroll offset, which can shift relative to a message if the layout changes.
 
@@ -315,7 +345,7 @@ When tabs span multiple working directories, a directory with one tab stays a no
 
 Restarting only the Web UI normally keeps managed Pi tabs, working folders, saved sessions, and active work connected to the replacement server. Choosing a saved session from `/resume` opens it in a separate terminal tab and leaves the current terminal unchanged.
 
-Continuity requires the same Pi configuration location and Web UI port. It does not preserve browser drafts, app-runner processes, or an active model request across a machine restart, power loss, explicit shutdown, or supervisor failure. Saved transcript history can still be reopened afterward.
+Continuity requires the same Pi configuration location and Web UI port. It does not preserve app-runner processes or an active model request across a machine restart, power loss, explicit shutdown, or supervisor failure. Saved transcript history can still be reopened afterward. Shared sidebar pins and placement for saved threads survive both retained restarts and non-preserving shutdowns without launching closed threads automatically, while unsent drafts remain in browser storage on that device.
 
 Use **Stop** when you intend to terminate managed tabs. Do not manually delete runtime state while tabs are active.
 
@@ -560,9 +590,11 @@ Panel widths are limited by the available desktop workspace so the main transcri
 
 ### Backup, restore, and downgrade rollback
 
-Before downgrading, stop the Web UI and copy `~/.pi/webui/settings.json` to a safe local backup. The prior package treats the newer two-sided layout as unknown and may replace it with defaults on its next layout write. Retained browser compatibility values provide a usable right-only fallback but do not protect server-side left/right assignments.
+Before downgrading, stop the Web UI and copy `~/.pi/webui/settings.json`, `~/.config/pi-webui/workspaces.json` (if present), and the sidebar store files under `~/.pi/agent/webui/` (or `PI_CODING_AGENT_DIR/webui/`) to a safe local backup. An older package treats the newer two-sided Control Deck layout as unknown and may replace it with defaults on its next layout write. Retained browser compatibility values provide a usable right-only fallback but do not protect server-side left/right assignments.
 
-To restore: stop the Web UI, re-upgrade to a version that supports the two-sided Control Deck, replace `~/.pi/webui/settings.json` with the backup using the same owner and private permissions, then start the Web UI. Do not restore or edit the file while tabs are active.
+When downgrading to a release without shared sidebar sync, browsers fall back to their earlier browser-local sidebar records, which this release leaves intact when syncing. Pins, settlement edits, and workspace snapshots created while on the newer release are not mirrored back to those older browser records. Older clients read only v1 named workspaces with 1 to 30 open tabs; saved-only unsettled rows do not count toward that limit, and older clients cannot see **Automatic draft**, saved-only unsettled rows, pins, zero-tab workspaces, or named workspaces with more than 30 open tabs. If a future Web UI release writes a newer sidebar store schema that this build does not understand, Web UI leaves that file untouched and enters read-only sidebar mode rather than overwriting it.
+
+To restore: stop the Web UI, re-upgrade to a version that supports the two-sided Control Deck and shared sidebar store, replace the backed-up files using the same owner and private permissions, then start the Web UI. Do not restore or edit these files while tabs are active.
 
 ## Subagent observability
 
@@ -658,7 +690,8 @@ On a phone, tap the current terminal name to open full-screen terminal navigatio
 At the phone/coarse-pointer breakpoint, the legacy mobile shell collapses terminal navigation and secondary composer controls by default:
 
 - Both legacy mobile and Mobile Experience v2 use a balanced compact scale for text, cards, padding, gaps, and navigation. Interactive controls use the user-selected 40-pixel minimum; safe-area offsets remain intact. Tablet and desktop sizing are unchanged.
-- Tap the current terminal summary to open full-screen terminal navigation containing terminal tabs, new-tab choices, workspace actions, and **Close all Tabs**.
+- Tap the current terminal summary to open full-screen terminal navigation containing the shared sidebar sections for the top list, **Working**, and **Settled**, along with new-tab choices, workspace actions, and **Close all Tabs**. Long-press a thread or open its menu to Pin, Unpin, Settle, Unsettle, Open/Resume, Rename, or Close, keeping shared choices in sync with desktop and other authorized devices.
+- In Mobile Experience v2 **Sessions**, the same shared sections and touch actions appear alongside search. When a search filter is active, group actions apply only to the visible matching threads. Selecting a subagent view leaves **Sessions** and opens its output in **Chat**. The full **Resume** picker remains available separately, capped at 200 entries.
 - On mobile, a regular or subagent terminal-group title is a dropdown button. Open it to reveal the group list, then choose an individual terminal or subagent view. Desktop group-title clicks keep switching directly to the active group member.
 - Close full-screen terminal navigation with the summary button, `Escape`, or by choosing a terminal.
 - Git footer **Details** opens as a full-screen legacy-mobile overlay. Refresh is available only inside the expanded overlay; use the top `−` button or `Escape` to minimize it. The overlay packs content at the top in two labelled grids: session metrics, then workspace, Git, and runtime metadata. Odd or long cards span both columns. Desktop refresh behavior is unchanged.
@@ -704,7 +737,7 @@ Search folders must stay inside the project, cannot use `..`, and are scanned on
 
 Web UI listens on localhost by default. Do not expose it directly to an untrusted network.
 
-Use `@firstpick/pi-package-remote-webui` for trusted-LAN access, QR connection details, and PIN protection. When LAN access is open, the same control toggles to "Close for network". Close LAN access when finished. PIN protection is a trusted-network convenience, not hardened multi-user authentication.
+Use `@firstpick/pi-package-remote-webui` for trusted-LAN access, QR connection details, and PIN protection. When LAN access is open, the same control toggles to "Close for network". Close LAN access when finished. PIN protection is a trusted-network convenience, not hardened multi-user authentication. Authorized remote clients share the active workspace's sidebar pins, settlement, and workspace save, load, and delete actions; localhost-only actions such as deleting saved session files, package updates, and opening local editors remain restricted to localhost.
 
 ### Allowed host names
 
@@ -757,6 +790,11 @@ Allowed-host entries are case-insensitive, and a trailing dot is ignored. A bare
 - If a summary model is unavailable, sign in or choose another model in `/summary-setup`. **Suggest with AI** reports the same problem; you can still type a title.
 - If **Delete session…** reports that the conversation changed, it was written to, reopened or given new work after you confirmed. Nothing was deleted. Review it and try again.
 - If a delete reports that the thread stopped but the file remains, the conversation is back in **Settled**. Check the folder permissions or system trash, then retry.
+- If a sidebar notice says storage is read-only, ordinary threads still work while pins, settlement, and workspace switching are disabled. Check permissions and free space in `~/.pi/agent/webui/` (or `PI_CODING_AGENT_DIR/webui/`), or stop Web UI before inspecting or moving a corrupt sidebar store file.
+- If a sidebar conflict notice appears, another browser or tab changed that thread first. Review its updated state and choose **Retry** if you still want your change. If a close or delete reports a partial metadata failure, use the offered metadata retry action instead of repeating the stop or delete.
+- If an unsaved workspace disappeared after switching, open **Load workspace** and check **Automatic draft**. Saved conversations that are no longer part of a workspace stay reachable in **Settled** and the full Resume picker.
+- If the composer stays disabled on load or reconnect, wait for initial tabs to finish loading; if startup fails, choose **Retry loading** or **Retry connection**.
+- If the page instead stops before the interface loads and shows **Pi Web UI could not load correctly**, the browser could not start the web interface itself (distinct from **Retry loading** or **Retry connection** after startup). Use **Copy troubleshooting report** to copy the report (check it for private details before sharing), **Reload page** to try again, or **Try Classic layout** to reopen the page with Classic layout without changing your saved layout preference.
 - If compact mode is confusing, return to Normal under Output processing.
 - OpenAI-compatible local providers such as LM Studio may return reasoning as literal `<think>…</think>` text. Web UI separates the outer tagged region into the Thinking card and preserves balanced literal tag examples inside it. If raw tags still appear, verify that the response starts with an opening `<think>` tag and includes its matching outer close.
 - If the Subagents section labels a child **recovered active**, Pi has authoritative evidence that the child is active but cannot yet map it to a controllable run. You can click the row to open a read-only metadata view; it explains that detailed live output remains unavailable until Pi observes the run locator. Cancel, dismiss, and automatic restored-terminal materialization remain unavailable for that provisional row. An “active children omitted upstream” count means the upstream bounded snapshot knows about more active children than it can describe individually.
@@ -767,6 +805,9 @@ Allowed-host entries are case-insensitive, and a trailing dot is ignored. A bare
 - App runners stop during Web UI restart and must be started again.
 - An operating-system restart cannot resume the same in-progress model request.
 - Some native Pi commands have browser-specific behavior or remain terminal-only.
-- Sidebar pins, settlement and order are stored per browser and Web UI address. They are not synchronized between browsers or devices.
+- Shared sidebar pins, placement, and workspace sync apply to persistent Pi sessions on one Web UI server. They do not synchronize across separate Web UI servers, separate Pi profiles, or different `--session-dir` roots, and they are unavailable with **OMP** or `--no-session`.
+- Unsent drafts, composer text, draft titles and pins, scroll position, section collapse state, and ordinary thread selection stay local to each browser; sidebar sync does not share them. Workspace save and load still share and restore the saved active thread across connected browsers, and workspace requests may send only boolean local-draft presence or dirty flags.
+- Older Web UI clients read only v1 named workspaces with 1 to 30 open tabs; saved-only unsettled rows do not count toward that limit, and older clients cannot see **Automatic draft**, saved-only unsettled rows, pins, zero-tab workspaces, or named workspaces with more than 30 open tabs.
+- Live tab order is not restored after a non-preserving shutdown such as `SIGINT`, a crash, or explicit shutdown; saved threads keep their pins and placement without auto-launching.
 - Session deletion is coordinated only within one Web UI server. Another process writing the same session file can still race with it.
 - Remote clients have fewer package-management and local-file actions than localhost clients.

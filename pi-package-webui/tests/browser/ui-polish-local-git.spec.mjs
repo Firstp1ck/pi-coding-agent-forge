@@ -50,16 +50,38 @@ async function confirm(page) {
 
 for (const action of ['Apply', 'Pop', 'Drop']) {
   test(`real stash ${action}`, async ({ page, ownership, repo }) => {
+    const operation = action.toLowerCase();
+    const expectedPath = `/api/git-stash/${operation}`;
     await writeFile(join(repo.cwd, 'tracked.txt'), `${action}\n`);
     repo.git('stash', 'push', '-qm', `fixture ${action}`);
     await openChanges(page, ownership, repo);
     await expand(page, 'stash');
     await section(page, 'stash').getByRole('button', { name: action, exact: true }).click();
     await expect(page.locator('#confirmationSummary')).toContainText(`fixture ${action}`);
-    await confirm(page);
-    if (action === 'Apply') await expect.poll(() => repo.git('stash', 'list')).toContain('fixture Apply');
-    else await expect.poll(() => repo.git('stash', 'list')).toBe('');
-    if (action !== 'Drop') await expect.poll(() => readFile(join(repo.cwd, 'tracked.txt'), 'utf8')).toBe(`${action}\n`);
+    // Confirmation closes synchronously before projectGitTools.run() dispatches
+    // the stash mutation, so await the real POST response before inspecting Git.
+    const [mutationResponse] = await Promise.all([
+      page.waitForResponse((response) => (
+        response.request().method() === 'POST'
+        && new URL(response.url()).pathname === expectedPath
+      )),
+      confirm(page),
+    ]);
+    const mutationUrl = new URL(mutationResponse.url());
+    expect(mutationUrl.pathname).toBe(expectedPath);
+    expect(mutationUrl.searchParams.get('tab')).toBe(ownership.tabs[0].id);
+    expect(mutationResponse.ok()).toBe(true);
+    expect(mutationResponse.status()).toBe(200);
+    expect(mutationResponse.request().postDataJSON()).toEqual(
+      action === 'Drop' ? { ref: 'stash@{0}', confirmed: true } : { ref: 'stash@{0}' },
+    );
+    const mutationPayload = await mutationResponse.json();
+    expect(mutationPayload.ok).toBe(true);
+    expect(mutationPayload.data?.ref).toBe('stash@{0}');
+    expect(mutationPayload.data?.command).toBe(`git stash ${operation} stash@{0}`);
+    if (action === 'Apply') expect(repo.git('stash', 'list')).toContain('fixture Apply');
+    else expect(repo.git('stash', 'list')).toBe('');
+    if (action !== 'Drop') expect(await readFile(join(repo.cwd, 'tracked.txt'), 'utf8')).toBe(`${action}\n`);
     else expect(await readFile(join(repo.cwd, 'tracked.txt'), 'utf8')).toBe('seed\n');
   });
 }

@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { expect, newReturningContext, test } from "./returning-browser-fixture.mjs";
+import { expect, newReturningContext as baseNewReturningContext, test } from "./returning-browser-fixture.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const serverScript = join(root, "bin", "pi-webui.mjs");
 const fakePi = join(root, "tests", "fixtures", "fake-pi.mjs");
+const isWindows = process.platform === "win32";
 const layoutKeys = {
   sideOrder: "pi-webui-side-panel-section-order-v1",
   sideCollapsed: "pi-webui-side-panel-collapsed",
@@ -31,10 +32,31 @@ const scopedModels = [
 
 async function freePort() {
   const server = createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
   const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
+  await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   return port;
+}
+
+function killWindowsTree(pid) {
+  return new Promise((resolve) => {
+    execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: 10_000 }, () => resolve());
+  });
+}
+
+async function waitWithTimeout(promise, ms) {
+  let timer;
+  try {
+    await Promise.race([
+      promise,
+      new Promise((resolve) => { timer = setTimeout(resolve, ms); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 let child;
@@ -43,9 +65,22 @@ let port;
 let tempRoot;
 let settingsFile;
 let output = "";
+let openContexts = [];
+
+async function newReturningContext(browser, options) {
+  const context = await baseNewReturningContext(browser, options);
+  openContexts.push(context);
+  context.once("close", () => {
+    openContexts = openContexts.filter((entry) => entry !== context);
+  });
+  return context;
+}
 
 async function startServer() {
-  child = spawn(process.execPath, [serverScript, "--cwd", tempRoot, "--host", "127.0.0.1", "--port", String(port), "--pi", fakePi], {
+  let spawnError;
+  const startedChild = spawn(process.execPath, [serverScript, "--cwd", tempRoot, "--host", "127.0.0.1", "--port", String(port), "--pi", fakePi], {
+    detached: !isWindows,
+    windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
@@ -54,44 +89,57 @@ async function startServer() {
       PI_WEBUI_SETTINGS_FILE: settingsFile,
     },
   });
-  child.stdout.on("data", (chunk) => { output += String(chunk); });
-  child.stderr.on("data", (chunk) => { output += String(chunk); });
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (child.exitCode !== null) break;
-    try {
-      const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) });
-      if (response.ok) return;
-    } catch {
-      // Wait for the real server and fake Pi fixture to start.
-    }
-    await delay(100);
-  }
-  throw new Error(`Pi Web UI did not start:\n${output}`);
-}
-
-async function stopServer() {
-  const stoppingChild = child;
-  if (!stoppingChild || stoppingChild.exitCode !== null) return;
-  const exited = new Promise((resolve) => stoppingChild.once("exit", resolve));
-  stoppingChild.kill("SIGTERM");
-  await Promise.race([
-    exited,
-    delay(5_000).then(() => {
-      if (stoppingChild.exitCode === null) stoppingChild.kill("SIGKILL");
-      return exited;
-    }),
-  ]);
-}
-
-async function ensureServerRunning() {
+  child = startedChild;
+  startedChild.on("error", (error) => { spawnError = error; });
+  startedChild.stdout.on("data", (chunk) => { output = (output + String(chunk)).slice(-32_000); });
+  startedChild.stderr.on("data", (chunk) => { output = (output + String(chunk)).slice(-32_000); });
   try {
-    const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(1_000) });
-    if (response.ok) return;
-  } catch {
-    // Restart the isolated fixture server below.
+    for (let attempt = 0; attempt < 100 && startedChild.exitCode === null && !spawnError; attempt += 1) {
+      try {
+        const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) });
+        if (response.ok) return;
+      } catch {
+        // Wait for the real server and fake Pi fixture to start.
+      }
+      await delay(100);
+    }
+    throw new Error(`Pi Web UI did not start:\n${spawnError?.message || output}`);
+  } catch (error) {
+    await stopServer(startedChild);
+    throw error;
   }
-  await stopServer();
-  await startServer();
+}
+
+async function stopServer(targetChild = child) {
+  const stoppingChild = targetChild;
+  if (!stoppingChild) return;
+  if (stoppingChild === child) child = undefined;
+  if (!stoppingChild.pid) return;
+  const exited = stoppingChild.exitCode !== null || stoppingChild.signalCode !== null
+    ? Promise.resolve()
+    : new Promise((resolve) => stoppingChild.once("exit", resolve));
+  if (isWindows) {
+    await killWindowsTree(stoppingChild.pid);
+    await waitWithTimeout(exited, 5_000);
+    return;
+  }
+  const signalGroup = (signal) => {
+    try {
+      process.kill(-stoppingChild.pid, signal);
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  };
+  try {
+    if (stoppingChild.exitCode === null && stoppingChild.signalCode === null) {
+      signalGroup("SIGTERM");
+      await waitWithTimeout(exited, 5_000);
+    }
+  } finally {
+    // Fake-Pi descendants may outlive the HTTP server's exit event.
+    signalGroup("SIGKILL");
+    await waitWithTimeout(exited, 1_000);
+  }
 }
 
 async function serverApi(pathname, { method = "GET", body } = {}) {
@@ -255,7 +303,9 @@ async function assertRestoredLayout(page, expected, { expectCustomGroup = null }
   return { width: deterministicComposerWidth, projectedOptionsColumn };
 }
 
-test.beforeAll(async () => {
+test.beforeEach(async () => {
+  output = "";
+  openContexts = [];
   port = await freePort();
   tempRoot = await mkdtemp(join(tmpdir(), "pi-webui-persistent-layout-browser-"));
   settingsFile = join(tempRoot, "settings.json");
@@ -265,13 +315,26 @@ test.beforeAll(async () => {
   await startServer();
 });
 
-test.beforeEach(async () => {
-  await ensureServerRunning();
-});
-
-test.afterAll(async () => {
-  await stopServer();
-  await rm(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+test.afterEach(async () => {
+  // Close any remaining contexts before stopping this test's isolated server
+  // so debounced layout writes never cross into another test's settings file.
+  const remainingContexts = openContexts.splice(0);
+  const dirToRemove = tempRoot;
+  tempRoot = undefined;
+  settingsFile = undefined;
+  baseURL = undefined;
+  port = undefined;
+  try {
+    await Promise.allSettled(remainingContexts.map((context) => context.close().catch(() => {})));
+  } finally {
+    try {
+      await stopServer();
+    } finally {
+      if (dirToRemove) {
+        await rm(dirToRemove, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      }
+    }
+  }
 });
 
 test("collapsed tracked skill tags expand upward and keep hidden tags selectable", async ({ browser }) => {
@@ -340,6 +403,10 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
 
   const initialTabs = await serverApi("/api/tabs");
   const firstTabId = initialTabs.data.tabs[0].id;
+  const initialOrg = initialTabs.data.organization;
+  const expectedActivationKey = initialOrg
+    ? `${initialOrg.boot}\u0000${initialOrg.catalogId}\u0000${initialOrg.workspaceId || ""}\u0000${initialOrg.activationGeneration}`
+    : null;
   const created = await serverApi("/api/tabs", {
     method: "POST",
     body: { title: "Other cwd", cwd: join(tempRoot, "other-cwd") },
@@ -453,6 +520,13 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
   const expectedLocal = await localLayout(page);
   expect(expectedLocal.composerGrid?.positions?.options).toBeGreaterThan(0);
   expect(expectedLocal.terminalGroups?.groups?.[0]?.tabIds).toEqual([firstTabId, secondTabId]);
+  if (expectedActivationKey) {
+    expect(expectedLocal.terminalGroups?.activationKey).toBe(expectedActivationKey);
+  }
+  const expectedServerCustomGroups = {
+    version: expectedLocal.terminalGroups.version,
+    groups: expectedLocal.terminalGroups.groups,
+  };
   const optionsColumn = String((expectedLocal.composerGrid.positions.options % expectedLocal.composerGrid.columns) + 1);
   const expected = {
     ...expectedLocal,
@@ -475,14 +549,36 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
     sidePanel: { sectionLayout: { order: expected.sideOrder } },
     composerActions: { order: expected.composerOrder, grid: expected.composerGrid },
     footerScopedModelOrder: expected.footerOrder,
-    terminalTabs: { layout: "left", customGroups: expected.terminalGroups, sidebarWidth: expected.terminalSidebarWidth },
+    terminalTabs: { layout: "left", customGroups: expectedServerCustomGroups, sidebarWidth: expected.terminalSidebarWidth },
     fileViewerWidth: expected.fileViewerWidth,
   });
+  const syncedServerLayout = (await serverApi("/api/interface-preferences")).data.layout;
+  assert.equal(
+    Object.hasOwn(syncedServerLayout.terminalTabs?.customGroups || {}, "activationKey"),
+    false,
+    "server generic layout must keep browser activationKey provenance private",
+  );
   await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.preferences.sidePanelWidth).toBe(expected.sidePanelWidth);
 
+  let reloadEchoLayoutPuts = 0;
+  let trackReloadEchoPuts = true;
+  await page.route("**/api/interface-preferences", async (route) => {
+    if (trackReloadEchoPuts && route.request().method() === "PUT" && route.request().postDataJSON()?.layout) {
+      reloadEchoLayoutPuts += 1;
+    }
+    await route.continue();
+  });
   await page.evaluate(() => localStorage.clear());
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  const reloadPrefsDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const reloadTabsDone = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
   await page.reload();
+  await Promise.all([reloadPrefsDone, reloadTabsDone]);
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups)).toEqual(expectedServerCustomGroups);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(reloadEchoLayoutPuts).toBe(0);
+  trackReloadEchoPuts = false;
   const deterministicComposer = await assertRestoredLayout(page, expected, { expectCustomGroup: true });
 
   await page.setViewportSize({ width: 700, height: 900 });
@@ -506,6 +602,8 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
   assert.deepEqual(settingsOnDisk.uiLayout.sidePanel.sectionLayout.order, expected.sideOrder, "the private settings file should contain the browser-committed Control Deck order");
   assert.equal("sectionHeights" in settingsOnDisk.uiLayout.sidePanel, false, "removed Control Deck section heights must not be persisted");
   assert.deepEqual(settingsOnDisk.uiLayout.composerActions.grid, expected.composerGrid, "the private settings file should contain the exact sparse composer grid");
+  assert.deepEqual(settingsOnDisk.uiLayout.terminalTabs.customGroups, expectedServerCustomGroups, "the private settings file should store generic custom groups without activationKey");
+  assert.equal(Object.hasOwn(settingsOnDisk.uiLayout.terminalTabs.customGroups || {}, "activationKey"), false, "activationKey must stay out of settings.json");
   assert.equal(settingsOnDisk.uiLayout.terminalTabs.sidebarWidth, expected.terminalSidebarWidth, "the private settings file should contain the browser-committed terminal rail width");
   assert.equal(settingsOnDisk.uiLayout.fileViewerWidth, expected.fileViewerWidth, "the private settings file should contain the browser-committed file-viewer width");
 
@@ -516,7 +614,7 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
   await installScopedModelFixture(freshPage);
   await freshPage.goto(baseURL);
   await assertRestoredLayout(freshPage, expected, { expectCustomGroup: false });
-  await expect.poll(() => freshPage.evaluate((key) => localStorage.getItem(key), layoutKeys.terminalGroups)).not.toBeNull();
+  await expect.poll(() => freshPage.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups)).toEqual(expectedServerCustomGroups);
   await freshContext.close();
 });
 
@@ -1010,4 +1108,692 @@ test("a delayed GET cannot regress the revision acknowledged by a newer PUT", as
   await expect.poll(() => capturedExpectedRevision).toBe(revisionBeforeCollapse);
   await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.layout.sidePanel.collapsedPanels.right).toBe(true);
   await context.close();
+});
+
+test("custom group activation provenance stays private and prevents resurrection across workspace switch and restart without echo writes", async ({ browser }) => {
+  test.setTimeout(90_000);
+
+  const activationKeyFor = (org) => `${org.boot}\u0000${org.catalogId}\u0000${org.workspaceId || ""}\u0000${org.activationGeneration}`;
+  const putServerCustomGroups = async (customGroups) => {
+    const current = await serverApi("/api/interface-preferences");
+    await serverApi("/api/interface-preferences", {
+      method: "PUT",
+      body: {
+        expectedLayoutRevision: current.data.layoutRevision,
+        layout: { version: 3, terminalTabs: { customGroups } },
+      },
+    });
+  };
+
+  let tabsSnap = await serverApi("/api/tabs");
+  assert.ok(tabsSnap.data.organization, "scoped server should advertise workspace organization context");
+  while (tabsSnap.data.tabs.length < 2) {
+    await serverApi("/api/tabs", {
+      method: "POST",
+      body: { title: `Group Tab ${tabsSnap.data.tabs.length + 1}`, cwd: join(tempRoot, "other-cwd") },
+    });
+    tabsSnap = await serverApi("/api/tabs");
+  }
+  const [alphaTab1, alphaTab2] = tabsSnap.data.tabs;
+  const alphaOrg = tabsSnap.data.organization;
+  const alphaActivationKey = activationKeyFor(alphaOrg);
+
+  const alphaSave = await serverApi("/api/workspaces", {
+    method: "POST",
+    body: {
+      name: "Layout Alpha",
+      overwrite: true,
+      boot: alphaOrg.boot,
+      catalogId: alphaOrg.catalogId,
+      workspaceId: alphaOrg.workspaceId,
+      activationGeneration: alphaOrg.activationGeneration,
+      groups: [{ title: "Alpha Group", tabIds: [alphaTab1.id, alphaTab2.id] }],
+      activeTabId: alphaTab1.id,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+    },
+  });
+  const alphaWorkspaceId = alphaSave.data.workspace.id;
+  const alphaRevisionId = alphaSave.data.workspace.revisionId;
+
+  const betaSave = await serverApi("/api/workspaces", {
+    method: "POST",
+    body: {
+      name: "Layout Beta",
+      overwrite: true,
+      boot: alphaOrg.boot,
+      catalogId: alphaOrg.catalogId,
+      workspaceId: alphaOrg.workspaceId,
+      activationGeneration: alphaOrg.activationGeneration,
+      groups: [],
+      activeTabId: alphaTab1.id,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+    },
+  });
+  const betaWorkspaceId = betaSave.data.workspace.id;
+  const betaRevisionId = betaSave.data.workspace.revisionId;
+
+  const beforeBetaLoad = await serverApi("/api/tabs");
+  const beforeBetaOrg = beforeBetaLoad.data.organization;
+  const betaLoaded = await serverApi(`/api/workspaces/${encodeURIComponent(betaWorkspaceId)}/load`, {
+    method: "POST",
+    body: {
+      boot: beforeBetaOrg.boot,
+      catalogId: beforeBetaOrg.catalogId,
+      workspaceId: beforeBetaOrg.workspaceId,
+      activationGeneration: beforeBetaOrg.activationGeneration,
+      groups: [],
+      activeTabId: beforeBetaLoad.data.tabs[0]?.id || null,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: beforeBetaLoad.data.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+      targetRevisionId: betaRevisionId,
+    },
+  });
+  const betaOrg = betaLoaded.data.organization;
+  const betaActivationKey = activationKeyFor(betaOrg);
+  assert.notEqual(betaActivationKey, alphaActivationKey);
+  const betaTabs = (await serverApi("/api/tabs")).data.tabs;
+  assert.ok(betaTabs.length >= 2, "Layout Beta should restore both ungrouped tabs");
+
+  // Even if server generic layout contains a custom group targeting Beta's live
+  // tab IDs, Beta's authoritative workspaceLayout (groups: []) must prevent
+  // resurrection on initial load, online reconcile, and reload with zero echo PUTs.
+  await putServerCustomGroups({
+    version: 1,
+    groups: [{ id: "stale-generic-group", title: "Stale Generic", tabIds: [betaTabs[0].id, betaTabs[1].id] }],
+  });
+
+  const betaContext = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  const betaPage = await betaContext.newPage();
+  let betaLayoutPuts = 0;
+  await betaPage.route("**/api/interface-preferences", async (route) => {
+    if (route.request().method() === "PUT" && route.request().postDataJSON()?.layout) betaLayoutPuts += 1;
+    await route.continue();
+  });
+  const betaPrefsLoaded = betaPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const betaTabsLoaded = betaPage.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await betaPage.goto(baseURL);
+  await Promise.all([betaPrefsLoaded, betaTabsLoaded]);
+  await expect(betaPage.locator(`[data-tab-id="${betaTabs[0].id}"]`).first()).toBeVisible();
+  await expect(betaPage.locator(".terminal-tab-custom-group")).toHaveCount(0);
+  await expect.poll(() => betaPage.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups)).toEqual({
+    version: 1,
+    groups: [],
+    activationKey: betaActivationKey,
+  });
+
+  const reconcilePrefsDone = betaPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  await betaPage.evaluate(() => window.dispatchEvent(new Event("online")));
+  await reconcilePrefsDone;
+  await expect(betaPage.locator(".terminal-tab-custom-group")).toHaveCount(0);
+
+  const betaReloadPrefs = betaPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const betaReloadTabs = betaPage.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await betaPage.reload();
+  await Promise.all([betaReloadPrefs, betaReloadTabs]);
+  await expect(betaPage.locator(`[data-tab-id="${betaTabs[0].id}"]`).first()).toBeVisible();
+  await expect(betaPage.locator(".terminal-tab-custom-group")).toHaveCount(0);
+  expect(await betaPage.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(betaLayoutPuts).toBe(0);
+  await betaContext.close();
+
+  // Switching back to Alpha restores Alpha's authoritative saved group under a
+  // fresh activationKey without echoing to generic /api/interface-preferences.
+  const beforeAlphaLoad = await serverApi("/api/tabs");
+  const beforeAlphaOrg = beforeAlphaLoad.data.organization;
+  const alphaLoaded = await serverApi(`/api/workspaces/${encodeURIComponent(alphaWorkspaceId)}/load`, {
+    method: "POST",
+    body: {
+      boot: beforeAlphaOrg.boot,
+      catalogId: beforeAlphaOrg.catalogId,
+      workspaceId: beforeAlphaOrg.workspaceId,
+      activationGeneration: beforeAlphaOrg.activationGeneration,
+      groups: [],
+      activeTabId: beforeAlphaLoad.data.tabs[0]?.id || null,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: beforeAlphaLoad.data.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+      targetRevisionId: alphaRevisionId,
+    },
+  });
+  const alphaReturnOrg = alphaLoaded.data.organization;
+  const alphaReturnActivationKey = activationKeyFor(alphaReturnOrg);
+  assert.notEqual(alphaReturnActivationKey, betaActivationKey);
+  assert.notEqual(alphaReturnActivationKey, alphaActivationKey);
+  await putServerCustomGroups(null);
+
+  const alphaContext = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  const alphaPage = await alphaContext.newPage();
+  let alphaLayoutPuts = 0;
+  await alphaPage.route("**/api/interface-preferences", async (route) => {
+    if (route.request().method() === "PUT" && route.request().postDataJSON()?.layout) alphaLayoutPuts += 1;
+    await route.continue();
+  });
+  const alphaPrefsLoaded = alphaPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const alphaTabsLoaded = alphaPage.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await alphaPage.goto(baseURL);
+  await Promise.all([alphaPrefsLoaded, alphaTabsLoaded]);
+  await expect(alphaPage.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  const storedAlphaGroups = await alphaPage.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups);
+  expect(storedAlphaGroups?.activationKey).toBe(alphaReturnActivationKey);
+  expect(storedAlphaGroups?.groups).toHaveLength(1);
+  expect(await alphaPage.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(alphaLayoutPuts).toBe(0);
+  const serverPrefsAfterAlpha = (await serverApi("/api/interface-preferences")).data.layout;
+  assert.equal(serverPrefsAfterAlpha.terminalTabs?.customGroups ?? null, null, "passive workspace group restoration must not echo to generic layout");
+  await alphaContext.close();
+
+  // After a full process restart, a returning browser holding a stale-boot
+  // activationKey must not resurrect those groups onto the new boot's live tabs
+  // and must not echo them to the server.
+  await stopServer();
+  await startServer();
+  await putServerCustomGroups(null);
+  let restartedTabs = await serverApi("/api/tabs");
+  const restartedOrg = restartedTabs.data.organization;
+  assert.notEqual(restartedOrg.boot, alphaReturnOrg.boot);
+  while (restartedTabs.data.tabs.length < 2) {
+    await serverApi("/api/tabs", {
+      method: "POST",
+      body: { title: `Restart Tab ${restartedTabs.data.tabs.length + 1}`, cwd: join(tempRoot, "other-cwd") },
+    });
+    restartedTabs = await serverApi("/api/tabs");
+  }
+  const [restartTab1, restartTab2] = restartedTabs.data.tabs;
+
+  const restartContext = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  await restartContext.addInitScript(({ storageKey, staleActivationKey, tabIds }) => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      version: 1,
+      groups: [{ id: "stale-boot-group", title: "Stale Boot Group", tabIds }],
+      activationKey: staleActivationKey,
+    }));
+  }, {
+    storageKey: layoutKeys.terminalGroups,
+    staleActivationKey: alphaReturnActivationKey,
+    tabIds: [restartTab1.id, restartTab2.id],
+  });
+  const restartPage = await restartContext.newPage();
+  let restartLayoutPuts = 0;
+  await restartPage.route("**/api/interface-preferences", async (route) => {
+    if (route.request().method() === "PUT" && route.request().postDataJSON()?.layout) restartLayoutPuts += 1;
+    await route.continue();
+  });
+  const restartPrefsLoaded = restartPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const restartTabsLoaded = restartPage.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await restartPage.goto(baseURL);
+  await Promise.all([restartPrefsLoaded, restartTabsLoaded]);
+  await expect(restartPage.locator(`[data-tab-id="${restartTab1.id}"]`).first()).toBeVisible();
+  await expect(restartPage.locator(".terminal-tab-custom-group")).toHaveCount(0);
+
+  const restartReconcileDone = restartPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  await restartPage.evaluate(() => window.dispatchEvent(new Event("online")));
+  await restartReconcileDone;
+  await expect(restartPage.locator(".terminal-tab-custom-group")).toHaveCount(0);
+  expect(await restartPage.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(restartLayoutPuts).toBe(0);
+  const serverPrefsAfterRestart = (await serverApi("/api/interface-preferences")).data.layout;
+  assert.equal(serverPrefsAfterRestart.terminalTabs?.customGroups ?? null, null, "stale-boot local customGroups must not migrate to server generic layout");
+  await restartContext.close();
+});
+
+test("failed custom group write on workspace A cannot erase workspace B saved group or submit A as B after reload", async ({ browser }) => {
+  test.setTimeout(90_000);
+
+  const activationKeyFor = (org) => `${org.boot}\u0000${org.catalogId}\u0000${org.workspaceId || ""}\u0000${org.activationGeneration}`;
+  const putServerLayout = async (layout) => {
+    const current = await serverApi("/api/interface-preferences");
+    await serverApi("/api/interface-preferences", {
+      method: "PUT",
+      body: {
+        expectedLayoutRevision: current.data.layoutRevision,
+        layout,
+      },
+    });
+  };
+  await putServerLayout({
+    version: 3,
+    sidePanel: {
+      placement: "right",
+      collapsedPanels: { left: false, right: false },
+    },
+    terminalTabs: { layout: "top", customGroups: null },
+  });
+
+  // Ensure two live tabs for Workspace A, save ungrouped Workspace A, then create
+  // two distinct tabs for Workspace B and save Workspace B with a saved group.
+  let tabsSnap = await serverApi("/api/tabs");
+  assert.ok(tabsSnap.data.organization, "scoped server should advertise workspace organization context");
+  while (tabsSnap.data.tabs.length < 2) {
+    await serverApi("/api/tabs", {
+      method: "POST",
+      body: { title: `Journal A Tab ${tabsSnap.data.tabs.length + 1}`, cwd: join(tempRoot, "other-cwd") },
+    });
+    tabsSnap = await serverApi("/api/tabs");
+  }
+  const [aTab1, aTab2] = tabsSnap.data.tabs;
+  const orgA = tabsSnap.data.organization;
+  const savedA = await serverApi("/api/workspaces", {
+    method: "POST",
+    body: {
+      name: "Journal Workspace A",
+      overwrite: true,
+      boot: orgA.boot,
+      catalogId: orgA.catalogId,
+      workspaceId: orgA.workspaceId,
+      activationGeneration: orgA.activationGeneration,
+      groups: [],
+      activeTabId: aTab1.id,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+    },
+  });
+  const wsAId = savedA.data.workspace.id;
+
+  // Create two distinct tabs for Workspace B and close A's tabs so A and B have disjoint tab IDs.
+  const bCreated1 = await serverApi("/api/tabs", {
+    method: "POST",
+    body: { title: "Journal B Tab 1", cwd: tempRoot },
+  });
+  const bCreated2 = await serverApi("/api/tabs", {
+    method: "POST",
+    body: { title: "Journal B Tab 2", cwd: join(tempRoot, "other-cwd") },
+  });
+  await serverApi("/api/tabs/close", {
+    method: "POST",
+    body: { tabIds: [aTab1.id, aTab2.id] },
+  });
+  const bSeedSnap = await serverApi("/api/tabs");
+  const orgBSeed = bSeedSnap.data.organization;
+  const savedB = await serverApi("/api/workspaces", {
+    method: "POST",
+    body: {
+      name: "Journal Workspace B",
+      overwrite: true,
+      boot: orgBSeed.boot,
+      catalogId: orgBSeed.catalogId,
+      workspaceId: orgBSeed.workspaceId,
+      activationGeneration: orgBSeed.activationGeneration,
+      groups: [{ title: "Beta Saved Group", tabIds: [bCreated1.data.tab.id, bCreated2.data.tab.id] }],
+      activeTabId: bCreated1.data.tab.id,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+    },
+  });
+  const wsBId = savedB.data.workspace.id;
+  assert.ok(wsBId, "workspace B should be saved");
+
+  const beforeLoadA = await serverApi("/api/tabs");
+  await serverApi(`/api/workspaces/${encodeURIComponent(wsAId)}/load`, {
+    method: "POST",
+    body: {
+      boot: beforeLoadA.data.organization.boot,
+      catalogId: beforeLoadA.data.organization.catalogId,
+      workspaceId: beforeLoadA.data.organization.workspaceId,
+      activationGeneration: beforeLoadA.data.organization.activationGeneration,
+      groups: [],
+      activeTabId: beforeLoadA.data.tabs[0]?.id || null,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: beforeLoadA.data.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+      targetRevisionId: savedA.data.workspace.revisionId,
+    },
+  });
+  const loadedASnap = await serverApi("/api/tabs");
+  const [liveATab1, liveATab2] = loadedASnap.data.tabs;
+  assert.ok(liveATab1 && liveATab2, "workspace A should have two live ungrouped tabs");
+
+  // Open same browser context on workspace A with layout PUTs blocked.
+  const context = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  const page = await context.newPage();
+  let allowLayoutWrites = false;
+  let blockedLayoutWrites = 0;
+  const submittedCustomGroupsPuts = [];
+  const allLayoutPutBodies = [];
+  await page.route("**/api/interface-preferences", async (route) => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      const payload = request.postDataJSON();
+      if (payload?.layout) {
+        if (!allowLayoutWrites) {
+          blockedLayoutWrites += 1;
+          await route.abort("failed");
+          return;
+        }
+        allLayoutPutBodies.push(payload);
+        if (Object.hasOwn(payload.layout.terminalTabs || {}, "customGroups")) {
+          submittedCustomGroupsPuts.push(payload.layout.terminalTabs.customGroups);
+        }
+      }
+    }
+    await route.continue();
+  });
+
+  const initialPrefsDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const initialTabsDone = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await page.goto(baseURL);
+  await Promise.all([initialPrefsDone, initialTabsDone]);
+  await suppressUnrelatedUpdateNotification(page);
+  await expect(page.locator("#sidePanel")).toBeVisible();
+
+  // While PUTs are blocked on A, create a custom group on A AND change a sibling preference (terminalTabs.layout -> "left").
+  const firstTab = page.locator(`[data-tab-id="${liveATab1.id}"]`).first();
+  const secondTab = page.locator(`[data-tab-id="${liveATab2.id}"]`).first();
+  await expect(firstTab).toBeVisible();
+  await expect(secondTab).toBeVisible();
+  await secondTab.dragTo(firstTab);
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await setTerminalLayout(page, "left");
+  await expect.poll(() => blockedLayoutWrites).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage)
+    .filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:"))
+    .map((key) => JSON.parse(localStorage.getItem(key) || "null"))
+    .some((record) => record?.field === "terminalTabs" && record?.subfield === "customGroups"))).toBe(true);
+
+  // Switch to Workspace B in the SAME browser while layout PUTs remain blocked.
+  await page.locator("#commandPaletteButton").click();
+  const paletteInput = page.locator("#commandPaletteInput");
+  await expect(paletteInput).toBeVisible();
+  await paletteInput.fill("Workspace: Load");
+  const loadPaletteItem = page.locator("#commandPaletteList button", { hasText: /Workspace: Load/ }).first();
+  await expect(loadPaletteItem).toBeVisible();
+  await loadPaletteItem.click();
+  await expect(page.locator("#workspaceLoadDialog")).toBeVisible();
+  const loadBButton = page.locator("#workspaceLoadDialogList").getByRole("button", { name: "Load workspace Journal Workspace B" });
+  await expect(loadBButton).toBeVisible();
+  await loadBButton.click();
+  await expect(page.locator("#workspaceReplaceDialog")).toBeVisible();
+  const loadBResponse = page.waitForResponse((response) => response.url().includes(`/api/workspaces/${encodeURIComponent(wsBId)}/load`) && response.request().method() === "POST");
+  await page.locator("#workspaceReplaceSwitchButton").click();
+  const loadBResult = await loadBResponse;
+  expect(loadBResult.status()).toBe(200);
+
+  const bTabsSnap = await serverApi("/api/tabs");
+  const orgB = bTabsSnap.data.organization;
+  const bActivationKey = activationKeyFor(orgB);
+  const [bTab1, bTab2] = bTabsSnap.data.tabs;
+  assert.ok(bTab1 && bTab2, "workspace B should restore both grouped tabs");
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await expect(page.locator(".terminal-tab-custom-group")).toContainText("Beta Saved Group");
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null")?.activationKey || "", layoutKeys.terminalGroups)).toBe(bActivationKey);
+
+  // Keep layout PUTs blocked and reload!
+  const reloadPrefsDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const reloadTabsDone = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await page.reload();
+  await Promise.all([reloadPrefsDone, reloadTabsDone]);
+  await suppressUnrelatedUpdateNotification(page);
+
+  // B's saved group MUST survive reload (never overwritten by A's older pending journal).
+  await expect(page.locator(`[data-tab-id="${bTab1.id}"]`).first()).toBeAttached();
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await expect(page.locator(".terminal-tab-custom-group")).toContainText("Beta Saved Group");
+  const storedAfterReload = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups);
+  expect(storedAfterReload?.activationKey).toBe(bActivationKey);
+  expect(storedAfterReload?.groups?.length).toBe(1);
+  expect(storedAfterReload?.groups?.[0]?.title).toBe("Beta Saved Group");
+  expect(storedAfterReload?.groups?.[0]?.tabIds).toEqual([bTab1.id, bTab2.id]);
+
+  // Now unblock PUTs and reconcile: sibling terminalTabs.layout MUST sync,
+  // while A's customGroups MUST NOT be submitted as B and no activationKey/provenance leaks.
+  allowLayoutWrites = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.layout.terminalTabs.layout).toBe("left");
+  expect(submittedCustomGroupsPuts).toEqual([]);
+  for (const putBody of allLayoutPutBodies) {
+    assert.equal(JSON.stringify(putBody).includes("activationKey"), false, "activationKey must stay off the wire");
+    assert.equal(JSON.stringify(putBody).includes("provenance"), false, "provenance must stay off the wire");
+  }
+  const serverPrefsAfterB = (await serverApi("/api/interface-preferences")).data.layout;
+  assert.equal(serverPrefsAfterB.terminalTabs?.customGroups ?? null, null, "A's failed customGroups write must never be submitted as B");
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+
+  // Seed a stale pre-fix journal WITHOUT provenance alongside B's cached activationKey,
+  // reload with PUTs blocked, and verify it also cannot erase B's saved group or submit A as B.
+  allowLayoutWrites = false;
+  await page.evaluate(({ tabIds }) => {
+    localStorage.setItem("pi-webui-ui-layout-pending-v4:stale-unscoped:1:1", JSON.stringify({
+      version: 4,
+      field: "terminalTabs",
+      subfield: "customGroups",
+      value: {
+        version: 1,
+        groups: [{ id: "stale-a-group", title: "Stale Unscoped A", tabIds }],
+      },
+      updatedAt: Date.now() + 5_000,
+    }));
+  }, { tabIds: [liveATab1.id, liveATab2.id] });
+  const staleReloadPrefs = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const staleReloadTabs = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await page.reload();
+  await Promise.all([staleReloadPrefs, staleReloadTabs]);
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await expect(page.locator(".terminal-tab-custom-group")).toContainText("Beta Saved Group");
+  allowLayoutWrites = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(submittedCustomGroupsPuts).toEqual([]);
+
+  // Legitimate same-context retry across reload: add a 3rd tab on B and drag it into B's
+  // custom group while PUTs are blocked, reload on the SAME B activation, then unblock PUTs
+  // and verify B's 3-tab edit survives reload and syncs cleanly with keys kept off the wire.
+  const bTab3Res = await serverApi("/api/tabs", {
+    method: "POST",
+    body: { title: "Journal B Tab 3", cwd: join(tempRoot, "other-cwd") },
+  });
+  const bTab3 = bTab3Res.data.tab;
+  const bTab3ReloadTabs = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await page.reload();
+  await bTab3ReloadTabs;
+  await suppressUnrelatedUpdateNotification(page);
+  allowLayoutWrites = false;
+  const bTab3Locator = page.locator(`[data-tab-id="${bTab3.id}"]`).first();
+  await expect(bTab3Locator).toBeVisible();
+  const blockedBeforeSameCtx = blockedLayoutWrites;
+  await bTab3Locator.dragTo(page.locator(".terminal-tab-custom-group").first());
+  await expect.poll(() => blockedLayoutWrites).toBeGreaterThan(blockedBeforeSameCtx);
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null")?.groups?.[0]?.tabIds || [], layoutKeys.terminalGroups))
+    .toEqual([bTab1.id, bTab2.id, bTab3.id]);
+  const expectedSameCtxGroups = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups);
+  expect(expectedSameCtxGroups?.activationKey).toBe(bActivationKey);
+
+  const sameCtxReloadPrefs = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const sameCtxReloadTabs = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await page.reload();
+  await Promise.all([sameCtxReloadPrefs, sameCtxReloadTabs]);
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await expect(page.locator(".terminal-tab-custom-group")).toContainText("Beta Saved Group");
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null")?.groups?.[0]?.tabIds || [], layoutKeys.terminalGroups))
+    .toEqual([bTab1.id, bTab2.id, bTab3.id]);
+  allowLayoutWrites = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.layout.terminalTabs.customGroups).toEqual({
+    version: 1,
+    groups: expectedSameCtxGroups.groups,
+  });
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  for (const putBody of allLayoutPutBodies) {
+    assert.equal(JSON.stringify(putBody).includes("activationKey"), false, "activationKey must stay off the wire on same-context retry");
+    assert.equal(JSON.stringify(putBody).includes("provenance"), false, "provenance must stay off the wire on same-context retry");
+  }
+
+  await context.close();
+});
+
+test("width-only server sidePanel hydration keeps cache sparse without echo writes across reloads and online reconcile", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const resetCurrent = await serverApi("/api/interface-preferences");
+  await serverApi("/api/interface-preferences", {
+    method: "PUT",
+    body: {
+      expectedLayoutRevision: resetCurrent.data.layoutRevision,
+      layout: { version: 3, sidePanel: null },
+    },
+  });
+  const emptySidePanel = await serverApi("/api/interface-preferences");
+  await serverApi("/api/interface-preferences", {
+    method: "PUT",
+    body: {
+      expectedLayoutRevision: emptySidePanel.data.layoutRevision,
+      layout: { version: 3, sidePanel: { panelWidths: { left: 399, right: 445 } } },
+    },
+  });
+  const seeded = await serverApi("/api/interface-preferences");
+  assert.equal(seeded.data.layout.sidePanel.placement, null);
+  assert.deepEqual(seeded.data.layout.sidePanel.collapsedPanels, { left: null, right: null });
+  assert.deepEqual(seeded.data.layout.sidePanel.panelWidths, { left: 399, right: 445 });
+
+  const context = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  const page = await context.newPage();
+  const layoutPuts = [];
+  await page.route("**/api/interface-preferences*", async (route) => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      layoutPuts.push(request.postDataJSON());
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const json = await response.json();
+    // Simulate a server whose layout carries panelWidths only (and no legacy sidePanelWidth).
+    if (json?.data?.preferences) json.data.preferences.sidePanelWidth = null;
+    await route.fulfill({ response, json });
+  });
+
+  // Load 1 and Load 2 from initially empty storage.
+  for (let load = 0; load < 2; load += 1) {
+    const prefsDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+    await page.goto(baseURL);
+    await prefsDone;
+    await expect(page.locator("#promptInput")).toBeEditable();
+    await expect(page.locator("#sidePanelResizeHandle")).toHaveAttribute("aria-valuenow", "445");
+    const cachedRecord = await page.evaluate(() => JSON.parse(localStorage.getItem("pi-webui-control-deck-layout-v2") || "null"));
+    expect(cachedRecord).toEqual({ panelWidths: { left: 399, right: 445 } });
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  }
+
+  // Trigger online reconciliation and confirm zero dirty journal entries or PUTs.
+  const onlinePrefsDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await onlinePrefsDone;
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pi-webui-control-deck-layout-v2") || "null"))).toEqual({
+    panelWidths: { left: 399, right: 445 },
+  });
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(layoutPuts).toEqual([]);
+
+  // Same-origin sibling tab adopting width updates must keep the cache sparse without writing defaults.
+  const siblingPage = await context.newPage();
+  const siblingPuts = [];
+  await siblingPage.route("**/api/interface-preferences*", async (route) => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      siblingPuts.push(request.postDataJSON());
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const json = await response.json();
+    if (json?.data?.preferences) json.data.preferences.sidePanelWidth = null;
+    await route.fulfill({ response, json });
+  });
+  const siblingPrefsDone = siblingPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  await siblingPage.goto(baseURL);
+  await siblingPrefsDone;
+  await expect(siblingPage.locator("#sidePanelResizeHandle")).toHaveAttribute("aria-valuenow", "445");
+
+  const widthPutDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "PUT");
+  await page.locator("#sidePanelResizeHandle").focus();
+  await page.locator("#sidePanelResizeHandle").press("ArrowLeft");
+  await widthPutDone;
+  await expect(siblingPage.locator("#sidePanelResizeHandle")).toHaveAttribute("aria-valuenow", "469");
+  expect(await siblingPage.evaluate(() => JSON.parse(localStorage.getItem("pi-webui-control-deck-layout-v2") || "null"))).toEqual({
+    panelWidths: { left: 399, right: 469 },
+  });
+  expect(siblingPuts).toEqual([]);
+  const afterResizeServer = (await serverApi("/api/interface-preferences")).data.layout.sidePanel;
+  assert.equal(afterResizeServer.placement, null, "resizing width must not migrate unstored placement");
+  assert.deepEqual(afterResizeServer.collapsedPanels, { left: null, right: null }, "resizing width must not migrate unstored collapsedPanels");
+  await siblingPage.close();
+
+  // Explicit default edit (collapse then expand back to default false) persists and retries offline without migrating placement.
+  let allowCollapseWrites = false;
+  let blockedCollapseWrites = 0;
+  await page.unroute("**/api/interface-preferences*");
+  await page.route("**/api/interface-preferences*", async (route) => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      const payload = request.postDataJSON();
+      if (!allowCollapseWrites && payload?.layout?.sidePanel?.collapsedPanels) {
+        blockedCollapseWrites += 1;
+        await route.abort("failed");
+        return;
+      }
+    }
+    await route.continue();
+  });
+  await page.locator("#toggleSidePanelButton").evaluate((button) => button.click());
+  await expect(page.locator("body")).toHaveClass(/side-panel-right-collapsed/);
+  await page.locator("#sidePanelExpandButton").evaluate((button) => button.click());
+  await expect(page.locator("body")).not.toHaveClass(/side-panel-right-collapsed/);
+  await expect.poll(() => blockedCollapseWrites).toBeGreaterThan(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("pi-webui-control-deck-layout-v2") || "null"))).toEqual({
+    collapsedPanels: { left: false, right: false },
+    panelWidths: { left: 399, right: 469 },
+  });
+
+  const retryReloadPrefs = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  await page.reload();
+  await retryReloadPrefs;
+  allowCollapseWrites = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.layout.sidePanel.collapsedPanels).toEqual({ left: false, right: false });
+  const afterDefaultCollapse = (await serverApi("/api/interface-preferences")).data.layout.sidePanel;
+  assert.equal(afterDefaultCollapse.placement, null, "retrying explicit default collapse must not migrate unstored placement");
+  assert.equal(afterDefaultCollapse.sectionLayout.order, null, "retrying explicit default collapse must not migrate unstored sectionLayout");
+  await context.close();
+
+  // Legacy migration still migrates stored legacy collapse alongside width-only server state without migrating placement.
+  const resetForLegacy = await serverApi("/api/interface-preferences");
+  await serverApi("/api/interface-preferences", {
+    method: "PUT",
+    body: {
+      expectedLayoutRevision: resetForLegacy.data.layoutRevision,
+      layout: { version: 3, sidePanel: null },
+    },
+  });
+  const seedForLegacy = await serverApi("/api/interface-preferences");
+  await serverApi("/api/interface-preferences", {
+    method: "PUT",
+    body: {
+      expectedLayoutRevision: seedForLegacy.data.layoutRevision,
+      sidePanelWidth: 445,
+      layout: { version: 3, sidePanel: { panelWidths: { left: 399, right: 445 } } },
+    },
+  });
+  const legacyContext = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  await legacyContext.addInitScript(({ sideCollapsed }) => {
+    localStorage.setItem(sideCollapsed, "1");
+  }, layoutKeys);
+  const legacyPage = await legacyContext.newPage();
+  const legacyPuts = [];
+  await legacyPage.route("**/api/interface-preferences*", async (route) => {
+    if (route.request().method() === "PUT") legacyPuts.push(route.request().postDataJSON());
+    await route.continue();
+  });
+  await legacyPage.goto(baseURL);
+  await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.layout.sidePanel.collapsedPanels).toEqual({ left: null, right: true });
+  const legacyServer = (await serverApi("/api/interface-preferences")).data.layout.sidePanel;
+  assert.equal(legacyServer.placement, null, "legacy collapse migration must not fabricate placement");
+  assert.deepEqual(legacyServer.panelWidths, { left: 399, right: 445 }, "legacy collapse migration must preserve server panelWidths");
+  expect(legacyPuts.some((body) => Object.hasOwn(body?.layout?.sidePanel || {}, "placement"))).toBe(false);
+  await legacyContext.close();
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, open, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -670,4 +671,469 @@ test("invalidate matches linked and aliased paths without a realpath per cached 
   const entries = await history.list();
   assert.equal(entries.length, count);
   assert.deepEqual(rescanned, ["s3.jsonl"], "only the invalidated file leaves the scan cache");
+});
+
+test("disk cache validates rows individually, preserves adjacent good entries, and rebuilds incompatible rows once", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "webui-history-cache-validate-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cacheFile = path.join(root, "cache", "session-history-cache.v1.json");
+  const sessDir = path.join(root, "sessions");
+  const missingCwd = path.join(root, "gone-project");
+  await mkdir(sessDir, { recursive: true });
+  const ts = "2026-02-20T10:00:00.000Z";
+
+  const fileGood = path.join(sessDir, "good.jsonl");
+  const fileEmpty = path.join(sessDir, "empty.jsonl");
+  const fileBroken = path.join(sessDir, "broken.jsonl");
+  const fileHidden = path.join(sessDir, "hidden.jsonl");
+  const fileAbsentHasMessages = path.join(sessDir, "legacy-no-has-messages.jsonl");
+  const fileBadTuple = path.join(sessDir, "bad-tuple.jsonl");
+  const fileBadModified = path.join(sessDir, "bad-modified.jsonl");
+
+  await writeFile(fileGood, [
+    { type: "session", version: 3, id: "good-id", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Good prompt" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await writeFile(fileEmpty, [
+    { type: "session", version: 3, id: "empty-id", timestamp: ts, cwd: root },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await writeFile(fileBroken, "not valid session jsonl\n");
+  await writeFile(fileHidden, [
+    { type: "session", version: 3, id: "hidden-id", timestamp: ts, cwd: missingCwd },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Hidden prompt" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await writeFile(fileAbsentHasMessages, [
+    { type: "session", version: 3, id: "legacy-id", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Legacy prompt" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await writeFile(fileBadTuple, [
+    { type: "session", version: 3, id: "tuple-id", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Tuple prompt" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await writeFile(fileBadModified, [
+    { type: "session", version: 3, id: "mod-id", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Modified prompt" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await delay(40);
+
+  // Seed a clean v1 cache first.
+  const seed = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null });
+  const seedCatalog = await seed.listCatalog();
+  await seed.flushCache();
+  assert.equal(seedCatalog.complete, true);
+  assert.equal(seedCatalog.sessions.find((entry) => entry.id === "empty-id")?.hasMessages, false);
+  assert.deepEqual(seedCatalog.hiddenPaths, [canonicalSessionPath(fileHidden)]);
+
+  // Verify a fresh restart performs zero reads for all unchanged files (valid, empty, negative, hidden).
+  const warmRestartScans = [];
+  const warmRestart = createSessionHistory({
+    root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null,
+    onFileScan: (file) => warmRestartScans.push(path.basename(file)),
+  });
+  const warmCatalog = await warmRestart.listCatalog();
+  assert.deepEqual(warmRestartScans, [], "valid v1 cache must serve all unchanged files with zero rescans");
+  assert.deepEqual(warmCatalog, seedCatalog);
+
+  // Edit one file and verify exactly one rescan occurs.
+  await writeFile(fileGood, [
+    { type: "session", version: 3, id: "good-id", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Good prompt" } },
+    { type: "session_info", id: "s1", parentId: "u1", timestamp: ts, name: "Edited Good" },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await delay(40);
+  const oneEditScans = [];
+  const afterEdit = createSessionHistory({
+    root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null,
+    onFileScan: (file) => oneEditScans.push(path.basename(file)),
+  });
+  const editedList = await afterEdit.list();
+  await afterEdit.flushCache();
+  assert.deepEqual(oneEditScans, ["good.jsonl"], "editing one file rescans only that file");
+  assert.equal(editedList.find((entry) => entry.id === "good-id")?.title, "Edited Good");
+
+  // Build a mixed cache file with good entries alongside malformed rows:
+  // absent hasMessages, bad stat integer encodings, invalid modified, bad path match, relative missingFolderCwd.
+  const raw = JSON.parse(await readFile(cacheFile, "utf8"));
+  const byBase = new Map(raw.entries.map((row) => [path.basename(row[0]), row]));
+  const legacyRow = structuredClone(byBase.get("legacy-no-has-messages.jsonl"));
+  delete legacyRow[2].hasMessages;
+  const badTupleRow = structuredClone(byBase.get("bad-tuple.jsonl"));
+  badTupleRow[1][0] = "0x10"; // invalid hex encoding that BigInt() would otherwise accept
+  const badModifiedRow = structuredClone(byBase.get("bad-modified.jsonl"));
+  badModifiedRow[2].modified = "not-a-parseable-date";
+  const omittedModifiedRow = structuredClone(byBase.get("empty.jsonl"));
+  delete omittedModifiedRow[2].modified;
+
+  const mixedEntries = [
+    byBase.get("good.jsonl"),
+    omittedModifiedRow, // valid entry with optional modified omitted
+    byBase.get("broken.jsonl"), // null negative entry
+    byBase.get("hidden.jsonl"), // absolute missingFolderCwd sentinel
+    legacyRow,
+    badTupleRow,
+    badModifiedRow,
+    // Extra malformed rows that must be dropped individually without hurting adjacent good entries:
+    [path.join(sessDir, "empty-tuple.jsonl"), ["", "1", "1", "1", "1"], null],
+    [path.join(sessDir, "space-tuple.jsonl"), [" 1", "1", "1", "1", "1"], null],
+    [path.join(sessDir, "neg-size.jsonl"), ["1", "1", "-5", "1", "1"], null],
+    [path.join(sessDir, "leading-zero.jsonl"), ["01", "1", "1", "1", "1"], null],
+    [path.join(sessDir, "float-tuple.jsonl"), ["1", "1", "1.5", "1", "1"], null],
+    [path.join(sessDir, "num-tuple.jsonl"), [1, 2, 3, 4, 5], null],
+    [path.join(sessDir, "bad-sentinel.jsonl"), ["1", "1", "1", "1", "1"], { missingFolderCwd: "relative/dir" }],
+    [path.join(sessDir, "mismatch-path.jsonl"), ["1", "1", "1", "1", "1"], {
+      path: path.join(sessDir, "other.jsonl"), id: "x", cwd: root, title: "X", hasMessages: false, sortTime: 1,
+    }],
+    [path.join(sessDir, "nan-sort.jsonl"), ["1", "1", "1", "1", "1"], {
+      path: path.join(sessDir, "nan-sort.jsonl"), id: "x", cwd: root, title: "X", hasMessages: false, sortTime: null,
+    }],
+    [path.join(sessDir, "nested", "wrong-depth.jsonl"), ["1", "1", "1", "1", "1"], null],
+    [`${sessDir}${path.sep}..${path.sep}outside.jsonl`, ["1", "1", "1", "1", "1"], null],
+    [path.join(root, "outside-root.jsonl"), ["1", "1", "1", "1", "1"], null],
+    "not-a-row-tuple",
+  ];
+  await writeFile(cacheFile, JSON.stringify({ ...raw, entries: mixedEntries }));
+
+  const mixedScans = [];
+  const mixedHistory = createSessionHistory({
+    root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null,
+    onFileScan: (file) => mixedScans.push(path.basename(file)),
+  });
+  const mixedCatalog = await mixedHistory.listCatalog();
+  await mixedHistory.flushCache();
+  assert.equal(mixedCatalog.complete, true);
+  assert.deepEqual(
+    mixedScans.sort(),
+    ["bad-modified.jsonl", "bad-tuple.jsonl", "legacy-no-has-messages.jsonl"],
+    "only malformed rows are rescanned; adjacent good, empty, negative, and hidden sentinel entries warm-hit",
+  );
+  assert.deepEqual(mixedCatalog.hiddenPaths, [canonicalSessionPath(fileHidden)]);
+
+  // The rebuilt cache on disk must now warm-hit everything with zero rescans on the next restart.
+  const postRebuildScans = [];
+  const postRebuild = createSessionHistory({
+    root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null,
+    onFileScan: (file) => postRebuildScans.push(path.basename(file)),
+  });
+  const postRebuildCatalog = await postRebuild.listCatalog();
+  assert.deepEqual(postRebuildScans, [], "incompatible entries are rebuilt once and persisted cleanly");
+  assert.deepEqual(postRebuildCatalog, mixedCatalog);
+
+  // Malformed valid JSON (wrong shape / version / flat / root) falls back cleanly and rebuilds once.
+  for (const invalidPayload of [
+    "null",
+    "[]",
+    JSON.stringify({ version: 2, root: sessDir, flat: true, entries: [] }),
+    JSON.stringify({ version: 1, root: sessDir, flat: false, entries: raw.entries }),
+    JSON.stringify({ version: 1, root: path.join(root, "other-root"), flat: true, entries: raw.entries }),
+    "{corrupt-json",
+  ]) {
+    await writeFile(cacheFile, invalidPayload);
+    const scans = [];
+    const instance = createSessionHistory({
+      root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null,
+      onFileScan: (file) => scans.push(path.basename(file)),
+    });
+    const list = await instance.list();
+    await instance.flushCache();
+    assert.equal(list.length, 5);
+    assert.equal(scans.length, 7, "incompatible top-level cache rescans all files once");
+  }
+});
+
+test("warm() handoff detects externally added and removed sessions in flat and per-project layouts without rescanning unchanged files", async t => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-history-warm-fresh-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const ts = "2026-03-01T10:00:00.000Z";
+  const makeSession = (id, prompt) =>
+    [
+      { type: "session", version: 3, id, timestamp: ts, cwd: base },
+      { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: prompt } },
+    ].map(JSON.stringify).join("\n") + "\n";
+
+  // Flat layout: 1 session before warm, add 2nd before first list() -> immediately sees both, zero rescan of 1st.
+  const flatRoot = path.join(base, "flat");
+  await mkdir(flatRoot);
+  const flatA = path.join(flatRoot, "a.jsonl");
+  const flatB = path.join(flatRoot, "b.jsonl");
+  await writeFile(flatA, makeSession("flat-a", "Flat A"));
+  await delay(40);
+
+  const flatScans = [];
+  const flatHistory = createSessionHistory({
+    root: flatRoot,
+    customDir: flatRoot,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => flatScans.push(path.basename(file)),
+  });
+  await flatHistory.warm();
+  assert.deepEqual(flatScans, ["a.jsonl"]);
+  flatScans.length = 0;
+
+  await writeFile(flatB, makeSession("flat-b", "Flat B"));
+  const flatFirst = await flatHistory.list();
+  assert.deepEqual(flatFirst.map((entry) => entry.id).sort(), ["flat-a", "flat-b"]);
+  assert.deepEqual(flatScans, ["b.jsonl"], "flat refresh scans only new file and keeps unchanged file warm-cached");
+
+  // Per-project layout: 1 session before warm, add 2nd in same project before first list() -> immediately sees both.
+  const projRoot = path.join(base, "projects");
+  const projA = path.join(projRoot, "--proj-a--");
+  await mkdir(projA, { recursive: true });
+  const projFile1 = path.join(projA, "one.jsonl");
+  const projFile2 = path.join(projA, "two.jsonl");
+  await writeFile(projFile1, makeSession("proj-1", "Project 1"));
+  await delay(40);
+
+  const projScans = [];
+  const projHistory = createSessionHistory({
+    root: projRoot,
+    customDir: undefined,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => projScans.push(path.basename(file)),
+  });
+  await projHistory.warm();
+  assert.deepEqual(projScans, ["one.jsonl"]);
+  projScans.length = 0;
+
+  await writeFile(projFile2, makeSession("proj-2", "Project 2"));
+  const projFirst = await projHistory.list();
+  assert.deepEqual(projFirst.map((entry) => entry.id).sort(), ["proj-1", "proj-2"]);
+  assert.deepEqual(projScans, ["two.jsonl"], "per-project refresh scans only new file and keeps unchanged file warm-cached");
+
+  // External removal after warm() is also immediately reflected on first list().
+  await delay(40);
+  await projHistory.warm();
+  projScans.length = 0;
+  await rm(projFile2);
+  const projAfterRm = await projHistory.list();
+  assert.deepEqual(projAfterRm.map((entry) => entry.id), ["proj-1"]);
+  assert.deepEqual(projScans, [], "removing a file does not rescan remaining unchanged file");
+});
+
+test("resumeSaved guards pending joins, rechecks disk after awaits and before spawn, and coalesces matching opens", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "webui-history-resume-race-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = path.join(root, "shared.jsonl");
+  const writeSession = async (id, extraLines = []) => {
+    const lines = [
+      { type: "session", version: 3, id, cwd: root, timestamp: new Date().toISOString() },
+      { type: "message", id: `${id}-u1`, parentId: null, timestamp: new Date().toISOString(), message: { role: "user", content: `Prompt ${id}` } },
+      ...extraLines,
+    ];
+    await writeFile(`${file}.tmp`, `${lines.map((item) => JSON.stringify(item)).join("\n")}\n`);
+    await rename(`${file}.tmp`, file);
+  };
+
+  // 1. Mismatched concurrent open during prepareSnapshot + atomic file swap (sidebar-pending-probe scenario).
+  const starts = [];
+  const opened = [];
+  let releasePrep;
+  let prepReached;
+  const history = createSessionHistory({
+    root,
+    customDir: root,
+    findOpen: (p) => opened.find((tab) => tab.sessionFile === p) || null,
+    resume: (entry, { beforeLaunch }) => {
+      beforeLaunch?.();
+      starts.push(entry.id);
+      const tab = { id: `tab-${entry.id}`, sessionFile: entry.path, sessionId: entry.id };
+      opened.push(tab);
+      return tab;
+    },
+  });
+
+  await writeSession("A");
+  await history.list();
+  const prepPromise = new Promise((resolve) => { prepReached = resolve; });
+  const holdPromise = new Promise((resolve) => { releasePrep = resolve; });
+  const openA = history.open({ sessionPath: file, sessionId: "A" }, async () => {
+    prepReached();
+    await holdPromise;
+  });
+  await prepPromise;
+
+  await writeSession("B");
+  history.invalidate([file]);
+  await history.list();
+
+  // Both sidebar request for B and legacy path-only picker request (reads B on disk) must reject 409 without joining A.
+  await assert.rejects(history.open({ sessionPath: file, sessionId: "B" }), { statusCode: 409 });
+  await assert.rejects(history.resumeSaved({ sessionPath: file, requireCatalog: false, source: "picker" }), { statusCode: 409 });
+
+  releasePrep();
+  await assert.rejects(openA, { statusCode: 409 });
+  assert.deepEqual(starts, [], "neither stale A nor conflicting B should launch during replacement race");
+
+  // Once the failed reservation clears, opening B succeeds cleanly.
+  const launchedB = await history.resumeSaved({ sessionPath: file, sessionId: "B", requireCatalog: true, source: "sidebar" });
+  assert.equal(launchedB.launched, true);
+  assert.equal(launchedB.tab.sessionId, "B");
+  assert.deepEqual(starts, ["B"]);
+
+  // Live owner mismatch: B is live, replace disk with C, reject both sidebar C and path-only picker without launching.
+  await writeSession("C");
+  history.invalidate([file]);
+  await history.list();
+  await assert.rejects(history.open({ sessionPath: file, sessionId: "C" }), { statusCode: 409 });
+  await assert.rejects(history.resumeSaved({ sessionPath: file, requireCatalog: false, source: "picker" }), { statusCode: 409 });
+  assert.deepEqual(starts, ["B"]);
+
+  // 2. Matching concurrent opens (sidebar + legacy path-only picker) launch once; only initiator gets snapshot.
+  opened.length = 0;
+  starts.length = 0;
+  let releaseMatch;
+  let matchReached;
+  const matchReady = new Promise((resolve) => { matchReached = resolve; });
+  const matchHold = new Promise((resolve) => { releaseMatch = resolve; });
+  const firstC = history.resumeSaved({
+    sessionPath: file,
+    sessionId: "C",
+    requireCatalog: true,
+    source: "sidebar",
+    prepareSnapshot: async () => {
+      matchReached();
+      await matchHold;
+      return { messages: [{ role: "user", content: "Prompt C" }] };
+    },
+  });
+  await matchReady;
+  const secondC = history.resumeSaved({
+    sessionPath: file,
+    sessionId: "C",
+    requireCatalog: true,
+    source: "sidebar",
+    prepareSnapshot: async () => ({ messages: [{ role: "user", content: "Should not run" }] }),
+  });
+  const thirdPickerC = history.resumeSaved({
+    sessionPath: file,
+    requireCatalog: false,
+    source: "picker",
+    prepareSnapshot: async () => ({ messages: [{ role: "user", content: "Should not run" }] }),
+  });
+  releaseMatch();
+  const [res1, res2, res3] = await Promise.all([firstC, secondC, thirdPickerC]);
+  assert.deepEqual(starts, ["C"], "matching concurrent sidebar and picker opens must launch once");
+  assert.equal(res1.tab, res2.tab);
+  assert.equal(res1.tab, res3.tab);
+  assert.equal(res1.launched, true);
+  assert.equal(res1.snapshotMessages?.length, 1);
+  assert.equal(res2.launched, false);
+  assert.equal(res2.snapshotMessages, null);
+  assert.equal(res3.launched, false);
+  assert.equal(res3.snapshotMessages, null);
+
+  // 3. Generic unverified openOnce holding the reservation blocks verified resumeSaved with 409.
+  opened.length = 0;
+  let releaseGeneric;
+  const genericPromise = history.openOnce(file, () => new Promise((resolve) => { releaseGeneric = resolve; }));
+  await assert.rejects(history.resumeSaved({ sessionPath: file, sessionId: "C", requireCatalog: true }), { statusCode: 409 });
+  releaseGeneric({ id: "generic-tab", sessionFile: file });
+  await genericPromise;
+
+  // 4. Synchronous pre-spawn beforeLaunch guard catches a replacement right before child spawn.
+  opened.length = 0;
+  starts.length = 0;
+  const historyWithLateSwap = createSessionHistory({
+    root,
+    customDir: root,
+    findOpen: () => null,
+    resume: async (entry, { beforeLaunch }) => {
+      await writeSession("D");
+      beforeLaunch();
+      starts.push(entry.id);
+      return { id: `tab-${entry.id}`, sessionFile: entry.path, sessionId: entry.id };
+    },
+  });
+  await historyWithLateSwap.list();
+  await assert.rejects(
+    historyWithLateSwap.resumeSaved({ sessionPath: file, sessionId: "C", requireCatalog: true }),
+    { statusCode: 409 },
+  );
+  assert.deepEqual(starts, [], "synchronous beforeLaunch must abort before spawn when file changes after prep");
+});
+
+test("resumeSaved with verifyOpenOwner rejects none, conflict, or wrong tab after launch, reuse, and pending join", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "webui-history-post-await-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const fileA = path.join(root, "post-await-a.jsonl");
+  await writeFile(fileA, [
+    { type: "session", version: 3, id: "A", cwd: root, timestamp: new Date().toISOString() },
+    { type: "message", id: "a-u1", parentId: null, timestamp: new Date().toISOString(), message: { role: "user", content: "Prompt A" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+
+  // 1. Even if resume() returns a tab object without throwing, if verifyOpenOwner reports
+  //    none / conflict / mismatch / different tab after await, BOTH initiator and joiner reject 409.
+  for (const postStatus of [
+    { status: "none" },
+    { status: "conflict", code: "TARGET_BUSY", reason: "closing" },
+    { status: "mismatch", code: "SESSION_IDENTITY_MISMATCH", reason: "rpc_identity_mismatch" },
+    { status: "match", tab: { id: "different-tab", sessionFile: fileA, sessionId: "A" } },
+  ]) {
+    let phase = "before";
+    let releaseResume;
+    let resumeStarted;
+    const started = new Promise((resolve) => { resumeStarted = resolve; });
+    const hold = new Promise((resolve) => { releaseResume = resolve; });
+    const history = createSessionHistory({
+      root,
+      customDir: root,
+      verifyOpenOwner: () => (phase === "before" ? { status: "none" } : postStatus),
+      resume: async (entry) => {
+        resumeStarted();
+        await hold;
+        phase = "after";
+        return { id: "launched-tab", sessionFile: entry.path, sessionId: entry.id };
+      },
+    });
+    await history.list();
+    const first = history.resumeSaved({
+      sessionPath: fileA,
+      sessionId: "A",
+      requireCatalog: true,
+      prepareSnapshot: async () => ({ messages: [{ role: "user", content: "Snapshot A" }] }),
+    });
+    await started;
+    const second = history.resumeSaved({ sessionPath: fileA, sessionId: "A", requireCatalog: true });
+    // Let the joiner finish inspecting disk and attach to the pending launch before releasing.
+    await delay(25);
+    releaseResume();
+    await assert.rejects(first, { statusCode: 409 }, `initiator must reject when post-launch owner is ${postStatus.status}`);
+    await assert.rejects(second, { statusCode: 409 }, `joiner must reject when post-launch owner is ${postStatus.status}`);
+  }
+
+  // 2. Reuse path rejects 409 when live owner changes generation or disappears during onResumed.
+  const tabA = { id: "tab-reuse-a", sessionFile: fileA, sessionId: "A" };
+  let ownerState = { status: "match", tab: tabA, generation: 1 };
+  const historyReuse = createSessionHistory({
+    root,
+    customDir: root,
+    verifyOpenOwner: () => ownerState,
+    resume: () => { throw new Error("reuse must not launch"); },
+    onResumed: async () => {
+      ownerState = { status: "match", tab: tabA, generation: 2 };
+      return { ok: true };
+    },
+  });
+  await historyReuse.list();
+  await assert.rejects(
+    historyReuse.resumeSaved({ sessionPath: fileA, sessionId: "A", requireCatalog: true }),
+    (err) => err?.statusCode === 409 && err?.code === "STALE_IDENTITY",
+  );
+});
+
+test("sessionFileRevision matches createHash(sha256) base64url prefix across stat tuples", () => {
+  assert.equal(sessionFileRevision(null), "");
+  assert.equal(sessionFileRevision(undefined), "");
+  const samples = [
+    { dev: 0n, ino: 0n, size: 0n, mtimeNs: 0n, ctimeNs: 0n },
+    { dev: 2049n, ino: 18446744073709551615n, size: 65536n, mtimeNs: 1770000000123456789n, ctimeNs: 1770000000987654321n },
+    { dev: 42n, ino: 99n, size: 128n, mtimeNs: -1000n, ctimeNs: -500n },
+    { dev: 1n, size: 5n },
+  ];
+  for (const stats of samples) {
+    const input = `${stats.dev ?? ""}:${stats.ino ?? ""}:${stats.size ?? ""}:${stats.mtimeNs ?? ""}:${stats.ctimeNs ?? ""}`;
+    const expected = `r1.${createHash("sha256").update(input).digest("base64url").slice(0, 32)}`;
+    assert.equal(sessionFileRevision(stats), expected);
+  }
 });

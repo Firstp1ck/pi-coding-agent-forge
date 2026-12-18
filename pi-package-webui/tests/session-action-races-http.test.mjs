@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { access, appendFile, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { access, appendFile, chmod, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { createRestoreFile } from "../lib/update/supervisor.mjs";
+import { saveWebuiWorkspace } from "../lib/webui-workspaces.mjs";
 import { fakePiCli, startSessionServer } from "./fixtures/settled-session-server.mjs";
 
 // Controlled races against one disposable server and the lightweight fake Pi.
@@ -96,17 +97,33 @@ import { existsSync, unlinkSync, writeFileSync } from "node:fs";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 const control = process.env.RACE_CONTROL_DIR;
-const fsp = createRequire(import.meta.url)("node:fs/promises");
+const require = createRequire(import.meta.url);
+const fs = require("node:fs");
+const fsp = require("node:fs/promises");
+const shouldHoldScan = (target) => {
+  const hold = control ? join(control, "hold-scan") : "";
+  if (!hold || String(target).endsWith(".jsonl") || !existsSync(hold)) return false;
+  if (!/session-history-scanner/.test(new Error().stack || "")) return false;
+  try { unlinkSync(hold); } catch { return false; }
+  writeFileSync(join(control, "scan-held"), "");
+  return true;
+};
+const waitForScanRelease = async () => {
+  const deadline = Date.now() + 30000;
+  while (!existsSync(join(control, "release-scan")) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
+};
 const realStat = fsp.stat;
 fsp.stat = async function (target, ...rest) {
-  const hold = control ? join(control, "hold-scan") : "";
-  if (hold && !String(target).endsWith(".jsonl") && existsSync(hold) && /session-history-scanner/.test(new Error().stack || "")) {
-    try { unlinkSync(hold); } catch { return realStat(target, ...rest); }
-    writeFileSync(join(control, "scan-held"), "");
-    const deadline = Date.now() + 30000;
-    while (!existsSync(join(control, "release-scan")) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
-  }
+  if (shouldHoldScan(target)) await waitForScanRelease();
   return realStat(target, ...rest);
+};
+const realStatCb = fs.stat;
+fs.stat = function (target, ...rest) {
+  if (shouldHoldScan(target)) {
+    void waitForScanRelease().then(() => realStatCb.call(this, target, ...rest));
+    return;
+  }
+  return realStatCb.call(this, target, ...rest);
 };
 const flag = process.env.RACE_STUCK_STOP_FLAG;
 const stuck = () => Boolean(flag) && existsSync(flag);
@@ -217,6 +234,59 @@ async function startRaceServer(t, { prepare, keepInitial = false } = {}) {
     return response.json.data;
   };
   const liveTab = async (id) => (await srv.jsonFetch("/api/tabs")).json.data.tabs.find((tab) => tab.id === id);
+  const tabsState = async () => {
+    const response = await srv.jsonFetch("/api/tabs");
+    assert.equal(response.status, 200, JSON.stringify(response.json));
+    return response.json.data;
+  };
+  const organizationScope = (org) => ({
+    boot: org.boot,
+    catalogId: org.catalogId,
+    workspaceId: org.workspaceId,
+    activationGeneration: org.activationGeneration,
+  });
+  const unsettleTab = async (tabId) => {
+    const state = await tabsState();
+    const tab = state.tabs.find((item) => item.id === tabId);
+    assert.ok(tab?.organizationTarget, `tab ${tabId} has an organizationTarget`);
+    const orgRes = await srv.jsonFetch("/api/session-organization");
+    assert.equal(orgRes.status, 200, JSON.stringify(orgRes.json));
+    const target = tab.organizationTarget;
+    const existing = (orgRes.json.data.records || []).find((record) => (
+      target.kind === "saved"
+        ? record.kind === "saved" && record.sessionId === target.sessionId && record.path === target.path
+        : record.kind === "transient" && record.token === target.token
+    ));
+    const updated = await srv.jsonFetch("/api/session-organization", {
+      method: "PUT",
+      body: {
+        ...organizationScope(state.organization),
+        actions: [{ action: "unsettle", target, expectedRevision: existing?.revision || 0 }],
+      },
+    });
+    assert.equal(updated.status, 200, JSON.stringify(updated.json));
+    assert.equal(updated.json.data.committed, true, JSON.stringify(updated.json));
+    return updated.json.data;
+  };
+  const workspaceLoadBody = async (extra = {}) => {
+    const state = await tabsState();
+    return {
+      ...organizationScope(state.organization),
+      confirmedTabs: state.tabs.map((item) => ({ id: item.id, actionToken: item.actionToken })),
+      replaceOpenTabs: true,
+      discardCurrent: true,
+      ...extra,
+    };
+  };
+  const saveLegacyWorkspace = (descriptor) => saveWebuiWorkspace(
+    descriptor,
+    path.join(srv.root, "config", "pi-webui", "workspaces.json"),
+  );
+  const closeAllOpenTabs = async () => {
+    const open = await srv.jsonFetch("/api/tabs").catch(() => null);
+    const ids = open?.json?.data?.tabs?.map((item) => item.id) || [];
+    if (ids.length) await post("/api/tabs/close", { ids, allowEmpty: true }).catch(() => {});
+  };
   /** Writes a saved conversation whose id matches the fake Pi's identity for that path. */
   const savedSession = async (name) => {
     const file = path.join(srv.sessions, `${name}.jsonl`);
@@ -239,12 +309,20 @@ async function startRaceServer(t, { prepare, keepInitial = false } = {}) {
   const liveDelete = (entry, tab, actionToken = tab.actionToken) => post("/api/tabs/history/delete", {
     confirmed: true, sessionPath: entry.path, sessionId: entry.id, revision: entry.revision, tabId: tab.id, actionToken,
   });
-  return { srv, control, stub, flag, post, history, liveTab, savedSession, openLive, liveDelete };
+  return {
+    srv, control, stub, flag, post, history, liveTab, tabsState, organizationScope,
+    unsettleTab, workspaceLoadBody, saveLegacyWorkspace, closeAllOpenTabs,
+    savedSession, openLive, liveDelete,
+  };
 }
 
 test("session actions hold under controlled races, stop failures and title-service errors", { timeout: 300_000 }, async (t) => {
   const ctx = await startRaceServer(t);
-  const { srv, control, stub, flag, post, history, liveTab, savedSession, openLive, liveDelete } = ctx;
+  const {
+    srv, control, stub, flag, post, history, liveTab, tabsState, organizationScope,
+    unsettleTab, workspaceLoadBody, saveLegacyWorkspace, closeAllOpenTabs,
+    savedSession, openLive, liveDelete,
+  } = ctx;
 
   await t.test("activity that changes while the stop is prepared keeps the terminal and the file", async () => {
     const { file, entry } = await savedSession("late-input");
@@ -377,58 +455,74 @@ test("session actions hold under controlled races, stop failures and title-servi
   });
 
   await t.test("a delete in progress refuses competing close, rename, reload, open, delete and workspace load", async () => {
-    const { file, entry } = await savedSession("held-delete");
-    const tab = await openLive(entry);
-    const saved = await post("/api/workspaces", { name: "Race workspace" });
-    assert.equal(saved.status, 201, JSON.stringify(saved.json));
-    const workspaceId = saved.json.data.workspace.id;
+    try {
+      const { file, entry } = await savedSession("held-delete");
+      const tab = await openLive(entry);
+      // Resumed saved threads default to Settled and are excluded from workspace saves until explicitly unsettled.
+      await unsettleTab(tab.id);
+      const saveScope = organizationScope((await tabsState()).organization);
+      const savedScoped = await post("/api/workspaces", { ...saveScope, name: "Race scoped workspace" });
+      assert.equal(savedScoped.status, 201, JSON.stringify(savedScoped.json));
+      // Also write a genuine legacy v1 descriptor so loading after confirmed deletion retains legacy missing_session_file open-fresh semantics.
+      const legacySaved = await saveLegacyWorkspace({
+        name: "Race workspace",
+        tabs: [{ id: tab.id, title: tab.title, cwd: srv.project, sessionFile: entry.path, conversationStarted: true }],
+      });
+      const workspaceId = legacySaved.workspace.id;
 
-    await rm(path.join(control, "state-held"), { force: true });
-    await flag("hold-state", entry.path, "4000");
-    const pending = liveDelete(entry, tab);
-    await waitFor(() => access(path.join(control, "state-held")).then(() => true, () => false), { message: "the close to reach get_state" });
+      const competingLoadBody = await workspaceLoadBody();
+      await rm(path.join(control, "state-held"), { force: true });
+      await flag("hold-state", entry.path, "4000");
+      const pending = liveDelete(entry, tab);
+      await waitFor(() => access(path.join(control, "state-held")).then(() => true, () => false), { message: "the close to reach get_state" });
 
-    const load = await post(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, { replaceOpenTabs: true, discardCurrent: true });
-    assert.equal(load.status, 409, JSON.stringify(load.json));
-    assert.match(load.json.error, /being changed/);
-    const close = await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true });
-    assert.equal(close.status, 409, JSON.stringify(close.json));
-    const rename = await post("/api/tabs/history/rename", { tabId: tab.id, actionToken: tab.actionToken, name: "Late rename" });
-    assert.equal(rename.status, 409, JSON.stringify(rename.json));
-    const reload = await srv.jsonFetch(`/api/tabs/${encodeURIComponent(tab.id)}`, { method: "PATCH", body: { cwd: srv.project } });
-    assert.equal(reload.status, 409, JSON.stringify(reload.json));
-    const reopen = await post("/api/tabs/history", { sessionPath: entry.path, sessionId: entry.id });
-    assert.equal(reopen.status, 409, JSON.stringify(reopen.json));
-    const historyOnly = await post("/api/tabs/history/delete", { confirmed: true, sessionPath: entry.path, sessionId: entry.id, revision: entry.revision });
-    assert.equal(historyOnly.status, 409, JSON.stringify(historyOnly.json));
+      const load = await post(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, competingLoadBody);
+      assert.equal(load.status, 409, JSON.stringify(load.json));
+      assert.match(load.json.error, /being changed/);
+      const close = await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true });
+      assert.equal(close.status, 409, JSON.stringify(close.json));
+      const rename = await post("/api/tabs/history/rename", { tabId: tab.id, actionToken: tab.actionToken, name: "Late rename" });
+      assert.equal(rename.status, 409, JSON.stringify(rename.json));
+      const reload = await srv.jsonFetch(`/api/tabs/${encodeURIComponent(tab.id)}`, { method: "PATCH", body: { cwd: srv.project } });
+      assert.equal(reload.status, 409, JSON.stringify(reload.json));
+      const reopen = await post("/api/tabs/history", { sessionPath: entry.path, sessionId: entry.id });
+      assert.equal(reopen.status, 409, JSON.stringify(reopen.json));
+      const historyOnly = await post("/api/tabs/history/delete", { confirmed: true, sessionPath: entry.path, sessionId: entry.id, revision: entry.revision });
+      assert.equal(historyOnly.status, 409, JSON.stringify(historyOnly.json));
 
-    const deleted = await pending;
-    assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
-    assert.deepEqual(deleted.json.data.closedIds, [tab.id]);
-    await assert.rejects(stat(file), { code: "ENOENT" });
-    assert.equal((await srv.jsonFetch("/api/tabs")).json.data.tabs.length, 0, "no competing request launched a tab");
+      const deleted = await pending;
+      assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
+      assert.deepEqual(deleted.json.data.closedIds, [tab.id]);
+      await assert.rejects(stat(file), { code: "ENOENT" });
+      assert.equal((await srv.jsonFetch("/api/tabs")).json.data.tabs.length, 0, "no competing request launched a tab");
 
-    // The reverse order: a workspace load that is replacing tabs refuses deletes and offline renames.
-    const { entry: other } = await savedSession("during-load");
-    const { entry: holder } = await savedSession("load-holder");
-    const holderTab = await openLive(holder);
-    await rm(path.join(control, "state-held"), { force: true });
-    await flag("hold-state", holder.path, "4000");
-    const loading = post(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, { replaceOpenTabs: true, discardCurrent: true });
-    await waitFor(() => access(path.join(control, "state-held")).then(() => true, () => false), { message: "the workspace load to close tabs" });
-    const duringLoad = await post("/api/tabs/history/delete", { confirmed: true, sessionPath: other.path, sessionId: other.id, revision: other.revision });
-    assert.equal(duringLoad.status, 409, JSON.stringify(duringLoad.json));
-    assert.match(duringLoad.json.error, /workspace is loading/i);
-    const renameDuringLoad = await post("/api/tabs/history/rename", { sessionPath: other.path, sessionId: other.id, revision: other.revision, name: "Nope" });
-    assert.equal(renameDuringLoad.status, 409, JSON.stringify(renameDuringLoad.json));
-    const loaded = await loading;
-    assert.equal(loaded.status, 200, JSON.stringify(loaded.json));
-    assert.deepEqual(loaded.json.data.closedIds, [holderTab.id]);
-    // The workspace's saved file was deleted above: it opens fresh with a warning, never recreated.
-    assert.ok(loaded.json.data.warnings.some((warning) => warning.code === "missing_session_file"), JSON.stringify(loaded.json.data.warnings));
-    await assert.rejects(stat(file), { code: "ENOENT" });
-    const ids = loaded.json.data.tabs.map((item) => item.id);
-    if (ids.length) await post("/api/tabs/close", { ids, allowEmpty: true });
+      // The reverse order: a workspace load that is replacing tabs refuses deletes and offline renames.
+      const { entry: other } = await savedSession("during-load");
+      const { entry: holder } = await savedSession("load-holder");
+      const holderTab = await openLive(holder);
+      const loadBody = await workspaceLoadBody();
+      await rm(path.join(control, "state-held"), { force: true });
+      await flag("hold-state", holder.path, "4000");
+      const loading = post(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, loadBody);
+      await waitFor(() => access(path.join(control, "state-held")).then(() => true, () => false), { message: "the workspace load to close tabs" });
+      const duringLoad = await post("/api/tabs/history/delete", { confirmed: true, sessionPath: other.path, sessionId: other.id, revision: other.revision });
+      assert.equal(duringLoad.status, 409, JSON.stringify(duringLoad.json));
+      assert.equal(duringLoad.json.code, "WORKSPACE_SWITCH_IN_PROGRESS", JSON.stringify(duringLoad.json));
+      assert.match(duringLoad.json.error, /workspace switch is in progress/i);
+      const renameDuringLoad = await post("/api/tabs/history/rename", { sessionPath: other.path, sessionId: other.id, revision: other.revision, name: "Nope" });
+      assert.equal(renameDuringLoad.status, 409, JSON.stringify(renameDuringLoad.json));
+      assert.equal(renameDuringLoad.json.code, "WORKSPACE_SWITCH_IN_PROGRESS", JSON.stringify(renameDuringLoad.json));
+      const loaded = await loading;
+      assert.equal(loaded.status, 200, JSON.stringify(loaded.json));
+      assert.deepEqual(loaded.json.data.closedIds, [holderTab.id]);
+      // The workspace's saved file was deleted above: it opens fresh with a warning, never recreated.
+      assert.ok(loaded.json.data.warnings.some((warning) => warning.code === "missing_session_file"), JSON.stringify(loaded.json.data.warnings));
+      await assert.rejects(stat(file), { code: "ENOENT" });
+      const ids = loaded.json.data.tabs.map((item) => item.id);
+      if (ids.length) await post("/api/tabs/close", { ids, allowEmpty: true });
+    } finally {
+      await closeAllOpenTabs();
+    }
   });
 
   await t.test("Natural Conversation Mode blocks a live delete, also when it starts right before the stop", async () => {
@@ -491,152 +585,193 @@ test("session actions hold under controlled races, stop failures and title-servi
   });
 
   await t.test("the legacy delete route keeps its rules and refuses stale, linked and workspace-racing requests", async () => {
-    const legacyDelete = (requester, sessionPath) => post(`/api/session-delete?tab=${encodeURIComponent(requester.id)}`, { sessionPath, confirmed: true });
-    const { entry: requesterEntry } = await savedSession("legacy-requester");
-    const requester = await openLive(requesterEntry);
-
-    // Unchanged: confirmation, the requester's own conversation and any open conversation are refused.
-    const { file: openFile, entry: openEntry } = await savedSession("legacy-open");
-    const openTab = await openLive(openEntry);
-    const unconfirmed = await post(`/api/session-delete?tab=${encodeURIComponent(requester.id)}`, { sessionPath: openEntry.path });
-    assert.equal(unconfirmed.status, 409, JSON.stringify(unconfirmed.json));
-    const own = await legacyDelete(requester, requesterEntry.path);
-    assert.equal(own.status, 400, JSON.stringify(own.json));
-    const open = await legacyDelete(requester, openEntry.path);
-    assert.equal(open.status, 400, JSON.stringify(open.json));
-    assert.match(open.json.error, /open in a Web UI tab/);
-    assert.ok((await stat(openFile)).isFile());
-    await post("/api/tabs/close", { ids: [openTab.id], allowEmpty: true });
-
-    // Natural Conversation Mode on the requesting tab blocks it.
-    const { file: talkFile, entry: talkEntry } = await savedSession("legacy-talk");
-    await flag("talk-before-state", requesterEntry.path);
-    await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(requester.id)}`);
-    const talking = await legacyDelete(requester, talkEntry.path);
-    assert.equal(talking.status, 409, JSON.stringify(talking.json));
-    assert.match(talking.json.error, /session deletion is blocked/);
-    assert.ok((await stat(talkFile)).isFile());
-    await flag("talk-off-before-state", requesterEntry.path);
-    await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(requester.id)}`);
-
-    // A request that goes stale while it waits (its tab closes) changes nothing.
-    const { file: staleFile, entry: staleEntry } = await savedSession("legacy-stale");
-    const { entry: closingEntry } = await savedSession("legacy-closing");
-    const closing = await openLive(closingEntry);
-    await rm(path.join(control, "state-held"), { force: true });
-    await flag("hold-state", closingEntry.path, "3000");
-    const stale = legacyDelete(closing, staleEntry.path);
-    await waitFor(() => access(path.join(control, "state-held")).then(() => true, () => false), { message: "the legacy delete to wait for get_state" });
-    assert.equal((await post("/api/tabs/close", { ids: [closing.id], allowEmpty: true })).status, 200);
-    const staleResult = await stale;
-    assert.equal(staleResult.status, 409, JSON.stringify(staleResult.json));
-    assert.match(staleResult.json.error, /closed/);
-    assert.ok((await stat(staleFile)).isFile(), "the stale request removed nothing");
-
-    // A file symlink inside the session folder is refused, and so is its target's alias.
-    const { file: targetFile, entry: targetEntry } = await savedSession("legacy-link-target");
-    const linkPath = path.join(srv.sessions, "legacy-link.jsonl");
-    let linked = true;
     try {
-      await symlink(targetFile, linkPath, "file");
-    } catch (error) {
-      if (error.code !== "EPERM") throw error;
-      linked = false;
-      t.diagnostic("file symlinks need privileges on this Windows host; the legacy link case was not exercised");
-    }
-    if (linked) {
-      const viaLink = await legacyDelete(requester, linkPath);
-      assert.equal(viaLink.status, 403, JSON.stringify(viaLink.json));
-      assert.match(viaLink.json.error, /symbolic links/);
-      assert.ok((await stat(targetFile)).isFile());
-      assert.ok((await lstat(linkPath)).isSymbolicLink());
-      await rm(linkPath);
-    }
+      const legacyDelete = (requester, sessionPath) => post(`/api/session-delete?tab=${encodeURIComponent(requester.id)}`, { sessionPath, confirmed: true });
+      const { entry: requesterEntry } = await savedSession("legacy-requester");
+      const requester = await openLive(requesterEntry);
 
-    // Deleting a saved workspace's file: the workspace opens fresh with missing_session_file and never recreates it.
-    const { file: workspaceFile, entry: workspaceEntry } = await savedSession("legacy-workspace");
-    const workspaceTab = await openLive(workspaceEntry);
-    const saved = await post("/api/workspaces", { name: "Legacy workspace" });
-    assert.equal(saved.status, 201, JSON.stringify(saved.json));
-    const workspaceId = saved.json.data.workspace.id;
-    await post("/api/tabs/close", { ids: [workspaceTab.id], allowEmpty: true });
-    const removed = await legacyDelete(requester, workspaceEntry.path);
-    assert.equal(removed.status, 200, JSON.stringify(removed.json));
-    await assert.rejects(stat(workspaceFile), { code: "ENOENT" });
-    assert.equal((await history()).sessions.some((item) => item.id === workspaceEntry.id), false);
+      // Unchanged: confirmation, the requester's own conversation and any open conversation are refused.
+      const { file: openFile, entry: openEntry } = await savedSession("legacy-open");
+      const openTab = await openLive(openEntry);
+      const unconfirmed = await post(`/api/session-delete?tab=${encodeURIComponent(requester.id)}`, { sessionPath: openEntry.path });
+      assert.equal(unconfirmed.status, 409, JSON.stringify(unconfirmed.json));
+      const own = await legacyDelete(requester, requesterEntry.path);
+      assert.equal(own.status, 400, JSON.stringify(own.json));
+      const open = await legacyDelete(requester, openEntry.path);
+      assert.equal(open.status, 400, JSON.stringify(open.json));
+      assert.match(open.json.error, /open in a Web UI tab/);
+      assert.ok((await stat(openFile)).isFile());
+      await post("/api/tabs/close", { ids: [openTab.id], allowEmpty: true });
 
-    // While that workspace loads, the legacy route refuses before touching anything.
-    const { file: duringLoadFile, entry: duringLoadEntry } = await savedSession("legacy-during-load");
-    await rm(path.join(control, "state-held"), { force: true });
-    await flag("hold-state", requesterEntry.path, "4000");
-    const loading = post(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, { replaceOpenTabs: true, discardCurrent: true });
-    await waitFor(() => access(path.join(control, "state-held")).then(() => true, () => false), { message: "the workspace load to close tabs" });
-    const duringLoad = await legacyDelete(requester, duringLoadEntry.path);
-    assert.equal(duringLoad.status, 409, JSON.stringify(duringLoad.json));
-    assert.match(duringLoad.json.error, /workspace is loading/i);
-    const loaded = await loading;
-    assert.equal(loaded.status, 200, JSON.stringify(loaded.json));
-    assert.ok(loaded.json.data.warnings.some((warning) => warning.code === "missing_session_file"), JSON.stringify(loaded.json.data.warnings));
-    await assert.rejects(stat(workspaceFile), { code: "ENOENT" });
-    assert.ok((await stat(duringLoadFile)).isFile());
-    const loadedIds = loaded.json.data.tabs.map((item) => item.id);
-    if (loadedIds.length) await post("/api/tabs/close", { ids: loadedIds, allowEmpty: true });
+      // Natural Conversation Mode on the requesting tab blocks it.
+      const { file: talkFile, entry: talkEntry } = await savedSession("legacy-talk");
+      await flag("talk-before-state", requesterEntry.path);
+      await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(requester.id)}`);
+      const talking = await legacyDelete(requester, talkEntry.path);
+      assert.equal(talking.status, 409, JSON.stringify(talking.json));
+      assert.match(talking.json.error, /session deletion is blocked/);
+      assert.ok((await stat(talkFile)).isFile());
+      await flag("talk-off-before-state", requesterEntry.path);
+      await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(requester.id)}`);
+
+      // A request that goes stale while it waits (its tab closes) changes nothing.
+      const { file: staleFile, entry: staleEntry } = await savedSession("legacy-stale");
+      const { entry: closingEntry } = await savedSession("legacy-closing");
+      const closing = await openLive(closingEntry);
+      await rm(path.join(control, "state-held"), { force: true });
+      await flag("hold-state", closingEntry.path, "3000");
+      const stale = legacyDelete(closing, staleEntry.path);
+      await waitFor(() => access(path.join(control, "state-held")).then(() => true, () => false), { message: "the legacy delete to wait for get_state" });
+      assert.equal((await post("/api/tabs/close", { ids: [closing.id], allowEmpty: true })).status, 200);
+      const staleResult = await stale;
+      assert.equal(staleResult.status, 409, JSON.stringify(staleResult.json));
+      assert.match(staleResult.json.error, /closed/);
+      assert.ok((await stat(staleFile)).isFile(), "the stale request removed nothing");
+
+      // A file symlink inside the session folder is refused, and so is its target's alias.
+      const { file: targetFile, entry: targetEntry } = await savedSession("legacy-link-target");
+      const linkPath = path.join(srv.sessions, "legacy-link.jsonl");
+      let linked = true;
+      try {
+        await symlink(targetFile, linkPath, "file");
+      } catch (error) {
+        if (error.code !== "EPERM") throw error;
+        linked = false;
+        t.diagnostic("file symlinks need privileges on this Windows host; the legacy link case was not exercised");
+      }
+      if (linked) {
+        const viaLink = await legacyDelete(requester, linkPath);
+        assert.equal(viaLink.status, 403, JSON.stringify(viaLink.json));
+        assert.match(viaLink.json.error, /symbolic links/);
+        assert.ok((await stat(targetFile)).isFile());
+        assert.ok((await lstat(linkPath)).isSymbolicLink());
+        await rm(linkPath);
+      }
+
+      // Deleting a saved workspace's file: a legacy v1 workspace opens fresh with missing_session_file and never recreates it.
+      const { file: workspaceFile, entry: workspaceEntry } = await savedSession("legacy-workspace");
+      const workspaceTab = await openLive(workspaceEntry);
+      const legacySaved = await saveLegacyWorkspace({
+        name: "Legacy workspace",
+        tabs: [{ id: workspaceTab.id, title: workspaceTab.title, cwd: srv.project, sessionFile: workspaceEntry.path, conversationStarted: true }],
+      });
+      const workspaceId = legacySaved.workspace.id;
+      await post("/api/tabs/close", { ids: [workspaceTab.id], allowEmpty: true });
+      const removed = await legacyDelete(requester, workspaceEntry.path);
+      assert.equal(removed.status, 200, JSON.stringify(removed.json));
+      await assert.rejects(stat(workspaceFile), { code: "ENOENT" });
+      assert.equal((await history()).sessions.some((item) => item.id === workspaceEntry.id), false);
+
+      // While that workspace loads, the legacy route refuses before touching anything.
+      const { file: duringLoadFile, entry: duringLoadEntry } = await savedSession("legacy-during-load");
+      const loadBody = await workspaceLoadBody();
+      await rm(path.join(control, "state-held"), { force: true });
+      await flag("hold-state", requesterEntry.path, "4000");
+      const loading = post(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, loadBody);
+      await waitFor(() => access(path.join(control, "state-held")).then(() => true, () => false), { message: "the workspace load to close tabs" });
+      const duringLoad = await legacyDelete(requester, duringLoadEntry.path);
+      assert.equal(duringLoad.status, 409, JSON.stringify(duringLoad.json));
+      assert.match(duringLoad.json.error, /workspace is loading/i);
+      const loaded = await loading;
+      assert.equal(loaded.status, 200, JSON.stringify(loaded.json));
+      assert.ok(loaded.json.data.warnings.some((warning) => warning.code === "missing_session_file"), JSON.stringify(loaded.json.data.warnings));
+      await assert.rejects(stat(workspaceFile), { code: "ENOENT" });
+      assert.ok((await stat(duringLoadFile)).isFile());
+      const loadedIds = loaded.json.data.tabs.map((item) => item.id);
+      if (loadedIds.length) await post("/api/tabs/close", { ids: loadedIds, allowEmpty: true });
+    } finally {
+      await closeAllOpenTabs();
+    }
   });
 
   await t.test("a No Project workspace whose file the legacy route deleted reports its own error and keeps the folder", async () => {
-    const created = await srv.jsonFetch("/api/tabs", { method: "POST", body: { workspaceKind: "no-project" } });
-    assert.equal(created.status, 201, JSON.stringify(created.json));
-    const scratchTab = created.json.data.tab;
-    assert.equal(scratchTab.workspaceKind, "no-project");
-    const noProjectCwd = scratchTab.cwd;
-    await post("/api/tabs/close", { ids: [scratchTab.id], allowEmpty: true });
+    try {
+      const created = await srv.jsonFetch("/api/tabs", { method: "POST", body: { workspaceKind: "no-project" } });
+      assert.equal(created.status, 201, JSON.stringify(created.json));
+      const scratchTab = created.json.data.tab;
+      assert.equal(scratchTab.workspaceKind, "no-project");
+      const noProjectCwd = scratchTab.cwd;
+      await post("/api/tabs/close", { ids: [scratchTab.id], allowEmpty: true });
 
-    const file = path.join(srv.sessions, "legacy-no-project.jsonl");
-    await writeFile(file, sessionLines(fakeSessionId(file), noProjectCwd, "Scratch question"));
-    const entry = (await history()).sessions.find((item) => path.basename(item.path) === "legacy-no-project.jsonl");
-    assert.ok(entry, "the No Project conversation is in the catalog");
-    const tab = await openLive(entry);
-    assert.equal(tab.workspaceKind, "no-project");
-    const saved = await post("/api/workspaces", { name: "Legacy scratch" });
-    assert.equal(saved.status, 201, JSON.stringify(saved.json));
-    const workspaceId = saved.json.data.workspace.id;
-    await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true });
+      const file = path.join(srv.sessions, "legacy-no-project.jsonl");
+      await writeFile(file, sessionLines(fakeSessionId(file), noProjectCwd, "Scratch question"));
+      const entry = (await history()).sessions.find((item) => path.basename(item.path) === "legacy-no-project.jsonl");
+      assert.ok(entry, "the No Project conversation is in the catalog");
+      const tab = await openLive(entry);
+      assert.equal(tab.workspaceKind, "no-project");
+      // Explicitly unsettle to verify scoped workspace saving accepts an unsettled No Project member.
+      await unsettleTab(tab.id);
+      const saveScope = organizationScope((await tabsState()).organization);
+      const savedScoped = await post("/api/workspaces", { ...saveScope, name: "Scoped scratch" });
+      assert.equal(savedScoped.status, 201, JSON.stringify(savedScoped.json));
+      // Use a genuine legacy v1 descriptor so confirmed deletion still exercises legacy No Project unavailability handling on load.
+      const legacySaved = await saveLegacyWorkspace({
+        name: "Legacy scratch",
+        tabs: [{
+          id: tab.id,
+          title: tab.title,
+          cwd: noProjectCwd,
+          workspaceKind: "no-project",
+          noProjectId: tab.noProjectId,
+          sessionFile: entry.path,
+          conversationStarted: true,
+        }],
+      });
+      const workspaceId = legacySaved.workspace.id;
+      await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true });
 
-    const { entry: requesterEntry } = await savedSession("legacy-no-project-requester");
-    const requester = await openLive(requesterEntry);
-    const removed = await post(`/api/session-delete?tab=${encodeURIComponent(requester.id)}`, { sessionPath: entry.path, confirmed: true });
-    assert.equal(removed.status, 200, JSON.stringify(removed.json));
-    await assert.rejects(stat(file), { code: "ENOENT" });
+      const { entry: requesterEntry } = await savedSession("legacy-no-project-requester");
+      const requester = await openLive(requesterEntry);
+      const removed = await post(`/api/session-delete?tab=${encodeURIComponent(requester.id)}`, { sessionPath: entry.path, confirmed: true });
+      assert.equal(removed.status, 200, JSON.stringify(removed.json));
+      await assert.rejects(stat(file), { code: "ENOENT" });
 
-    const loaded = await post(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, { replaceOpenTabs: true, discardCurrent: true });
-    assert.equal(loaded.status, 200, JSON.stringify(loaded.json));
-    assert.ok(loaded.json.data.warnings.some((warning) => warning.code === "tab_create_failed" && /No Project saved session file is unavailable/.test(warning.message)), JSON.stringify(loaded.json.data.warnings));
-    assert.equal(loaded.json.data.warnings.some((warning) => warning.code === "missing_session_file"), false, "No Project keeps its separate error");
-    assert.equal(loaded.json.data.tabs.some((item) => item.cwd === noProjectCwd), false);
-    await assert.rejects(stat(file), { code: "ENOENT" });
-    assert.ok((await stat(noProjectCwd)).isDirectory(), "the No Project folder is preserved");
-    const ids = loaded.json.data.tabs.map((item) => item.id);
-    if (ids.length) await post("/api/tabs/close", { ids, allowEmpty: true });
+      const loadBody = await workspaceLoadBody();
+      const loaded = await post(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, loadBody);
+      assert.equal(loaded.status, 200, JSON.stringify(loaded.json));
+      assert.ok(loaded.json.data.warnings.some((warning) => warning.code === "tab_create_failed" && /No Project saved session file is unavailable/.test(warning.message)), JSON.stringify(loaded.json.data.warnings));
+      assert.equal(loaded.json.data.warnings.some((warning) => warning.code === "missing_session_file"), false, "No Project keeps its separate error");
+      assert.equal(loaded.json.data.tabs.some((item) => item.cwd === noProjectCwd), false);
+      await assert.rejects(stat(file), { code: "ENOENT" });
+      assert.ok((await stat(noProjectCwd)).isDirectory(), "the No Project folder is preserved");
+      const ids = loaded.json.data.tabs.map((item) => item.id);
+      if (ids.length) await post("/api/tabs/close", { ids, allowEmpty: true });
+    } finally {
+      await closeAllOpenTabs();
+    }
   });
 
   await t.test("Undo rechecks the file inside its reservation but still restores an unsaved conversation", async () => {
-    const { file, entry } = await savedSession("undo-deleted");
-    const tab = await openLive(entry);
-    assert.equal((await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true })).status, 200);
-    await rm(file);
-    const refused = await post("/api/tabs/reopen", { id: tab.id });
-    assert.equal(refused.status, 404, JSON.stringify(refused.json));
-    assert.equal((await srv.jsonFetch("/api/tabs")).json.data.tabs.length, 0, "a removed conversation is not relaunched");
+    try {
+      const { file, entry } = await savedSession("undo-deleted");
+      const tab = await openLive(entry);
+      assert.equal((await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true })).status, 200);
+      await rm(file);
+      const refused = await post("/api/tabs/reopen", { id: tab.id });
+      assert.equal(refused.status, 409, JSON.stringify(refused.json));
+      assert.equal(refused.json.code, "TARGET_UNAVAILABLE", JSON.stringify(refused.json));
+      assert.equal((await srv.jsonFetch("/api/tabs")).json.data.tabs.length, 0, "a removed conversation is not relaunched");
 
-    // A conversation whose file is already absent when Undo is requested (like a
-    // never-saved one) is restored as before.
-    const { file: unsavedFile, entry: unsaved } = await savedSession("undo-unsaved");
-    const unsavedTab = await openLive(unsaved);
-    await rm(unsavedFile);
-    assert.equal((await post("/api/tabs/close", { ids: [unsavedTab.id], allowEmpty: true })).status, 200);
-    const restored = await post("/api/tabs/reopen", { id: unsavedTab.id });
-    assert.equal(restored.status, 201, JSON.stringify(restored.json));
-    await post("/api/tabs/close", { ids: [restored.json.data.tab.id], allowEmpty: true });
+      // A conversation whose file is already absent at close is restored as unsaved.
+      const { file: unsavedFile, entry: unsaved } = await savedSession("undo-unsaved");
+      const unsavedTab = await openLive(unsaved);
+      await rm(unsavedFile);
+      assert.equal((await post("/api/tabs/close", { ids: [unsavedTab.id], allowEmpty: true })).status, 200);
+      const restored = await post("/api/tabs/reopen", { id: unsavedTab.id });
+      assert.equal(restored.status, 201, JSON.stringify(restored.json));
+      await post("/api/tabs/close", { ids: [restored.json.data.tab.id], allowEmpty: true });
+
+      // A genuinely never-saved conversation also restores via Undo.
+      const freshCreated = await post("/api/tabs", { cwd: srv.project });
+      assert.equal(freshCreated.status, 201, JSON.stringify(freshCreated.json));
+      const freshTab = freshCreated.json.data.tab;
+      assert.equal((await post("/api/tabs/close", { ids: [freshTab.id], allowEmpty: true })).status, 200);
+      const freshRestored = await post("/api/tabs/reopen", { id: freshTab.id });
+      assert.equal(freshRestored.status, 201, JSON.stringify(freshRestored.json));
+      await post("/api/tabs/close", { ids: [freshRestored.json.data.tab.id], allowEmpty: true });
+    } finally {
+      await closeAllOpenTabs();
+    }
   });
 
   await t.test("live metadata reports saved state when known and refreshes it on the first save", async () => {
@@ -662,6 +797,72 @@ test("session actions hold under controlled races, stop failures and title-servi
     }, { message: "the first save to advance historyVersion" });
     assert.ok(after.sessions.some((item) => item.id === entry.id), "the catalog shows the saved conversation");
     await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true });
+  });
+
+  await t.test("saved file reappearance rejects replacement and unreadable files and notifies once per transition", async () => {
+    const { file, entry } = await savedSession("reappear-controls");
+    const tab = await openLive(entry);
+    const originalBytes = await readFile(file);
+    try {
+      await rm(file);
+      assert.equal((await liveTab(tab.id)).hasSavedSession, false);
+      const before = (await history()).historyVersion;
+
+      // Replacement file with a different session ID at the same path must not bind or advance historyVersion.
+      await writeFile(file, sessionLines("different-conversation-id", srv.project, "Replacement"));
+      await flag("message-end-before-state", entry.path);
+      await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(tab.id)}`);
+      await delay(250);
+      assert.equal((await history()).historyVersion, before, "replacement file must not advance historyVersion");
+      const afterReplacementTab = await liveTab(tab.id);
+      assert.equal(afterReplacementTab.hasSavedSession, false, "replacement file must not be reported as saved");
+      assert.equal(afterReplacementTab.organizationTarget?.sessionId, entry.id, "live tab stays bound to original conversation");
+
+      // Corrupt / unreadable header at the same path must not bind or advance historyVersion.
+      await writeFile(file, "{not-json\n");
+      await flag("message-end-before-state", entry.path);
+      await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(tab.id)}`);
+      await delay(250);
+      assert.equal((await history()).historyVersion, before, "corrupt file must not advance historyVersion");
+      assert.equal((await liveTab(tab.id)).hasSavedSession, false);
+
+      // Inaccessible file permissions (non-root POSIX) must not bind or advance historyVersion.
+      if (process.platform !== "win32" && typeof process.getuid === "function" && process.getuid() !== 0) {
+        await writeFile(file, originalBytes);
+        await chmod(file, 0o000);
+        try {
+          await flag("message-end-before-state", entry.path);
+          await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(tab.id)}`);
+          await delay(250);
+          assert.equal((await history()).historyVersion, before, "inaccessible file must not advance historyVersion");
+          assert.equal((await liveTab(tab.id)).hasSavedSession, false, "inaccessible file must not be reported as saved");
+        } finally {
+          await chmod(file, 0o600).catch(() => {});
+        }
+      } else {
+        await writeFile(file, originalBytes);
+      }
+
+      // Restoring the exact same conversation (path + ID) advances historyVersion exactly once.
+      await flag("message-end-before-state", entry.path);
+      await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(tab.id)}`);
+      const after = await waitFor(async () => {
+        const data = await history();
+        return data.historyVersion > before ? data : null;
+      }, { message: "verified reappearance to advance historyVersion" });
+      assert.equal(after.historyVersion, before + 1, "concurrent message_end and get_state advance historyVersion once");
+      assert.ok(after.sessions.some((item) => item.id === entry.id));
+      assert.equal((await liveTab(tab.id)).hasSavedSession, true);
+
+      // Steady-state message_end while file remains present must not spuriously bump historyVersion.
+      await flag("message-end-before-state", entry.path);
+      await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(tab.id)}`);
+      await delay(250);
+      assert.equal((await history()).historyVersion, before + 1, "steady-state event must not bump historyVersion again");
+    } finally {
+      await chmod(file, 0o600).catch(() => {});
+      await closeAllOpenTabs();
+    }
   });
 
   await t.test("title suggestions return only the service's fixed messages and stop when the client leaves", async () => {

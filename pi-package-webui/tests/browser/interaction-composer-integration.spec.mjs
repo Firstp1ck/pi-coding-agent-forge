@@ -62,6 +62,23 @@ async function assertFooterFocusSurvivesRefresh(page, trigger) {
 }
 
 test('footer scoped-model Escape restores focus and preserves the draft', async ({ page, ownership }) => {
+  const models = [
+    { provider: 'fake', id: 'fake-model', name: 'Fake Model' },
+    { provider: 'fake', id: 'fake-model-alt', name: 'Fake Alternate Model' },
+  ];
+  await page.route('**/api/scoped-models*', route => route.fulfill({
+    json: {
+      ok: true,
+      data: {
+        models,
+        patterns: models.map(model => `${model.provider}/${model.id}`),
+        source: 'project',
+        scopeState: 'matched',
+        projectPatterns: models.map(model => `${model.provider}/${model.id}`),
+        rpcRunning: true,
+      },
+    },
+  }));
   await ready(page, ownership);
   const model = page.locator('#statusBar .footer-model.footer-meta-action, #statusBar .footer-tui-model');
   const input = page.locator('#promptInput');

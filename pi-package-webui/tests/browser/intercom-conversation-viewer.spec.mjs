@@ -280,10 +280,12 @@ test("conversation tag opens a safe chat dialog, refreshes, and restores focus",
 test("conversation overflow remains reachable through the narrow composer disclosure", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 760 });
   await page.goto(baseURL);
+  await expect(page.locator("#promptInput")).toBeEditable();
   const more = page.locator("#composerActionsButton");
   await expect(more).toBeVisible();
   await more.focus();
   await more.press("Enter");
+  await expect(more).toHaveAttribute("aria-expanded", "true");
   const tags = page.locator("#intercomConversationTags");
   const tagButtons = tags.locator(":scope > .composer-intercom-tag[data-intercom-conversation-id]");
   const overflow = tags.locator(":scope > .composer-intercom-tag.overflow");

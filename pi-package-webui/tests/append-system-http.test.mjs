@@ -28,9 +28,11 @@ function sourceBetween(startMarker, endMarker, source = serverSource) {
 
 async function assertDirectProcessLifecycle() {
   const children = [];
-  const PiRpcProcess = vm.runInNewContext(`
+  const { PiRpcProcess, trackInFlightChildSpawn, inFlightChildSpawns } = vm.runInNewContext(`
+    const inFlightChildSpawns = new Set();
     ${sourceBetween("  class PiRpcProcess {", "\n\n  return { PiRpcProcess, SupervisorPiRpcProcess };", rpcTransportSource)}
-    PiRpcProcess;
+    ${sourceBetween("function trackInFlightChildSpawn(promise) {", "\n\nasync function drainInFlightChildSpawns(", serverSource)}
+    ({ PiRpcProcess, trackInFlightChildSpawn, inFlightChildSpawns });
   `, {
     Buffer,
     StringDecoder,
@@ -61,10 +63,13 @@ async function assertDirectProcessLifecycle() {
   const successfulRpc = new PiRpcProcess({ command: "pi", args: ["--mode", "rpc"], displayCommand: "pi --mode rpc", cwd: "/workspace" });
   const successfulEvents = [];
   successfulRpc.onEvent((event) => successfulEvents.push(event));
-  const successfulStart = successfulRpc.start();
+  const successfulStart = trackInFlightChildSpawn(successfulRpc.start());
+  assert.equal(inFlightChildSpawns.size, 1, "a tracked direct spawn must stay registered until the child spawns");
   assert.deepEqual(successfulEvents, [], "a direct process must not publish pi_process_start before the child spawn event");
   successfulChild.emit("spawn");
   await successfulStart;
+  await Promise.resolve();
+  assert.equal(inFlightChildSpawns.size, 0, "a settled tracked direct spawn must clear inFlightChildSpawns");
   assert.deepEqual(successfulEvents.map((event) => event.type), ["pi_process_start"], "a successful direct spawn must publish exactly one start event");
   assert.equal(successfulEvents[0].pid, 4321, "the start event must carry the child pid available at spawn time");
 
@@ -73,19 +78,31 @@ async function assertDirectProcessLifecycle() {
   const failedRpc = new PiRpcProcess({ command: "missing-pi", args: [], displayCommand: "missing-pi", cwd: "/workspace" });
   const failedEvents = [];
   failedRpc.onEvent((event) => failedEvents.push(event));
-  const failedStart = failedRpc.start();
+  const failedStart = trackInFlightChildSpawn(failedRpc.start());
+  assert.equal(inFlightChildSpawns.size, 1, "a pending tracked direct spawn must remain registered until rejection");
   assert.deepEqual(failedEvents, [], "a failed direct launch must not report a synchronous start");
   failedChild.emit("error", new Error("spawn missing-pi ENOENT"));
   await assert.rejects(failedStart, /ENOENT/);
+  await Promise.resolve();
+  assert.equal(inFlightChildSpawns.size, 0, "a failed tracked direct spawn must still clear inFlightChildSpawns");
   assert.deepEqual(failedEvents.map((event) => event.type), ["pi_process_error"], "a failed spawn must report an error without any start event");
 }
 
 await assertDirectProcessLifecycle();
 
 const cwdUpdateSource = sourceBetween("async function performTabCwdUpdate(tab, cwd) {", "\nasync function restartTabRpc(");
-const directSpawnSuccess = cwdUpdateSource.indexOf("await rpc.start()");
+const directBranchStart = cwdUpdateSource.indexOf("new PiRpcProcess(");
+const directSpawnSuccess = cwdUpdateSource.indexOf("await trackInFlightChildSpawn(rpc.start())", Math.max(0, directBranchStart));
+const directSpawnCatch = cwdUpdateSource.indexOf("} catch (error) {", Math.max(0, directSpawnSuccess));
+const directSpawnFailureThrow = cwdUpdateSource.indexOf("throw makeHttpError(502,", Math.max(0, directSpawnCatch));
+assert.ok(directBranchStart >= 0, "performTabCwdUpdate must retain the direct PiRpcProcess replacement branch");
+assert.ok(directSpawnSuccess > directBranchStart, "performTabCwdUpdate must await trackInFlightChildSpawn(rpc.start()) in the direct branch");
+assert.ok(
+  directSpawnCatch > directSpawnSuccess && directSpawnFailureThrow > directSpawnCatch,
+  "a failed direct replacement spawn must throw before publishing tab updates",
+);
 for (const publication of ["tab.cwd = nextCwd", "resetTabActivity(tab)", "workspaceFilesLiveWatcher.unsubscribe(tab.id)"]) {
-  assert.ok(directSpawnSuccess >= 0 && cwdUpdateSource.indexOf(publication) > directSpawnSuccess, `${publication} must remain delayed until a direct replacement spawn succeeds`);
+  assert.ok(directSpawnFailureThrow >= 0 && cwdUpdateSource.indexOf(publication) > directSpawnFailureThrow, `${publication} must remain delayed until a direct replacement spawn succeeds`);
 }
 
 async function freePort() {

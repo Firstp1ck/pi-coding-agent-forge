@@ -55,6 +55,7 @@ test('Activity topics preserve queue controls and Events filter through navigati
 
 
 test('runner input and drafts survive destination changes and only explicit Stop ends the process', async ({ page, ownership }, testInfo) => {
+  await page.route('**/api/update-status*', route => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
   await writeFile(join(ownership.tabs[0].cwd, 'runner-test.sh'), '#!/usr/bin/env bash\nprintf "runner-ready\\n"\nwhile IFS= read -r line; do printf "echo:%s\\n" "$line"; done\n');
   await page.reload();
   await expect(page.locator('#modelSelect')).not.toBeEmpty();

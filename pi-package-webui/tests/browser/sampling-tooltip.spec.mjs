@@ -152,10 +152,12 @@ test("unsupported sampling tooltip is bounded, hoverable, accessible, and Escape
     });
   });
   await page.goto(baseURL);
+  await expect(page.locator("#promptInput")).toBeEditable();
 
   const toggle = page.locator('[data-side-panel-section-toggle="sampling"]');
   await expect(toggle).toBeVisible();
   if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  await expect(page.locator("#sidePanelSectionSampling")).toBeVisible();
 
   const supportedRow = page.locator('[data-sampling-parameter="temperature"]');
   const supportedTooltip = supportedRow.locator('[role="tooltip"]');

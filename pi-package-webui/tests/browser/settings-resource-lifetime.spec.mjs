@@ -208,15 +208,12 @@ test("original-tab write and pre-replacement session read stay retired across re
   await expect.poll(() => Boolean(oldRead)).toBe(true);
   expect(oldRead.tabId).toBe(source.id);
   await closeSetup(page);
-  if (!await page.locator("#newSessionButton").isVisible()) await page.locator("#composerActionsButton").click();
-  await page.locator("#newSessionButton").click();
-  await expect(page.locator("#confirmationDialog")).toBeVisible();
-  const replaced = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/new-session" && response.request().method() === "POST");
   replacement = true;
-  await page.locator("#confirmationConfirmButton").click();
-  expect((await replaced).ok()).toBe(true);
+  const replaced = await page.request.post(`${ownership.baseURL}/api/new-session?tab=${encodeURIComponent(source.id)}`, {
+    data: { parentSession: beforeSource.sessionFile || "explicit-parent-session" },
+  });
+  expect(replaced.ok()).toBe(true);
   await expect.poll(async () => (await ownership.api(`/api/state?tab=${source.id}`)).sessionId).not.toBe(beforeSource.sessionId);
-  await expect(page.locator("#confirmationDialog")).toBeHidden();
   await openSetup(page);
   await expect(names(page)).toHaveText(["replacement-read"]);
   await release(page, oldRead, resourceData("tools", ["retired-session-read"]));

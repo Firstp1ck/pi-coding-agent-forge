@@ -4,8 +4,30 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from './empty-startup-fixture.mjs';
 
-const storageKey = 'pi-webui-draft-conversations-v1';
+const workspaceDraftStorageKey = 'pi-webui-workspace-drafts-v1';
+const legacyDraftStorageKey = 'pi-webui-draft-conversations-v1';
 test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
+
+async function readScopedWorkspaceDrafts(page, fixture) {
+  const { organization } = await fixture.api('/api/tabs');
+  expect(organization?.catalogId, 'scoped organization catalogId').toBeTruthy();
+  expect(organization?.workspaceId, 'scoped organization workspaceId').toBeTruthy();
+  const raw = await page.evaluate(key => localStorage.getItem(key), workspaceDraftStorageKey);
+  const legacyRaw = await page.evaluate(key => localStorage.getItem(key), legacyDraftStorageKey);
+  expect(raw, 'scoped workspace draft storage').not.toBeNull();
+  const doc = JSON.parse(raw);
+  expect(doc.version).toBe(2);
+  const catalog = doc.catalogs?.[organization.catalogId];
+  expect(catalog, `catalog ${organization.catalogId}`).toBeTruthy();
+  const workingCopy = catalog.workingCopies?.[organization.workspaceId];
+  expect(workingCopy, `working copy ${organization.workspaceId}`).toBeTruthy();
+  const draftVersions = catalog.draftVersions || {};
+  const records = (workingCopy.draftRefs || []).map(refId => {
+    expect(draftVersions[refId], `draftVersions[${refId}]`).toBeTruthy();
+    return draftVersions[refId];
+  });
+  return { raw, legacyRaw, doc, organization, catalog, workingCopy, draftVersions, records };
+}
 
 /** Opens a real thread in `current` and pins `pinned`, so the palette lists Current, No project, pinned, Browse and Branch worktree. */
 async function readyWithThread(page, fixture) {
@@ -276,7 +298,13 @@ test('the first prompt creates exactly one thread in the folder chosen from the 
   expect(tabs).toHaveLength(2);
   expect(tabs.at(-1).cwd).toBe(pinned);
   expect((await emptyStartup.commands()).find(item => item.message === text).cwd).toBe(pinned);
-  expect(JSON.parse(await page.evaluate(key => localStorage.getItem(key) || '{"records":[]}', storageKey)).records).toEqual([]);
+  const afterSend = await readScopedWorkspaceDrafts(page, emptyStartup);
+  expect(afterSend.legacyRaw).toBeNull();
+  expect(afterSend.workingCopy.draftRefs).toEqual([]);
+  expect(afterSend.records).toEqual([]);
+  expect(Object.keys(afterSend.draftVersions)).toEqual([]);
+  expect(Object.values(afterSend.catalog.disposedDrafts || {})).toContainEqual(expect.objectContaining({ reason: 'sent' }));
+  expect(afterSend.raw).not.toContain(text);
 });
 
 test('a dropdown change while the first prompt is pending never redirects it', async ({ page, emptyStartup }) => {
@@ -334,16 +362,32 @@ test('draft text and its palette-chosen folder survive navigation and reload', a
   const text = 'Reload keeps this folder';
   await page.locator('#promptInput').fill(text);
   await page.locator(`#tabBar [data-tab-id="${thread.id}"] .terminal-tab-button`).click();
+  const draftRow = page.locator('[data-draft-id]').filter({ hasText: text });
+  await expect(draftRow).toHaveCount(1);
+  const draftId = await draftRow.getAttribute('data-draft-id');
+  expect(draftId).toMatch(/^draft:/);
   const draft = page.getByRole('tab', { name: `Draft: ${text}`, exact: true });
   await draft.click();
   await expectDraftFolder(page, pinned);
   await page.reload();
-  // The page URL names the real thread, so reload selects it; the draft waits in the Inbox.
+  // Reloading this browser tab preserves the active draft view even when the URL still names the real thread.
+  await expect(draft).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator(`#tabBar [data-tab-id="${thread.id}"] .terminal-tab-button`)).toHaveAttribute('aria-selected', 'false');
+  await expect(page.locator('#promptInput')).toHaveValue(text);
+  await expectDraftFolder(page, pinned);
+  const stored = await readScopedWorkspaceDrafts(page, emptyStartup);
+  expect(stored.legacyRaw).toBeNull();
+  expect(stored.workingCopy.activeDraftId).toBe(draftId);
+  expect(stored.workingCopy.draftRefs).toHaveLength(1);
+  expect(stored.records).toEqual([expect.objectContaining({ id: draftId, text, cwd: pinned })]);
+  expect(Object.keys(stored.draftVersions)).toEqual(stored.workingCopy.draftRefs);
+  // Navigating directly to an explicit ?tab= link selects the real thread while keeping the draft and its folder in the sidebar.
+  await page.goto(`${emptyStartup.baseURL}/?tab=${encodeURIComponent(thread.id)}&view=conversation`);
   await expect(page.locator(`#tabBar [data-tab-id="${thread.id}"] .terminal-tab-button`)).toHaveAttribute('aria-selected', 'true');
+  await expect(draft).toHaveAttribute('aria-selected', 'false');
   await draft.click();
   await expect(page.locator('#promptInput')).toHaveValue(text);
   await expectDraftFolder(page, pinned);
-  expect(JSON.parse(await page.evaluate(key => localStorage.getItem(key), storageKey)).records[0].cwd).toBe(pinned);
   expect((await emptyStartup.api('/api/tabs')).tabs).toHaveLength(1);
 });
 

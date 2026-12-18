@@ -22,11 +22,31 @@ import { groupModelCatalog, modelReleaseDate } from "./model-catalog-order.mjs";
 import { createScopedModelsEditor, normalizeScopedModelsResponse, scopedPickerMode, scopedSourceLabel, scopedStartupModel, scopeSensitiveRequestKey, tabScopedModelsOwnerKeyFor } from "./scoped-models-editor.mjs";
 import { createSessionShelfState } from "./session-shelf-state.mjs";
 import { createSessionShelves } from "./session-shelves.mjs";
-import { createSessionOrganization, sameSessionPath } from "./session-organization.mjs";
+import { createSessionCatalogIndex, createSessionOrganization, sameSessionPath, sessionPathKey } from "./session-organization.mjs";
+import {
+  evaluateBootObservation,
+  evaluateSidebarContextTransition,
+  isStaleHealthProbeResult,
+  normalizeSidebarOrganizationContext,
+  sameSidebarContextScope,
+  sidebarCatalogKey,
+  sidebarContextScopeKey,
+} from "./sidebar-context-policy.mjs";
+import { createSessionOrganizationSync, normalizeOrganizationTarget, organizationTargetKey, stripWireTarget } from "./session-organization-sync.mjs";
 import { createSessionContextMenu, sessionMenuIcon } from "./session-context-menu.mjs";
 import { createSessionRenameDialog, SESSION_TITLE_MAX_LENGTH } from "./session-rename-dialog.mjs";
 import { closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines, deleteConfirmationCopy, deleteConfirmationIdentity, deleteIdentityConflict, deleteRequestBody, draftSuggestionExcerpt, isBusyTarget, savedEntryDeletable, sessionGroupMenuEntries, sessionMenuEntries, titleSuggestionAvailability } from "./session-sidebar-actions.mjs";
 import { createDraftConversations } from "./draft-conversations.mjs";
+import {
+  AUTOMATIC_WORKSPACE_SLOT_ID,
+  WORKSPACE_DRAFT_STORAGE_KEY,
+  buildWorkspaceLoadBody,
+  buildWorkspaceSaveBody,
+  createWorkspaceDraftStore,
+  normalizeWorkspaceOrganizationContext,
+  readLegacyBrowserDraftSources,
+  resolveTabConversationIdentity,
+} from "./workspace-draft-store.mjs";
 import { buildWorkspaceChoices, filterWorkspaceChoices } from "./workspace-choices.mjs";
 import { createFocusedComposerDisclosure } from "./focused-composer-disclosure.mjs";
 import { composerSubmissionPresentation } from "./focused-composer-controls.mjs";
@@ -113,6 +133,10 @@ const elements = {
   statusBar: $("#statusBar"),
   contextMeterBar: $("#contextMeterBar"),
   serverOfflinePanel: $("#serverOfflinePanel"),
+  serverOfflineKicker: $("#serverOfflineKicker"),
+  serverOfflineTitle: $("#serverOfflineTitle"),
+  serverOfflineMessage: $("#serverOfflineMessage"),
+  serverOfflineNote: $("#serverOfflineNote"),
   serverRestartPanel: $("#serverRestartPanel"),
   serverRestartKicker: $("#serverRestartKicker"),
   serverRestartTitle: $("#serverRestartTitle"),
@@ -178,6 +202,7 @@ const elements = {
   composerActionsPanel: $("#composerActionsPanel"),
   composerActionGridGuide: $("#composerActionGridGuide"),
   composerActionOrderStatus: $("#composerActionOrderStatus"),
+  citationEditor: $("#citationEditor"),
   promptInput: $("#promptInput"),
   mobileFailedSendRecovery: $("#mobileFailedSendRecovery"),
   mobileFailedSendRetryButton: $("#mobileFailedSendRetryButton"),
@@ -565,14 +590,22 @@ const elements = {
   workspaceLoadDialogStatus: $("#workspaceLoadDialogStatus"),
   workspaceLoadDialogList: $("#workspaceLoadDialogList"),
   workspaceReplaceDialog: $("#workspaceReplaceDialog"),
+  workspaceReplaceDialogKicker: $("#workspaceReplaceDialogKicker"),
+  workspaceReplaceDialogTitle: $("#workspaceReplaceDialogTitle"),
+  workspaceReplaceDialogDescription: $("#workspaceReplaceDialogDescription"),
   workspaceReplaceTargetName: $("#workspaceReplaceTargetName"),
+  workspaceReplaceAutoSaveNotice: $("#workspaceReplaceAutoSaveNotice"),
+  workspaceReplaceWarnings: $("#workspaceReplaceWarnings"),
+  workspaceReplaceCurrentTabsSection: $("#workspaceReplaceCurrentTabsSection"),
   workspaceReplaceCurrentTabsCount: $("#workspaceReplaceCurrentTabsCount"),
   workspaceReplaceCurrentTabsList: $("#workspaceReplaceCurrentTabsList"),
+  workspaceReplaceSaveNameLabel: $("#workspaceReplaceSaveNameLabel"),
   workspaceReplaceSaveName: $("#workspaceReplaceSaveName"),
   workspaceReplaceDialogStatus: $("#workspaceReplaceDialogStatus"),
   workspaceReplaceCancelButton: $("#workspaceReplaceCancelButton"),
   workspaceReplaceDiscardButton: $("#workspaceReplaceDiscardButton"),
   workspaceReplaceSaveButton: $("#workspaceReplaceSaveButton"),
+  workspaceReplaceSwitchButton: $("#workspaceReplaceSwitchButton"),
   gitWorktreeBaseDialog: $("#gitWorktreeBaseDialog"),
   gitWorktreeBaseBranch: $("#gitWorktreeBaseBranch"),
   gitWorktreeBaseOriginMain: $("#gitWorktreeBaseOriginMain"),
@@ -1174,17 +1207,34 @@ const mainOutputLoadingRequests = new Set();
 let mainOutputLoadingRevealTimer = null;
 const MAIN_OUTPUT_LOADING_REVEAL_DELAY_MS = 120;
 let tabsRefreshSerial = 0;
+let tabsAuthoritativeApplyCount = 0;
+let sessionStreamState = "closed";
 const attentionScheduler = createAttentionScheduler({
   refresh: ({ signal }) => refreshTabs({ signal }),
-  getState: () => ({ tabCount: tabs.length, working: hasWorkingTab(), visible: document.visibilityState !== "hidden", menuOpen: !!openTerminalTabGroupKey }),
+  getState: () => ({ tabCount: tabs.length, working: hasWorkingTab(), visible: document.visibilityState !== "hidden", menuOpen: Boolean(openTerminalTabGroupKey && !usesPhoneSessionShelves()) }),
   onError: (error) => addEvent(error.message || String(error), "error"),
 });
-// A selected draft has no event stream. With at most one idle terminal the
-// attention scheduler also stops polling, so check the history version here.
+function isSessionEventStreamOpen() {
+  if (sessionStreamState !== "open") return false;
+  const source = sessionEvents?.source;
+  if (!source) return false;
+  if (typeof EventSource !== "undefined" && typeof source.readyState === "number") {
+    return source.readyState === EventSource.OPEN;
+  }
+  return true;
+}
+function isHistoryVersionWatcherWanted() {
+  if (document.visibilityState === "hidden") return false;
+  if (tabs.length > 1 || hasWorkingTab()) return false;
+  if (!historyBoot && !isSidebarOrganizationShared()) return false;
+  // Cover zero/one idle tabs when a draft is selected or the active tab's SSE stream
+  // is absent/failed, including Classic and top-tab layouts without session shelves.
+  if (activeTabId && isSessionEventStreamOpen()) return false;
+  return true;
+}
 const historyVersionWatcher = createHistoryVersionWatcher({
   check: ({ signal }) => refreshTabs({ signal }),
-  isWanted: () => !activeTabId && tabs.length <= 1 && !hasWorkingTab()
-    && Boolean(historyBoot) && document.visibilityState !== "hidden" && usesSessionShelves(),
+  isWanted: isHistoryVersionWatcherWanted,
 });
 let tabsRenderFrame = null;
 let foregroundReconcileTimer = null;
@@ -1243,6 +1293,13 @@ const drawerSurfaceCoordinator = createSurfaceCoordinator({
   document,
   getFocusableElements: modalFocusableElements,
   onEscape(surface, event) {
+    const openMenu = activeSidebarMenu();
+    if (openMenu?.isOpen()) {
+      event.preventDefault();
+      event.stopPropagation();
+      openMenu.close({ restoreFocus: true });
+      return true;
+    }
     if (surface !== elements.terminalTabsShell || !openTerminalTabGroupKey) return false;
     event.preventDefault();
     event.stopPropagation();
@@ -1285,6 +1342,7 @@ let gitChangesRequestSerial = 0;
 const gitChangesUntrackedContentRequests = new Set();
 let nativeCommandTabId = null;
 let nativeCommandDialogGeneration = 0;
+let nativeCommandDialogOpenGeneration = 0;
 let nativeSettingsDirty = false;
 const settingsResources = createSettingsResourceController({
   read: async (kind, selection, target) => (await api(`/api/${kind}?${nativeResourceSelectionQuery(selection)}`, { tabId: target.tabId })).data,
@@ -1302,13 +1360,22 @@ const settingsResources = createSettingsResourceController({
 });
 let guidedGitSetupDialogOwner = null;
 let sessionSummaryOverlayTabId = null;
+let sessionSummaryOverlayOwner = null;
 let sessionSummaryOverlayFocusReturn = null;
 let sessionSummaryOverlayFocusReturnKey = "";
+let sessionSummaryOverlayCloseSerial = 0;
+let sessionSummaryOverlayRenderLoading = false;
+let sessionSummaryOpenRequestSerial = 0;
+let pendingSessionSummaryLaunch = null;
+let pendingSessionSummaryGenerationContext = null;
+let sessionSummarySetupDialogOwner = null;
 let sessionSummaryControlsRenderSignature = "";
 const sessionSummaryByTab = registerTabScoped(new Map());
 const sessionSummaryGenerationByTab = registerTabScoped(new Map());
+const sessionSummaryGenerationMetaByTarget = new WeakMap();
 registerTabScoped((tabId) => {
   if (sessionSummaryOverlayTabId === tabId) closeSessionSummaryOverlay({ restoreFocus: false });
+  if (sessionSummarySetupDialogOwner?.tabId === tabId) sessionSummarySetupDialogOwner.closeIfOwned();
 });
 let pathPickerState = null;
 let pathFastPicks = [];
@@ -1328,10 +1395,32 @@ let terminalCustomGroups = new Map();
 let terminalCustomGroupSerial = 1;
 let terminalTabGroupMenuSerial = 0;
 let savedWorkspaces = [];
+let automaticWorkspaceDraft = null;
 let savedWorkspacesLoaded = false;
 let savedWorkspacesLoading = false;
 let savedWorkspacesError = "";
 let savedWorkspacesRefreshPromise = null;
+let savedWorkspacesRequestSerial = 0;
+let savedWorkspacesRefreshContextSeq = 0;
+let workspaceOrganizationContext = null;
+const retiredWorkspaceOrganizationBoots = new Set();
+const highestSidebarActivationByCatalog = new Map();
+const workspaceOrganizationListeners = new Set();
+let sharedWorkspacePresenceProvider = null;
+let onDraftPromotedToTabHook = null;
+let reportedDegradedWorkspaceKey = "";
+let workspaceSaveRequestSerial = 0;
+let workspaceLoadRequestSerial = 0;
+let workspaceDeleteRequestSerial = 0;
+let nativeResumeRequestSerial = 0;
+let activeWorkspaceSwitchState = null;
+let workspaceSwitchRecoveryTimer = null;
+const lastObservedTabById = new Map();
+let promptInputOwner = null;
+const legacyHydratedComposerDrafts = new Map();
+const handledWorkspaceLoadActivations = new Set();
+const handledWorkspaceGroupActivations = new Set();
+let lastInstalledWorkspaceLayoutGroupKey = "";
 let terminalTabDragId = null;
 let splitTabId = null;
 let nativeCommandMenuOpen = false;
@@ -1465,6 +1554,7 @@ const subagentTerminalRestoredParentTabs = new Set();
 registerTabScoped((tabId) => removeSubagentTerminalViewsForParent(tabId));
 let activeSubagentTerminalId = null;
 let subagentTerminalRefreshTimer = null;
+let subagentTerminalActivationSerial = 0;
 let subagentLaunchSlotConfig = null;
 let subagentLaunchSlotConfigTabId = null;
 let subagentLaunchSlotDraft = null;
@@ -1492,6 +1582,23 @@ let serverRestartInProgress = false;
 let updateRequestInProgress = false;
 let latestUpdateStatus = null;
 let serverBootIdentity = "";
+const retiredServerBootIdentities = new Set();
+let browserBootObservationSeq = 0;
+let browserContextObservationSeq = 0;
+let browserOnlineObservationSeq = 0;
+let retryServerConnectionSerial = 0;
+let webuiVersionRefreshBootSeq = 0;
+let initialTabsSelectionConsumed = false;
+let initialTabsLoadSucceeded = false;
+let initialStartupFailure = null;
+let initialStartupCatalogPromise = null;
+let activeStartupTabsRequest = null;
+let initializeTabsInProgressCount = 0;
+let observedExternalBootDuringStartup = false;
+let pendingExternalBootReconcile = false;
+let externalBootReconcileInFlight = false;
+let foregroundReconcileInFlight = null;
+let pendingForegroundReconcileReason = null;
 let updateStatusRefreshTimer = null;
 let updateNotificationHideTimer = null;
 let componentUpdatePollTimer = null;
@@ -1584,6 +1691,10 @@ let chatUserScrollIntentUntil = 0;
 let chatUserScrollAwayIntentUntil = 0;
 let chatPausedScrollRestoreUntil = 0;
 let chatLastTouchClientY = null;
+let mobileInputScrollSyncSeq = 0;
+let mobileInputScrollSyncFrame = null;
+const mobileInputScrollSyncTimers = new Set();
+let suppressDeferredMobileFocusScroll = false;
 let mobileFooterExpanded = false;
 let footerModelPickerOpen = false;
 // A dialog flow (such as a pending scoped-models save) that must not be closed yet.
@@ -1651,6 +1762,8 @@ let abortLongPressResetTimer = null;
 let abortLongPressStartedAt = 0;
 let abortLongPressDeadlineAt = 0;
 let abortLongPressSource = "long-press";
+let abortLongPressTabId = null;
+let abortLongPressTabGeneration = 0;
 let abortLongPressReleasePending = false;
 let abortLongPressHandled = false;
 let escapeAbortHoldSuppressesDoubleEscape = false;
@@ -1842,6 +1955,8 @@ const initialUrlParams = new URLSearchParams(window.location.search);
 const embeddedSplitMode = initialUrlParams.get("embed") === "split";
 const reloadView = readReloadView();
 let startupViewReady = false;
+let newTabButtonListenerBound = false;
+let newTabCreationInFlightCount = 0;
 const forceClassicShell = initialUrlParams.get("shell") === "classic";
 // A split is a desktop pane even when its own viewport is phone-sized.
 // The host's mounted shell also respects Classic recovery and rollout defaults.
@@ -1856,6 +1971,7 @@ const layoutChoiceDialog = $("#layoutChoiceDialog");
 let layoutChoiceDismissed = false;
 const sessionShelfState = createSessionShelfState({ storage: browserStorage });
 let sessionShelves = null;
+let mobileSessionShelves = null;
 let historyBoot = null;
 let savedSessions = [];
 let historyRequest = 0;
@@ -1868,6 +1984,44 @@ let openingSession = null;
 let renderedSessionShelves = false;
 let settledSessionIds = new Set();
 const sessionOrganization = createSessionOrganization({ storage: browserStorage });
+const workspaceDraftStore = createWorkspaceDraftStore({ storage: () => browserStorage });
+const SESSION_SHELF_EXPANSION_STORAGE_KEY = "pi-webui-session-shelf-expansion-v1";
+const sidebarExpandedByWorkspace = new Map();
+const pendingSidebarMetadataRetries = new Map();
+let lastSidebarSavedCatalogSignature = null;
+let lastSidebarCatalogContextKey = "";
+let lastSidebarCatalogComplete = null;
+let lastLegacyImportAttemptKey = "";
+let lastSidebarOrgDriftRefreshAt = 0;
+const sidebarOrgDriftState = {
+  inFlight: false,
+  pending: null,
+  noProgressKey: "",
+  noProgressCount: 0,
+};
+const SIDEBAR_ACTIVITY_WAKE_DEDUP_LIMIT = 64;
+const sidebarActivityWakeState = {
+  pending: null,
+  waitingForStartup: false,
+  scheduledRevisionByScope: new Map(),
+};
+let activeSidebarRenderCatalogIndex = null;
+let activeSidebarRenderSurface = "default";
+let lastReportedSidebarOrgErrorKey = "";
+
+const sessionOrganizationSync = createSessionOrganizationSync({
+  api,
+  storage: browserStorage,
+  localOrganization: sessionOrganization,
+  isVisible: () => typeof document === "undefined" || document.visibilityState !== "hidden",
+  onChange: () => handleSessionOrganizationSyncChange(),
+  onConflict: (conflict) => handleSessionOrganizationConflict(conflict),
+  onContextDrift: (info) => handleSessionOrganizationContextDrift(info),
+  onError: (error) => handleSessionOrganizationSyncError(error),
+});
+registerWorkspaceOrganizationListener((payload) => handleWorkspaceOrganizationChanged(payload));
+setSharedWorkspacePresenceProvider(() => getSharedWorkspacePresence());
+setDraftPromotedToTabHook((payload) => handleDraftPromotedToTab(payload));
 // Server catalog generation from GET /api/tabs; a newer value invalidates loaded history.
 let historyVersion = null;
 let savedHistoryVersion = null;
@@ -1879,6 +2033,7 @@ const remoteTitleSupport = { rename: null, suggest: null };
 const deletedSessionPaths = new Set();
 let sidebarProjection = null;
 let sidebarMenu = null;
+let mobileSidebarMenu = null;
 let sessionRenameDialog = null;
 const sidebarFallbackFocus = new Map();
 let pendingSidebarFocus = null;
@@ -1922,6 +2077,8 @@ function readTabletShellPreference() {
     return null;
   }
 }
+
+let mobileNavigationSerial = 0;
 
 let mobileShellState = createMobileShellState({
   viewport: mobileShellViewport(),
@@ -1970,6 +2127,7 @@ let mobileConnectionLabelResetTimer = null;
 let mobileContinuityPersistTimer = null;
 let mobileSurfaceFocusReturn = null;
 let mobileSurfaceRenderFocus = null;
+let mobileExperienceFocusFrame = null;
 let mobileSurfaceUserFocusIntentUntil = 0;
 let pendingMobileNavigationTarget = null;
 let mobileFailedSend = null;
@@ -1985,7 +2143,9 @@ registerTabScoped((tabId) => {
 });
 
 function applyMobileShellEvent(event) {
+  const previous = mobileShellState;
   mobileShellState = reduceMobileShellState(mobileShellState, event);
+  if (mobileShellState.route !== previous.route || mobileShellState.surface !== previous.surface) mobileNavigationSerial += 1;
   syncMobileShellRoot();
   if (mobilePhoneExperienceInstalled) renderMobilePhoneExperience();
   return mobileShellState;
@@ -2033,22 +2193,46 @@ function persistMobileContinuityState() {
   clearTimeout(mobileContinuityPersistTimer);
   mobileContinuityPersistTimer = null;
   if (!isMobileShellV2Active()) return;
-  if (activeTabId) composerStore.setDraft(activeTabId, elements.promptInput?.value || "");
+  if (activeTabId && elements.promptInput && promptInputMatchesCurrentOwner()) {
+    const val = elements.promptInput.value || "";
+    if (legacyHydratedComposerDrafts.get(activeTabId) !== val) composerStore.setDraft(activeTabId, val);
+  }
+  if (isWorkspaceOrganizationSupported()) {
+    flushScopedComposerDrafts();
+  }
   const liveIds = new Set(tabs.map((tab) => tab.id));
   const orderedIds = [activeTabId, ...tabs.map((tab) => tab.id)].filter((id, index, values) => id && liveIds.has(id) && values.indexOf(id) === index).slice(0, MOBILE_CONTINUITY_MAX_SESSIONS);
-  const drafts = {};
+  const supported = isWorkspaceOrganizationSupported();
+  const previousStored = supported ? readMobileContinuityState() : null;
+  // When workspace organization sync is supported, keep global legacy drafts
+  // untouched for rollback and persist scoped composer drafts in workspaceDraftStore.
+  const drafts = supported ? (previousStored?.drafts && typeof previousStored.drafts === "object" ? previousStored.drafts : {}) : {};
   const attachments = {};
   for (const tabId of orderedIds) {
-    const draft = String(composerStore.getDraft(tabId) || "");
-    if (draft) drafts[tabId] = draft.slice(0, 200_000);
+    if (!supported) {
+      const draft = String(composerStore.getDraft(tabId) || "");
+      if (draft) drafts[tabId] = draft.slice(0, 200_000);
+    }
     const metadata = attachmentsForTab(tabId).map(mobileAttachmentMetadata).slice(0, ATTACHMENT_MAX_FILES);
     if (metadata.length) attachments[tabId] = metadata;
   }
+  const failedSubmission = mobileFailedSend?.submission && typeof mobileFailedSend.submission === "object" ? {
+    catalogId: mobileFailedSend.submission.catalogId || null,
+    workspaceId: mobileFailedSend.submission.workspaceId || null,
+    boot: mobileFailedSend.submission.boot || null,
+    activationGeneration: mobileFailedSend.submission.activationGeneration ?? null,
+    identityKey: mobileFailedSend.submission.identityKey || null,
+    target: mobileFailedSend.submission.target || "none",
+    lineageId: mobileFailedSend.submission.lineageId || null,
+    version: mobileFailedSend.submission.version || 0,
+    capturedAt: mobileFailedSend.submission.capturedAt || 0,
+  } : null;
   const failedSend = mobileFailedSend && (!Array.isArray(mobileFailedSend.body?.images) || mobileFailedSend.body.images.length === 0) ? {
     kind: mobileFailedSend.kind,
     tabId: mobileFailedSend.tabId,
     inputMessage: String(mobileFailedSend.inputMessage || "").slice(0, 200_000),
     body: { ...mobileFailedSend.body },
+    ...(failedSubmission ? { submission: failedSubmission } : {}),
   } : null;
   try {
     localStorage.setItem(MOBILE_CONTINUITY_STORAGE_KEY, JSON.stringify({ v: 1, route: mobileShellState.route, drafts, attachments, failedSend, savedAt: Date.now() }));
@@ -2087,7 +2271,15 @@ function persistDesktopDrafts() {
   clearTimeout(desktopDraftPersistTimer);
   desktopDraftPersistTimer = null;
   if (isMobileShellV2Active()) return;
-  if (activeTabId && elements.promptInput) composerStore.setDraft(activeTabId, elements.promptInput.value || "");
+  if (activeTabId && elements.promptInput && promptInputMatchesCurrentOwner()) {
+    const val = elements.promptInput.value || "";
+    if (legacyHydratedComposerDrafts.get(activeTabId) !== val) composerStore.setDraft(activeTabId, val);
+  }
+  if (isWorkspaceOrganizationSupported()) {
+    flushScopedComposerDrafts();
+    lastDesktopDrafts = new Map(composerStore.draftEntries());
+    return;
+  }
   const liveIds = new Set(tabs.map((tab) => tab.id));
   // Split panes share storage. Merge only edits from this document so its
   // unload handler cannot overwrite text just saved by the other pane.
@@ -2115,19 +2307,36 @@ function scheduleDesktopDraftPersist() {
 
 function restoreDesktopDrafts() {
   if (isMobileShellV2Active()) return;
+  if (isWorkspaceOrganizationSupported()) {
+    restoreScopedComposerDraftsForTabs(tabs);
+    lastDesktopDrafts = new Map(composerStore.draftEntries());
+    return;
+  }
   const liveIds = new Set(tabs.map((tab) => tab.id));
   for (const [tabId, draft] of readDesktopDrafts()) {
-    if (liveIds.has(tabId) && !composerStore.getDraft(tabId)) composerStore.setDraft(tabId, draft);
+    if (liveIds.has(tabId) && !composerStore.getDraft(tabId)) {
+      composerStore.setDraft(tabId, draft);
+      rememberLegacyHydratedComposerDraft(tabId, draft);
+    }
   }
   lastDesktopDrafts = new Map(composerStore.draftEntries());
 }
 
 function restoreMobileContinuityState() {
   const stored = readMobileContinuityState();
+  const supported = isWorkspaceOrganizationSupported();
+  if (supported) {
+    restoreScopedComposerDraftsForTabs(tabs);
+  }
   if (!stored) return;
   const liveIds = new Set(tabs.map((tab) => tab.id));
-  for (const [tabId, draft] of Object.entries(stored.drafts || {})) {
-    if (liveIds.has(tabId) && !composerStore.hasDraft(tabId) && typeof draft === "string") composerStore.setDraft(tabId, draft);
+  if (!supported) {
+    for (const [tabId, draft] of Object.entries(stored.drafts || {})) {
+      if (liveIds.has(tabId) && !composerStore.hasDraft(tabId) && typeof draft === "string") {
+        composerStore.setDraft(tabId, draft);
+        rememberLegacyHydratedComposerDraft(tabId, draft);
+      }
+    }
   }
   for (const [tabId, metadata] of Object.entries(stored.attachments || {})) {
     if (!liveIds.has(tabId) || composerStore.hasAttachments(tabId) || !Array.isArray(metadata)) continue;
@@ -2146,7 +2355,17 @@ function restoreMobileContinuityState() {
   const failed = stored.failedSend;
   const recoveryAgeMs = Date.now() - Number(stored.savedAt || 0);
   if (failed && recoveryAgeMs >= 0 && recoveryAgeMs <= MOBILE_FAILED_SEND_RECOVERY_TTL_MS && liveIds.has(failed.tabId) && failed.kind === "prompt" && failed.body && typeof failed.body === "object" && (!Array.isArray(failed.body.images) || failed.body.images.length === 0)) {
-    mobileFailedSend = { kind: failed.kind, tabId: failed.tabId, inputMessage: String(failed.inputMessage || ""), body: failed.body, retrying: false };
+    const restoredSubmission = failed.submission && typeof failed.submission === "object" && !Array.isArray(failed.submission)
+      ? Object.freeze({ ...failed.submission })
+      : null;
+    mobileFailedSend = {
+      kind: failed.kind,
+      tabId: failed.tabId,
+      inputMessage: String(failed.inputMessage || ""),
+      body: failed.body,
+      ...(restoredSubmission ? { submission: restoredSubmission } : {}),
+      retrying: false,
+    };
   }
 }
 
@@ -3105,11 +3324,13 @@ function initializeFocusedShell() {
 function restoreMobileNavigation(event) {
   const state = event.state?.mobileShellState;
   if (!event.state?.piMobileShellV2 || !state || !isMobileShellV2Active()) return;
-  const previousSurface = mobileShellState.surface;
+  const previous = mobileShellState;
+  const previousSurface = previous.surface;
   let restored = createMobileShellState({ viewport: mobileShellViewport(), featureMode: mobileShellState.featureMode, tabletFeatureMode: mobileShellState.tabletFeatureMode, route: state.route });
   restored = reduceMobileShellState({ ...restored, routeHistory: state.routeHistory }, {});
   if (state.surface && state.surface !== "none") restored = reduceMobileShellState(restored, { type: "surface", surface: state.surface, page: state.surfacePage });
   mobileShellState = restored;
+  if (mobileShellState.route !== previous.route || mobileShellState.surface !== previous.surface) mobileNavigationSerial += 1;
   syncMobileShellRoot();
   renderMobilePhoneExperience({ focus: previousSurface === "none" });
   if (previousSurface !== "none" && mobileShellState.surface === "none") restoreMobileSurfaceFocus();
@@ -3121,6 +3342,7 @@ function mobileShellHistoryState(state = mobileShellState) {
 }
 
 function commitMobileNavigation(next, { replace = false } = {}) {
+  const previous = mobileShellState;
   try {
     shellHistory.write({ state: { piMobileShellV2: true, mobileShellState: mobileShellHistoryState(next) }, replace });
   } catch (error) {
@@ -3128,12 +3350,14 @@ function commitMobileNavigation(next, { replace = false } = {}) {
     return false;
   }
   mobileShellState = next;
+  if (mobileShellState.route !== previous.route || mobileShellState.surface !== previous.surface) mobileNavigationSerial += 1;
   syncMobileShellRoot();
   return true;
 }
 
 function mobileNavigate(route, { replace = false, focus = true } = {}) {
   if (!isMobileShellV2Active()) return;
+  if (route === "sessions") saveActiveTypedStandaloneDraftIfNeeded();
   const current = mobileShellState;
   const next = reduceMobileShellState(current, { type: "route", route, replace });
   if (next.route === current.route && current.surface === "none") return;
@@ -3190,61 +3414,137 @@ function mobileGuidedGitButton(options = {}) {
   return button;
 }
 
+function mobileSessionMatchesQuery(item, query) {
+  if (!query) return true;
+  const { row } = item || {};
+  if (!row) return false;
+  if (row.kind === "live") {
+    const tab = row.tab;
+    return [tab.title, threadDisplayTitle(tab.title), tab.cwd, tab.model, mobileTabCwdLabel(tab), sidebarStateLabel(tab)].filter(Boolean).join(" ").toLocaleLowerCase().includes(query);
+  }
+  if (row.kind === "saved") {
+    const session = row.session;
+    return [session.title, threadDisplayTitle(session.title), session.cwd, tabGroupTitle(session.cwd, "Saved"), "saved"].filter(Boolean).join(" ").toLocaleLowerCase().includes(query);
+  }
+  if (row.kind === "draft") {
+    const draft = row.draft;
+    return [draftDisplayTitle(draft, item), draft.cwd || "No project", draft.text, "draft"].filter(Boolean).join(" ").toLocaleLowerCase().includes(query);
+  }
+  return false;
+}
+
 function mobileRenderSessions() {
   mobileWidgetAreaUnmount();
   mobileCanonicalUnmount();
   const list = mobileShellElement("mobileSessionsList");
   const status = mobileShellElement("mobileSessionsStatus");
   if (!list || !status) return;
+  const closeAllButton = mobileShellElement("mobileSessionsCloseAllButton");
+  if (closeAllButton) closeAllButton.disabled = tabs.length === 0;
   const query = String(mobileShellElement("mobileSessionsSearchInput")?.value || "").trim().toLocaleLowerCase();
-  const ordered = [...tabs].sort((a, b) => {
-    const priority = { blocked: 0, running: 1, failed: 2, completed: 3, idle: 4 };
-    return (priority[mobileTabActivityState(a)] ?? 5) - (priority[mobileTabActivityState(b)] ?? 5);
-  });
-  const visible = ordered.filter((tab) => !query || [tab.title, threadDisplayTitle(tab.title), tab.cwd, tab.model, mobileTabCwdLabel(tab)].filter(Boolean).join(" ").toLocaleLowerCase().includes(query));
+  const continuityContextKey = `${activeTabId || draftConversations.activeId || ""}:${activeTabGeneration}:${activeSubagentTerminalId || ""}`;
+  const focusSnapshot = captureScopedControlContinuity(list, continuityContextKey, terminalTabControlKey);
+  const previousShelfScroll = mobileSessionShelves?.scrollPositions() || {};
+  const previousShelfFocusScroller = focusSnapshot && mobileSessionShelves?.element.contains(document.activeElement)
+    ? document.activeElement.closest(".session-shelf-body")?.dataset.sessionShelfBody || null
+    : null;
+  const previousShelfFocusOffset = previousShelfFocusScroller
+    ? document.activeElement.getBoundingClientRect().top - mobileSessionShelves.slots[previousShelfFocusScroller].getBoundingClientRect().top + mobileSessionShelves.slots[previousShelfFocusScroller].scrollTop
+    : null;
+  if (!mobileSessionShelves) {
+    mobileSessionShelves = createSessionShelves({
+      document,
+      onToggle(section, expanded) {
+        setSidebarSectionExpanded(section, expanded);
+        renderTabs();
+        sessionShelfHeader(section)?.focus({ preventScroll: true });
+      },
+    });
+  }
+  installMobileSidebarMenu();
+  const groups = startupViewReady ? tabCwdGroups() : [];
+  const subagentGroups = subagentTerminalViewGroups();
+  activeSidebarRenderCatalogIndex = typeof createSessionCatalogIndex === "function"
+    ? createSessionCatalogIndex({
+      savedSessions,
+      tabs,
+      getTabPath: tabSessionPath,
+      getTabSessionId: tabSessionIdForCatalog,
+    })
+    : null;
+  let projection;
+  let filteredCounts = null;
+  let result;
+  try {
+    projection = projectSessionSidebar();
+    const storedExpanded = getSidebarExpandedSections();
+    const filterItem = query ? (item) => mobileSessionMatchesQuery(item, query) : null;
+    filteredCounts = query
+      ? {
+        top: projection.pinned.filter(filterItem).length + projection.top.filter(filterItem).length,
+        working: projection.working.filter(filterItem).length,
+        settled: projection.settled.filter(filterItem).length,
+      }
+      : null;
+    const expanded = query
+      ? {
+        working: storedExpanded.working || filteredCounts.working > 0,
+        settled: storedExpanded.settled || filteredCounts.settled > 0,
+      }
+      : storedExpanded;
+    result = populateSessionShelves(mobileSessionShelves, {
+      groups,
+      subagentGroups,
+      projection,
+      expanded,
+      surface: "mobile-v2",
+      filterItem,
+      populateGroups: true,
+    });
+  } finally {
+    activeSidebarRenderCatalogIndex = null;
+  }
   list.replaceChildren();
-  if (!visible.length) {
-    mobileSetText(status, tabs.length ? "No sessions match this search." : "No sessions are open. Start one in the current folder or choose a folder.");
-    return;
+  list.classList.add("has-session-shelves");
+  const notices = renderSidebarOrganizationNotices();
+  if (notices) list.append(notices);
+  list.append(mobileSessionShelves.element);
+  const totalMatches = filteredCounts ? (filteredCounts.top + filteredCounts.working + filteredCounts.settled) : null;
+  const savedTotal = historyBoot && historyStatus === "ready"
+    ? [...projection.byKey.values()].filter((item) => item.row.kind === "saved").length
+    : 0;
+  if (query && totalMatches === 0) {
+    mobileSetText(status, "No sessions match this search.");
+  } else if (query) {
+    mobileSetText(status, `${totalMatches} matching thread${totalMatches === 1 ? "" : "s"}.`);
+  } else if (!tabs.length && !savedTotal && !draftConversations.list().length) {
+    mobileSetText(status, "No sessions are open. Start one in the current folder or choose a folder.");
+  } else {
+    const parts = [`${tabs.length} open`];
+    if (savedTotal) parts.push(`${savedTotal} saved`);
+    if (result.counts.working) parts.push(`${result.counts.working} working`);
+    mobileSetText(status, `${parts.join(" · ")}.`);
   }
-  const priorityTabs = visible.filter((tab) => ["blocked", "running"].includes(mobileTabActivityState(tab)));
-  const priorityIds = new Set(priorityTabs.map((tab) => tab.id));
-  const groups = new Map();
-  for (const tab of visible) {
-    if (priorityIds.has(tab.id)) continue;
-    const key = mobileTabCwdLabel(tab);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(tab);
-  }
-  mobileSetText(status, `${visible.length} session${visible.length === 1 ? "" : "s"}. Needs-input and running sessions are in Priority.`);
-  const renderGroup = (group, groupTabs) => {
-    const section = make("section", "mobile-session-group");
-    const heading = make("h2", "mobile-session-group-heading", group);
-    section.append(heading);
-    for (const tab of groupTabs) {
-      const state = mobileTabActivityState(tab);
-      const row = make("article", `mobile-session-row is-${state}${tab.id === activeTabId ? " is-active" : ""}`);
-      const select = mobileButton("", "mobile-session-select", () => mobileSwitchToTab(tab.id, { focus: true }));
-      select.setAttribute("aria-current", tab.id === activeTabId ? "page" : "false");
-      select.setAttribute("aria-label", `${threadDisplayTitle(tab.title) || "Untitled session"}, ${state}${tab.id === activeTabId ? ", current session" : ""}`);
-      select.append(
-        make("span", "mobile-state-glyph", state === "blocked" ? "!" : state === "running" ? "●" : state === "failed" ? "×" : state === "completed" ? "✓" : "○"),
-        make("span", "mobile-session-copy", ""),
-      );
-      const copy = select.querySelector(".mobile-session-copy");
-      copy.append(make("strong", undefined, threadDisplayTitle(tab.title) || "Untitled session"), make("span", "muted", `${mobileTabCwdLabel(tab)} · ${state}`));
-      const more = mobileButton("Close", "mobile-row-action", (event) => {
-        event.stopPropagation();
-        void closeTerminalTab(tab.id);
-      });
-      more.setAttribute("aria-label", `Close ${threadDisplayTitle(tab.title) || "session"}`);
-      row.append(select, more);
-      section.append(row);
+  if (openTerminalTabGroupKey && isMobileSessionsRouteVisible() && !result.groupKeys.has(openTerminalTabGroupKey)) openTerminalTabGroupKey = null;
+  updateTerminalTabGroupOpenState();
+  restoreScopedControlContinuity(list, continuityContextKey, focusSnapshot, (key) => [...list.querySelectorAll("button")].find((node) => terminalTabControlKey(node) === key));
+  mobileSessionShelves.restoreScrollPositions(previousShelfScroll);
+  const focused = document.activeElement;
+  const scroller = focusSnapshot && mobileSessionShelves.element.contains(focused) ? focused.closest(".session-shelf-body") : null;
+  if (scroller) {
+    const bounds = scroller.getBoundingClientRect();
+    const target = focused.getBoundingClientRect();
+    const moved = previousShelfFocusOffset === null || scroller.dataset.sessionShelfBody !== previousShelfFocusScroller
+      || Math.abs(target.top - bounds.top + scroller.scrollTop - previousShelfFocusOffset) > 1;
+    if (moved && target.top < bounds.top + 2) {
+      scroller.scrollTop -= Math.ceil(bounds.top + 2 - target.top);
+    } else if (moved && target.bottom > bounds.bottom - 2) {
+      scroller.scrollTop += Math.ceil(target.bottom - bounds.bottom + 2);
     }
-    list.append(section);
-  };
-  if (priorityTabs.length) renderGroup("Priority", priorityTabs);
-  for (const [group, groupTabs] of groups) renderGroup(group, groupTabs);
+  }
+  mobileSidebarMenu?.refresh();
+  syncSidebarMenuTriggerStates();
+  if (isMobileSessionsRouteVisible()) runPendingSidebarFocus();
 }
 
 function mobileRenderActivity() {
@@ -3682,6 +3982,12 @@ function renderMobilePhoneExperience({ focus = false } = {}) {
   if (!shell) return;
   const active = isMobileShellV2Active();
   if (!active) {
+    if (mobileExperienceFocusFrame !== null) {
+      cancelAnimationFrame(mobileExperienceFocusFrame);
+      mobileExperienceFocusFrame = null;
+    }
+    mobileSidebarMenu?.close();
+    sidebarGroupMapForSurface("mobile-v2").clear();
     // Restore into an interactive Classic host before hiding the focused source.
     syncMobileShellInteractivity();
     if (mobileCanonicalMount || mobileWidgetAreaMount) {
@@ -3740,12 +4046,16 @@ function renderMobilePhoneExperience({ focus = false } = {}) {
   for (const node of shell.querySelectorAll("[data-mobile-route]")) node.hidden = node.dataset.mobileRoute !== route;
   const destination = mobileShellElement("mobileShellDestination");
   destination?.classList.toggle("mobile-chat-route", route === "chat");
+  if (route !== "sessions" || mobileShellState.surface !== "none") mobileSidebarMenu?.close();
   if (route === "sessions") mobileRenderSessions();
-  else if (route === "activity") mobileRenderActivity();
-  else if (route === "project") mobileRenderProject();
   else {
-    mobileWidgetAreaUnmount();
-    mobileCanonicalUnmount();
+    sidebarGroupMapForSurface("mobile-v2").clear();
+    if (route === "activity") mobileRenderActivity();
+    else if (route === "project") mobileRenderProject();
+    else {
+      mobileWidgetAreaUnmount();
+      mobileCanonicalUnmount();
+    }
   }
   if (mobileShellState.surface === "none") mobileSurfaceRenderFocus = null;
   if (surface) {
@@ -3761,13 +4071,32 @@ function renderMobilePhoneExperience({ focus = false } = {}) {
   renderMobileFailedSendRecovery();
   mobileRenderLifecycle();
   syncMobileShellInteractivity();
-  if (focus) requestAnimationFrame(() => {
-    const heading = mobileShellState.surface !== "none"
-      ? shell.querySelector(".mobile-surface-header h1")
-      : shell.querySelector(`[data-mobile-route="${route}"] h1`);
-    const fallback = route === "chat" ? document.querySelector('[data-mobile-route-button="chat"]') : destination;
-    (heading || fallback)?.focus?.({ preventScroll: true });
-  });
+  if (focus) {
+    if (mobileExperienceFocusFrame !== null) cancelAnimationFrame(mobileExperienceFocusFrame);
+    const scheduledSerial = mobileNavigationSerial;
+    const scheduledRoute = route;
+    const scheduledSurface = mobileShellState.surface;
+    const scheduledSurfacePage = mobileShellState.surfacePage;
+    const scheduledActiveElement = document.activeElement;
+    mobileExperienceFocusFrame = requestAnimationFrame(() => {
+      mobileExperienceFocusFrame = null;
+      if (
+        !isMobileShellV2Active()
+        || mobileNavigationSerial !== scheduledSerial
+        || mobileShellState.route !== scheduledRoute
+        || mobileShellState.surface !== scheduledSurface
+        || mobileShellState.surfacePage !== scheduledSurfacePage
+        || document.querySelector("dialog[open]")
+        || document.body.classList.contains("file-viewer-open")
+        || hasDistinctInteractiveFocus(scheduledActiveElement)
+      ) return;
+      const heading = mobileShellState.surface !== "none"
+        ? shell.querySelector(".mobile-surface-header h1")
+        : shell.querySelector(`[data-mobile-route="${route}"] h1`);
+      const fallback = route === "chat" ? document.querySelector('[data-mobile-route-button="chat"]') : destination;
+      (heading || fallback)?.focus?.({ preventScroll: true });
+    });
+  }
 }
 
 function installMobilePhoneExperience() {
@@ -3886,6 +4215,7 @@ function applyMobileShellViewport() {
     deactivateDrawerModal(elements.statusBar, { restoreFocus: false });
     document.body.classList.remove("composer-actions-open", "footer-details-expanded", "mobile-tabs-expanded", "mobile-keyboard-open");
   }
+  if (renderedSessionShelves !== usesSessionShelves()) scheduleTabsRender();
   restoreResponsiveFieldFocus();
 }
 
@@ -5216,6 +5546,8 @@ function isMeaningfulConnectedFocus(node) {
     && node !== document.documentElement;
 }
 
+let restoringScopedControlContinuity = false;
+
 function captureScopedControlContinuity(root, contextKey, targetKeyFor) {
   const source = document.activeElement;
   if (!(source instanceof HTMLElement) || !root?.contains(source)) return null;
@@ -5241,10 +5573,16 @@ function restoreScopedControlContinuity(root, contextKey, snapshot, targetForKey
     ? snapshot.source
     : targetForKey?.(snapshot.targetKey);
   if (!(target instanceof HTMLElement) || !root?.contains(target) || target.disabled) return;
+  restoringScopedControlContinuity = true;
   try {
     target.focus({ preventScroll: true });
   } catch {
     target.focus();
+  } finally {
+    restoringScopedControlContinuity = false;
+  }
+  if (typeof noteRedrawnPromptTabSwitchFocus === "function") {
+    noteRedrawnPromptTabSwitchFocus(root, snapshot.source, target, snapshot.targetKey);
   }
   if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
     const length = target.value.length;
@@ -5576,7 +5914,7 @@ function reconcileControlDeckHosts() {
   syncControlDeckCollapsedClasses();
   updateSidePanelResizeHandle(controlDeckLayout.panelWidths?.left || SIDE_PANEL_WIDTH_DEFAULT_PX, "left");
   updateSidePanelResizeHandle(controlDeckLayout.panelWidths?.right || readStoredSidePanelWidth() || SIDE_PANEL_WIDTH_DEFAULT_PX, "right");
-  requestAnimationFrame(syncResizablePanelWidthsForViewport);
+  scheduleResizablePanelWidthsForViewport();
   for (const record of records) updateSidePanelSectionEditAffordance(record);
 }
 
@@ -6967,6 +7305,11 @@ function restoreTerminalCustomGroups() {
   } catch {
     return;
   }
+  const currentActivationKey = typeof workspaceActivationKey === "function" ? workspaceActivationKey() : "";
+  const storedActivationKey = typeof parsed?.activationKey === "string" ? parsed.activationKey : "";
+  if (storedActivationKey && currentActivationKey && storedActivationKey !== currentActivationKey) {
+    return;
+  }
   const records = Array.isArray(parsed?.groups) ? parsed.groups : Array.isArray(parsed) ? parsed : [];
   const usedTabIds = new Set();
   for (const record of records) {
@@ -6985,18 +7328,35 @@ function restoreTerminalCustomGroups() {
   }
 }
 
-function persistTerminalCustomGroups() {
+function persistTerminalCustomGroups({ syncDurable = true } = {}) {
   try {
     const groups = [...terminalCustomGroups.values()].map((group) => ({
       id: group.id,
       title: normalizeTerminalCustomGroupTitle(group.title),
       tabIds: normalizeTerminalCustomGroupTabIds(group.tabIds),
     })).filter((group) => group.tabIds.length >= 2);
-    localStorage.setItem(TERMINAL_CUSTOM_GROUPS_STORAGE_KEY, JSON.stringify({ version: 1, groups }));
+    const activationKey = typeof workspaceActivationKey === "function" ? workspaceActivationKey() : "";
+    localStorage.setItem(TERMINAL_CUSTOM_GROUPS_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      groups,
+      ...(activationKey ? { activationKey } : {}),
+    }));
   } catch {
     // Ignore storage failures; custom tab groups still work for this page load.
   }
-  markDurableUiLayoutDirty("terminalTabs", "customGroups");
+  if (syncDurable && typeof lastInstalledWorkspaceLayoutGroupKey !== "undefined") {
+    lastInstalledWorkspaceLayoutGroupKey = "";
+  }
+  if (syncDurable) markDurableUiLayoutDirty("terminalTabs", "customGroups");
+}
+
+function storedTerminalCustomGroupActivationKey() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(TERMINAL_CUSTOM_GROUPS_STORAGE_KEY) || "null");
+    return typeof parsed?.activationKey === "string" ? parsed.activationKey : "";
+  } catch {
+    return "";
+  }
 }
 
 function workspaceGroupsForSave() {
@@ -7007,42 +7367,966 @@ function workspaceGroupsForSave() {
   })).filter((group) => group.tabIds.length >= 2);
 }
 
+// ----- Workspace organization & scoped private draft hooks -----------------
+
+function getWorkspaceOrganizationContext() {
+  return workspaceOrganizationContext ? { ...workspaceOrganizationContext } : null;
+}
+
+function isWorkspaceOrganizationSupported() {
+  return Boolean(workspaceOrganizationContext);
+}
+
+function isWorkspaceOrganizationDegraded() {
+  return Boolean(workspaceOrganizationContext && (workspaceOrganizationContext.readOnly || workspaceOrganizationContext.status === "degraded"));
+}
+
+function browserRetiredBootSets() {
+  const sets = [];
+  if (typeof retiredWorkspaceOrganizationBoots !== "undefined" && retiredWorkspaceOrganizationBoots) {
+    sets.push(retiredWorkspaceOrganizationBoots);
+  }
+  if (typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities) {
+    sets.push(retiredServerBootIdentities);
+  }
+  return sets;
+}
+
+function isBrowserBootRetired(boot) {
+  if (!boot || typeof boot !== "string") return false;
+  for (const set of browserRetiredBootSets()) {
+    if (set.has(boot)) return true;
+  }
+  return false;
+}
+
+function retireBrowserBoot(boot) {
+  if (!boot || typeof boot !== "string") return;
+  for (const set of browserRetiredBootSets()) {
+    set.add(boot);
+  }
+}
+
+function recordBrowserOnlineObservation() {
+  if (typeof browserOnlineObservationSeq === "number") {
+    browserOnlineObservationSeq += 1;
+  }
+}
+
+function recordAcceptedSidebarContext(context, { retiresPreviousBoot = false, previousBoot = "" } = {}) {
+  if (retiresPreviousBoot && previousBoot) {
+    retireBrowserBoot(previousBoot);
+  }
+  if (context && typeof highestSidebarActivationByCatalog !== "undefined" && highestSidebarActivationByCatalog) {
+    const key = sidebarCatalogKey(context);
+    if (key) {
+      highestSidebarActivationByCatalog.set(
+        key,
+        Math.max(highestSidebarActivationByCatalog.get(key) ?? 0, context.activationGeneration),
+      );
+    }
+  }
+  if (typeof browserContextObservationSeq === "number") {
+    browserContextObservationSeq += 1;
+  }
+  recordBrowserOnlineObservation();
+}
+
+function captureBrowserContextRequestToken() {
+  const org = typeof getWorkspaceOrganizationContext === "function"
+    ? getWorkspaceOrganizationContext()
+    : null;
+  return {
+    boot: typeof serverBootIdentity === "string" ? serverBootIdentity : "",
+    bootSeq: typeof browserBootObservationSeq === "number" ? browserBootObservationSeq : 0,
+    observationSeq: typeof browserContextObservationSeq === "number" ? browserContextObservationSeq : 0,
+    onlineSeq: typeof browserOnlineObservationSeq === "number" ? browserOnlineObservationSeq : 0,
+    historyBoot: typeof historyBoot === "string" ? historyBoot : "",
+    orgScopeKey: org ? sidebarContextScopeKey(org) : "legacy",
+    orgRevision: org ? org.revision : null,
+    org: org ? { ...org } : null,
+  };
+}
+
+function evaluateIncomingBrowserOrganizationContext(rawOrg, opts = {}) {
+  const {
+    allowBootChange = true,
+    allowCatalogChange = true,
+    allowActivationChange = true,
+    allowDegradedRevisionLag = false,
+  } = opts || {};
+  const currentOrg = typeof getWorkspaceOrganizationContext === "function"
+    ? getWorkspaceOrganizationContext()
+    : (typeof workspaceOrganizationContext !== "undefined" ? workspaceOrganizationContext : null);
+  return evaluateSidebarContextTransition({
+    current: currentOrg,
+    incoming: rawOrg,
+    retiredBoots: browserRetiredBootSets(),
+    highestActivationByCatalog: typeof highestSidebarActivationByCatalog !== "undefined" ? highestSidebarActivationByCatalog : null,
+    allowBootChange,
+    allowCatalogChange,
+    allowActivationChange,
+    allowDegradedRevisionLag,
+  });
+}
+
+function evaluateIncomingBrowserBoot(incomingBoot, { requestToken = null, allowBootChange = true } = {}) {
+  return evaluateBootObservation({
+    currentBoot: typeof serverBootIdentity === "string" ? serverBootIdentity : "",
+    incomingBoot,
+    retiredBoots: browserRetiredBootSets(),
+    requestToken,
+    currentBootSeq: typeof browserBootObservationSeq === "number" ? browserBootObservationSeq : 0,
+    allowBootChange,
+  });
+}
+
+function isStaleBrowserHealthFailure(requestToken) {
+  return isStaleHealthProbeResult(requestToken, {
+    currentBootSeq: typeof browserBootObservationSeq === "number" ? browserBootObservationSeq : 0,
+    currentOnlineSeq: typeof browserOnlineObservationSeq === "number" ? browserOnlineObservationSeq : 0,
+    currentObservationSeq: typeof browserContextObservationSeq === "number" ? browserContextObservationSeq : 0,
+    currentBoot: typeof serverBootIdentity === "string" ? serverBootIdentity : "",
+  });
+}
+
+function registerWorkspaceOrganizationListener(listener) {
+  if (typeof listener !== "function") return () => {};
+  workspaceOrganizationListeners.add(listener);
+  return () => workspaceOrganizationListeners.delete(listener);
+}
+
+function setSharedWorkspacePresenceProvider(provider) {
+  sharedWorkspacePresenceProvider = typeof provider === "function" ? provider : null;
+}
+
+function setDraftPromotedToTabHook(hook) {
+  onDraftPromotedToTabHook = typeof hook === "function" ? hook : null;
+}
+
+function currentExcludedSettledTabIds() {
+  const excluded = new Set();
+  for (const tabId of settledSessionIds) {
+    const item = sidebarItem(`tab:${tabId}`);
+    if (!item?.pin) excluded.add(tabId);
+  }
+  return excluded;
+}
+
+function currentPinnedTabIds() {
+  const pinned = new Set();
+  for (const item of sidebarProjection?.pinned || []) {
+    if (item?.row?.kind === "live" && item.row.tab?.id) pinned.add(item.row.tab.id);
+  }
+  return pinned;
+}
+
+function workspaceContextOwnershipKey(org = workspaceOrganizationContext) {
+  if (!org) return "legacy";
+  return `${org.boot}\u0000${org.catalogId}\u0000${org.workspaceId}\u0000${org.activationGeneration}`;
+}
+
+function workspaceActivationKey(org = workspaceOrganizationContext) {
+  if (!org) return "";
+  return `${org.boot}\u0000${org.catalogId}\u0000${org.workspaceId || ""}\u0000${org.activationGeneration}`;
+}
+
+function currentPromptInputOwner() {
+  return {
+    contextKey: workspaceContextOwnershipKey(),
+    targetKind: activeTabId ? "tab" : (draftConversations.activeId ? "draft" : "none"),
+    targetId: activeTabId || draftConversations.activeId || null,
+  };
+}
+
+function syncPromptInputOwner() {
+  promptInputOwner = currentPromptInputOwner();
+}
+
+function isComposerInputOwned() {
+  return Boolean(startupViewReady && initialTabsLoadSucceeded && (activeTabId || draftConversations.activeId));
+}
+
+function syncComposerInputOwnership() {
+  const owned = isComposerInputOwned();
+  if (elements.promptInput) elements.promptInput.disabled = !owned;
+  if (elements.citationEditor) {
+    elements.citationEditor.contentEditable = owned ? "plaintext-only" : "false";
+    if (owned) elements.citationEditor.removeAttribute("aria-disabled");
+    else elements.citationEditor.setAttribute("aria-disabled", "true");
+  }
+  if (elements.attachButton) elements.attachButton.disabled = !owned;
+  if (elements.attachmentInput) elements.attachmentInput.disabled = !owned;
+  if (elements.sendButton) elements.sendButton.disabled = !owned;
+  if (elements.btwButton) elements.btwButton.disabled = !owned;
+  if (elements.newTabButton) {
+    const listenerBound = typeof newTabButtonListenerBound === "boolean" ? newTabButtonListenerBound : true;
+    const creating = typeof newTabCreationInFlightCount === "number" && newTabCreationInFlightCount > 0;
+    elements.newTabButton.disabled = !(owned && listenerBound && !creating);
+  }
+  if (elements.composer?.dataset) {
+    elements.composer.dataset.startupOwnership = owned ? "ready" : "pending";
+  }
+  if (typeof updateComposerModeButtons === "function" && elements.steerButton && elements.followUpButton && elements.abortButton) {
+    updateComposerModeButtons();
+  }
+}
+
+function promptInputMatchesCurrentOwner() {
+  if (!promptInputOwner) return true;
+  const current = currentPromptInputOwner();
+  return promptInputOwner.contextKey === current.contextKey
+    && promptInputOwner.targetKind === current.targetKind
+    && promptInputOwner.targetId === current.targetId;
+}
+
+function clearPendingDraftPersistTimers() {
+  clearTimeout(desktopDraftPersistTimer);
+  desktopDraftPersistTimer = null;
+  clearTimeout(mobileContinuityPersistTimer);
+  mobileContinuityPersistTimer = null;
+}
+
+function markWorkspaceLoadActivationHandled(org) {
+  const key = workspaceActivationKey(org);
+  if (!key) return;
+  handledWorkspaceLoadActivations.add(key);
+  if (handledWorkspaceLoadActivations.size > 32) {
+    const oldest = handledWorkspaceLoadActivations.values().next().value;
+    if (oldest) handledWorkspaceLoadActivations.delete(oldest);
+  }
+}
+
+function hasHandledWorkspaceLoadActivation(org) {
+  const key = workspaceActivationKey(org);
+  return Boolean(key && handledWorkspaceLoadActivations.has(key));
+}
+
+function markWorkspaceGroupActivationHandled(org = workspaceOrganizationContext) {
+  const key = workspaceActivationKey(org);
+  if (!key) return;
+  handledWorkspaceGroupActivations.add(key);
+  if (handledWorkspaceGroupActivations.size > 32) {
+    const oldest = handledWorkspaceGroupActivations.values().next().value;
+    if (oldest) handledWorkspaceGroupActivations.delete(oldest);
+  }
+}
+
+function hasHandledWorkspaceGroupActivation(org = workspaceOrganizationContext) {
+  const key = workspaceActivationKey(org);
+  return Boolean(key && handledWorkspaceGroupActivations.has(key));
+}
+
+function resolveApplicableWorkspaceLayout(layout, org = workspaceOrganizationContext) {
+  if (!layout || typeof layout !== "object" || Array.isArray(layout)) return null;
+  const currentOrg = normalizeWorkspaceOrganizationContext(org);
+  if (!currentOrg) return null;
+  const layoutWorkspaceId = typeof layout.workspaceId === "string" ? layout.workspaceId.trim() : "";
+  const layoutGeneration = Number(layout.activationGeneration);
+  if (!layoutWorkspaceId || layoutWorkspaceId !== currentOrg.workspaceId) return null;
+  if (!Number.isSafeInteger(layoutGeneration) || layoutGeneration < 1 || layoutGeneration !== currentOrg.activationGeneration) return null;
+  if (typeof layout.boot === "string" && layout.boot.trim() && layout.boot.trim() !== currentOrg.boot) return null;
+  if (typeof layout.catalogId === "string" && layout.catalogId.trim() && layout.catalogId.trim() !== currentOrg.catalogId) return null;
+  return {
+    workspaceId: layoutWorkspaceId,
+    activationGeneration: layoutGeneration,
+    groups: Array.isArray(layout.groups) ? layout.groups : null,
+    idMap: layout.idMap && typeof layout.idMap === "object" && !Array.isArray(layout.idMap) ? layout.idMap : {},
+    activeTabId: typeof layout.activeTabId === "string" && layout.activeTabId.trim() ? layout.activeTabId.trim() : null,
+  };
+}
+
+function resolveWorkspaceLayoutActiveTabId(layout, liveTabs = tabs) {
+  if (!layout || !layout.activeTabId) return null;
+  const liveIds = new Set((Array.isArray(liveTabs) ? liveTabs : []).map((tab) => tab?.id).filter(Boolean));
+  if (!liveIds.size) return null;
+  const rawId = layout.activeTabId;
+  const mappedId = layout.idMap && typeof layout.idMap[rawId] === "string" && layout.idMap[rawId].trim()
+    ? layout.idMap[rawId].trim()
+    : rawId;
+  if (liveIds.has(mappedId)) return mappedId;
+  if (mappedId !== rawId && liveIds.has(rawId)) return rawId;
+  return null;
+}
+
+function applyWorkspaceLayoutFromTabsSnapshot(rawLayout, { orgAdoption = null, workspaceSwitchedViaSnapshot = false } = {}) {
+  const result = {
+    groupsInstalled: false,
+    activeTabId: null,
+    shouldApplyInitialActive: false,
+    preferLayoutActiveOverStored: false,
+  };
+  if (!workspaceOrganizationContext) return result;
+  const applicableLayout = resolveApplicableWorkspaceLayout(rawLayout, workspaceOrganizationContext);
+  if (!applicableLayout) return result;
+  result.activeTabId = resolveWorkspaceLayoutActiveTabId(applicableLayout, tabs);
+  const actKey = workspaceActivationKey(workspaceOrganizationContext);
+  const storedGroupActKey = typeof storedTerminalCustomGroupActivationKey === "function"
+    ? storedTerminalCustomGroupActivationKey()
+    : "";
+  const isInitialAdoption = orgAdoption?.transition === "initial";
+  const preserveStoredInitial = isInitialAdoption && Boolean(actKey) && storedGroupActKey === actKey;
+  const hasGroupsArray = Array.isArray(applicableLayout.groups);
+  // On the untouched initial unnamed workspace, workspaceLayout.groups is an
+  // empty default rather than a saved workspace snapshot; keep generic durable
+  // custom groups and avoid echo-writing empty groups on initial adoption.
+  const hasAuthoritativeInitialGroups = Boolean(
+    hasGroupsArray && (
+      applicableLayout.groups.length > 0
+      || (Number.isSafeInteger(workspaceOrganizationContext.activationGeneration) && workspaceOrganizationContext.activationGeneration > 1)
+      || (typeof workspaceOrganizationContext.loadedRevisionId === "string" && workspaceOrganizationContext.loadedRevisionId.trim())
+      || (workspaceOrganizationContext.workspaceId && workspaceOrganizationContext.initialWorkspaceId && workspaceOrganizationContext.workspaceId !== workspaceOrganizationContext.initialWorkspaceId)
+    ),
+  );
+  if (hasGroupsArray
+    && (workspaceSwitchedViaSnapshot || (isInitialAdoption && hasAuthoritativeInitialGroups))
+    && !hasHandledWorkspaceGroupActivation(workspaceOrganizationContext)) {
+    markWorkspaceGroupActivationHandled(workspaceOrganizationContext);
+    if (!preserveStoredInitial) {
+      installLoadedWorkspaceGroups(applicableLayout.groups, applicableLayout.idMap);
+      if (typeof lastInstalledWorkspaceLayoutGroupKey !== "undefined") {
+        lastInstalledWorkspaceLayoutGroupKey = actKey;
+      }
+      result.groupsInstalled = true;
+    }
+  }
+  result.shouldApplyInitialActive = Boolean(
+    isInitialAdoption
+    && result.activeTabId
+    && !hasHandledWorkspaceLoadActivation(workspaceOrganizationContext),
+  );
+  result.preferLayoutActiveOverStored = result.shouldApplyInitialActive && !preserveStoredInitial;
+  return result;
+}
+
+function rememberLegacyHydratedComposerDraft(tabId, text) {
+  if (tabId && typeof text === "string" && text.trim()) {
+    legacyHydratedComposerDrafts.set(tabId, text);
+  }
+}
+
+function clearLegacyHydratedComposerDraft(tabId) {
+  if (tabId) legacyHydratedComposerDrafts.delete(tabId);
+}
+
+function clearLegacyHydratedComposerCache() {
+  const clearedTabIds = [];
+  for (const [tabId, legacyText] of [...legacyHydratedComposerDrafts]) {
+    if (composerStore.getDraft(tabId) === legacyText) {
+      composerStore.deleteDraft(tabId);
+      clearedTabIds.push(tabId);
+    }
+  }
+  legacyHydratedComposerDrafts.clear();
+  return clearedTabIds;
+}
+
+function flushActiveInputIntoLocalStores({ saveUnsavedDraft = true } = {}) {
+  if (!elements.promptInput || !promptInputMatchesCurrentOwner()) return;
+  if (activeTabId) {
+    const val = elements.promptInput.value || "";
+    if (legacyHydratedComposerDrafts.get(activeTabId) === val) return;
+    composerStore.setDraft(activeTabId, val);
+  } else {
+    const id = draftConversations.activeId;
+    if (id && (!draftSubmissions.has(id) || elements.promptInput.value.trim())) {
+      draftConversations.edit(id, elements.promptInput.value || "");
+      if (saveUnsavedDraft && elements.promptInput.value.trim()) draftConversations.save(id);
+    }
+  }
+}
+
+function flushScopedComposerDrafts({ tabList = tabs, markDirty = true } = {}) {
+  if (!isWorkspaceOrganizationSupported()) return false;
+  if (activeTabId && elements.promptInput && promptInputMatchesCurrentOwner()) {
+    const val = elements.promptInput.value || "";
+    if (legacyHydratedComposerDrafts.get(activeTabId) !== val) {
+      composerStore.setDraft(activeTabId, val);
+    }
+  }
+  const excludedSettled = currentExcludedSettledTabIds();
+  const pinned = currentPinnedTabIds();
+  const tabById = new Map((tabList || []).filter((tab) => tab?.id).map((tab) => [tab.id, tab]));
+  let anyChanged = false;
+  for (const [tabId, text] of composerStore.draftEntries()) {
+    if (legacyHydratedComposerDrafts.get(tabId) === text) continue;
+    const tab = tabById.get(tabId);
+    if (!tab) continue;
+    const isExcludedSettled = excludedSettled.has(tabId) && !pinned.has(tabId);
+    if (workspaceDraftStore.setComposerTextForTab(tab, text, { isExcludedSettled, markDirty, flush: false })) {
+      anyChanged = true;
+    }
+  }
+  const ok = anyChanged ? workspaceDraftStore.persist() : true;
+  reportDraftStorageError();
+  return ok;
+}
+
+function restoreScopedComposerDraftsForTabs(tabList = tabs, { overwriteEmptyOnly = true } = {}) {
+  if (!isWorkspaceOrganizationSupported()) return;
+  for (const tab of Array.isArray(tabList) ? tabList : []) {
+    if (!tab?.id) continue;
+    const restored = workspaceDraftStore.getComposerTextForTab(tab);
+    if (!restored) continue;
+    if (!overwriteEmptyOnly || !composerStore.getDraft(tab.id)) {
+      composerStore.setDraft(tab.id, restored);
+      if (typeof workspaceDraftStore.noteComposerDisplayedForTab === "function") {
+        workspaceDraftStore.noteComposerDisplayedForTab(tab, restored);
+      }
+      clearLegacyHydratedComposerDraft(tab.id);
+    }
+  }
+}
+
+function reconcileLiveTabIdentityPromotions(previousTabs = [], nextTabs = []) {
+  if (!isWorkspaceOrganizationSupported()) return;
+  const prevById = new Map(lastObservedTabById);
+  for (const tab of Array.isArray(previousTabs) ? previousTabs : []) {
+    if (tab?.id && tab.organizationTarget) prevById.set(tab.id, tab);
+  }
+  const promotedTokenTargets = new Map();
+  const ambiguousTokens = new Set();
+  for (const tab of Array.isArray(nextTabs) ? nextTabs : []) {
+    if (!tab?.id || tab.organizationTarget?.kind !== "saved") continue;
+    const prevToken = typeof tab.organizationPromotedFromToken === "string" ? tab.organizationPromotedFromToken.trim() : "";
+    if (!prevToken) continue;
+    const nextId = typeof resolveTabConversationIdentity === "function" ? resolveTabConversationIdentity(tab) : null;
+    if (!nextId || nextId.kind !== "saved") continue;
+    const existing = promotedTokenTargets.get(prevToken);
+    if (existing && existing.key !== nextId.key) {
+      ambiguousTokens.add(prevToken);
+    } else if (!existing) {
+      promotedTokenTargets.set(prevToken, { key: nextId.key, target: tab.organizationTarget });
+    }
+  }
+  for (const token of ambiguousTokens) promotedTokenTargets.delete(token);
+
+  const nextIds = new Set();
+  for (const tab of Array.isArray(nextTabs) ? nextTabs : []) {
+    if (!tab?.id) continue;
+    nextIds.add(tab.id);
+    const prev = prevById.get(tab.id);
+    if (prev && prev.organizationTarget && tab.organizationTarget) {
+      workspaceDraftStore.promoteTabIdentity(prev, tab);
+    }
+    const prevToken = typeof tab.organizationPromotedFromToken === "string" ? tab.organizationPromotedFromToken.trim() : "";
+    if (prevToken && promotedTokenTargets.has(prevToken) && typeof workspaceDraftStore.promoteTokenToSavedIdentity === "function") {
+      workspaceDraftStore.promoteTokenToSavedIdentity(prevToken, promotedTokenTargets.get(prevToken).target);
+    }
+    if (tab.organizationTarget) lastObservedTabById.set(tab.id, tab);
+  }
+  for (const id of [...lastObservedTabById.keys()]) {
+    if (!nextIds.has(id)) lastObservedTabById.delete(id);
+  }
+  if (workspaceDraftStore.error) reportDraftStorageError();
+}
+
+function bindDraftConversationsToWorkspaceStore(initialSnapshot = null, { preserveBlankSelection = false } = {}) {
+  draftConversations.bindScopeAdapter({
+    writeSnapshot(snapshot, { markDirty = true, deletedIds = null, deletedGuards = null } = {}) {
+      const result = workspaceDraftStore.saveStandaloneDrafts(snapshot, { markDirty, deletedIds, deletedGuards });
+      reportDraftStorageError();
+      return result;
+    },
+    onDispose(draftId, { reason = "discarded", revision = 0, submission = null } = {}) {
+      workspaceDraftStore.markDraftDisposed(draftId, { reason, revision, submission });
+    },
+  }, initialSnapshot, { preserveBlankSelection });
+}
+
+function getLocalDraftTitle(draftId) {
+  if (!draftId) return "";
+  if (isWorkspaceOrganizationSupported()) {
+    return draftConversations.get(draftId)?.title || "";
+  }
+  return sessionOrganization.entry({ draftId })?.title || "";
+}
+
+function setLocalDraftTitle(draftId, title) {
+  if (!draftId) return { ok: false, reason: "invalid-ref" };
+  if (isWorkspaceOrganizationSupported()) {
+    const ok = draftConversations.setTitle(draftId, String(title || "").slice(0, SESSION_TITLE_MAX_LENGTH));
+    reportDraftStorageError();
+    return { ok, reason: ok ? null : "missing" };
+  }
+  const result = sessionOrganization.setTitle({ draftId }, String(title || "").slice(0, SESSION_TITLE_MAX_LENGTH));
+  reportSessionShelfResult(result);
+  return result;
+}
+
+function getLocalDraftPinOrder(draftId) {
+  if (!draftId) return null;
+  if (isWorkspaceOrganizationSupported()) {
+    return draftConversations.get(draftId)?.pinOrder ?? null;
+  }
+  return sessionOrganization.entry({ draftId })?.pin ?? null;
+}
+
+function isLocalDraftPinned(draftId) {
+  return Number.isSafeInteger(getLocalDraftPinOrder(draftId)) && getLocalDraftPinOrder(draftId) > 0;
+}
+
+function nextLocalDraftPinOrder() {
+  let maxPin = 0;
+  for (const draft of draftConversations.list()) {
+    if (Number.isSafeInteger(draft.pinOrder) && draft.pinOrder > maxPin) maxPin = draft.pinOrder;
+  }
+  for (const item of sidebarProjection?.pinned || []) {
+    if (Number.isSafeInteger(item?.pin) && item.pin > maxPin) maxPin = item.pin;
+  }
+  return maxPin + 1;
+}
+
+function setLocalDraftPinOrder(draftId, pinOrder) {
+  if (!draftId) return false;
+  if (isWorkspaceOrganizationSupported()) {
+    const ok = draftConversations.setPinOrder(draftId, pinOrder === true ? nextLocalDraftPinOrder() : (pinOrder || null));
+    reportDraftStorageError();
+    return ok;
+  }
+  const result = pinOrder ? sessionOrganization.pin({ draftId }) : sessionOrganization.unpin({ draftId });
+  reportSessionShelfResult(result);
+  return result.ok !== false;
+}
+
+function captureConversationComposerSubmission(tabOrId, { text = undefined, requireMatchingText = false } = {}) {
+  if (!isWorkspaceOrganizationSupported()) return null;
+  const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
+  if (!tab || typeof workspaceDraftStore.captureComposerSubmission !== "function") return null;
+  const excludedSettled = currentExcludedSettledTabIds();
+  const pinned = currentPinnedTabIds();
+  const isExcludedSettled = Boolean(tab.id && excludedSettled.has(tab.id) && !pinned.has(tab.id));
+  return workspaceDraftStore.captureComposerSubmission(tab, { text, isExcludedSettled, requireMatchingText });
+}
+
+function doesConversationComposerOwnSubmission(tabOrId, submission = null) {
+  if (!isWorkspaceOrganizationSupported()) return true;
+  if (typeof workspaceDraftStore.ownsDisplayedComposerSubmission !== "function") return true;
+  const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
+  const excludedSettled = currentExcludedSettledTabIds();
+  const pinned = currentPinnedTabIds();
+  const isExcludedSettled = Boolean(tab?.id && excludedSettled.has(tab.id) && !pinned.has(tab.id));
+  return workspaceDraftStore.ownsDisplayedComposerSubmission(tab || null, submission, { isExcludedSettled });
+}
+
+function noteConversationComposerClearedForSend(tabOrId, submission = null) {
+  if (!isWorkspaceOrganizationSupported()) return false;
+  const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
+  if ((!tab && !submission) || typeof workspaceDraftStore.noteComposerClearedForSend !== "function") return false;
+  return workspaceDraftStore.noteComposerClearedForSend(tab, submission);
+}
+
+function restoreConversationComposerAfterSendFailure(tabOrId, submission = null, restoredText = "") {
+  if (!isWorkspaceOrganizationSupported()) return false;
+  const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
+  if ((!tab && !submission) || typeof workspaceDraftStore.restoreComposerAfterSendFailure !== "function") return false;
+  return workspaceDraftStore.restoreComposerAfterSendFailure(tab, submission, restoredText);
+}
+
+function markConversationComposerSent(tabOrId, { reason = "sent", submission = null } = {}) {
+  if (!isWorkspaceOrganizationSupported()) return false;
+  const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
+  if (!tab && !submission) return false;
+  const ok = workspaceDraftStore.markComposerSent(tab || null, { reason, submission });
+  reportDraftStorageError();
+  return ok;
+}
+
+function markClientDraftDisposed(draftId, { reason = "discarded", submission = null } = {}) {
+  if (!isWorkspaceOrganizationSupported() || !draftId) return false;
+  const existing = draftConversations.get(draftId);
+  const revision = Number.isSafeInteger(submission?.revision) && submission.revision >= 0
+    ? submission.revision
+    : (existing?.revision || 0);
+  const ok = workspaceDraftStore.markDraftDisposed(draftId, { reason, revision, submission });
+  reportDraftStorageError();
+  return ok;
+}
+
+function syncSurvivingStandaloneDraftsAfterSend(draftId, { clearActiveSelection = false } = {}) {
+  if (!isWorkspaceOrganizationSupported() || !draftId) return false;
+  if (typeof workspaceDraftStore.hasLiveStandaloneDraft !== "function"
+    || !workspaceDraftStore.hasLiveStandaloneDraft(draftId)) {
+    return false;
+  }
+  const snap = workspaceDraftStore.getStandaloneDraftsSnapshot();
+  draftConversations.replaceScopedSnapshot({
+    ...snap,
+    activeId: clearActiveSelection || activeTabId ? null : snap.activeId,
+  }, { preserveBlankSelection: false });
+  return true;
+}
+
+function getWorkspaceDraftSignals() {
+  if (!isWorkspaceOrganizationSupported()) {
+    return { hasLocalDraftsHint: false, localDraftsDirty: false };
+  }
+  const activeDraftText = !activeTabId && elements.promptInput ? elements.promptInput.value || "" : "";
+  const activeComposerText = activeTabId && elements.promptInput ? elements.promptInput.value || "" : "";
+  const excludedSettled = currentExcludedSettledTabIds();
+  const pinned = currentPinnedTabIds();
+  const activeTabExcludedSettled = Boolean(activeTabId && excludedSettled.has(activeTabId) && !pinned.has(activeTabId));
+  return workspaceDraftStore.getWorkspaceDraftSignals({
+    activeDraftText,
+    hasActiveTabComposerText: Boolean(activeComposerText.trim()),
+    activeTabExcludedSettled,
+  });
+}
+
+function captureOutgoingWorkspaceDrafts(reason = "capture") {
+  if (!isWorkspaceOrganizationSupported()) return false;
+  flushActiveInputIntoLocalStores();
+  const ok = workspaceDraftStore.captureWorkingCopy({
+    tabs,
+    composerEntries: [...composerStore.draftEntries()],
+    draftSnapshot: draftConversations.exportSnapshot(),
+    excludedSettledTabIds: currentExcludedSettledTabIds(),
+    pinnedTabIds: currentPinnedTabIds(),
+    markDirty: false,
+  });
+  reportDraftStorageError();
+  return ok;
+}
+
+function reportWorkspaceOrganizationDegradedNotice(context) {
+  if (!context || (!context.readOnly && context.status !== "degraded")) {
+    reportedDegradedWorkspaceKey = "";
+    return;
+  }
+  const key = `${context.boot}:${context.catalogId}:${context.errorCode || "degraded"}`;
+  if (key === reportedDegradedWorkspaceKey) return;
+  reportedDegradedWorkspaceKey = key;
+  const codeNote = context.errorCode ? ` (${context.errorCode})` : "";
+  addEvent(`Workspace sidebar storage is read-only${codeNote}. Ordinary thread operations still work, but workspace save, switch, and sidebar edits are disabled until storage recovers.`, "warn");
+}
+
+/**
+ * Authoritative single gate for adopting `data.organization` from current
+ * `/api/tabs` or guarded workspace mutation responses. Captures outgoing
+ * private drafts BEFORE any catalog, workspace, or activation switch and
+ * rejects obsolete boots, activations, or revisions.
+ */
+function adoptWorkspaceOrganizationContext(nextOrg, {
+  source = "tabs",
+  tabsSnapshot = tabs,
+  previousTabs = tabs,
+  idMap = null,
+  closedIds = null,
+  preferredActiveTabId = null,
+  savedAutomaticDraft = false,
+  automaticDraft = null,
+  savedRevisionId = null,
+  outgoingPromotions = null,
+  allowBootChange = true,
+} = {}) {
+  const previousContext = workspaceOrganizationContext ? { ...workspaceOrganizationContext } : null;
+  const normalizedNext = normalizeWorkspaceOrganizationContext(nextOrg);
+
+  let incomingTransition = !normalizedNext ? (previousContext ? "unsupported" : "same") : "initial";
+  let acceptedNext = normalizedNext;
+  if (nextOrg) {
+    const verdict = evaluateIncomingBrowserOrganizationContext(nextOrg, {
+      allowBootChange,
+      allowCatalogChange: true,
+      allowActivationChange: true,
+      allowDegradedRevisionLag: false,
+    });
+    if (!verdict.accept) {
+      return {
+        accepted: false,
+        reason: verdict.reason,
+        transition: "rejected",
+        previousContext,
+        currentContext: previousContext,
+        restoredDrafts: null,
+        composerByTabId: new Map(),
+        legacyImported: false,
+        error: workspaceDraftStore.error,
+      };
+    }
+    incomingTransition = verdict.transition;
+    acceptedNext = verdict.next || normalizedNext;
+  }
+
+  let clearedLegacyTabs = [];
+  if (!previousContext && normalizedNext) {
+    // Strip any previously hydrated bare-tabId legacy composer cache BEFORE adopting
+    // workspace organization so unverified legacy text can never bypass continuity checks.
+    clearedLegacyTabs = clearLegacyHydratedComposerCache();
+  }
+  const willCaptureNamedRevision = incomingTransition === "revision" && Boolean(
+    savedRevisionId
+    || (acceptedNext?.sourceNamedRevisionId && acceptedNext.sourceNamedRevisionId !== previousContext?.sourceNamedRevisionId),
+  );
+  // Only promote an unsaved standalone blank draft to a saved row when leaving
+  // the current workspace/activation or capturing a named workspace revision;
+  // routine same-context refreshes and background close updates must not create
+  // a phantom saved Draft row while the user is still typing in a blank.
+  const willCaptureOutgoingScope = Boolean(
+    (previousContext && ["catalog", "boot", "workspace", "activation", "unsupported"].includes(incomingTransition))
+    || willCaptureNamedRevision,
+  );
+  if (!activeTabId || !clearedLegacyTabs.includes(activeTabId)) {
+    flushActiveInputIntoLocalStores({ saveUnsavedDraft: willCaptureOutgoingScope });
+  }
+  const excludedSettledTabIds = currentExcludedSettledTabIds();
+  const pinnedTabIds = currentPinnedTabIds();
+  const legacySources = normalizedNext && !previousContext
+    ? readLegacyBrowserDraftSources({ storage: () => browserStorage })
+    : null;
+
+  const mergedRetiredBoots = new Set();
+  for (const set of browserRetiredBootSets()) {
+    for (const boot of set) mergedRetiredBoots.add(boot);
+  }
+
+  const outcome = workspaceDraftStore.adoptContext(normalizedNext, {
+    tabs: tabsSnapshot,
+    previousTabs,
+    previousComposerEntries: [...composerStore.draftEntries()],
+    previousDraftSnapshot: draftConversations.exportSnapshot(),
+    excludedSettledTabIds,
+    pinnedTabIds,
+    savedAutomaticDraft: savedAutomaticDraft === true,
+    automaticDraft,
+    savedRevisionId,
+    outgoingPromotions,
+    legacySources,
+    retiredBoots: mergedRetiredBoots,
+    allowBootChange,
+  });
+
+  if (!outcome.accepted) return outcome;
+
+  const isContextSwitch = Boolean(
+    previousContext && ["workspace", "activation", "catalog", "boot"].includes(outcome.transition),
+  );
+  workspaceOrganizationContext = outcome.currentContext;
+  recordAcceptedSidebarContext(workspaceOrganizationContext, {
+    retiresPreviousBoot: Boolean(
+      previousContext && workspaceOrganizationContext && previousContext.boot !== workspaceOrganizationContext.boot && allowBootChange,
+    ),
+    previousBoot: previousContext?.boot || "",
+  });
+  if (isContextSwitch || outcome.transition === "unsupported") {
+    if (typeof deferredGenericTerminalCustomGroups !== "undefined") deferredGenericTerminalCustomGroups = null;
+    if (typeof deferredAutoMigrateTerminalCustomGroups !== "undefined") deferredAutoMigrateTerminalCustomGroups = false;
+    if (typeof pruneForeignPendingCustomGroupsState === "function") {
+      pruneForeignPendingCustomGroupsState();
+    }
+  }
+  if (workspaceOrganizationContext) {
+    reportWorkspaceOrganizationDegradedNotice(workspaceOrganizationContext);
+    if (!draftConversations.scoped) {
+      bindDraftConversationsToWorkspaceStore(outcome.restoredDrafts, {
+        preserveBlankSelection: outcome.transition === "initial",
+      });
+    } else if (outcome.restoredDrafts) {
+      draftConversations.replaceScopedSnapshot(outcome.restoredDrafts, {
+        preserveBlankSelection: !tabsSnapshot?.length && outcome.transition === "initial",
+      });
+    }
+    reconcileLiveTabIdentityPromotions(previousTabs, tabsSnapshot);
+    if (isContextSwitch) {
+      clearPendingDraftPersistTimers();
+      const shouldClearAllComposers = ["workspace", "activation", "catalog"].includes(outcome.transition)
+        || previousContext.workspaceId !== workspaceOrganizationContext.workspaceId;
+      if (shouldClearAllComposers) {
+        for (const [tabId] of [...composerStore.draftEntries()]) {
+          composerStore.deleteDraft(tabId);
+        }
+      } else if (Array.isArray(closedIds)) {
+        for (const id of closedIds) composerStore.deleteDraft(id);
+      }
+    }
+    if (["initial", "catalog", "boot", "workspace", "activation"].includes(outcome.transition)) {
+      for (const [tabId, text] of outcome.composerByTabId) {
+        composerStore.setDraft(tabId, text);
+        clearLegacyHydratedComposerDraft(tabId);
+      }
+    }
+    if (isContextSwitch) {
+      // Immediately align active selection and visible promptInput ownership with the
+      // incoming workspace so a subsequent refreshTabs() or timer can never flush outgoing text into it.
+      const closedSet = new Set(Array.isArray(closedIds) ? closedIds : []);
+      const nextTabsList = Array.isArray(tabsSnapshot) ? tabsSnapshot : [];
+      const nextTabIds = new Set(nextTabsList.map((tab) => tab?.id).filter(Boolean));
+      const keepSameBootTab = outcome.transition === "boot"
+        && previousContext.workspaceId === workspaceOrganizationContext.workspaceId
+        && activeTabId
+        && nextTabIds.has(activeTabId)
+        && !closedSet.has(activeTabId);
+      const validPreferred = preferredActiveTabId && nextTabIds.has(preferredActiveTabId) && !closedSet.has(preferredActiveTabId)
+        ? preferredActiveTabId
+        : null;
+      const nextActiveTabId = (keepSameBootTab ? activeTabId : null)
+        || validPreferred
+        || nextTabsList.find((tab) => tab?.id && !closedSet.has(tab.id))?.id
+        || null;
+      if (nextActiveTabId !== activeTabId) {
+        setActiveTabId(nextActiveTabId, { remember: true });
+      }
+      if (!activeTabId && !draftConversations.activeId && startupViewReady) {
+        draftConversations.ensureBlank();
+      }
+      if (elements.promptInput) {
+        restoreActiveDraft();
+      } else {
+        syncPromptInputOwner();
+      }
+    } else if (outcome.transition === "initial") {
+      if (clearedLegacyTabs.length > 0 && activeTabId && clearedLegacyTabs.includes(activeTabId)) {
+        if (elements.promptInput) restoreActiveDraft();
+        else syncPromptInputOwner();
+      } else {
+        syncPromptInputOwner();
+      }
+    }
+    reportDraftStorageError();
+  } else if (draftConversations.scoped) {
+    clearPendingDraftPersistTimers();
+    draftConversations.unbindScopeAdapter();
+    if (elements.promptInput) restoreActiveDraft();
+    else syncPromptInputOwner();
+    reportDraftStorageError();
+  }
+
+  for (const listener of [...workspaceOrganizationListeners]) {
+    try {
+      listener({
+        previous: previousContext,
+        current: getWorkspaceOrganizationContext(),
+        transition: outcome.transition,
+        source,
+        tabs: tabsSnapshot,
+        idMap,
+        closedIds,
+        legacyImported: outcome.legacyImported,
+      });
+    } catch (error) {
+      console.warn("workspace organization listener failed", error);
+    }
+  }
+
+  return outcome;
+}
+
+function hasLocalWorkspaceDrafts() {
+  if (draftConversations.list().length > 0) return true;
+  if (!activeTabId && elements.promptInput?.value?.trim()) return true;
+  if (isWorkspaceOrganizationSupported()) {
+    return getWorkspaceDraftSignals().hasLocalDraftsHint;
+  }
+  return false;
+}
+
+function hasSharedWorkspaceChoices() {
+  if (sharedWorkspacePresenceProvider) {
+    try {
+      const provided = sharedWorkspacePresenceProvider();
+      if (provided?.hasSharedChoices || (provided?.savedUnsettledCount || 0) > 0 || (provided?.pinCount || 0) > 0) {
+        return true;
+      }
+    } catch {
+      // Ignore provider errors; fall back to local projection checks.
+    }
+  }
+  if (sidebarProjection?.pinned?.length > 0) return true;
+  if ((sidebarProjection?.top || []).some((item) => item?.row?.kind === "saved")) return true;
+  return false;
+}
+
+function canSaveCurrentWorkspace() {
+  if (!isWorkspaceOrganizationSupported()) return tabs.length > 0;
+  if (isWorkspaceOrganizationDegraded()) return false;
+  return tabs.length > 0 || hasLocalWorkspaceDrafts() || hasSharedWorkspaceChoices();
+}
+
 function workspaceDefaultName() {
-  const cwd = String(activeTab()?.cwd || tabs[0]?.cwd || "workspace").replace(/[\\/]+$/, "");
+  const draftCwd = !activeTabId ? activeDraftCwd() : (draftConversations.list()[0]?.cwd || "");
+  const cwd = String(activeTab()?.cwd || tabs[0]?.cwd || draftCwd || "workspace").replace(/[\\/]+$/, "");
   const base = cwd.split(/[\\/]/).pop() || "workspace";
   return `${base} ${new Date().toISOString().slice(0, 10)}`;
 }
 
-function setSavedWorkspaces(workspaces) {
+function setSavedWorkspaces(workspaces, { automaticDraft } = {}) {
   savedWorkspaces = Array.isArray(workspaces) ? workspaces.filter((workspace) => workspace?.id && workspace?.name) : [];
+  if (automaticDraft !== undefined) {
+    automaticWorkspaceDraft = automaticDraft && typeof automaticDraft === "object" && automaticDraft.revisionId
+      ? { ...automaticDraft, slotId: AUTOMATIC_WORKSPACE_SLOT_ID }
+      : null;
+  }
   savedWorkspacesLoaded = true;
   savedWorkspacesError = "";
 }
 
 async function refreshSavedWorkspaces({ force = false } = {}) {
   if (!force && savedWorkspacesLoaded) return savedWorkspaces;
-  if (savedWorkspacesRefreshPromise) return savedWorkspacesRefreshPromise;
+  const currentContextSeq = typeof browserContextObservationSeq === "number" ? browserContextObservationSeq : 0;
+  if (savedWorkspacesRefreshPromise && savedWorkspacesRefreshContextSeq === currentContextSeq) {
+    return savedWorkspacesRefreshPromise;
+  }
+  const reqToken = captureBrowserContextRequestToken();
+  const reqSerial = ++savedWorkspacesRequestSerial;
+  savedWorkspacesRefreshContextSeq = currentContextSeq;
   savedWorkspacesLoading = true;
   savedWorkspacesError = "";
   renderWorkspaceDashboard();
-  savedWorkspacesRefreshPromise = api("/api/workspaces", { scoped: false })
+  const pending = api("/api/workspaces", { scoped: false })
     .then((response) => {
-      setSavedWorkspaces(response.data?.workspaces);
+      if (reqSerial !== savedWorkspacesRequestSerial) return savedWorkspaces;
+      const data = response.data || {};
+      const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
+      if (data.organization) {
+        const verdict = evaluateIncomingBrowserOrganizationContext(data.organization, {
+          allowBootChange: false,
+          allowCatalogChange: false,
+          allowActivationChange: false,
+        });
+        if (!verdict.accept) {
+          if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+            handleSessionOrganizationContextDrift({
+              reason: "workspaces_list_ahead",
+              expected: getWorkspaceOrganizationContext(),
+              actual: normalizeWorkspaceOrganizationContext(data.organization),
+            });
+          }
+          return savedWorkspaces;
+        }
+        const outcome = adoptWorkspaceOrganizationContext(verdict.next, {
+          source: "workspaces_list",
+          tabsSnapshot: tabs,
+          previousTabs: tabs,
+          automaticDraft: hasAutoField ? data.automaticDraft : null,
+          allowBootChange: false,
+        });
+        if (!outcome?.accepted) return savedWorkspaces;
+      } else if (isWorkspaceOrganizationSupported() && reqToken.orgScopeKey !== workspaceContextOwnershipKey()) {
+        return savedWorkspaces;
+      }
+      setSavedWorkspaces(data.workspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
       return savedWorkspaces;
     })
     .catch((error) => {
-      savedWorkspacesError = error.message || String(error);
+      const stillCurrent = reqSerial === savedWorkspacesRequestSerial
+        && (!isWorkspaceOrganizationSupported() || reqToken.orgScopeKey === workspaceContextOwnershipKey());
+      if (stillCurrent) {
+        savedWorkspacesError = error.message || String(error);
+      }
       throw error;
     })
     .finally(() => {
-      savedWorkspacesLoading = false;
-      savedWorkspacesRefreshPromise = null;
+      if (savedWorkspacesRefreshPromise === pending) {
+        savedWorkspacesLoading = false;
+        savedWorkspacesRefreshPromise = null;
+      }
       renderWorkspaceDashboard();
     });
-  return savedWorkspacesRefreshPromise;
+  savedWorkspacesRefreshPromise = pending;
+  return pending;
 }
 
-function installLoadedWorkspaceGroups(groups, idMap = {}) {
+function installLoadedWorkspaceGroups(groups, idMap = {}, { syncDurable = !isWorkspaceOrganizationSupported() } = {}) {
   const liveTabIds = new Set(tabs.map((tab) => tab.id).filter(Boolean));
   const claimedTabIds = new Set();
   terminalCustomGroups = new Map();
@@ -7061,7 +8345,12 @@ function installLoadedWorkspaceGroups(groups, idMap = {}) {
       tabIds,
     });
   }
-  persistTerminalCustomGroups();
+  if (typeof lastInstalledWorkspaceLayoutGroupKey !== "undefined" && typeof workspaceActivationKey === "function") {
+    const actKey = workspaceActivationKey(workspaceOrganizationContext);
+    if (actKey) lastInstalledWorkspaceLayoutGroupKey = actKey;
+  }
+  if (syncDurable) persistTerminalCustomGroups();
+  else persistTerminalCustomGroups({ syncDurable: false });
 }
 
 function workspaceRestoreSummary(restoredCount, warnings) {
@@ -7072,7 +8361,17 @@ function workspaceRestoreSummary(restoredCount, warnings) {
 
 async function hydrateLoadedWorkspaceActiveTab(requestedTabId) {
   const targetTabId = requestedTabId && tabs.some((tab) => tab.id === requestedTabId) ? requestedTabId : tabs[0]?.id || null;
-  if (!targetTabId) return;
+  if (!targetTabId) {
+    setActiveTabId(null, { remember: true });
+    if (!draftConversations.activeId) draftConversations.ensureBlank();
+    resetActiveTabUi({ deferTranscriptRestore: true });
+    renderTabs();
+    restoreActiveDraft();
+    restoreActiveTabTranscript();
+    refreshDraftContext().catch(() => {});
+    focusPromptInput({ defer: true });
+    return;
+  }
   if (targetTabId !== activeTabId) {
     await switchTab(targetTabId);
     return;
@@ -7088,15 +8387,173 @@ async function hydrateLoadedWorkspaceActiveTab(requestedTabId) {
   if (isCurrentTabContext(tabContext)) markTabOutputSeen();
 }
 
+function extractApiErrorCode(error) {
+  return String(error?.data?.code || error?.data?.data?.code || error?.code || "").trim();
+}
+
+function isWorkspaceContextConflictCode(code) {
+  return [
+    "STALE_BOOT",
+    "STALE_CATALOG",
+    "STALE_WORKSPACE",
+    "STALE_ACTIVATION",
+    "WORKSPACE_SWITCH_IN_PROGRESS",
+    "TAB_CONFIRMATION_MISMATCH",
+    "ACTIVITY_CHANGED",
+  ].includes(code);
+}
+
+function captureWorkspaceScopeGuard(org = getWorkspaceOrganizationContext()) {
+  const normalized = normalizeWorkspaceOrganizationContext(org);
+  return Object.freeze({
+    supported: Boolean(normalized),
+    degraded: Boolean(normalized && (normalized.readOnly || normalized.status === "degraded")),
+    scopeKey: normalized ? workspaceContextOwnershipKey(normalized) : "legacy",
+    organization: normalized ? Object.freeze({ ...normalized }) : null,
+  });
+}
+
+function workspaceScopeGuardConflict(captured, currentOrg = getWorkspaceOrganizationContext()) {
+  if (!captured) return "scope";
+  const current = captureWorkspaceScopeGuard(currentOrg);
+  if (current.supported !== captured.supported) return "scope";
+  if (current.degraded) return "degraded";
+  if (!captured.supported) return "";
+  if (current.scopeKey !== captured.scopeKey) return "scope";
+  if (current.organization?.boot && isBrowserBootRetired(current.organization.boot)) {
+    return "scope";
+  }
+  return "";
+}
+
+function workspaceTabIdentitySignature(tab) {
+  if (!tab || typeof tab !== "object") return "";
+  const target = tab.organizationTarget && typeof tab.organizationTarget === "object"
+    ? (tab.organizationTarget.kind === "saved"
+      ? `saved:${tab.organizationTarget.path || ""}:${tab.organizationTarget.sessionId || ""}`
+      : tab.organizationTarget.kind === "transient"
+        ? `transient:${tab.organizationTarget.boot || ""}:${tab.organizationTarget.token || ""}:${tab.organizationTarget.tabId || ""}:${tab.organizationTarget.createdAt ?? ""}:${tab.organizationTarget.generation ?? ""}`
+        : "")
+    : "";
+  return JSON.stringify([
+    tab.id || "",
+    tab.createdAt ?? null,
+    tab.sessionId || "",
+    tab.sessionFile || "",
+    Boolean(tab.hasSavedSession),
+    target,
+  ]);
+}
+
+function captureWorkspaceLoadConfirmation(org = getWorkspaceOrganizationContext(), currentTabs = tabs) {
+  const scope = captureWorkspaceScopeGuard(org);
+  const tabList = Array.isArray(currentTabs) ? currentTabs.filter((tab) => tab?.id) : [];
+  const entries = tabList.map((tab) => {
+    const warnings = closeWarningLines([closeTargetForTab(tab)]);
+    const snapshot = closeConfirmationSnapshot(tab, warnings);
+    const actionToken = snapshot?.actionToken || tab.actionToken || "";
+    return Object.freeze({
+      id: tab.id,
+      snapshot,
+      identitySignature: workspaceTabIdentitySignature(tab),
+      actionToken,
+    });
+  });
+  return Object.freeze({
+    scope,
+    entries: Object.freeze(entries),
+    tabIds: Object.freeze(entries.map((entry) => entry.id)),
+    confirmedTabs: Object.freeze(entries.map((entry) => Object.freeze({
+      id: entry.id,
+      ...(entry.actionToken ? { actionToken: entry.actionToken } : {}),
+    }))),
+  });
+}
+
+function workspaceLoadConfirmationConflict(captured, currentOrg = getWorkspaceOrganizationContext(), currentTabs = tabs) {
+  if (!captured) return "scope";
+  const scopeConflict = workspaceScopeGuardConflict(captured.scope, currentOrg);
+  if (scopeConflict) return scopeConflict;
+  if (!captured.scope.supported) return "";
+  const liveTabs = Array.isArray(currentTabs) ? currentTabs.filter((tab) => tab?.id) : [];
+  const liveById = new Map();
+  for (const tab of liveTabs) {
+    if (liveById.has(tab.id)) return "membership";
+    liveById.set(tab.id, tab);
+  }
+  if (liveById.size !== captured.entries.length) {
+    return liveById.size > captured.entries.length ? "added" : "removed";
+  }
+  for (const entry of captured.entries) {
+    const current = liveById.get(entry.id);
+    if (!current) return "removed";
+    if (workspaceTabIdentitySignature(current) !== entry.identitySignature) return "identity";
+    const conflict = closeSnapshotConflict(entry.snapshot, current, closeWarningLines([closeTargetForTab(current)]));
+    if (conflict) return conflict;
+  }
+  return "";
+}
+
+function workspaceLoadConflictMessage(reason) {
+  if (reason === "degraded") {
+    return "Workspace storage became read-only while you were confirming. Nothing was switched.";
+  }
+  if (reason === "scope") {
+    return "The active workspace changed while you were confirming. Nothing was switched. Review the current workspace and try again.";
+  }
+  if (reason === "added") {
+    return "A new thread opened while you were confirming. Nothing was switched. Review the current threads and try again.";
+  }
+  if (reason === "removed") {
+    return "A thread closed while you were confirming. Nothing was switched. Review the current threads and try again.";
+  }
+  return "A thread changed while you were confirming. Nothing was switched. Review it and try again.";
+}
+
 async function saveWebuiWorkspace({ triggerButton = elements.workspaceSaveButton } = {}) {
-  if (!tabs.length) return;
-  const promptedName = await appPromptText({ title: "Save workspace", summary: "Captures all open threads, sessions, groups, and the active thread.", defaultValue: workspaceDefaultName(), confirmLabel: "Save workspace" });
+  if (!canSaveCurrentWorkspace()) {
+    if (isWorkspaceOrganizationDegraded()) {
+      const msg = "Workspace storage is read-only right now; saving is disabled until storage recovers.";
+      settleUndoToast(msg, { error: true, timeoutMs: 6000 });
+      addEvent(msg, "warn");
+    }
+    return;
+  }
+  const capturedScope = captureWorkspaceScopeGuard();
+  const supported = capturedScope.supported;
+  const defaultName = workspaceDefaultName();
+  const promptedName = await appPromptText({
+    title: "Save workspace",
+    summary: supported
+      ? "Captures open threads, saved Unsettled threads, pins, groups, and this browser's local drafts."
+      : "Captures all open threads, sessions, groups, and the active thread.",
+    defaultValue: defaultName,
+    confirmLabel: "Save workspace",
+  });
   if (promptedName === null) return;
-  const body = {
-    name: promptedName.trim() || workspaceDefaultName(),
+  const namePromptConflict = workspaceScopeGuardConflict(capturedScope)
+    || (activeWorkspaceSwitchState ? "scope" : "");
+  if (namePromptConflict) {
+    const msg = namePromptConflict === "degraded"
+      ? "Workspace storage became read-only while you were naming the workspace. Nothing was saved."
+      : "The active workspace changed while you were naming the workspace. Nothing was saved. Review the current workspace and save again.";
+    settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+    addEvent(msg, "error");
+    return;
+  }
+  const chosenName = promptedName.trim() || defaultName;
+  if (supported) captureOutgoingWorkspaceDrafts("explicit-save");
+  const signals = getWorkspaceDraftSignals();
+  const orgBefore = capturedScope.organization;
+  const saveSerial = ++workspaceSaveRequestSerial;
+  const body = buildWorkspaceSaveBody({
+    name: chosenName,
     groups: workspaceGroupsForSave(),
     activeTabId,
-  };
+    organization: orgBefore,
+    hasLocalDraftsHint: signals.hasLocalDraftsHint,
+    localDraftsDirty: signals.localDraftsDirty,
+  });
   const controls = new Set([elements.workspaceSaveButton, triggerButton].filter(Boolean));
   for (const control of controls) control.disabled = true;
   try {
@@ -7104,31 +8561,191 @@ async function saveWebuiWorkspace({ triggerButton = elements.workspaceSaveButton
     try {
       response = await api("/api/workspaces", { method: "POST", body, scoped: false });
     } catch (error) {
-      if (error.statusCode !== 409) throw error;
+      const code = extractApiErrorCode(error);
+      const duplicateName = error.statusCode === 409 && (code === "WORKSPACE_NAME_EXISTS" || /already exists/i.test(error.message || ""));
+      if (!duplicateName) throw error;
       const overwrite = await appConfirm({
         title: "Overwrite saved workspace?",
-        summary: `A workspace named “${body.name || workspaceDefaultName()}” already exists.`,
-        affected: "The existing saved workspace will be replaced with the current threads and groups.",
+        summary: `A workspace named “${body.name || defaultName}” already exists.`,
+        affected: supported
+          ? "The existing saved workspace will be replaced with a new revision of the current workspace."
+          : "The existing saved workspace will be replaced with the current threads and groups.",
         confirmLabel: "Overwrite",
       });
       if (!overwrite) return;
-      response = await api("/api/workspaces", { method: "POST", body: { ...body, overwrite: true }, scoped: false });
+      const overwriteConflict = workspaceScopeGuardConflict(capturedScope)
+        || (activeWorkspaceSwitchState ? "scope" : "");
+      if (overwriteConflict) {
+        const msg = overwriteConflict === "degraded"
+          ? "Workspace storage became read-only while you were confirming overwrite. Nothing was overwritten."
+          : "The active workspace changed while you were confirming overwrite. Nothing was overwritten. Review the current workspace and save again.";
+        settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+        addEvent(msg, "error");
+        return;
+      }
+      if (supported) captureOutgoingWorkspaceDrafts("explicit-save");
+      const overwriteSignals = getWorkspaceDraftSignals();
+      const overwriteBody = buildWorkspaceSaveBody({
+        name: chosenName,
+        overwrite: true,
+        groups: workspaceGroupsForSave(),
+        activeTabId,
+        organization: orgBefore,
+        hasLocalDraftsHint: overwriteSignals.hasLocalDraftsHint,
+        localDraftsDirty: overwriteSignals.localDraftsDirty,
+      });
+      response = await api("/api/workspaces", { method: "POST", body: overwriteBody, scoped: false });
     }
     const data = response.data || {};
-    setSavedWorkspaces(data.workspaces);
+    const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
     const saved = data.workspace;
+    const isStaleSaveResponse = saveSerial !== workspaceSaveRequestSerial
+      || (orgBefore && workspaceScopeGuardConflict(capturedScope) === "scope");
+    if (isStaleSaveResponse) {
+      if (data.organization && typeof handleSessionOrganizationContextDrift === "function") {
+        const verdict = evaluateIncomingBrowserOrganizationContext(data.organization, {
+          allowBootChange: false,
+          allowCatalogChange: false,
+          allowActivationChange: false,
+        });
+        if (verdict.drift) {
+          handleSessionOrganizationContextDrift({
+            reason: "workspace_saved_ahead",
+            expected: getWorkspaceOrganizationContext(),
+            actual: normalizeWorkspaceOrganizationContext(data.organization),
+          });
+        }
+      }
+      return;
+    }
+    if (data.organization) {
+      const verdict = evaluateIncomingBrowserOrganizationContext(data.organization, {
+        allowBootChange: false,
+        allowCatalogChange: false,
+        allowActivationChange: false,
+      });
+      if (!verdict.accept) {
+        if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+          handleSessionOrganizationContextDrift({
+            reason: "workspace_saved_ahead",
+            expected: getWorkspaceOrganizationContext(),
+            actual: normalizeWorkspaceOrganizationContext(data.organization),
+          });
+        }
+        return;
+      }
+      const outcome = adoptWorkspaceOrganizationContext(verdict.next, {
+        source: "workspace_save",
+        tabsSnapshot: tabs,
+        previousTabs: tabs,
+        savedRevisionId: saved?.revisionId || verdict.next.sourceNamedRevisionId || null,
+        automaticDraft: hasAutoField ? data.automaticDraft : null,
+        allowBootChange: false,
+      });
+      if (!outcome?.accepted) return;
+    } else if (supported && saved?.revisionId) {
+      workspaceDraftStore.snapshotNamedRevision(saved.revisionId, {
+        tabs,
+        composerEntries: [...composerStore.draftEntries()],
+        draftSnapshot: draftConversations.exportSnapshot(),
+        excludedSettledTabIds: currentExcludedSettledTabIds(),
+        pinnedTabIds: currentPinnedTabIds(),
+        sourceNamedWorkspaceId: saved.id || null,
+        markClean: true,
+      });
+      reportDraftStorageError();
+    }
+    if (Array.isArray(data.workspaces) || hasAutoField) {
+      setSavedWorkspaces(Array.isArray(data.workspaces) ? data.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
+    }
     const evicted = Array.isArray(data.evicted) ? data.evicted : [];
-    const message = `Saved workspace ${saved?.name || "workspace"} (${saved?.tabCount || tabs.length} threads).`;
+    const countLabel = `${saved?.tabCount ?? tabs.length} thread${(saved?.tabCount ?? tabs.length) === 1 ? "" : "s"}`;
+    const olderNote = saved && (saved.olderClientsCanSee === false || saved.v1Compatible === false)
+      ? " Visible in this client version only."
+      : "";
+    const message = `Saved workspace ${saved?.name || "workspace"} (${countLabel}).${olderNote}`;
     settleUndoToast(evicted.length ? `${message} Oldest saved workspace removed.` : message);
     addEvent(message, "success");
     if (evicted.length) addEvent(`Removed ${evicted.length} oldest saved workspace${evicted.length === 1 ? "" : "s"} to keep the saved-workspace limit.`, "warn");
+    renderWorkspaceDashboard();
   } catch (error) {
+    const code = extractApiErrorCode(error);
+    const errPayload = error?.data?.data || error?.data || {};
+    const isStaleSaveError = saveSerial !== workspaceSaveRequestSerial
+      || (orgBefore && workspaceScopeGuardConflict(capturedScope) === "scope");
+    if (isStaleSaveError) {
+      if (errPayload.organization && typeof handleSessionOrganizationContextDrift === "function") {
+        const errVerdict = evaluateIncomingBrowserOrganizationContext(errPayload.organization, {
+          allowBootChange: false,
+          allowCatalogChange: false,
+          allowActivationChange: false,
+          allowDegradedRevisionLag: true,
+        });
+        if (errVerdict.drift) {
+          handleSessionOrganizationContextDrift({
+            reason: "workspace_saved_ahead",
+            expected: getWorkspaceOrganizationContext(),
+            actual: normalizeWorkspaceOrganizationContext(errPayload.organization),
+          });
+        }
+      }
+      return;
+    }
+    if (errPayload.organization && typeof adoptOrganizationContextUpdate === "function") {
+      adoptOrganizationContextUpdate(errPayload.organization, { source: "workspace_save_error" });
+    }
+    if (isWorkspaceContextConflictCode(code)) {
+      await refreshTabs().catch(() => {});
+      await refreshSavedWorkspaces({ force: true }).catch(() => {});
+    }
     const message = `Could not save workspace: ${error.message || String(error)}`;
     settleUndoToast(message, { error: true, timeoutMs: 7000 });
     addEvent(message, "error");
   } finally {
-    for (const control of controls) control.disabled = control === elements.workspaceSaveButton ? tabs.length === 0 : false;
+    for (const control of controls) control.disabled = control === elements.workspaceSaveButton ? !canSaveCurrentWorkspace() : false;
   }
+}
+
+function workspaceSummaryDetailText(workspace) {
+  const tabCount = workspace?.tabCount || 0;
+  const savedUnsettledCount = workspace?.savedUnsettledCount || 0;
+  const pinCount = workspace?.pinCount || 0;
+  return [
+    formatDate(workspace?.savedAt),
+    `${tabCount} thread${tabCount === 1 ? "" : "s"}`,
+    savedUnsettledCount ? `${savedUnsettledCount} saved unsettled` : "",
+    pinCount ? `${pinCount} pin${pinCount === 1 ? "" : "s"}` : "",
+    workspace?.groupCount ? `${workspace.groupCount} group${workspace.groupCount === 1 ? "" : "s"}` : "",
+    Array.isArray(workspace?.cwds) && workspace.cwds.length ? normalizeDisplayPath(workspace.cwds[0]) : "",
+    workspace && (workspace.olderClientsCanSee === false || workspace.v1Compatible === false) ? "Current client only" : "",
+  ].filter(Boolean).join(" · ");
+}
+
+function renderAutomaticDraftBlock(draft, { variant = "dialog", onLoad } = {}) {
+  if (!draft) return null;
+  const section = make("section", "workspace-automatic-draft-section");
+  section.setAttribute("aria-label", "Automatic workspace draft");
+  const header = make("div", "workspace-automatic-draft-header");
+  header.append(
+    make("span", "workspace-automatic-draft-kicker", "Automatic draft"),
+    make("span", "workspace-automatic-draft-note", "Saved automatically on switch · outside named workspaces"),
+  );
+  const row = make("article", variant === "dialog" ? "workspace-load-dialog-item workspace-automatic-draft-item" : "workspace-saved-workspace workspace-automatic-draft-item");
+  const copy = make("div", variant === "dialog" ? "workspace-load-dialog-item-copy" : "workspace-saved-workspace-copy");
+  const titleText = draft.name || "Automatic draft";
+  const title = make("strong", variant === "dialog" ? "workspace-load-dialog-item-name" : "workspace-saved-workspace-name", titleText);
+  title.title = titleText;
+  copy.append(title, make("span", variant === "dialog" ? "workspace-load-dialog-item-detail" : "workspace-saved-workspace-detail", workspaceSummaryDetailText(draft)));
+  const actions = make("div", variant === "dialog" ? "workspace-load-dialog-item-actions" : "workspace-saved-workspace-actions");
+  const load = make("button", variant === "dialog" ? "workspace-load-dialog-item-load primary" : "workspace-saved-workspace-load primary", "Load draft");
+  load.type = "button";
+  load.disabled = isWorkspaceOrganizationDegraded();
+  load.setAttribute("aria-label", `Load automatic draft ${titleText}`);
+  load.addEventListener("click", () => onLoad?.(draft, load));
+  actions.append(load);
+  row.append(copy, actions);
+  section.append(header, row);
+  return section;
 }
 
 function renderWorkspaceLoadDialog() {
@@ -7148,38 +8765,62 @@ function renderWorkspaceLoadDialog() {
     list.append(retry);
     return;
   }
-  if (!savedWorkspaces.length) {
-    status.textContent = tabs.length
-      ? "No saved workspaces yet. Use Save workspace to capture the current threads."
+  const hasAutoDraft = Boolean(automaticWorkspaceDraft);
+  if (!savedWorkspaces.length && !hasAutoDraft) {
+    status.textContent = canSaveCurrentWorkspace()
+      ? "No saved workspaces yet. Use Save workspace to capture the current workspace."
       : "No saved workspaces yet. Open threads, then use Save workspace.";
     return;
   }
-  status.textContent = `${savedWorkspaces.length} saved workspace${savedWorkspaces.length === 1 ? "" : "s"} available.`;
+  const namedSummary = `${savedWorkspaces.length} saved workspace${savedWorkspaces.length === 1 ? "" : "s"} available.`;
+  const autoSummary = hasAutoDraft ? " 1 automatic draft available separately." : "";
+  const degradedNote = isWorkspaceOrganizationDegraded() ? " Switching is disabled while storage is read-only." : "";
+  status.textContent = `${namedSummary}${autoSummary}${degradedNote}`;
+
+  if (hasAutoDraft) {
+    const autoSection = renderAutomaticDraftBlock(automaticWorkspaceDraft, {
+      variant: "dialog",
+      onLoad: async (draft, button) => {
+        const focusReturn = workspaceLoadPickerFocusReturn;
+        closeWorkspaceLoadDialog({ restoreFocus: false });
+        const result = await loadWebuiWorkspace(AUTOMATIC_WORKSPACE_SLOT_ID, {
+          triggerButton: button,
+          targetRevisionId: draft.revisionId,
+          targetName: draft.name || "Automatic draft",
+        });
+        if (result === "cancelled") await openWorkspaceLoadPicker({ triggerButton: focusReturn });
+        else if (result === "error" && focusReturn instanceof HTMLElement && focusReturn.isConnected) focusReturn.focus({ preventScroll: true });
+      },
+    });
+    if (autoSection) list.append(autoSection);
+    if (savedWorkspaces.length) list.append(make("span", "workspace-named-section-heading", "Named workspaces"));
+  }
+
   for (const workspace of savedWorkspaces) {
     const row = make("article", "workspace-load-dialog-item");
     const copy = make("div", "workspace-load-dialog-item-copy");
     const title = make("strong", "workspace-load-dialog-item-name", workspace.name);
     title.title = workspace.name;
-    const detail = [
-      formatDate(workspace.savedAt),
-      `${workspace.tabCount || 0} thread${workspace.tabCount === 1 ? "" : "s"}`,
-      workspace.groupCount ? `${workspace.groupCount} group${workspace.groupCount === 1 ? "" : "s"}` : "",
-      Array.isArray(workspace.cwds) && workspace.cwds.length ? normalizeDisplayPath(workspace.cwds[0]) : "",
-    ].filter(Boolean).join(" · ");
-    copy.append(title, make("span", "workspace-load-dialog-item-detail", detail));
+    copy.append(title, make("span", "workspace-load-dialog-item-detail", workspaceSummaryDetailText(workspace)));
     const actions = make("div", "workspace-load-dialog-item-actions");
     const load = make("button", "workspace-load-dialog-item-load primary", "Load");
     load.type = "button";
+    load.disabled = isWorkspaceOrganizationDegraded();
     load.setAttribute("aria-label", `Load workspace ${workspace.name}`);
     load.addEventListener("click", async () => {
       const focusReturn = workspaceLoadPickerFocusReturn;
       closeWorkspaceLoadDialog({ restoreFocus: false });
-      const result = await loadWebuiWorkspace(workspace.id, { triggerButton: load });
+      const result = await loadWebuiWorkspace(workspace.id, {
+        triggerButton: load,
+        targetRevisionId: workspace.revisionId || null,
+        targetName: workspace.name,
+      });
       if (result === "cancelled") await openWorkspaceLoadPicker({ triggerButton: focusReturn });
       else if (result === "error" && focusReturn instanceof HTMLElement && focusReturn.isConnected) focusReturn.focus({ preventScroll: true });
     });
     const remove = make("button", "workspace-load-dialog-item-delete danger", "Delete");
     remove.type = "button";
+    remove.disabled = isWorkspaceOrganizationDegraded();
     remove.setAttribute("aria-label", `Delete workspace ${workspace.name}`);
     remove.addEventListener("click", async () => {
       if (!(await deleteWebuiWorkspace(workspace))) return;
@@ -7237,13 +8878,24 @@ function workspaceReplacementTabRow(tab) {
   const indicator = tabIndicator(tab);
   const item = make("li", `workspace-replace-current-tab activity-${indicator.state}`);
   const title = make("strong", "workspace-replace-current-tab-title", threadDisplayTitle(tab.title) || "Untitled thread");
+  const unsaved = !tab.hasSavedSession && !tab.sessionFile && !tab.sessionId ? "Unsaved terminal" : "";
   const detail = [
     tab.id === activeTabId ? "Active" : "",
     indicator.label,
+    unsaved,
     normalizeDisplayPath(tab.cwd || ""),
   ].filter(Boolean).join(" · ");
   item.append(title, make("span", "workspace-replace-current-tab-detail", detail));
   return item;
+}
+
+function workspaceSwitchWarningLines(tabList = tabs) {
+  const warnings = [...closeWarningLines((tabList || []).map(closeTargetForTab))];
+  const unsavedTabs = (tabList || []).filter((tab) => !tab?.hasSavedSession && !tab?.sessionFile && !tab?.sessionId);
+  if (unsavedTabs.length) {
+    warnings.push(`${unsavedTabs.length} unsaved terminal${unsavedTabs.length === 1 ? "" : "s"} will stop (${unsavedTabs.map((tab) => threadDisplayTitle(tab.title) || "Untitled thread").slice(0, 3).join(", ")}${unsavedTabs.length > 3 ? "…" : ""}). Unsent composer text stays in this browser.`);
+  }
+  return warnings;
 }
 
 function workspaceSaveCurrentDecision(name = elements.workspaceReplaceSaveName?.value) {
@@ -7257,22 +8909,82 @@ function workspaceSaveCurrentDecision(name = elements.workspaceReplaceSaveName?.
   };
 }
 
-function chooseWorkspaceReplacement(workspace) {
-  if (!tabs.length) return Promise.resolve({});
+function chooseWorkspaceReplacement(workspace, { isAutomaticDraft = false } = {}) {
+  const supported = isWorkspaceOrganizationSupported();
+  const targetLabel = workspace?.name || (isAutomaticDraft ? "Automatic draft" : "this workspace");
+  if (!supported && !tabs.length) return Promise.resolve({});
+  const signals = getWorkspaceDraftSignals();
+  const hasOutgoingContent = tabs.length > 0 || signals.hasLocalDraftsHint || hasSharedWorkspaceChoices();
+  if (supported && !hasOutgoingContent) {
+    return Promise.resolve({ replaceOpenTabs: true, autoSaveCurrent: true });
+  }
+  const warnings = supported ? workspaceSwitchWarningLines(tabs) : [];
+  const org = getWorkspaceOrganizationContext();
+  const autoSaveNoticeText = org?.sourceNamedWorkspaceId && !signals.localDraftsDirty
+    ? "Your current workspace is automatically preserved: if anything changed since its named save, it will be stored under Automatic draft in Load workspace before switching."
+    : "Your current workspace (open and saved Unsettled threads, pins, and this browser's drafts) will be automatically saved to Automatic draft in Load workspace before switching.";
+
   const dialog = elements.workspaceReplaceDialog;
   if (!dialog?.showModal) {
-    const discard = window.confirm(`Loading ${workspace?.name || "this workspace"} will terminate ${tabs.length} current Pi process${tabs.length === 1 ? "" : "es"}. Choose OK to load without saving, or Cancel to save first.`);
+    if (supported) {
+      const warningText = warnings.length ? `\n\nWarnings:\n- ${warnings.join("\n- ")}` : "";
+      const confirmed = window.confirm(`Switch to ${targetLabel}?\n\n${autoSaveNoticeText}${warningText}`);
+      return Promise.resolve(confirmed ? { replaceOpenTabs: true, autoSaveCurrent: true } : null);
+    }
+    const discard = window.confirm(`Loading ${targetLabel} will terminate ${tabs.length} current Pi process${tabs.length === 1 ? "" : "es"}. Choose OK to load without saving, or Cancel to save first.`);
     if (discard) return Promise.resolve({ replaceOpenTabs: true, discardCurrent: true });
     const name = window.prompt("Save current workspace as:", workspaceDefaultName());
     if (name === null) return Promise.resolve(null);
     return Promise.resolve(workspaceSaveCurrentDecision(name));
   }
   if (activeWorkspaceReplacementResolve) finishWorkspaceReplacement(null);
-  if (elements.workspaceReplaceTargetName) elements.workspaceReplaceTargetName.textContent = workspace?.name || "this workspace";
+  dialog.dataset.mode = supported ? "auto-save" : "legacy";
+  if (elements.workspaceReplaceDialogKicker) {
+    elements.workspaceReplaceDialogKicker.textContent = supported ? "Switch workspace" : "Replace open threads";
+  }
+  if (elements.workspaceReplaceDialogTitle) {
+    elements.workspaceReplaceDialogTitle.textContent = supported
+      ? (isAutomaticDraft ? "Load automatic draft" : "Switch workspace")
+      : "Load saved workspace";
+  }
+  if (elements.workspaceReplaceDialogDescription) {
+    elements.workspaceReplaceDialogDescription.textContent = supported
+      ? (tabs.length
+        ? `Switching to ${targetLabel} will close ${tabs.length} open Pi process${tabs.length === 1 ? "" : "es"} and load the chosen workspace.`
+        : `Switch to ${targetLabel}?`)
+      : `Loading ${targetLabel} will terminate the current Pi processes. Choose whether to save the open threads first.`;
+  }
+  if (elements.workspaceReplaceTargetName) elements.workspaceReplaceTargetName.textContent = targetLabel;
+  if (elements.workspaceReplaceAutoSaveNotice) {
+    elements.workspaceReplaceAutoSaveNotice.hidden = !supported;
+    elements.workspaceReplaceAutoSaveNotice.textContent = supported ? autoSaveNoticeText : "";
+  }
+  if (elements.workspaceReplaceWarnings) {
+    elements.workspaceReplaceWarnings.replaceChildren();
+    elements.workspaceReplaceWarnings.hidden = !supported || !warnings.length;
+    if (supported && warnings.length) {
+      const heading = make("strong", "", "Warnings before switching");
+      const list = make("ul");
+      for (const line of warnings) list.append(make("li", "", line));
+      elements.workspaceReplaceWarnings.append(heading, list);
+    }
+  }
+  if (elements.workspaceReplaceCurrentTabsSection) {
+    elements.workspaceReplaceCurrentTabsSection.hidden = tabs.length === 0;
+  }
   if (elements.workspaceReplaceCurrentTabsCount) elements.workspaceReplaceCurrentTabsCount.textContent = `${tabs.length} thread${tabs.length === 1 ? "" : "s"}`;
   elements.workspaceReplaceCurrentTabsList?.replaceChildren(...tabs.map(workspaceReplacementTabRow));
+  if (elements.workspaceReplaceSaveNameLabel) elements.workspaceReplaceSaveNameLabel.hidden = supported;
   if (elements.workspaceReplaceSaveName) elements.workspaceReplaceSaveName.value = workspaceDefaultName();
-  if (elements.workspaceReplaceDialogStatus) elements.workspaceReplaceDialogStatus.textContent = "Cancel leaves every current thread unchanged.";
+  if (elements.workspaceReplaceDiscardButton) elements.workspaceReplaceDiscardButton.hidden = supported;
+  if (elements.workspaceReplaceSaveButton) elements.workspaceReplaceSaveButton.hidden = supported;
+  if (elements.workspaceReplaceSwitchButton) {
+    elements.workspaceReplaceSwitchButton.hidden = !supported;
+    elements.workspaceReplaceSwitchButton.textContent = warnings.length ? "Stop work & switch" : "Switch workspace";
+  }
+  if (elements.workspaceReplaceDialogStatus) {
+    elements.workspaceReplaceDialogStatus.textContent = "Cancel leaves every current thread unchanged.";
+  }
   return new Promise((resolve) => {
     activeWorkspaceReplacementResolve = resolve;
     dialog.showModal();
@@ -7280,9 +8992,12 @@ function chooseWorkspaceReplacement(workspace) {
   });
 }
 
-function retireClosedWorkspaceTabContexts(closedIds) {
+function retireClosedWorkspaceTabContexts(closedIds, { captureBeforeRetire = false } = {}) {
   const closed = new Set(Array.isArray(closedIds) ? closedIds.filter((id) => typeof id === "string" && id) : []);
   if (!closed.size) return;
+  if (captureBeforeRetire && isWorkspaceOrganizationSupported()) {
+    captureOutgoingWorkspaceDrafts("retire-closed-tabs");
+  }
   applyAuthoritativeTabSnapshot(tabs.filter((tab) => !closed.has(tab.id)));
   syncTabMetadata(tabs);
   for (const id of closed) {
@@ -7292,27 +9007,341 @@ function retireClosedWorkspaceTabContexts(closedIds) {
     projectFiles.forgetTab(id);
     btwWidgetDismissedIdsByTab.delete(id);
     removeSubagentTerminalViewsForParent(id);
+    lastObservedTabById.delete(id);
   }
-  syncTerminalCustomGroupsWithTabs(tabs);
+  syncTerminalCustomGroupsWithTabs(tabs, { persist: !isWorkspaceOrganizationSupported() });
   clearOpenTerminalTabGroup(null, { force: true });
-  if (closed.has(activeTabId)) setActiveTabId(null, { remember: true });
+  if (closed.has(activeTabId)) {
+    setActiveTabId(null, { remember: true });
+    if (elements.promptInput) restoreActiveDraft();
+    else syncPromptInputOwner();
+  }
 }
 
-async function loadWebuiWorkspace(workspaceId, { triggerButton = null } = {}) {
-  const decision = await chooseWorkspaceReplacement(savedWorkspaces.find((workspace) => workspace.id === workspaceId));
+function invalidatePendingCloseUndo() {
+  if (closeUndo) closeUndo = null;
+  if (typeof dismissUndoToast === "function") dismissUndoToast();
+}
+
+function scheduleWorkspaceSwitchSnapshotRecovery(delayMs = 800) {
+  clearTimeout(workspaceSwitchRecoveryTimer);
+  workspaceSwitchRecoveryTimer = setTimeout(() => {
+    workspaceSwitchRecoveryTimer = null;
+    if (activeWorkspaceSwitchState) return;
+    refreshTabs().catch((error) => addEvent(error.message || String(error), "error"));
+  }, delayMs);
+}
+
+async function handleWorkspaceSwitchTabClosingEvent(event) {
+  const eventBoot = typeof event?.boot === "string" ? event.boot.trim() : "";
+  if (eventBoot && isBrowserBootRetired(eventBoot)) return;
+  const hasOrg = Boolean(event?.organization);
+  if (hasOrg || isWorkspaceOrganizationSupported()) {
+    if (!hasOrg) return;
+    const verdict = evaluateIncomingBrowserOrganizationContext(event.organization, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+    });
+    if (!verdict.accept) return;
+    if (eventBoot && eventBoot !== verdict.next.boot) return;
+    if (!isWorkspaceOrganizationSupported() && serverBootIdentity && verdict.next.boot !== serverBootIdentity) {
+      return;
+    }
+  } else if (eventBoot && serverBootIdentity && eventBoot !== serverBootIdentity) {
+    return;
+  }
+  const closingTabId = event?.tabId || activeTabId;
+  captureOutgoingWorkspaceDrafts("workspace_switch_closing");
+  if (!event?.tabId || event.tabId === activeTabId) {
+    sessionEvents.close();
+    streamOutputController.cancel();
+    clearRunIndicatorActivity();
+  }
+  invalidatePendingCloseUndo();
+  if (!activeWorkspaceSwitchState) {
+    scheduleWorkspaceSwitchSnapshotRecovery(600);
+  }
+  if (closingTabId) lastObservedTabById.delete(closingTabId);
+}
+
+async function handleWorkspaceLoadedEvent(event) {
+  const hasOrg = Boolean(event?.organization);
+  let incomingOrg = null;
+  if (hasOrg) {
+    const verdict = evaluateIncomingBrowserOrganizationContext(event.organization, {
+      allowBootChange: true,
+      allowCatalogChange: true,
+      allowActivationChange: true,
+    });
+    if (!verdict.accept) return;
+    incomingOrg = verdict.next;
+  } else if (isWorkspaceOrganizationSupported()) {
+    if (event?.boot && isBrowserBootRetired(event.boot)) return;
+  }
+
+  clearTimeout(workspaceSwitchRecoveryTimer);
+  workspaceSwitchRecoveryTimer = null;
+
+  const alreadyHandledSameActivation = Boolean(
+    incomingOrg && (
+      hasHandledWorkspaceLoadActivation(incomingOrg)
+      || (activeWorkspaceSwitchState && activeWorkspaceSwitchState.handledActivationGeneration === incomingOrg.activationGeneration)
+      || (workspaceOrganizationContext && sameSidebarContextScope(workspaceOrganizationContext, incomingOrg))
+    ),
+  );
+  const hasAutoField = Object.prototype.hasOwnProperty.call(event || {}, "automaticDraft");
+  if (alreadyHandledSameActivation) {
+    const outcome = adoptWorkspaceOrganizationContext(incomingOrg, {
+      source: "workspace_loaded_event",
+      tabsSnapshot: tabs,
+      previousTabs: tabs,
+      automaticDraft: hasAutoField ? event.automaticDraft : null,
+      allowBootChange: false,
+    });
+    if (!outcome?.accepted) return;
+    if (Array.isArray(event?.workspaces) || hasAutoField) {
+      setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
+    }
+    if (incomingOrg && Array.isArray(event?.groups) && !hasHandledWorkspaceGroupActivation(incomingOrg)) {
+      markWorkspaceGroupActivationHandled(incomingOrg);
+      installLoadedWorkspaceGroups(event.groups, event.idMap);
+    }
+    return;
+  }
+
+  const previousTabsSnapshot = [...tabs];
+  const closedIds = Array.isArray(event?.closedIds) ? event.closedIds : [];
+  const outgoingOrg = getWorkspaceOrganizationContext();
+  const outgoingPromotions = Array.isArray(event?.outgoingPromotions) ? event.outgoingPromotions : null;
+  captureOutgoingWorkspaceDrafts("workspace_loaded_event");
+
+  if (incomingOrg) {
+    const outcome = adoptWorkspaceOrganizationContext(incomingOrg, {
+      source: "workspace_loaded_event",
+      tabsSnapshot: Array.isArray(event?.tabs) ? event.tabs : tabs.filter((tab) => !closedIds.includes(tab.id)),
+      previousTabs: previousTabsSnapshot,
+      idMap: event?.idMap || null,
+      closedIds,
+      preferredActiveTabId: event?.activeTabId || null,
+      savedAutomaticDraft: event?.savedAutomaticDraft === true,
+      automaticDraft: event?.automaticDraft || null,
+      outgoingPromotions,
+    });
+    if (!outcome?.accepted) return;
+    markWorkspaceLoadActivationHandled(incomingOrg);
+    if (activeWorkspaceSwitchState) {
+      activeWorkspaceSwitchState.handledActivationGeneration = incomingOrg.activationGeneration;
+    }
+  } else if (event?.savedAutomaticDraft && event?.automaticDraft?.revisionId && outgoingOrg) {
+    workspaceDraftStore.snapshotAutomaticDraft(event.automaticDraft.revisionId, {
+      originWorkspaceId: event.automaticDraft.originWorkspaceId || outgoingOrg.workspaceId,
+      originActivationGeneration: event.automaticDraft.originActivationGeneration ?? outgoingOrg.activationGeneration,
+      tabs: previousTabsSnapshot,
+      composerEntries: [...composerStore.draftEntries()],
+      draftSnapshot: draftConversations.exportSnapshot(),
+      excludedSettledTabIds: currentExcludedSettledTabIds(),
+      pinnedTabIds: currentPinnedTabIds(),
+      outgoingPromotions,
+    });
+    reportDraftStorageError();
+  }
+
+  invalidatePendingCloseUndo();
+  if (Array.isArray(event?.workspaces) || hasAutoField) {
+    setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
+  } else {
+    savedWorkspacesLoaded = false;
+  }
+
+  retireClosedWorkspaceTabContexts(closedIds);
+  await refreshTabs().catch((error) => addEvent(error.message || String(error), "error"));
+  if (incomingOrg && workspaceOrganizationContext && workspaceActivationKey(workspaceOrganizationContext) !== workspaceActivationKey(incomingOrg)) {
+    return;
+  }
+  if (Array.isArray(event?.groups) && (!incomingOrg || !hasHandledWorkspaceGroupActivation(incomingOrg))) {
+    if (incomingOrg) markWorkspaceGroupActivationHandled(incomingOrg);
+    installLoadedWorkspaceGroups(event.groups, event.idMap);
+  }
+  await hydrateLoadedWorkspaceActiveTab(event?.activeTabId || null);
+  const autoMsg = event?.savedAutomaticDraft ? " Previous workspace saved to Automatic draft in Load workspace." : "";
+  addEvent(`Workspace switched.${autoMsg}`, "info");
+  if (!tabs.length) refreshSavedWorkspaces({ force: true }).catch(() => {});
+}
+
+function handleWorkspaceSavedEvent(event) {
+  const hasOrg = Boolean(event?.organization);
+  const hasAutoField = Object.prototype.hasOwnProperty.call(event || {}, "automaticDraft");
+  if (hasOrg || isWorkspaceOrganizationSupported()) {
+    if (!hasOrg) {
+      if (event?.boot && isBrowserBootRetired(event.boot)) return;
+      if (event?.revisionId && event?.workspaceId && workspaceOrganizationContext?.workspaceId === event.workspaceId) {
+        workspaceDraftStore.snapshotNamedRevision(event.revisionId, {
+          tabs,
+          composerEntries: [...composerStore.draftEntries()],
+          draftSnapshot: draftConversations.exportSnapshot(),
+          excludedSettledTabIds: currentExcludedSettledTabIds(),
+          pinnedTabIds: currentPinnedTabIds(),
+          sourceNamedWorkspaceId: event.workspaceId,
+          markClean: false,
+        });
+        reportDraftStorageError();
+      }
+      return;
+    }
+    const verdict = evaluateIncomingBrowserOrganizationContext(event.organization, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+    });
+    if (!verdict.accept) {
+      if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+        handleSessionOrganizationContextDrift({
+          reason: "workspace_saved_ahead",
+          expected: getWorkspaceOrganizationContext(),
+          actual: normalizeWorkspaceOrganizationContext(event.organization),
+        });
+      }
+      return;
+    }
+    const outcome = adoptWorkspaceOrganizationContext(verdict.next, {
+      source: "workspace_saved_event",
+      tabsSnapshot: tabs,
+      previousTabs: tabs,
+      savedRevisionId: event.revisionId || verdict.next.sourceNamedRevisionId || null,
+      automaticDraft: hasAutoField ? event.automaticDraft : null,
+      allowBootChange: false,
+    });
+    if (!outcome?.accepted) return;
+    if (Array.isArray(event?.workspaces) || hasAutoField) {
+      setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
+    } else {
+      savedWorkspacesLoaded = false;
+    }
+    renderWorkspaceDashboard();
+    if (elements.workspaceLoadDialog?.open) renderWorkspaceLoadDialog();
+    return;
+  }
+  if (Array.isArray(event?.workspaces) || hasAutoField) {
+    setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
+  } else {
+    savedWorkspacesLoaded = false;
+  }
+  renderWorkspaceDashboard();
+  if (elements.workspaceLoadDialog?.open) renderWorkspaceLoadDialog();
+}
+
+function handleWorkspaceDeletedEvent(event) {
+  const hasOrg = Boolean(event?.organization);
+  const hasAutoField = Object.prototype.hasOwnProperty.call(event || {}, "automaticDraft");
+  if (hasOrg || isWorkspaceOrganizationSupported()) {
+    if (!hasOrg) {
+      if (event?.boot && isBrowserBootRetired(event.boot)) return;
+      return;
+    }
+    const verdict = evaluateIncomingBrowserOrganizationContext(event.organization, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+    });
+    if (!verdict.accept) {
+      if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+        handleSessionOrganizationContextDrift({
+          reason: "workspace_deleted_ahead",
+          expected: getWorkspaceOrganizationContext(),
+          actual: normalizeWorkspaceOrganizationContext(event.organization),
+        });
+      }
+      return;
+    }
+    const outcome = adoptWorkspaceOrganizationContext(verdict.next, {
+      source: "workspace_deleted_event",
+      tabsSnapshot: tabs,
+      previousTabs: tabs,
+      automaticDraft: hasAutoField ? event.automaticDraft : null,
+      allowBootChange: false,
+    });
+    if (!outcome?.accepted) return;
+  }
+  if (Array.isArray(event?.workspaces) || hasAutoField) {
+    setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
+  } else if (event?.workspaceId) {
+    setSavedWorkspaces(savedWorkspaces.filter((workspace) => workspace.id !== event.workspaceId));
+  } else {
+    savedWorkspacesLoaded = false;
+  }
+  renderWorkspaceDashboard();
+  if (elements.workspaceLoadDialog?.open) renderWorkspaceLoadDialog();
+}
+
+async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRevisionId = null, targetName = null } = {}) {
+  if (isWorkspaceOrganizationDegraded()) {
+    const msg = "Workspace storage is read-only right now; switching workspaces is disabled until storage recovers.";
+    settleUndoToast(msg, { error: true, timeoutMs: 6000 });
+    addEvent(msg, "warn");
+    return "error";
+  }
+  const supported = isWorkspaceOrganizationSupported();
+  const isAutomaticDraft = workspaceId === AUTOMATIC_WORKSPACE_SLOT_ID;
+  const targetWorkspace = isAutomaticDraft
+    ? (automaticWorkspaceDraft || { id: AUTOMATIC_WORKSPACE_SLOT_ID, name: targetName || "Automatic draft", revisionId: targetRevisionId })
+    : (savedWorkspaces.find((workspace) => workspace.id === workspaceId) || { id: workspaceId, name: targetName || "this workspace", revisionId: targetRevisionId });
+
+  if (supported) {
+    await refreshTabsForClose();
+    if (isWorkspaceOrganizationDegraded()) {
+      const msg = "Workspace storage is read-only right now; switching workspaces is disabled until storage recovers.";
+      settleUndoToast(msg, { error: true, timeoutMs: 6000 });
+      addEvent(msg, "warn");
+      return "error";
+    }
+  }
+
+  const capturedConfirmation = captureWorkspaceLoadConfirmation();
+  const confirmedSupported = capturedConfirmation.scope.supported;
+  const decision = await chooseWorkspaceReplacement(targetWorkspace, { isAutomaticDraft });
   if (decision === null) return "cancelled";
+
+  const confirmationConflict = workspaceLoadConfirmationConflict(capturedConfirmation)
+    || (activeWorkspaceSwitchState ? "scope" : "");
+  if (confirmationConflict) {
+    const msg = workspaceLoadConflictMessage(confirmationConflict);
+    settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+    addEvent(msg, "error");
+    return "error";
+  }
+
   const controls = new Set([triggerButton].filter(Boolean));
   for (const control of controls) control.disabled = true;
+  const loadSerial = ++workspaceLoadRequestSerial;
+  const previousTabsSnapshot = [...tabs];
+  const outgoingOrg = confirmedSupported ? capturedConfirmation.scope.organization : null;
+  if (confirmedSupported) captureOutgoingWorkspaceDrafts("workspace-load-start");
+  const signals = getWorkspaceDraftSignals();
+  const confirmedTabs = confirmedSupported
+    ? capturedConfirmation.confirmedTabs.map((item) => ({ ...item }))
+    : [];
+  activeWorkspaceSwitchState = { serial: loadSerial, outgoingContext: outgoingOrg, targetId: workspaceId, handledActivationGeneration: null };
   try {
     let response;
+    const requestBody = buildWorkspaceLoadBody({
+      organization: outgoingOrg,
+      groups: workspaceGroupsForSave(),
+      activeTabId,
+      hasLocalDraftsHint: signals.hasLocalDraftsHint,
+      localDraftsDirty: signals.localDraftsDirty,
+      confirmedTabs,
+      targetRevisionId: targetRevisionId || targetWorkspace?.revisionId || null,
+      legacyDecision: decision,
+    });
     try {
       response = await api(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, {
         method: "POST",
-        ...(Object.keys(decision).length ? { body: decision } : {}),
+        ...(Object.keys(requestBody).length ? { body: requestBody } : {}),
         scoped: false,
       });
     } catch (error) {
-      const saveCurrent = decision.saveCurrent;
+      const saveCurrent = !confirmedSupported ? decision.saveCurrent : null;
       if (!saveCurrent || error.statusCode !== 409 || !/workspace with that name already exists/i.test(error.message || "")) throw error;
       const overwrite = await appConfirm({
         title: "Overwrite saved workspace?",
@@ -7321,6 +9350,12 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null } = {}) {
         confirmLabel: "Overwrite & load",
       });
       if (!overwrite) return "cancelled";
+      if (workspaceScopeGuardConflict(capturedConfirmation.scope)) {
+        const msg = "The active workspace changed while you were confirming overwrite. Nothing was switched. Review the current workspace and try again.";
+        settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+        addEvent(msg, "error");
+        return "error";
+      }
       response = await api(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, {
         method: "POST",
         body: { ...decision, saveCurrent: { ...saveCurrent, overwrite: true } },
@@ -7328,49 +9363,272 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null } = {}) {
       });
     }
     const data = response.data || {};
+    if (loadSerial !== workspaceLoadRequestSerial) {
+      return "loaded";
+    }
+    let normalizedLoadOrg = null;
+    if (data.organization) {
+      const verdict = evaluateIncomingBrowserOrganizationContext(data.organization, {
+        allowBootChange: true,
+        allowCatalogChange: true,
+        allowActivationChange: true,
+      });
+      if (!verdict.accept) {
+        return "loaded";
+      }
+      normalizedLoadOrg = verdict.next;
+    } else if (outgoingOrg && workspaceOrganizationContext
+      && workspaceContextOwnershipKey(workspaceOrganizationContext) !== capturedConfirmation.scope.scopeKey) {
+      return "loaded";
+    }
+    const alreadyHandledByEvent = Boolean(normalizedLoadOrg && hasHandledWorkspaceLoadActivation(normalizedLoadOrg));
     const closedIds = Array.isArray(data.closedIds) ? data.closedIds : [];
-    retireClosedWorkspaceTabContexts(closedIds);
-    if (Array.isArray(data.savedCurrent?.workspaces)) setSavedWorkspaces(data.savedCurrent.workspaces);
-    const evicted = Array.isArray(data.savedCurrent?.evicted) ? data.savedCurrent.evicted : [];
-    if (evicted.length) addEvent(`Removed ${evicted.length} oldest saved workspace${evicted.length === 1 ? "" : "s"} to keep the saved-workspace limit.`, "warn");
-    await refreshTabs();
-    installLoadedWorkspaceGroups(data.groups, data.idMap);
-    await hydrateLoadedWorkspaceActiveTab(data.activeTabId);
+    const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
+    const outgoingPromotions = Array.isArray(data.outgoingPromotions) ? data.outgoingPromotions : null;
+
+    if (!alreadyHandledByEvent) {
+      if (normalizedLoadOrg) {
+        const outcome = adoptWorkspaceOrganizationContext(normalizedLoadOrg, {
+          source: "workspace_load",
+          tabsSnapshot: Array.isArray(data.tabs) ? data.tabs : tabs.filter((tab) => !closedIds.includes(tab.id)),
+          previousTabs: previousTabsSnapshot,
+          idMap: data.idMap || null,
+          closedIds,
+          preferredActiveTabId: data.activeTabId || null,
+          savedAutomaticDraft: data.savedAutomaticDraft === true,
+          automaticDraft: data.automaticDraft || null,
+          outgoingPromotions,
+        });
+        if (!outcome?.accepted) return "loaded";
+        markWorkspaceLoadActivationHandled(normalizedLoadOrg);
+        if (activeWorkspaceSwitchState?.serial === loadSerial) {
+          activeWorkspaceSwitchState.handledActivationGeneration = normalizedLoadOrg.activationGeneration;
+        }
+      }
+
+      invalidatePendingCloseUndo();
+      if (Array.isArray(data.workspaces) || hasAutoField) {
+        setSavedWorkspaces(Array.isArray(data.workspaces) ? data.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
+      } else if (Array.isArray(data.savedCurrent?.workspaces)) {
+        setSavedWorkspaces(data.savedCurrent.workspaces);
+      }
+
+      retireClosedWorkspaceTabContexts(closedIds);
+      const evicted = Array.isArray(data.savedCurrent?.evicted) ? data.savedCurrent.evicted : [];
+      if (evicted.length) addEvent(`Removed ${evicted.length} oldest saved workspace${evicted.length === 1 ? "" : "s"} to keep the saved-workspace limit.`, "warn");
+      await refreshTabs();
+      const loadStillCurrent = !normalizedLoadOrg || !workspaceOrganizationContext
+        || workspaceActivationKey(workspaceOrganizationContext) === workspaceActivationKey(normalizedLoadOrg);
+      if (loadStillCurrent) {
+        if (!normalizedLoadOrg || !hasHandledWorkspaceGroupActivation(normalizedLoadOrg)) {
+          if (normalizedLoadOrg) markWorkspaceGroupActivationHandled(normalizedLoadOrg);
+          installLoadedWorkspaceGroups(data.groups, data.idMap);
+        }
+        await hydrateLoadedWorkspaceActiveTab(data.activeTabId);
+      }
+    } else {
+      if (normalizedLoadOrg) {
+        const outcome = adoptWorkspaceOrganizationContext(normalizedLoadOrg, {
+          source: "workspace_load",
+          tabsSnapshot: tabs,
+          previousTabs: tabs,
+          automaticDraft: hasAutoField ? data.automaticDraft : null,
+          allowBootChange: false,
+        });
+        if (!outcome?.accepted) return "loaded";
+      }
+      if (Array.isArray(data.workspaces) || hasAutoField) {
+        setSavedWorkspaces(Array.isArray(data.workspaces) ? data.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
+      } else if (Array.isArray(data.savedCurrent?.workspaces)) {
+        setSavedWorkspaces(data.savedCurrent.workspaces);
+      }
+      if (normalizedLoadOrg && Array.isArray(data.groups) && !hasHandledWorkspaceGroupActivation(normalizedLoadOrg)) {
+        markWorkspaceGroupActivationHandled(normalizedLoadOrg);
+        installLoadedWorkspaceGroups(data.groups, data.idMap);
+      }
+    }
     const warnings = Array.isArray(data.warnings) ? data.warnings : [];
     const restoredCount = Array.isArray(data.tabs) ? data.tabs.length : tabs.length;
     const replacement = closedIds.length ? `Replaced ${closedIds.length} current thread${closedIds.length === 1 ? "" : "s"}; ` : "";
-    const message = `${replacement}${workspaceRestoreSummary(restoredCount, warnings)}`;
-    settleUndoToast(message, { error: warnings.length > 0, timeoutMs: warnings.length ? 7000 : 3500 });
-    addEvent(message, warnings.length ? "warn" : "success");
+    const autoNotice = data.savedAutomaticDraft ? " Previous workspace saved to Automatic draft in Load workspace." : "";
+    const partialNote = data.partial ? " Partial restore;" : "";
+    const message = `${replacement}${partialNote} ${workspaceRestoreSummary(restoredCount, warnings)}.${autoNotice}`.replace(/\s+/g, " ").trim();
+    settleUndoToast(message, { error: warnings.length > 0 || data.partial === true, timeoutMs: warnings.length || data.partial ? 7000 : 4500 });
+    addEvent(message, warnings.length || data.partial ? "warn" : "success");
     for (const warning of warnings) addEvent(`Workspace restore: ${warning.message || "A saved thread could not be fully restored."}`, "warn");
     return "loaded";
   } catch (error) {
-    const message = `Could not load workspace: ${error.message || String(error)}`;
-    settleUndoToast(message, { error: true, timeoutMs: 7000 });
+    const code = extractApiErrorCode(error);
+    const errPayload = error?.data?.data || error?.data || {};
+    const partialClosedIds = Array.isArray(errPayload.closedIds) ? errPayload.closedIds : [];
+    const savedAuto = errPayload.savedAutomaticDraft === true;
+    const errAutoDraft = errPayload.automaticDraft || null;
+    const errOutgoingPromotions = Array.isArray(errPayload.outgoingPromotions) ? errPayload.outgoingPromotions : null;
+
+    let staleLoadError = loadSerial !== workspaceLoadRequestSerial;
+    let acceptedErrOrg = null;
+    if (!staleLoadError && errPayload.organization) {
+      const errVerdict = evaluateIncomingBrowserOrganizationContext(errPayload.organization, {
+        allowBootChange: true,
+        allowCatalogChange: true,
+        allowActivationChange: true,
+        allowDegradedRevisionLag: true,
+      });
+      if (!errVerdict.accept) {
+        staleLoadError = true;
+      } else {
+        acceptedErrOrg = errVerdict.next;
+      }
+    } else if (!staleLoadError && outgoingOrg && workspaceOrganizationContext
+      && workspaceContextOwnershipKey(workspaceOrganizationContext) !== capturedConfirmation.scope.scopeKey) {
+      staleLoadError = true;
+    }
+    if (staleLoadError) {
+      return "error";
+    }
+
+    if (savedAuto && errAutoDraft?.revisionId && outgoingOrg) {
+      workspaceDraftStore.snapshotAutomaticDraft(errAutoDraft.revisionId, {
+        originWorkspaceId: errAutoDraft.originWorkspaceId || outgoingOrg.workspaceId,
+        originActivationGeneration: errAutoDraft.originActivationGeneration ?? outgoingOrg.activationGeneration,
+        tabs: previousTabsSnapshot,
+        composerEntries: [...composerStore.draftEntries()],
+        draftSnapshot: draftConversations.exportSnapshot(),
+        excludedSettledTabIds: currentExcludedSettledTabIds(),
+        pinnedTabIds: currentPinnedTabIds(),
+        outgoingPromotions: errOutgoingPromotions,
+      });
+      reportDraftStorageError();
+      setSavedWorkspaces(Array.isArray(errPayload.workspaces) ? errPayload.workspaces : savedWorkspaces, { automaticDraft: errAutoDraft });
+    }
+    if (partialClosedIds.length) {
+      invalidatePendingCloseUndo();
+      if (acceptedErrOrg) {
+        adoptWorkspaceOrganizationContext(acceptedErrOrg, {
+          source: "workspace_load_partial_error",
+          tabsSnapshot: Array.isArray(errPayload.tabs) ? errPayload.tabs : tabs.filter((tab) => !partialClosedIds.includes(tab.id)),
+          previousTabs: previousTabsSnapshot,
+          closedIds: partialClosedIds,
+          preferredActiveTabId: errPayload.activeTabId || null,
+          savedAutomaticDraft: savedAuto,
+          automaticDraft: errAutoDraft,
+          outgoingPromotions: errOutgoingPromotions,
+        });
+      }
+      retireClosedWorkspaceTabContexts(partialClosedIds);
+      await refreshTabs().catch(() => {});
+      await hydrateLoadedWorkspaceActiveTab(errPayload.activeTabId || null).catch(() => {});
+    } else if (isWorkspaceContextConflictCode(code) || error?.statusCode === 409 || error?.statusCode === 503) {
+      if (acceptedErrOrg) {
+        adoptWorkspaceOrganizationContext(acceptedErrOrg, {
+          source: "workspace_load_error",
+          tabsSnapshot: tabs,
+          previousTabs: tabs,
+          automaticDraft: errAutoDraft,
+        });
+      }
+      await refreshTabs().catch(() => {});
+      await refreshSavedWorkspaces({ force: true }).catch(() => {});
+    }
+    const draftHint = savedAuto && errAutoDraft?.name
+      ? ` Your previous workspace was preserved in Automatic draft (“${errAutoDraft.name}”).`
+      : savedAuto
+        ? " Your previous workspace was preserved in Automatic draft."
+        : "";
+    const message = `Could not load workspace: ${error.message || String(error)}${draftHint}`;
+    settleUndoToast(message, { error: true, timeoutMs: 8000 });
     addEvent(message, "error");
     return "error";
   } finally {
+    if (activeWorkspaceSwitchState?.serial === loadSerial) activeWorkspaceSwitchState = null;
     for (const control of controls) control.disabled = false;
   }
 }
 
 async function deleteWebuiWorkspace(workspace) {
   if (!workspace?.id) return false;
+  if (isWorkspaceOrganizationDegraded()) {
+    const msg = "Workspace storage is read-only right now; deleting workspaces is disabled until storage recovers.";
+    settleUndoToast(msg, { error: true, timeoutMs: 6000 });
+    addEvent(msg, "warn");
+    return false;
+  }
+  const capturedScope = captureWorkspaceScopeGuard();
   const confirmed = await appConfirm({
     title: "Delete saved workspace?",
     summary: `Delete “${workspace.name}” from the saved workspace list?`,
-    affected: "The saved thread constellation will be permanently removed; open threads are unchanged.",
+    affected: "The saved workspace reference will be permanently removed; open threads and conversation files are unchanged.",
     confirmLabel: "Delete",
   });
   if (!confirmed) return false;
+  const confirmConflict = workspaceScopeGuardConflict(capturedScope);
+  if (confirmConflict === "degraded") {
+    const msg = "Workspace storage became read-only while you were confirming delete. Nothing was deleted.";
+    settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+    addEvent(msg, "error");
+    return false;
+  }
+  if (capturedScope.supported && workspaceOrganizationContext && (
+    workspaceOrganizationContext.boot !== capturedScope.organization.boot
+    || workspaceOrganizationContext.catalogId !== capturedScope.organization.catalogId
+  )) {
+    const msg = "The server catalog changed while you were confirming delete. Nothing was deleted. Review the list and try again.";
+    settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+    addEvent(msg, "error");
+    return false;
+  }
+  const deleteSerial = ++workspaceDeleteRequestSerial;
   try {
     const response = await api(`/api/workspaces/${encodeURIComponent(workspace.id)}`, { method: "DELETE", scoped: false });
-    setSavedWorkspaces(response.data?.workspaces);
+    const data = response.data || {};
+    const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
+    if (deleteSerial !== workspaceDeleteRequestSerial) return true;
+    if (data.organization) {
+      const verdict = evaluateIncomingBrowserOrganizationContext(data.organization, {
+        allowBootChange: false,
+        allowCatalogChange: false,
+        allowActivationChange: false,
+      });
+      if (!verdict.accept) {
+        if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+          handleSessionOrganizationContextDrift({
+            reason: "workspace_deleted_ahead",
+            expected: getWorkspaceOrganizationContext(),
+            actual: normalizeWorkspaceOrganizationContext(data.organization),
+          });
+        }
+        return true;
+      }
+      const outcome = adoptWorkspaceOrganizationContext(verdict.next, {
+        source: "workspace_delete",
+        tabsSnapshot: tabs,
+        previousTabs: tabs,
+        automaticDraft: hasAutoField ? data.automaticDraft : null,
+        allowBootChange: false,
+      });
+      if (!outcome?.accepted) return true;
+    } else if (capturedScope.supported && workspaceScopeGuardConflict(capturedScope) === "scope") {
+      return true;
+    }
+    setSavedWorkspaces(data.workspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
     const message = `Deleted saved workspace ${workspace.name}.`;
     settleUndoToast(message);
     addEvent(message, "success");
     return true;
   } catch (error) {
+    const code = extractApiErrorCode(error);
+    const errPayload = error?.data?.data || error?.data || {};
+    if (deleteSerial !== workspaceDeleteRequestSerial
+      || (capturedScope.supported && workspaceScopeGuardConflict(capturedScope) === "scope")) {
+      return false;
+    }
+    if (errPayload.organization && typeof adoptOrganizationContextUpdate === "function") {
+      adoptOrganizationContextUpdate(errPayload.organization, { source: "workspace_delete_error" });
+    }
+    if (isWorkspaceContextConflictCode(code) || error?.statusCode === 409 || error?.statusCode === 503) {
+      await refreshTabs().catch(() => {});
+      await refreshSavedWorkspaces({ force: true }).catch(() => {});
+    }
     const message = `Could not delete workspace: ${error.message || String(error)}`;
     settleUndoToast(message, { error: true, timeoutMs: 7000 });
     addEvent(message, "error");
@@ -7450,6 +9708,7 @@ function createTerminalCustomGroup(tabIds) {
   const group = { id, title, tabIds: unique };
   terminalCustomGroups.set(id, group);
   syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
+  if (typeof markWorkspaceGroupActivationHandled === "function") markWorkspaceGroupActivationHandled(workspaceOrganizationContext);
   persistTerminalCustomGroups();
   return terminalCustomGroups.get(id) || group;
 }
@@ -7463,6 +9722,7 @@ function addTabsToTerminalCustomGroup(groupId, tabIds) {
   removeTabsFromOtherTerminalCustomGroups(unique, groupId);
   group.tabIds = normalizeTerminalCustomGroupTabIds([...group.tabIds, ...unique]);
   syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
+  if (typeof markWorkspaceGroupActivationHandled === "function") markWorkspaceGroupActivationHandled(workspaceOrganizationContext);
   persistTerminalCustomGroups();
   return terminalCustomGroups.get(groupId) || null;
 }
@@ -8608,10 +10868,12 @@ function resizePromptInput() {
 }
 
 function updateComposerModeButtons() {
+  const owned = typeof isComposerInputOwned === "function" ? isComposerInputOwned() : true;
   const runActive = isRunActive();
   const abortAvailable = isAbortAvailable();
   const abortHoldSnapshot = isAbortLongPressActive();
   const nextSignature = [
+    owned ? "owned" : "unowned",
     activeTabGeneration,
     runActive ? "run" : "idle",
     abortAvailable ? "abort" : "no-abort",
@@ -8627,7 +10889,7 @@ function updateComposerModeButtons() {
   for (const button of [elements.steerButton, elements.followUpButton]) {
     if (button.parentElement !== target) target.insertBefore(button, before);
     button.hidden = !runActive || focusedShell?.active === true;
-    button.disabled = !runActive;
+    button.disabled = !owned || !runActive;
   }
   const abortHoldActive = isAbortLongPressActive();
   if (!abortAvailable && !abortHoldActive) resetAbortLongPressAffordance();
@@ -8779,11 +11041,16 @@ function setMobileFooterExpanded(expanded, { restoreFocus = false } = {}) {
 
 function setMobileTabsExpanded(expanded, { restoreFocus = false } = {}) {
   if (isMobileShellV2Active()) return;
-  const shouldExpand = expanded && isMobileView();
+  const wasExpanded = mobileTabsExpanded || document.body.classList.contains("mobile-tabs-expanded");
+  const shouldExpand = Boolean(expanded && isMobileView());
   if (shouldExpand) {
+    saveActiveTypedStandaloneDraftIfNeeded();
     mobileTabsFocusReturn = elements.terminalTabsToggleButton;
     setComposerActionsOpen(false);
     setMobileFooterExpanded(false);
+    if (!mobileTabsExpanded && !activeTabId && draftConversations.activeId && elements.promptInput?.value?.trim()) {
+      scheduleTabsRender();
+    }
   }
   mobileTabsExpanded = shouldExpand;
   document.body.classList.toggle("mobile-tabs-expanded", mobileTabsExpanded);
@@ -8801,6 +11068,7 @@ function setMobileTabsExpanded(expanded, { restoreFocus = false } = {}) {
     else elements.terminalTabsDrawerContent.removeAttribute("aria-hidden");
   }
   if (!mobileTabsExpanded) {
+    if (wasExpanded) sidebarMenu?.close();
     const focusReturn = restoreFocus ? mobileTabsFocusReturn : null;
     mobileTabsFocusReturn = null;
     if (focusReturn?.isConnected) requestAnimationFrame(() => focusReturn.focus({ preventScroll: true }));
@@ -9141,7 +11409,7 @@ function setSidePanelCollapsed(collapsed, { persist = true, focusPanel = false, 
   syncMobileSidePanelState(presentation === "overlay" ? collapsed : true);
   updateSidePanelResizeHandle(currentSidePanelWidth(targetSide), targetSide);
   reconcileControlDeckHosts();
-  requestAnimationFrame(syncResizablePanelWidthsForViewport);
+  scheduleResizablePanelWidthsForViewport();
   syncUsageVisibility();
   if (collapsed) closeSidePanelContextMenu({ returnFocus: false });
   if (focusPanel && !collapsed) (targetSide === "left" ? elements.toggleSidePanelLeftButton : elements.toggleSidePanelButton)?.focus?.({ preventScroll: true });
@@ -9390,9 +11658,83 @@ function serverStartSlashCommandText() {
   return `/webui-start${currentPortArg()}`;
 }
 
+function sanitizeInitialStartupFailureMessage(error) {
+  const raw = String(error?.message || error || "").replace(/\s+/g, " ").trim();
+  const statusCode = Number(error?.statusCode);
+  const hasSensitive = /(?:https?:\/\/|file:\/\/|[A-Za-z]:[\\/]|(?:^|\s)[/~.]?[^\s]*[\\/][^\s]*|token|password|credential|authorization|cookie)/i.test(raw);
+  if (!raw || hasSensitive) {
+    return Number.isInteger(statusCode) && statusCode >= 400
+      ? `HTTP ${statusCode}`
+      : "the thread catalog could not be loaded";
+  }
+  return raw.slice(0, 160);
+}
+
 function renderServerOfflinePanel() {
-  if (elements.serverOfflineCommand) elements.serverOfflineCommand.textContent = serverStartCommandText();
-  if (elements.serverOfflineSlashCommand) elements.serverOfflineSlashCommand.textContent = serverStartSlashCommandText();
+  const startupReady = Boolean(startupViewReady && initialTabsLoadSucceeded);
+  const startupFailureMode = !backendOffline && !startupReady && Boolean(initialStartupFailure);
+  if (elements.serverOfflineKicker) {
+    elements.serverOfflineKicker.textContent = startupFailureMode ? "Startup failed" : "Backend unavailable";
+  }
+  if (elements.serverOfflineTitle) {
+    elements.serverOfflineTitle.textContent = startupFailureMode ? "Could not load threads" : "Pi Web UI server is offline";
+  }
+  if (elements.serverOfflineMessage) {
+    elements.serverOfflineMessage.textContent = startupFailureMode
+      ? `Pi Web UI could not load your workspace threads (${initialStartupFailure.message}). Input stays paused until threads finish loading.`
+      : "Run this on the machine that hosts Pi Web UI, then retry the connection.";
+  }
+  if (elements.serverOfflineCommand) {
+    elements.serverOfflineCommand.hidden = startupFailureMode;
+    elements.serverOfflineCommand.textContent = serverStartCommandText();
+  }
+  if (elements.copyServerCommandButton) {
+    elements.copyServerCommandButton.hidden = startupFailureMode;
+  }
+  if (elements.serverOfflineNote) {
+    elements.serverOfflineNote.hidden = startupFailureMode;
+  }
+  if (elements.serverOfflineSlashCommand) {
+    elements.serverOfflineSlashCommand.textContent = serverStartSlashCommandText();
+  }
+  const retryButton = elements.retryServerConnectionButton;
+  if (retryButton) {
+    if (retryButton.classList) retryButton.classList.toggle("primary", startupFailureMode);
+    if (!retryButton.disabled) {
+      retryButton.textContent = startupFailureMode ? "Retry loading" : "Retry connection";
+    }
+  }
+}
+
+function syncServerOfflinePanelVisibility() {
+  const startupReady = Boolean(startupViewReady && initialTabsLoadSucceeded);
+  const showPanel = !serverRestartInProgress && (backendOffline || (!startupReady && Boolean(initialStartupFailure)));
+  if (typeof document !== "undefined" && document.body?.classList) {
+    document.body.classList.toggle("server-offline", showPanel);
+  }
+  if (elements.serverOfflinePanel) {
+    elements.serverOfflinePanel.hidden = !showPanel;
+    if (elements.serverOfflinePanel.dataset) {
+      elements.serverOfflinePanel.dataset.mode = backendOffline
+        ? "offline"
+        : (!startupReady && initialStartupFailure ? "startup-failure" : "");
+    }
+  }
+  renderServerOfflinePanel();
+}
+
+function setInitialStartupFailure(error) {
+  if (!error || (startupViewReady && initialTabsLoadSucceeded)) {
+    if (!initialStartupFailure) return;
+    initialStartupFailure = null;
+    if (elements.retryServerConnectionButton) elements.retryServerConnectionButton.disabled = false;
+  } else {
+    initialStartupFailure = {
+      message: sanitizeInitialStartupFailureMessage(error),
+      statusCode: Number.isInteger(Number(error?.statusCode)) ? Number(error.statusCode) : null,
+    };
+  }
+  syncServerOfflinePanelVisibility();
 }
 
 function setServerRestartOverlay(active, message = "Waiting for the server to come back…", { phase = "restarting" } = {}) {
@@ -9407,19 +11749,19 @@ function setServerRestartOverlay(active, message = "Waiting for the server to co
   if (elements.serverRestartTitle) elements.serverRestartTitle.textContent = updating ? "Applying exact update" : "Restarting Pi Web UI server";
   if (elements.serverRestartMessage) elements.serverRestartMessage.textContent = message;
   if (serverRestartInProgress) hideUpdateNotification();
-  if (serverRestartInProgress && elements.serverOfflinePanel) elements.serverOfflinePanel.hidden = true;
+  syncServerOfflinePanelVisibility();
 }
 
 function setBackendOffline(offline, error) {
   const reconnected = backendOffline && !offline;
   backendOffline = !!offline;
+  if (!backendOffline && typeof recordBrowserOnlineObservation === "function") {
+    recordBrowserOnlineObservation();
+  }
   mobileConnectionState = backendOffline ? "offline" : mobileConnectionState === "reconnecting" ? "reconnecting" : "online";
   mobileConnectionLabel = backendOffline ? "Paused/offline" : mobileConnectionState === "reconnecting" ? "Reconnecting" : "Online";
   recordMobileDiagnostic(backendOffline ? "backend offline" : "backend online", error?.message || "");
-  const showOfflinePanel = backendOffline && !serverRestartInProgress;
-  document.body.classList.toggle("server-offline", showOfflinePanel);
-  if (elements.serverOfflinePanel) elements.serverOfflinePanel.hidden = !showOfflinePanel;
-  renderServerOfflinePanel();
+  syncServerOfflinePanelVisibility();
   if (backendOffline) {
     hideUpdateNotification();
     if (!serverRestartInProgress && !backendOfflineNoticeShown) {
@@ -9850,21 +12192,36 @@ async function copyServerStartCommand() {
 }
 
 async function retryServerConnection() {
+  const retrySerial = ++retryServerConnectionSerial;
+  const probeToken = captureBrowserContextRequestToken();
   const button = elements.retryServerConnectionButton;
   if (button) {
     button.disabled = true;
     button.textContent = "Retrying…";
   }
+  let healthReady = false;
   try {
-    await api("/api/health", { scoped: false });
+    const health = await api("/api/health", { scoped: false });
+    if (health?.bootIdentity) {
+      const verdict = evaluateIncomingBrowserBoot(health.bootIdentity, { requestToken: probeToken });
+      if (!verdict.accept) return;
+      noteServerBootIdentity(verdict.boot, { reconcile: false, requestToken: probeToken });
+    } else if (isStaleBrowserHealthFailure(probeToken)) {
+      return;
+    }
+    recordBrowserOnlineObservation();
+    if (backendOffline) setBackendOffline(false);
+    healthReady = true;
   } catch (error) {
+    if (isStaleBrowserHealthFailure(probeToken)) return;
     setBackendOffline(true, error);
     addEvent("Pi Web UI server is still offline", "warn");
     return;
   } finally {
-    if (button) {
+    if (!healthReady && button && retrySerial === retryServerConnectionSerial) {
       button.disabled = false;
-      button.textContent = "Retry connection";
+      if (typeof renderServerOfflinePanel === "function") renderServerOfflinePanel();
+      else button.textContent = "Retry connection";
     }
   }
 
@@ -9872,6 +12229,12 @@ async function retryServerConnection() {
     await initializeTabs();
   } catch (error) {
     addEvent(error.message || String(error), "error");
+  } finally {
+    if (button && retrySerial === retryServerConnectionSerial) {
+      button.disabled = false;
+      if (typeof renderServerOfflinePanel === "function") renderServerOfflinePanel();
+      else button.textContent = "Retry connection";
+    }
   }
 }
 
@@ -9910,7 +12273,13 @@ async function api(path, { method = "GET", body, tabId = activeTabId, cwd, scope
   const url = scoped ? scopedApiPath(path, tabId, cwd) : path;
   const normalizedMethod = String(method || "GET").toUpperCase();
   if (normalizedMethod === "GET" && !signal && timeoutMs === undefined) {
-    const requestKey = `${scoped ? `${activeTabGeneration}:${url}` : url}${scopedModelsGetKey(path, scoped ? tabId : null)}`;
+    const isHealthGet = url === "/api/health" || url.startsWith("/api/health?");
+    // Scope /api/health coalescing by accepted boot and online/context observation
+    // generations so a probe started after a newer boot never joins an older request.
+    const healthScopeSuffix = isHealthGet
+      ? `\u0000health:${typeof browserBootObservationSeq === "number" ? browserBootObservationSeq : 0}:${typeof serverBootIdentity === "string" ? serverBootIdentity : ""}:${typeof browserOnlineObservationSeq === "number" ? browserOnlineObservationSeq : 0}:${typeof browserContextObservationSeq === "number" ? browserContextObservationSeq : 0}`
+      : "";
+    const requestKey = `${scoped ? `${activeTabGeneration}:${url}` : url}${scopedModelsGetKey(path, scoped ? tabId : null)}${healthScopeSuffix}`;
     const pending = inFlightGetRequests.get(requestKey);
     if (pending) return pending;
     const request = apiUncached(url, { method: normalizedMethod, body, signal, timeoutMs }).finally(() => {
@@ -9925,6 +12294,8 @@ async function api(path, { method = "GET", body, tabId = activeTabId, cwd, scope
 async function apiUncached(url, { method = "GET", body, signal, timeoutMs } = {}) {
   const effectiveTimeoutMs = resolveApiTimeoutMs({ method, timeoutMs });
   const bounded = createBoundedFetchSignal({ timeoutMs: effectiveTimeoutMs, signal });
+  const reqOnlineSeq = typeof browserOnlineObservationSeq === "number" ? browserOnlineObservationSeq : 0;
+  const isHealthProbe = url === "/api/health" || url.startsWith("/api/health?");
   let response;
   try {
     try {
@@ -9942,10 +12313,13 @@ async function apiUncached(url, { method = "GET", body, signal, timeoutMs } = {}
       if (bounded.didCallerAbort() || isApiTimeoutError(error) || isAbortError(error)) throw error;
       const offlineError = error instanceof Error ? error : new Error(String(error));
       offlineError.backendOffline = true;
-      setBackendOffline(true, offlineError);
+      const currentOnlineSeq = typeof browserOnlineObservationSeq === "number" ? browserOnlineObservationSeq : 0;
+      if (!isHealthProbe && reqOnlineSeq === currentOnlineSeq) {
+        setBackendOffline(true, offlineError);
+      }
       throw offlineError;
     }
-    setBackendOffline(false);
+    if (!isHealthProbe) setBackendOffline(false);
     const data = await readJsonBodyWithDeadline(response, {
       signal: bounded.signal,
       didTimeout: bounded.didTimeout,
@@ -10139,10 +12513,28 @@ async function refreshWebuiVersion() {
   const force = arguments[0]?.force === true;
   const now = performance.now();
   if (!force && webuiVersionLastFetchedAt > 0 && now - webuiVersionLastFetchedAt < 30_000) return;
-  if (webuiVersionRefreshInflight) return webuiVersionRefreshInflight;
-  webuiVersionRefreshInflight = (async () => {
+  const probeToken = captureBrowserContextRequestToken();
+  const currentBootSeq = probeToken.bootSeq;
+  const probeScopeKey = `${probeToken.bootSeq}:${probeToken.boot}:${probeToken.onlineSeq}:${probeToken.observationSeq}`;
+  if (
+    webuiVersionRefreshInflight
+    && webuiVersionRefreshBootSeq === currentBootSeq
+    && (!webuiVersionRefreshInflight._probeScopeKey || webuiVersionRefreshInflight._probeScopeKey === probeScopeKey)
+  ) {
+    return webuiVersionRefreshInflight;
+  }
+  webuiVersionRefreshBootSeq = currentBootSeq;
+  const run = (async () => {
     const health = await api("/api/health", { scoped: false });
-    noteServerBootIdentity(health.bootIdentity);
+    if (health?.bootIdentity) {
+      const verdict = evaluateIncomingBrowserBoot(health.bootIdentity, { requestToken: probeToken });
+      if (!verdict.accept) return;
+      noteServerBootIdentity(verdict.boot, { requestToken: probeToken });
+    } else if (isStaleBrowserHealthFailure(probeToken)) {
+      return;
+    }
+    recordBrowserOnlineObservation();
+    if (backendOffline) setBackendOffline(false);
     setWebuiVersion(health.webuiVersion);
     agentBackend = health.agent || "pi";
     document.documentElement.dataset.agentBackend = agentBackend;
@@ -10153,10 +12545,12 @@ async function refreshWebuiVersion() {
     setWebuiDevServer(isWebuiDevMetadata(health));
     webuiVersionLastFetchedAt = performance.now();
   })();
+  run._probeScopeKey = probeScopeKey;
+  webuiVersionRefreshInflight = run;
   try {
-    await webuiVersionRefreshInflight;
+    await run;
   } finally {
-    webuiVersionRefreshInflight = null;
+    if (webuiVersionRefreshInflight === run) webuiVersionRefreshInflight = null;
   }
 }
 
@@ -10268,7 +12662,14 @@ async function refreshUpdateStatus({ force = false, notify = true } = {}) {
       if (!confirmedId || incoming?.transactionId === confirmedId) observedNativeJobs[target] = incoming;
     }
   }
-  if (latestUpdateStatus?.nativeJobs && !latestUpdateStatus.nativeJobDiscoveryError) nativeJobPollError = "";
+  // Keep a launch-verification error visible until authoritative status or
+  // transaction inspection confirms what happened to an uncertain apply.
+  const hasUnconfirmedLaunch = COMPONENT_UPDATE_TARGETS.some(
+    (target) => uncertainApplyJobs[target] && observedNativeJobs[target]?.phase === "launching",
+  );
+  if (!hasUnconfirmedLaunch) {
+    if (latestUpdateStatus?.nativeJobs && !latestUpdateStatus.nativeJobDiscoveryError) nativeJobPollError = "";
+  }
   if (latestUpdateStatus?.pi?.activeRuntimeVersion && latestUpdateStatus.pi.activeRuntimeVersion !== "unknown") setPiVersion(latestUpdateStatus.pi.activeRuntimeVersion);
   if (notify || (elements.updateNotification && !elements.updateNotification.hidden)) {
     renderUpdateNotification(latestUpdateStatus);
@@ -10552,10 +12953,12 @@ function syncComponentUpdatePolling() {
             } else if (uncertainApplyJobs[target] && observedNativeJobs[target]?.phase !== "planned" &&
                 observedNativeJobs[target]?.phase !== "launching") uncertainApplyJobs[target] = null;
           }
+          renderComponentUpdateIndicators();
           renderComponentUpdateDialogs();
           syncComponentUpdatePolling();
         } catch (error) {
           nativeJobPollError = error.message || String(error);
+          renderComponentUpdateIndicators();
           renderComponentUpdateDialogs();
           syncComponentUpdatePolling();
         }
@@ -10829,6 +13232,9 @@ function clearAttachments(tabId = activeTabId) {
 function addAttachmentFiles(fileList, source = "picker") {
   const files = Array.from(fileList || []).filter(Boolean);
   if (!files.length) return { added: 0, skipped: [] };
+  if (!isComposerInputOwned()) {
+    return { added: 0, skipped: ["Workspace threads are still loading."] };
+  }
   if (!activeTabId) {
     const message = "Start a conversation before adding attachments. You can paste text directly into the composer.";
     addEvent(message, "warn");
@@ -11021,6 +13427,10 @@ function clipboardFiles(dataTransfer) {
 }
 
 function handleAttachmentPaste(event) {
+  if (!isComposerInputOwned()) {
+    event.preventDefault();
+    return;
+  }
   const files = clipboardFiles(event.clipboardData);
   if (files.length) {
     event.preventDefault();
@@ -11040,6 +13450,10 @@ function isFileDrag(event) {
 function handleComposerDragOver(event) {
   if (event.target?.closest?.("#followUpQueueOverlay") || !isFileDrag(event)) return;
   event.preventDefault();
+  if (!isComposerInputOwned()) {
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "none";
+    return;
+  }
   elements.composer.classList.add("drag-over");
 }
 
@@ -11052,6 +13466,7 @@ function handleComposerDrop(event) {
   if (event.target?.closest?.("#followUpQueueOverlay") || !isFileDrag(event)) return;
   event.preventDefault();
   elements.composer.classList.remove("drag-over");
+  if (!isComposerInputOwned()) return;
   addAttachmentFiles(event.dataTransfer?.files, "drop");
 }
 
@@ -13590,7 +16005,14 @@ function reconcileReplacedSession(context) {
   feedbackSending.delete(context.tabId);
   renderFeedbackTray();
   activeTabGeneration = context.generation;
-  sessionShelfState.restore(context.tabId);
+  if (!isWorkspaceOrganizationSupported()) {
+    sessionShelfState.restore(context.tabId);
+  } else {
+    const replacedTab = tabs.find(tab => tab.id === context.tabId);
+    if (replacedTab?.organizationTarget?.kind === "transient") {
+      sessionOrganizationSync.noteSupersededTarget(replacedTab.organizationTarget);
+    }
+  }
   scheduleTabsRender();
   activityIntercom.prune(tabs.filter(tab => tab.id !== context.tabId).map(tab => tab.id));
   activityIntercom.activate(projectTargetFromContext(context));
@@ -14829,6 +17251,204 @@ let durableLayoutWarned = false;
 let durableLayoutReadEpoch = 0;
 let durableLayoutAppliedReadEpoch = 0;
 let durableLayoutWriteFenceReadEpoch = 0;
+let restoringDurableLayoutPendingJournal = false;
+let restoringDurableCustomGroupsActivationKey = "";
+let deferredGenericTerminalCustomGroups = null;
+let deferredAutoMigrateTerminalCustomGroups = false;
+const deferredPendingCustomGroupsJournals = new Map();
+let deferredCustomGroupsReservedGeneration = 0;
+
+function isWorkspaceLayoutCustomGroupsAuthoritative(org = workspaceOrganizationContext) {
+  if (!org || typeof workspaceActivationKey !== "function") return false;
+  const actKey = workspaceActivationKey(org);
+  if (!actKey) return false;
+  return Boolean(
+    (typeof lastInstalledWorkspaceLayoutGroupKey === "string" && lastInstalledWorkspaceLayoutGroupKey === actKey)
+    || (Number.isSafeInteger(org.activationGeneration) && org.activationGeneration > 1)
+    || (typeof org.loadedRevisionId === "string" && org.loadedRevisionId.trim())
+    || (org.workspaceId && org.initialWorkspaceId && org.workspaceId !== org.initialWorkspaceId),
+  );
+}
+
+function normalizeDurableCustomGroupsProvenance(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (raw.scope === "workspace") {
+    const activationKey = typeof raw.activationKey === "string" ? raw.activationKey : "";
+    return activationKey ? { scope: "workspace", activationKey } : null;
+  }
+  if (raw.scope === "legacy") {
+    return { scope: "legacy", activationKey: "" };
+  }
+  return null;
+}
+
+function durableCustomGroupsProvenanceKey(provenance) {
+  if (!provenance) return "unscoped";
+  if (provenance.scope === "workspace" && provenance.activationKey) return `workspace:${provenance.activationKey}`;
+  if (provenance.scope === "legacy") return "legacy";
+  return "unscoped";
+}
+
+function currentDurableCustomGroupsProvenance() {
+  const currentActivationKey = typeof workspaceActivationKey === "function" ? workspaceActivationKey() : "";
+  if (currentActivationKey) return { scope: "workspace", activationKey: currentActivationKey };
+  if (typeof tabsAuthoritativeApplyCount === "number" && tabsAuthoritativeApplyCount > 0 && !workspaceOrganizationContext) {
+    return { scope: "legacy", activationKey: "" };
+  }
+  return null;
+}
+
+function durableCustomGroupsProvenanceMatchesCurrent(provenance) {
+  const currentActivationKey = typeof workspaceActivationKey === "function" ? workspaceActivationKey() : "";
+  if (currentActivationKey) {
+    return Boolean(provenance?.scope === "workspace" && provenance.activationKey === currentActivationKey);
+  }
+  if (typeof tabsAuthoritativeApplyCount === "number" && tabsAuthoritativeApplyCount > 0 && !workspaceOrganizationContext) {
+    return !provenance || provenance.scope === "legacy";
+  }
+  return false;
+}
+
+function sanitizeDurableCustomGroupsPayload(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.version !== 1) return null;
+  const records = Array.isArray(raw.groups) ? raw.groups : [];
+  const groups = [];
+  const groupIds = new Set();
+  const claimedTabIds = new Set();
+  for (const record of records) {
+    const id = String(record?.id || "").trim();
+    if (!id || id.length > UI_LAYOUT_ID_MAX_LENGTH || UI_LAYOUT_CONTROL_CHARACTERS.test(id) || groupIds.has(id)) continue;
+    const title = normalizeTerminalCustomGroupTitle(record?.title).slice(0, UI_LAYOUT_TITLE_MAX_LENGTH).trim();
+    const tabIds = (durableLayoutIdList(normalizeTerminalCustomGroupTabIds(record?.tabIds)) || []).filter((tabId) => {
+      if (claimedTabIds.has(tabId)) return false;
+      claimedTabIds.add(tabId);
+      return true;
+    });
+    if (!title || tabIds.length < 2) continue;
+    groupIds.add(id);
+    groups.push({ id, title, tabIds });
+    if (groups.length >= UI_LAYOUT_GROUP_MAX_COUNT) break;
+  }
+  return { version: 1, groups };
+}
+
+function hasPendingDeferredCustomGroupsJournal() {
+  return deferredPendingCustomGroupsJournals.size > 0;
+}
+
+function shouldDeferOrSkipCustomGroupsAutoMigration() {
+  return Boolean(
+    hasPendingDeferredCustomGroupsJournal()
+    || isWorkspaceLayoutCustomGroupsAuthoritative()
+    || (typeof storedTerminalCustomGroupActivationKey === "function" && storedTerminalCustomGroupActivationKey())
+    || !(typeof tabsAuthoritativeApplyCount === "number" && tabsAuthoritativeApplyCount > 0),
+  );
+}
+
+function pruneForeignPendingCustomGroupsState({ pruneStorage = true } = {}) {
+  const dirtyTerminalTabs = durableLayoutDirtyFields.get("terminalTabs");
+  if (dirtyTerminalTabs?.subfields?.has("customGroups")) {
+    const provenance = dirtyTerminalTabs.subfieldProvenances?.get("customGroups") ?? null;
+    if (!durableCustomGroupsProvenanceMatchesCurrent(provenance)) {
+      removeDurableUiLayoutPendingMutation(dirtyTerminalTabs.subfieldMutationIds?.get("customGroups"));
+      dirtyTerminalTabs.subfields.delete("customGroups");
+      dirtyTerminalTabs.subfieldGenerations?.delete("customGroups");
+      dirtyTerminalTabs.subfieldMutationIds?.delete("customGroups");
+      dirtyTerminalTabs.subfieldProvenances?.delete("customGroups");
+      if (dirtyTerminalTabs.value && typeof dirtyTerminalTabs.value === "object") {
+        dirtyTerminalTabs.value = { ...dirtyTerminalTabs.value, customGroups: null };
+      }
+      if (!dirtyTerminalTabs.subfields.size) durableLayoutDirtyFields.delete("terminalTabs");
+    }
+  }
+  const contextEstablished = Boolean(
+    (typeof workspaceActivationKey === "function" && workspaceActivationKey())
+    || (typeof tabsAuthoritativeApplyCount === "number" && tabsAuthoritativeApplyCount > 0),
+  );
+  if (pruneStorage && contextEstablished) {
+    for (const record of durableUiLayoutPendingMutationRecords()) {
+      if (record.field !== "terminalTabs" || record.subfield !== "customGroups") continue;
+      if (!durableCustomGroupsProvenanceMatchesCurrent(record.provenance)) {
+        removeDurableUiLayoutPendingMutation(record.key);
+      }
+    }
+  }
+}
+
+function reconcileDeferredPendingCustomGroupsJournal() {
+  const contextEstablished = Boolean(
+    (typeof workspaceActivationKey === "function" && workspaceActivationKey())
+    || (typeof tabsAuthoritativeApplyCount === "number" && tabsAuthoritativeApplyCount > 0),
+  );
+  if (!contextEstablished) return false;
+  let replayed = false;
+  if (deferredPendingCustomGroupsJournals.size > 0) {
+    const records = [...deferredPendingCustomGroupsJournals.values()];
+    deferredPendingCustomGroupsJournals.clear();
+    let matched = null;
+    for (const record of records) {
+      if (!durableCustomGroupsProvenanceMatchesCurrent(record.provenance)) continue;
+      if (!matched || record.updatedAt > matched.updatedAt || (record.updatedAt === matched.updatedAt && record.key > matched.key)) {
+        matched = record;
+      }
+    }
+    for (const record of records) {
+      if (!matched || record.key !== matched.key) {
+        removeDurableUiLayoutPendingMutation(record.key);
+      }
+    }
+    const existingDirty = durableLayoutDirtyFields.get("terminalTabs");
+    const alreadyDirtyCustomGroups = existingDirty?.subfields?.has("customGroups") === true;
+    if (matched && !alreadyDirtyCustomGroups) {
+      deferredGenericTerminalCustomGroups = null;
+      deferredAutoMigrateTerminalCustomGroups = false;
+      const replayActivationKey = matched.provenance?.scope === "workspace" ? matched.provenance.activationKey : "";
+      restoringDurableLayoutPendingJournal = true;
+      restoringDurableCustomGroupsActivationKey = replayActivationKey;
+      try {
+        applyDurableUiLayoutField("terminalTabs", { customGroups: matched.value });
+      } finally {
+        restoringDurableLayoutPendingJournal = false;
+        restoringDurableCustomGroupsActivationKey = "";
+      }
+      if (typeof lastInstalledWorkspaceLayoutGroupKey !== "undefined") {
+        lastInstalledWorkspaceLayoutGroupKey = "";
+      }
+      const currentGen = durableUiLayoutGeneration("terminalTabs");
+      const generation = deferredCustomGroupsReservedGeneration && currentGen === deferredCustomGroupsReservedGeneration
+        ? deferredCustomGroupsReservedGeneration
+        : Math.max(1, currentGen || 1);
+      durableLayoutGenerations.set("terminalTabs", generation);
+      const subfields = new Set(existingDirty?.subfields || []);
+      const subfieldGenerations = new Map(existingDirty?.subfieldGenerations || []);
+      const subfieldMutationIds = new Map(existingDirty?.subfieldMutationIds || []);
+      const subfieldProvenances = new Map(existingDirty?.subfieldProvenances || []);
+      subfields.add("customGroups");
+      subfieldGenerations.set("customGroups", generation);
+      subfieldMutationIds.set("customGroups", matched.key);
+      subfieldProvenances.set("customGroups", matched.provenance || currentDurableCustomGroupsProvenance());
+      const restoredValue = existingDirty?.value && typeof existingDirty.value === "object"
+        ? { ...existingDirty.value, customGroups: matched.value }
+        : { ...collectDurableUiLayoutField("terminalTabs"), customGroups: matched.value };
+      durableLayoutDirtyFields.set("terminalTabs", {
+        generation,
+        value: restoredValue,
+        subfields,
+        subfieldGenerations,
+        subfieldMutationIds,
+        subfieldProvenances,
+        mutationId: null,
+      });
+      replayed = true;
+      scheduleDurableUiLayoutSave();
+    } else if (matched && alreadyDirtyCustomGroups) {
+      removeDurableUiLayoutPendingMutation(matched.key);
+    }
+    deferredCustomGroupsReservedGeneration = 0;
+  }
+  pruneForeignPendingCustomGroupsState();
+  return replayed;
+}
 
 function readDurableLayoutCache(key) {
   try {
@@ -14886,64 +17506,194 @@ function defaultControlDeckLayout() {
   };
 }
 
+function readStoredControlDeckLayoutRecord() {
+  try {
+    const raw = readDurableLayoutCache(CONTROL_DECK_LAYOUT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeControlDeckLayoutRecord(record) {
+  if (!record || typeof record !== "object" || Array.isArray(record)) return {};
+  const cleaned = {};
+  if (typeof record.placement === "string" && ["right", "left", "both"].includes(record.placement)) {
+    cleaned.placement = record.placement;
+  }
+  if (Array.isArray(record.sectionLayout?.order)) {
+    const order = record.sectionLayout.order;
+    const leftSectionIds = Array.isArray(record.sectionLayout.leftSectionIds)
+      ? record.sectionLayout.leftSectionIds.filter((id) => order.includes(id))
+      : [];
+    cleaned.sectionLayout = { order, leftSectionIds };
+  }
+  if (record.collapsedPanels && typeof record.collapsedPanels === "object" && !Array.isArray(record.collapsedPanels)) {
+    const collapsedPanels = {};
+    if (typeof record.collapsedPanels.left === "boolean") collapsedPanels.left = record.collapsedPanels.left;
+    if (typeof record.collapsedPanels.right === "boolean") collapsedPanels.right = record.collapsedPanels.right;
+    if (Object.keys(collapsedPanels).length) cleaned.collapsedPanels = collapsedPanels;
+  }
+  if (record.panelWidths && typeof record.panelWidths === "object" && !Array.isArray(record.panelWidths)) {
+    const panelWidths = {};
+    if (Number.isFinite(record.panelWidths.left) && record.panelWidths.left >= SIDE_PANEL_WIDTH_MIN_PX && record.panelWidths.left <= SIDE_PANEL_WIDTH_MAX_PX) {
+      panelWidths.left = record.panelWidths.left;
+    }
+    if (Number.isFinite(record.panelWidths.right) && record.panelWidths.right >= SIDE_PANEL_WIDTH_MIN_PX && record.panelWidths.right <= SIDE_PANEL_WIDTH_MAX_PX) {
+      panelWidths.right = record.panelWidths.right;
+    }
+    if (Object.keys(panelWidths).length) cleaned.panelWidths = panelWidths;
+  }
+  return cleaned;
+}
+
 function readStoredControlDeckLayout() {
   const fallback = defaultControlDeckLayout();
-  try {
-    const raw = localStorage.getItem(CONTROL_DECK_LAYOUT_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        ...fallback,
-        ...parsed,
-        placement: normalizeControlDeckPlacement(parsed?.placement),
-        sectionLayout: parsed?.sectionLayout || fallback.sectionLayout,
-        collapsedPanels: { ...fallback.collapsedPanels, ...(parsed?.collapsedPanels || {}) },
-        panelWidths: { ...fallback.panelWidths, ...(parsed?.panelWidths || {}) },
-      };
-    }
-  } catch { /* fall through to legacy cache */ }
-  const order = durableLayoutStoredIdList(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY);
-  const collapsed = readStoredSidePanelCollapsed();
-  const width = readStoredSidePanelWidth();
-  const migrated = { ...fallback, sectionLayout: { order, leftSectionIds: [] } };
-  if (typeof collapsed === "boolean") migrated.collapsedPanels.right = collapsed;
-  if (width) migrated.panelWidths.right = width;
-  return migrated;
+  const parsed = sanitizeControlDeckLayoutRecord(readStoredControlDeckLayoutRecord());
+  const legacyOrder = durableLayoutStoredIdList(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY);
+  const legacyCollapsed = readStoredSidePanelCollapsed();
+  const legacyWidth = readStoredSidePanelWidth();
+  return {
+    ...fallback,
+    placement: normalizeControlDeckPlacement(parsed.placement),
+    sectionLayout: Object.hasOwn(parsed, "sectionLayout")
+      ? parsed.sectionLayout
+      : { order: legacyOrder, leftSectionIds: [] },
+    collapsedPanels: {
+      left: Object.hasOwn(parsed.collapsedPanels || {}, "left")
+        ? parsed.collapsedPanels.left
+        : fallback.collapsedPanels.left,
+      right: Object.hasOwn(parsed.collapsedPanels || {}, "right")
+        ? parsed.collapsedPanels.right
+        : typeof legacyCollapsed === "boolean"
+          ? legacyCollapsed
+          : fallback.collapsedPanels.right,
+    },
+    panelWidths: {
+      left: Object.hasOwn(parsed.panelWidths || {}, "left")
+        ? parsed.panelWidths.left
+        : fallback.panelWidths.left,
+      right: Object.hasOwn(parsed.panelWidths || {}, "right")
+        ? parsed.panelWidths.right
+        : legacyWidth ?? fallback.panelWidths.right,
+    },
+  };
 }
 
 let controlDeckLayout = readStoredControlDeckLayout();
 
 function normalizedControlDeckLayout(next = {}) {
+  const fallback = defaultControlDeckLayout();
   return {
-    ...defaultControlDeckLayout(),
+    ...fallback,
     ...next,
     placement: normalizeControlDeckPlacement(next?.placement),
-    sectionLayout: next?.sectionLayout || { order: null, leftSectionIds: [] },
-    collapsedPanels: { left: false, right: false, ...(next?.collapsedPanels || {}) },
-    panelWidths: { left: SIDE_PANEL_WIDTH_DEFAULT_PX, right: SIDE_PANEL_WIDTH_DEFAULT_PX, ...(next?.panelWidths || {}) },
+    sectionLayout: next?.sectionLayout && typeof next.sectionLayout === "object"
+      ? {
+        order: Array.isArray(next.sectionLayout.order) ? next.sectionLayout.order : null,
+        leftSectionIds: Array.isArray(next.sectionLayout.leftSectionIds) ? next.sectionLayout.leftSectionIds : [],
+      }
+      : fallback.sectionLayout,
+    collapsedPanels: {
+      left: typeof next?.collapsedPanels?.left === "boolean" ? next.collapsedPanels.left : fallback.collapsedPanels.left,
+      right: typeof next?.collapsedPanels?.right === "boolean" ? next.collapsedPanels.right : fallback.collapsedPanels.right,
+    },
+    panelWidths: {
+      left: Number.isFinite(next?.panelWidths?.left) ? next.panelWidths.left : fallback.panelWidths.left,
+      right: Number.isFinite(next?.panelWidths?.right) ? next.panelWidths.right : fallback.panelWidths.right,
+    },
   };
 }
 
 function cacheControlDeckLayout(next = controlDeckLayout, subfield = null) {
   const incoming = normalizedControlDeckLayout(next);
   const current = readStoredControlDeckLayout();
-  const cached = subfield ? normalizedControlDeckLayout({ ...current, [subfield]: incoming[subfield] }) : incoming;
-  writeDurableLayoutCache(CONTROL_DECK_LAYOUT_STORAGE_KEY, JSON.stringify(cached));
-  controlDeckLayout = subfield ? normalizedControlDeckLayout({ ...incoming, [subfield]: cached[subfield] }) : cached;
+  const storedRecord = sanitizeControlDeckLayoutRecord(readStoredControlDeckLayoutRecord());
+  const rawPatch = subfield
+    ? sanitizeControlDeckLayoutRecord({ [subfield]: next?.[subfield] })
+    : sanitizeControlDeckLayoutRecord(next);
+  const cachedRecord = subfield
+    ? {
+      ...storedRecord,
+      ...(Object.hasOwn(rawPatch, subfield)
+        ? {
+          [subfield]: subfield === "collapsedPanels" || subfield === "panelWidths"
+            ? { ...(storedRecord[subfield] || {}), ...rawPatch[subfield] }
+            : rawPatch[subfield],
+        }
+        : {}),
+    }
+    : rawPatch;
+  if (Object.keys(cachedRecord).length) {
+    const serialized = JSON.stringify(cachedRecord);
+    if (readDurableLayoutCache(CONTROL_DECK_LAYOUT_STORAGE_KEY) !== serialized) {
+      writeDurableLayoutCache(CONTROL_DECK_LAYOUT_STORAGE_KEY, serialized);
+    }
+  }
+  const merged = subfield ? { ...current, ...controlDeckLayout, [subfield]: incoming[subfield] } : incoming;
+  if (subfield && (subfield === "collapsedPanels" || subfield === "panelWidths") && Object.hasOwn(rawPatch, subfield)) {
+    merged[subfield] = { ...current[subfield], ...controlDeckLayout[subfield], ...rawPatch[subfield] };
+  }
+  controlDeckLayout = normalizedControlDeckLayout(merged);
   return controlDeckLayout;
 }
 
-function collectDurableSidePanelLayout() {
+function collectDurableSidePanelLayout(includeSubfields = null) {
+  const forced = includeSubfields instanceof Set
+    ? includeSubfields
+    : Array.isArray(includeSubfields)
+      ? new Set(includeSubfields)
+      : typeof includeSubfields === "string"
+        ? new Set([includeSubfields])
+        : null;
+  const stored = sanitizeControlDeckLayoutRecord(readStoredControlDeckLayoutRecord());
+  const legacyOrder = durableLayoutStoredIdList(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY);
+  const legacyCollapsed = readStoredSidePanelCollapsed();
+  const legacyWidth = readStoredSidePanelWidth();
+  const hasPlacement = forced?.has("placement") || Object.hasOwn(stored, "placement");
+  const hasSectionLayout = forced?.has("sectionLayout") || Object.hasOwn(stored, "sectionLayout") || legacyOrder !== null;
+  const hasCollapsedPanels = forced?.has("collapsedPanels")
+    || Object.hasOwn(stored, "collapsedPanels")
+    || typeof legacyCollapsed === "boolean";
+  const hasPanelWidths = forced?.has("panelWidths")
+    || Object.hasOwn(stored, "panelWidths")
+    || legacyWidth !== null;
   const records = typeof controlDeckSectionRecords === "function" ? controlDeckSectionRecords() : [];
   const order = controlDeckLayout.sectionLayout?.order || records.map(({ id }) => id);
   const left = controlDeckLayout.sectionLayout?.leftSectionIds || [];
+  let collapsedPanels = null;
+  if (hasCollapsedPanels) {
+    if (forced?.has("collapsedPanels") && (Object.hasOwn(stored, "collapsedPanels") || typeof legacyCollapsed !== "boolean" || controlDeckLayout.collapsedPanels.left !== false)) {
+      collapsedPanels = controlDeckLayout.collapsedPanels;
+    } else {
+      collapsedPanels = { ...(stored.collapsedPanels || {}) };
+      if (!Object.hasOwn(collapsedPanels, "right") && typeof legacyCollapsed === "boolean") {
+        collapsedPanels.right = legacyCollapsed;
+      }
+      if (!Object.keys(collapsedPanels).length) collapsedPanels = controlDeckLayout.collapsedPanels;
+    }
+  }
+  let panelWidths = null;
+  if (hasPanelWidths) {
+    if (forced?.has("panelWidths") && (Object.hasOwn(stored, "panelWidths") || legacyWidth === null || controlDeckLayout.panelWidths.left !== SIDE_PANEL_WIDTH_DEFAULT_PX)) {
+      panelWidths = controlDeckLayout.panelWidths;
+    } else {
+      panelWidths = { ...(stored.panelWidths || {}) };
+      if (!Object.hasOwn(panelWidths, "right") && legacyWidth !== null) {
+        panelWidths.right = legacyWidth;
+      }
+      if (!Object.keys(panelWidths).length) panelWidths = controlDeckLayout.panelWidths;
+    }
+  }
   return {
-    placement: normalizeControlDeckPlacement(controlDeckLayout.placement),
-    sectionLayout: { order, leftSectionIds: left.filter((id) => order.includes(id)) },
+    placement: hasPlacement ? normalizeControlDeckPlacement(controlDeckLayout.placement) : null,
+    sectionLayout: hasSectionLayout ? { order, leftSectionIds: left.filter((id) => order.includes(id)) } : null,
     collapsedSectionIds: durableLayoutStoredIdList(SIDE_PANEL_SECTION_STORAGE_KEY),
     hiddenSectionIds: durableLayoutStoredIdList(SIDE_PANEL_SECTION_VISIBILITY_STORAGE_KEY),
-    collapsedPanels: controlDeckLayout.collapsedPanels,
-    panelWidths: controlDeckLayout.panelWidths,
+    collapsedPanels,
+    panelWidths,
   };
 }
 
@@ -14980,25 +17730,35 @@ function collectDurableTerminalTabsLayout() {
     } catch {
       parsed = null;
     }
-    const records = Array.isArray(parsed?.groups) ? parsed.groups : Array.isArray(parsed) ? parsed : [];
-    const groups = [];
-    const groupIds = new Set();
-    const claimedTabIds = new Set();
-    for (const record of records) {
-      const id = String(record?.id || "").trim();
-      if (!id || id.length > UI_LAYOUT_ID_MAX_LENGTH || UI_LAYOUT_CONTROL_CHARACTERS.test(id) || groupIds.has(id)) continue;
-      const title = normalizeTerminalCustomGroupTitle(record?.title).slice(0, UI_LAYOUT_TITLE_MAX_LENGTH).trim();
-      const tabIds = (durableLayoutIdList(normalizeTerminalCustomGroupTabIds(record?.tabIds)) || []).filter((tabId) => {
-        if (claimedTabIds.has(tabId)) return false;
-        claimedTabIds.add(tabId);
-        return true;
-      });
-      if (!title || tabIds.length < 2) continue;
-      groupIds.add(id);
-      groups.push({ id, title, tabIds });
-      if (groups.length >= UI_LAYOUT_GROUP_MAX_COUNT) break;
+    const currentActivationKey = typeof workspaceActivationKey === "function" ? workspaceActivationKey() : "";
+    const storedActivationKey = typeof parsed?.activationKey === "string" ? parsed.activationKey : "";
+    const unverifiedActivation = Boolean(storedActivationKey && storedActivationKey !== currentActivationKey);
+    const passiveWorkspaceLayout = Boolean(
+      currentActivationKey
+      && typeof lastInstalledWorkspaceLayoutGroupKey === "string"
+      && lastInstalledWorkspaceLayoutGroupKey === currentActivationKey,
+    );
+    if (!unverifiedActivation && !passiveWorkspaceLayout) {
+      const records = Array.isArray(parsed?.groups) ? parsed.groups : Array.isArray(parsed) ? parsed : [];
+      const groups = [];
+      const groupIds = new Set();
+      const claimedTabIds = new Set();
+      for (const record of records) {
+        const id = String(record?.id || "").trim();
+        if (!id || id.length > UI_LAYOUT_ID_MAX_LENGTH || UI_LAYOUT_CONTROL_CHARACTERS.test(id) || groupIds.has(id)) continue;
+        const title = normalizeTerminalCustomGroupTitle(record?.title).slice(0, UI_LAYOUT_TITLE_MAX_LENGTH).trim();
+        const tabIds = (durableLayoutIdList(normalizeTerminalCustomGroupTabIds(record?.tabIds)) || []).filter((tabId) => {
+          if (claimedTabIds.has(tabId)) return false;
+          claimedTabIds.add(tabId);
+          return true;
+        });
+        if (!title || tabIds.length < 2) continue;
+        groupIds.add(id);
+        groups.push({ id, title, tabIds });
+        if (groups.length >= UI_LAYOUT_GROUP_MAX_COUNT) break;
+      }
+      customGroups = { version: 1, groups };
     }
-    customGroups = { version: 1, groups };
   }
   return {
     layout: TERMINAL_TABS_LAYOUTS.has(rawLayout) ? rawLayout : null,
@@ -15376,10 +18136,10 @@ function collectDurableFileViewerWidth() {
   return rounded >= FILE_VIEWER_WIDTH_MIN_PX && rounded <= UI_LAYOUT_FILE_VIEWER_WIDTH_MAX_PX ? rounded : null;
 }
 
-function collectDurableUiLayoutField(field) {
+function collectDurableUiLayoutField(field, includeSubfields = null) {
   switch (field) {
     case "sidePanel":
-      return collectDurableSidePanelLayout();
+      return collectDurableSidePanelLayout(includeSubfields);
     case "composerActions":
       return collectDurableComposerActionsLayout();
     case "controlVisibility":
@@ -15415,13 +18175,19 @@ function durableUiLayoutSubfieldValuePresent(field, subfield, value) {
 }
 
 function durableUiLayoutMutationValue(field, subfield = null) {
-  const value = collectDurableUiLayoutField(field);
+  const value = collectDurableUiLayoutField(field, subfield);
   return subfield ? value?.[subfield] ?? null : value;
 }
 
 function durableUiLayoutEntryPatch(field, entry) {
   if (!entry?.subfields?.size) return entry?.value ?? null;
-  return Object.fromEntries([...entry.subfields].map((subfield) => [subfield, entry.value?.[subfield] ?? null]));
+  return Object.fromEntries([...entry.subfields].map((subfield) => {
+    const raw = entry.value?.[subfield] ?? null;
+    if (field === "terminalTabs" && subfield === "customGroups") {
+      return [subfield, sanitizeDurableCustomGroupsPayload(raw)];
+    }
+    return [subfield, raw];
+  }));
 }
 
 function durableUiLayoutPendingMutationRecords() {
@@ -15456,11 +18222,20 @@ function durableUiLayoutPendingMutationRecords() {
       }
       if (subfield && !allowedSubfields?.includes(subfield)) continue;
       if (allowedSubfields && value.field !== "composerActions" && !subfield) continue;
+      let provenance = null;
+      if (value.field === "terminalTabs" && subfield === "customGroups") {
+        if (mutationValue !== null) {
+          mutationValue = sanitizeDurableCustomGroupsPayload(mutationValue);
+          if (!mutationValue) continue;
+        }
+        provenance = normalizeDurableCustomGroupsProvenance(value.provenance);
+      }
       records.push({
         key,
         field: value.field,
         subfield,
         value: mutationValue,
+        provenance,
         updatedAt: Number(value.updatedAt) || 0,
       });
     }
@@ -15474,11 +18249,15 @@ function writeDurableUiLayoutPendingMutation(field, subfield, value) {
   try {
     durableLayoutPendingMutationSerial += 1;
     const key = `${UI_LAYOUT_PENDING_STORAGE_PREFIX}${UI_LAYOUT_PENDING_WRITER_ID}:${Date.now().toString(36)}:${durableLayoutPendingMutationSerial.toString(36)}`;
+    const isCustomGroups = field === "terminalTabs" && subfield === "customGroups";
+    const storedValue = isCustomGroups ? sanitizeDurableCustomGroupsPayload(value) : value;
+    const provenance = isCustomGroups ? currentDurableCustomGroupsProvenance() : null;
     localStorage.setItem(key, JSON.stringify({
       version: 4,
       field,
       subfield,
-      value,
+      value: storedValue,
+      ...(provenance ? { provenance } : {}),
       updatedAt: Date.now(),
     }));
     return key;
@@ -15522,7 +18301,16 @@ function clearAcknowledgedDurableUiLayoutPendingMutations(snapshot) {
 function restoreDurableUiLayoutPendingJournal() {
   const records = durableUiLayoutPendingMutationRecords();
   const candidates = new Map();
+  const customGroupBuckets = new Map();
   for (const record of records) {
+    if (record.field === "terminalTabs" && record.subfield === "customGroups") {
+      const bucket = durableCustomGroupsProvenanceKey(record.provenance);
+      const previous = customGroupBuckets.get(bucket);
+      if (!previous || record.updatedAt > previous.updatedAt || (record.updatedAt === previous.updatedAt && record.key > previous.key)) {
+        customGroupBuckets.set(bucket, record);
+      }
+      continue;
+    }
     const path = record.subfield ? `${record.field}.${record.subfield}` : record.field;
     const previous = candidates.get(path);
     if (!previous || record.updatedAt > previous.updatedAt || (record.updatedAt === previous.updatedAt && record.key > previous.key)) {
@@ -15530,10 +18318,21 @@ function restoreDurableUiLayoutPendingJournal() {
     }
   }
   // Mutation records are immutable. Once a newer record exists for the same
-  // path, older records are safely superseded and can never be rewritten.
+  // path (or same customGroups provenance bucket), older records are safely
+  // superseded and can never be rewritten.
   for (const record of records) {
+    if (record.field === "terminalTabs" && record.subfield === "customGroups") {
+      const bucket = durableCustomGroupsProvenanceKey(record.provenance);
+      if (customGroupBuckets.get(bucket)?.key !== record.key) removeDurableUiLayoutPendingMutation(record.key);
+      continue;
+    }
     const path = record.subfield ? `${record.field}.${record.subfield}` : record.field;
     if (candidates.get(path)?.key !== record.key) removeDurableUiLayoutPendingMutation(record.key);
+  }
+
+  deferredPendingCustomGroupsJournals.clear();
+  for (const [bucket, record] of customGroupBuckets) {
+    deferredPendingCustomGroupsJournals.set(bucket, record);
   }
 
   for (const field of UI_LAYOUT_FIELDS) {
@@ -15545,7 +18344,12 @@ function restoreDurableUiLayoutPendingJournal() {
     const patch = allowedSubfields && field !== "composerActions"
       ? Object.fromEntries(fieldCandidates.map((candidate) => [candidate.subfield, candidate.value]))
       : fieldCandidates[0].value;
-    applyDurableUiLayoutField(field, patch);
+    restoringDurableLayoutPendingJournal = true;
+    try {
+      applyDurableUiLayoutField(field, patch);
+    } finally {
+      restoringDurableLayoutPendingJournal = false;
+    }
     const generation = durableUiLayoutGeneration(field) + 1;
     const subfields = allowedSubfields && field !== "composerActions"
       ? new Set(fieldCandidates.map((candidate) => candidate.subfield))
@@ -15556,6 +18360,7 @@ function restoreDurableUiLayoutPendingJournal() {
     const subfieldMutationIds = subfields
       ? new Map(fieldCandidates.map((candidate) => [candidate.subfield, candidate.key]))
       : null;
+    const subfieldProvenances = subfields ? new Map() : null;
     durableLayoutGenerations.set(field, generation);
     const restoredValue = collectDurableUiLayoutField(field);
     if (subfields) {
@@ -15567,8 +18372,22 @@ function restoreDurableUiLayoutPendingJournal() {
       subfields,
       subfieldGenerations,
       subfieldMutationIds,
+      subfieldProvenances,
       mutationId: subfields ? null : fieldCandidates[0].key,
     });
+  }
+  if (deferredPendingCustomGroupsJournals.size > 0) {
+    const reservedGen = durableLayoutDirtyFields.has("terminalTabs")
+      ? durableUiLayoutGeneration("terminalTabs")
+      : durableUiLayoutGeneration("terminalTabs") + 1;
+    durableLayoutGenerations.set("terminalTabs", reservedGen);
+    deferredCustomGroupsReservedGeneration = reservedGen;
+    if ((typeof workspaceActivationKey === "function" && workspaceActivationKey())
+      || (typeof tabsAuthoritativeApplyCount === "number" && tabsAuthoritativeApplyCount > 0)) {
+      reconcileDeferredPendingCustomGroupsJournal();
+    }
+  } else {
+    deferredCustomGroupsReservedGeneration = 0;
   }
   if (durableLayoutDirtyFields.size) scheduleDurableUiLayoutSave();
 }
@@ -15576,13 +18395,21 @@ function restoreDurableUiLayoutPendingJournal() {
 function applyDurableSidePanelLayout(value) {
   if (!value) return;
   const adoptedSubfields = [];
-  if (value.placement) {
-    controlDeckLayout.placement = normalizeControlDeckPlacement(value.placement);
+  const adoptedPatch = {};
+  if (typeof value.placement === "string" && ["right", "left", "both"].includes(value.placement)) {
+    const placement = normalizeControlDeckPlacement(value.placement);
+    controlDeckLayout.placement = placement;
+    adoptedPatch.placement = placement;
     adoptedSubfields.push("placement");
   }
-  if (value.sectionLayout) {
-    controlDeckLayout.sectionLayout = value.sectionLayout;
-    if (Array.isArray(value.sectionLayout.order)) writeDurableLayoutCache(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY, JSON.stringify(value.sectionLayout.order));
+  if (Array.isArray(value.sectionLayout?.order)) {
+    const sectionLayout = {
+      order: value.sectionLayout.order,
+      leftSectionIds: Array.isArray(value.sectionLayout.leftSectionIds) ? value.sectionLayout.leftSectionIds : [],
+    };
+    controlDeckLayout.sectionLayout = sectionLayout;
+    writeDurableLayoutCache(SIDE_PANEL_SECTION_ORDER_STORAGE_KEY, JSON.stringify(sectionLayout.order));
+    adoptedPatch.sectionLayout = sectionLayout;
     adoptedSubfields.push("sectionLayout");
   }
   if (Array.isArray(value.hiddenSectionIds)) {
@@ -15594,17 +18421,33 @@ function applyDurableSidePanelLayout(value) {
     restoreSidePanelSectionState();
   }
   if (value.collapsedPanels && typeof value.collapsedPanels === "object") {
-    controlDeckLayout.collapsedPanels = { ...controlDeckLayout.collapsedPanels, ...value.collapsedPanels };
-    adoptedSubfields.push("collapsedPanels");
+    const nextCollapsed = {};
+    if (typeof value.collapsedPanels.left === "boolean") nextCollapsed.left = value.collapsedPanels.left;
+    if (typeof value.collapsedPanels.right === "boolean") nextCollapsed.right = value.collapsedPanels.right;
+    if (Object.keys(nextCollapsed).length) {
+      controlDeckLayout.collapsedPanels = { ...controlDeckLayout.collapsedPanels, ...nextCollapsed };
+      adoptedPatch.collapsedPanels = nextCollapsed;
+      adoptedSubfields.push("collapsedPanels");
+    }
   }
   if (value.panelWidths && typeof value.panelWidths === "object") {
-    controlDeckLayout.panelWidths = { ...controlDeckLayout.panelWidths, ...value.panelWidths };
-    adoptedSubfields.push("panelWidths");
+    const nextWidths = {};
+    if (Number.isFinite(value.panelWidths.left) && value.panelWidths.left >= SIDE_PANEL_WIDTH_MIN_PX && value.panelWidths.left <= SIDE_PANEL_WIDTH_MAX_PX) {
+      nextWidths.left = value.panelWidths.left;
+    }
+    if (Number.isFinite(value.panelWidths.right) && value.panelWidths.right >= SIDE_PANEL_WIDTH_MIN_PX && value.panelWidths.right <= SIDE_PANEL_WIDTH_MAX_PX) {
+      nextWidths.right = value.panelWidths.right;
+    }
+    if (Object.keys(nextWidths).length) {
+      controlDeckLayout.panelWidths = { ...controlDeckLayout.panelWidths, ...nextWidths };
+      adoptedPatch.panelWidths = nextWidths;
+      adoptedSubfields.push("panelWidths");
+    }
   }
-  for (const subfield of adoptedSubfields) cacheControlDeckLayout(controlDeckLayout, subfield);
+  for (const subfield of adoptedSubfields) cacheControlDeckLayout(adoptedPatch, subfield);
   restoreSidePanelSectionOrder();
   reconcileControlDeckHosts();
-  restoreSidePanelState();
+  if (!isControlDeckOverlayPresentation()) restoreSidePanelState();
 }
 
 function applyDurableComposerActionsLayout(value) {
@@ -15646,10 +18489,40 @@ function applyDurableTerminalTabsLayout(value) {
     restoreTerminalTabsSidebarWidthPreference();
   }
   if (value.customGroups && value.customGroups.version === 1) {
-    writeDurableLayoutCache(TERMINAL_CUSTOM_GROUPS_STORAGE_KEY, JSON.stringify(value.customGroups));
+    const normalizedGroups = Array.isArray(value.customGroups.groups) ? value.customGroups.groups : [];
+    const currentActivationKey = typeof workspaceActivationKey === "function" ? workspaceActivationKey() : "";
+    const existingActivationKey = typeof storedTerminalCustomGroupActivationKey === "function" ? storedTerminalCustomGroupActivationKey() : "";
+    if (!restoringDurableLayoutPendingJournal) {
+      if (isWorkspaceLayoutCustomGroupsAuthoritative()) {
+        return;
+      }
+      // Generic server layout carries no workspace activation provenance. If local
+      // storage already holds an activation-scoped entry or a pending customGroups
+      // journal awaits tabs provenance before GET /api/tabs identifies the active
+      // workspace, defer until tabs establish ownership.
+      if (!tabsAuthoritativeApplyCount && !workspaceOrganizationContext && (existingActivationKey || hasPendingDeferredCustomGroupsJournal())) {
+        deferredGenericTerminalCustomGroups = { version: 1, groups: normalizedGroups };
+        return;
+      }
+    }
+    const preservedActivationKey = restoringDurableLayoutPendingJournal
+      ? (restoringDurableCustomGroupsActivationKey && restoringDurableCustomGroupsActivationKey === currentActivationKey
+        ? restoringDurableCustomGroupsActivationKey
+        : "")
+      : (existingActivationKey && currentActivationKey && existingActivationKey === currentActivationKey
+        ? existingActivationKey
+        : "");
+    const payload = {
+      version: 1,
+      groups: normalizedGroups,
+      ...(preservedActivationKey ? { activationKey: preservedActivationKey } : {}),
+    };
+    writeDurableLayoutCache(TERMINAL_CUSTOM_GROUPS_STORAGE_KEY, JSON.stringify(payload));
     restoreTerminalCustomGroups();
-    syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
-    renderTabs();
+    if (startupViewReady) {
+      syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
+      renderTabs();
+    }
   }
 }
 
@@ -15708,21 +18581,36 @@ function markDurableUiLayoutDirty(field, subfield = null) {
   if (subfield && !allowedSubfields?.includes(subfield)) return;
   const generation = durableUiLayoutGeneration(field) + 1;
   const previous = durableLayoutDirtyFields.get(field);
-  const value = collectDurableUiLayoutField(field);
+  const activeSubfields = allowedSubfields && field !== "composerActions"
+    ? new Set([...(previous?.subfields || []), ...(subfield ? [subfield] : allowedSubfields)])
+    : null;
+  const value = collectDurableUiLayoutField(field, activeSubfields);
   let subfields = null;
   let subfieldGenerations = null;
   let subfieldMutationIds = null;
+  let subfieldProvenances = null;
   let mutationId = null;
   if (allowedSubfields && field !== "composerActions") {
     subfields = new Set(previous?.subfields || []);
     subfieldGenerations = new Map(previous?.subfieldGenerations || []);
     subfieldMutationIds = new Map(previous?.subfieldMutationIds || []);
+    subfieldProvenances = new Map(previous?.subfieldProvenances || []);
     const changedSubfields = subfield ? [subfield] : allowedSubfields;
     for (const key of changedSubfields) {
       const nextMutationId = writeDurableUiLayoutPendingMutation(field, key, value?.[key] ?? null);
       if (nextMutationId) {
         removeDurableUiLayoutPendingMutation(subfieldMutationIds.get(key));
         subfieldMutationIds.set(key, nextMutationId);
+      }
+      if (field === "terminalTabs" && key === "customGroups") {
+        const nextProvenance = currentDurableCustomGroupsProvenance();
+        subfieldProvenances.set(key, nextProvenance);
+        const bucket = durableCustomGroupsProvenanceKey(nextProvenance);
+        const supersededDeferred = deferredPendingCustomGroupsJournals.get(bucket);
+        if (supersededDeferred) {
+          removeDurableUiLayoutPendingMutation(supersededDeferred.key);
+          deferredPendingCustomGroupsJournals.delete(bucket);
+        }
       }
       subfields.add(key);
       subfieldGenerations.set(key, generation);
@@ -15739,6 +18627,7 @@ function markDurableUiLayoutDirty(field, subfield = null) {
     subfields,
     subfieldGenerations,
     subfieldMutationIds,
+    subfieldProvenances,
     mutationId,
   });
   durableLayoutConflictAttempts = 0;
@@ -15779,7 +18668,13 @@ function applyDurableUiLayoutSnapshot(data, { generations = null, readEpoch = 0 
           hasApplicable = true;
         }
         if (!isDirty && !remotePresent && durableUiLayoutValuePresent(local)) {
-          markDurableUiLayoutDirty(field, subfield);
+          if (field === "terminalTabs" && subfield === "customGroups" && shouldDeferOrSkipCustomGroupsAutoMigration()) {
+            if (!tabsAuthoritativeApplyCount && !hasPendingDeferredCustomGroupsJournal()) {
+              deferredAutoMigrateTerminalCustomGroups = true;
+            }
+          } else {
+            markDurableUiLayoutDirty(field, subfield);
+          }
         }
       }
       if (hasApplicable) applyDurableUiLayoutField(field, applicable);
@@ -15820,13 +18715,31 @@ async function flushDurableUiLayoutSave() {
   let retryImmediately = false;
   try {
     if (!durableLayoutRevision) await refreshDurableUiLayoutFromServer();
+    const contextEstablished = Boolean(
+      (typeof workspaceActivationKey === "function" && workspaceActivationKey())
+      || (typeof tabsAuthoritativeApplyCount === "number" && tabsAuthoritativeApplyCount > 0),
+    );
+    if (contextEstablished) pruneForeignPendingCustomGroupsState();
     if (!durableLayoutRevision || !durableLayoutDirtyFields.size) return;
-    snapshot = new Map([...durableLayoutDirtyFields].map(([field, entry]) => [field, {
-      ...entry,
-      subfields: entry.subfields ? new Set(entry.subfields) : null,
-      subfieldGenerations: entry.subfieldGenerations ? new Map(entry.subfieldGenerations) : null,
-      subfieldMutationIds: entry.subfieldMutationIds ? new Map(entry.subfieldMutationIds) : null,
-    }]));
+    snapshot = new Map();
+    for (const [field, entry] of durableLayoutDirtyFields) {
+      const nextSubfields = entry.subfields ? new Set(entry.subfields) : null;
+      const nextSubfieldGenerations = entry.subfieldGenerations ? new Map(entry.subfieldGenerations) : null;
+      const nextSubfieldMutationIds = entry.subfieldMutationIds ? new Map(entry.subfieldMutationIds) : null;
+      if (field === "terminalTabs" && !contextEstablished && nextSubfields?.has("customGroups")) {
+        nextSubfields.delete("customGroups");
+        nextSubfieldGenerations?.delete("customGroups");
+        nextSubfieldMutationIds?.delete("customGroups");
+        if (!nextSubfields.size) continue;
+      }
+      snapshot.set(field, {
+        ...entry,
+        subfields: nextSubfields,
+        subfieldGenerations: nextSubfieldGenerations,
+        subfieldMutationIds: nextSubfieldMutationIds,
+      });
+    }
+    if (!snapshot.size) return;
     const patch = { version: UI_LAYOUT_SCHEMA_VERSION };
     for (const [field, entry] of snapshot) patch[field] = durableUiLayoutEntryPatch(field, entry);
       const mixedWidth = patch.sidePanel?.panelWidths?.right;
@@ -15853,9 +18766,16 @@ async function flushDurableUiLayoutSave() {
           current.subfields.delete(subfield);
           current.subfieldGenerations.delete(subfield);
           current.subfieldMutationIds.delete(subfield);
+          current.subfieldProvenances?.delete(subfield);
         }
         if (!current.subfields.size) durableLayoutDirtyFields.delete(field);
-        else current.value = collectDurableUiLayoutField(field);
+        else {
+          const refreshed = collectDurableUiLayoutField(field, current.subfields);
+          if (field === "terminalTabs" && current.subfields.has("customGroups") && refreshed.customGroups === null && current.value?.customGroups !== undefined) {
+            refreshed.customGroups = current.value.customGroups;
+          }
+          current.value = refreshed;
+        }
       } else if (current.generation === entry.generation && current.mutationId === entry.mutationId) {
         durableLayoutDirtyFields.delete(field);
         if (field === "controlVisibility") {
@@ -15886,7 +18806,24 @@ async function flushDurableUiLayoutSave() {
   } finally {
     durableLayoutSaveInFlight = false;
   }
-  const hasNewerMutation = [...durableLayoutDirtyFields].some(([field, entry]) => snapshot.get(field)?.generation !== entry.generation);
+  const hasNewerMutation = [...durableLayoutDirtyFields].some(([field, entry]) => {
+    const contextEstablished = Boolean(
+      (typeof workspaceActivationKey === "function" && workspaceActivationKey())
+      || (typeof tabsAuthoritativeApplyCount === "number" && tabsAuthoritativeApplyCount > 0),
+    );
+    if (field === "terminalTabs" && !contextEstablished && entry.subfields?.size === 1 && entry.subfields.has("customGroups")) {
+      return false;
+    }
+    const sent = snapshot.get(field);
+    if (!sent || sent.generation !== entry.generation) return true;
+    if (entry.subfields?.size) {
+      for (const subfield of entry.subfields) {
+        if (field === "terminalTabs" && subfield === "customGroups" && !contextEstablished) continue;
+        if (!sent.subfields?.has(subfield)) return true;
+      }
+    }
+    return false;
+  });
   if (retryImmediately || hasNewerMutation) scheduleDurableUiLayoutSave(retryImmediately ? 0 : UI_LAYOUT_SAVE_DEBOUNCE_MS);
 }
 
@@ -15969,18 +18906,29 @@ function updateSidePanelResizeHandle(width = currentSidePanelWidth("right"), sid
   const handle = side === "left" ? elements.sidePanelResizeHandleLeft : elements.sidePanelResizeHandle;
   if (!handle) return;
   handle.hidden = !controlDeckSideResizeAvailable(side);
+  const max = sidePanelMaxWidth(side);
+  const numeric = Number(width);
+  const clamped = Math.max(
+    SIDE_PANEL_WIDTH_MIN_PX,
+    Math.min(max, Math.round(Number.isFinite(numeric) ? numeric : SIDE_PANEL_WIDTH_DEFAULT_PX)),
+  );
   handle.setAttribute("aria-valuemin", String(SIDE_PANEL_WIDTH_MIN_PX));
-  handle.setAttribute("aria-valuemax", String(sidePanelMaxWidth(side)));
-  handle.setAttribute("aria-valuenow", String(Math.round(width)));
-  handle.setAttribute("aria-valuetext", `${Math.round(width)} pixels wide`);
+  handle.setAttribute("aria-valuemax", String(max));
+  handle.setAttribute("aria-valuenow", String(clamped));
+  handle.setAttribute("aria-valuetext", `${clamped} pixels wide`);
 }
 
 function applySidePanelWidth(width, { persist = false, side = "right" } = {}) {
+  if (persist) cancelScheduledResizablePanelWidthsForViewport();
   const clamped = clampSidePanelWidth(width, side);
   const variable = side === "left" ? "--side-panel-left-width" : "--side-panel-right-width";
   document.documentElement.style.setProperty(variable, `${Math.round(clamped)}px`);
   if (side === "right") document.documentElement.style.setProperty("--side-panel-width", `${Math.round(clamped)}px`);
   updateSidePanelResizeHandle(clamped, side);
+  if (effectiveControlDeckPresentation() === "both") {
+    const otherSide = side === "left" ? "right" : "left";
+    updateSidePanelResizeHandle(currentSidePanelWidth(otherSide), otherSide);
+  }
   if (persist) persistSidePanelWidth(clamped, side);
   return clamped;
 }
@@ -16025,7 +18973,8 @@ function beginSidePanelResize(event, forcedSide = null) {
   if (!controlDeckSideResizeAvailable(side)) return;
   if (event.button !== undefined && event.button !== 0) return;
   event.preventDefault();
-  const startWidth = currentSidePanelWidth(side);
+  cancelScheduledResizablePanelWidthsForViewport();
+  const startWidth = clampSidePanelWidth(currentSidePanelWidth(side), side);
   sidePanelResizeState = { side, pointerId: event.pointerId, startX: event.clientX, startWidth, width: startWidth };
   document.body.classList.add("side-panel-resizing");
   (side === "left" ? elements.sidePanelResizeHandleLeft : elements.sidePanelResizeHandle)?.setPointerCapture?.(event.pointerId);
@@ -16059,7 +19008,7 @@ function handleSidePanelResizeKeydown(event) {
   const side = event.currentTarget === elements.sidePanelResizeHandleLeft ? "left" : "right";
   if (!controlDeckSideResizeAvailable(side)) return;
   const step = event.shiftKey ? 80 : 24;
-  const current = controlDeckLayout.panelWidths?.[side] || currentSidePanelWidth(side);
+  const current = Math.round(clampSidePanelWidth(currentSidePanelWidth(side), side));
   let next = current;
   if (event.key === "ArrowLeft") next = side === "left" ? current - step : current + step;
   else if (event.key === "ArrowRight") next = side === "left" ? current + step : current - step;
@@ -16212,7 +19161,24 @@ function syncFileViewerWidthForViewport() {
   applyFileViewerWidth(currentFileViewerWidth());
 }
 
+let resizablePanelWidthsSyncFrame = null;
+
+function cancelScheduledResizablePanelWidthsForViewport() {
+  if (resizablePanelWidthsSyncFrame === null) return;
+  cancelAnimationFrame(resizablePanelWidthsSyncFrame);
+  resizablePanelWidthsSyncFrame = null;
+}
+
+function scheduleResizablePanelWidthsForViewport() {
+  cancelScheduledResizablePanelWidthsForViewport();
+  resizablePanelWidthsSyncFrame = requestAnimationFrame(() => {
+    resizablePanelWidthsSyncFrame = null;
+    syncResizablePanelWidthsForViewport();
+  });
+}
+
 function syncResizablePanelWidthsForViewport() {
+  cancelScheduledResizablePanelWidthsForViewport();
   syncSidePanelWidthForViewport();
   syncFileViewerWidthForViewport();
   syncTerminalTabsSidebarWidthForViewport();
@@ -16940,8 +19906,12 @@ function applyTabMetadata(tab, { render = true } = {}) {
   if (!tab?.id) return false;
   tabsRefreshSerial += 1;
   const index = tabs.findIndex((item) => item.id === tab.id);
+  const previousTab = index === -1 ? null : tabs[index];
   if (index === -1) tabs.push(tab);
   else tabs[index] = { ...tabs[index], ...tab };
+  if (isWorkspaceOrganizationSupported()) {
+    reconcileLiveTabIdentityPromotions(previousTab ? [previousTab] : [], [tabs[index === -1 ? tabs.length - 1 : index]]);
+  }
   if (tab.activity) setTabActivity(tab.id, tab.activity);
   if (Object.prototype.hasOwnProperty.call(tab, "conversationMode")) updateConversationModeForTab(tab.id, tab.conversationMode, { render: false });
   if (tab.sessionSummary) updateSessionSummaryForTab(tab.id, tab.sessionSummary);
@@ -16956,8 +19926,35 @@ function applyResponseTab(response) {
   return applyTabMetadata(response?.tab || response?.data?.tab);
 }
 
-function syncResponseTabs(response) {
+function syncResponseTabs(response, { expectedScopeKey = null, expectedBoot = null } = {}) {
   const payload = response?.data || {};
+  if (expectedBoot && typeof serverBootIdentity === "string" && serverBootIdentity && serverBootIdentity !== expectedBoot) {
+    return null;
+  }
+  if (payload.historyBoot && typeof isBrowserBootRetired === "function" && isBrowserBootRetired(payload.historyBoot)) {
+    return null;
+  }
+  if (expectedScopeKey && typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported()
+    && typeof workspaceContextOwnershipKey === "function" && workspaceContextOwnershipKey() !== expectedScopeKey) {
+    return null;
+  }
+  if (payload.organization && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+    const verdict = evaluateIncomingBrowserOrganizationContext(payload.organization, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+    });
+    if (!verdict.accept) {
+      if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+        handleSessionOrganizationContextDrift({
+          reason: "resume_picker_ahead",
+          expected: typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null,
+          actual: normalizeWorkspaceOrganizationContext(payload.organization),
+        });
+      }
+      return null;
+    }
+  }
   if (Array.isArray(payload.tabs)) {
     applyAuthoritativeTabSnapshot(payload.tabs);
     syncTabMetadata(tabs);
@@ -16967,16 +19964,118 @@ function syncResponseTabs(response) {
   return tab;
 }
 
-async function followFreshConversationResponse(response, sourceContext) {
+async function followFreshConversationResponse(
+  response,
+  sourceContext,
+  {
+    expectedScopeKey = null,
+    expectedBoot = null,
+    expectedHistoryBoot = null,
+    expectedDraftRevision = null,
+    expectedMobileNavigationSerial = null,
+  } = {},
+) {
   const nextTabId = response?.nextTabId || response?.data?.nextTabId;
   if (!nextTabId) return false;
-  syncResponseTabs(response);
+  const payload = response?.data || {};
+  const reqBoot = expectedBoot || sourceContext?.requestBoot || null;
+  const reqScopeKey = expectedScopeKey || sourceContext?.organizationScopeKey || null;
+  const reqHistoryBoot = expectedHistoryBoot || sourceContext?.historyBoot || null;
+  const reqDraftRevision = expectedDraftRevision ?? (Number.isInteger(sourceContext?.draftNavigationRevision) ? sourceContext.draftNavigationRevision : null);
+  const reqMobileNavSerial = expectedMobileNavigationSerial ?? (Number.isInteger(sourceContext?.mobileNavigationSerial) ? sourceContext.mobileNavigationSerial : null);
+
+  const isCapturedContextStillCurrent = () => {
+    if (reqBoot && typeof serverBootIdentity === "string" && serverBootIdentity && serverBootIdentity !== reqBoot) {
+      return false;
+    }
+    if (reqHistoryBoot && typeof historyBoot === "string" && historyBoot && historyBoot !== reqHistoryBoot) {
+      return false;
+    }
+    if (reqScopeKey && typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported()
+      && typeof workspaceContextOwnershipKey === "function" && workspaceContextOwnershipKey() !== reqScopeKey) {
+      return false;
+    }
+    return true;
+  };
+
+  if (!isCapturedContextStillCurrent()) return true;
+  if (payload.historyBoot && typeof isBrowserBootRetired === "function" && isBrowserBootRetired(payload.historyBoot)) {
+    return true;
+  }
+
+  let staleSameActivationRevision = false;
+  if (payload.organization && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+    const verdict = evaluateIncomingBrowserOrganizationContext(payload.organization, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+    });
+    if (!verdict.accept) {
+      if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+        handleSessionOrganizationContextDrift({
+          reason: "new_session_ahead",
+          expected: typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null,
+          actual: typeof normalizeWorkspaceOrganizationContext === "function"
+            ? normalizeWorkspaceOrganizationContext(payload.organization)
+            : payload.organization,
+        });
+      }
+      if (verdict.reason !== "stale_revision") return true;
+      staleSameActivationRevision = true;
+    }
+  }
+
+  if (!staleSameActivationRevision) {
+    syncResponseTabs(response, {
+      expectedScopeKey: reqScopeKey,
+      expectedBoot: reqBoot,
+    });
+  }
   if (!tabs.some(tab => tab.id === nextTabId)) await refreshTabs();
-  if (isCurrentTabContext(sourceContext) && tabs.some(tab => tab.id === nextTabId)) {
+  if (!isCapturedContextStillCurrent()) return true;
+  if (typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared()
+    && typeof sessionOrganizationSync?.refresh === "function") {
+    void sessionOrganizationSync.refresh({ full: false, reason: "new_session" });
+  }
+  const draftStillCurrent = reqDraftRevision === null
+    || typeof draftNavigationRevision !== "number"
+    || draftNavigationRevision === reqDraftRevision;
+  const mobileNavStillCurrent = reqMobileNavSerial === null
+    || typeof mobileNavigationSerial !== "number"
+    || mobileNavigationSerial === reqMobileNavSerial;
+  if (draftStillCurrent && mobileNavStillCurrent && isCurrentTabContext(sourceContext) && tabs.some(tab => tab.id === nextTabId)) {
+    const focusBeforeSwitch = typeof document !== "undefined" ? document.activeElement : null;
+    const shellBeforeSwitch = typeof focusedShellState === "object" && focusedShellState
+      ? { destination: focusedShellState.destination, inspector: focusedShellState.inspector }
+      : null;
     await switchTab(nextTabId);
     if (activeTabId === nextTabId) {
-      navigateFocusedShell("conversation", null);
-      focusPromptInput({ defer: true });
+      const mobileNavAfterStillCurrent = reqMobileNavSerial === null
+        || typeof mobileNavigationSerial !== "number"
+        || mobileNavigationSerial === reqMobileNavSerial;
+      const shellStillMatchesBeforeSwitch = !shellBeforeSwitch
+        || (focusedShellState?.destination === shellBeforeSwitch.destination
+          && focusedShellState?.inspector === shellBeforeSwitch.inspector);
+      if (mobileNavAfterStillCurrent && shellStillMatchesBeforeSwitch) {
+        const needsShellReveal = !shellBeforeSwitch
+          || shellBeforeSwitch.destination !== "conversation"
+          || shellBeforeSwitch.inspector !== null;
+        if (needsShellReveal) {
+          navigateFocusedShell("conversation", null);
+        }
+        const composerFocusTarget = typeof elements !== "undefined" && elements?.citationEditor && !elements.citationEditor.hidden
+          ? elements.citationEditor
+          : (typeof elements !== "undefined" ? elements?.promptInput || null : null);
+        const alreadyFocusedComposer = Boolean(
+          typeof document !== "undefined" && composerFocusTarget && document.activeElement === composerFocusTarget
+        );
+        const userMovedFocus = typeof hasDistinctInteractiveFocus === "function"
+          && hasDistinctInteractiveFocus(focusBeforeSwitch, composerFocusTarget);
+        const hasPendingComposerFocus = typeof pendingPromptInputFocusFrame !== "undefined" && pendingPromptInputFocusFrame !== null;
+        if (needsShellReveal && !alreadyFocusedComposer && !userMovedFocus && !hasPendingComposerFocus) {
+          focusPromptInput({ defer: true });
+        }
+      }
     }
   }
   return true;
@@ -17467,20 +20566,66 @@ async function refreshDraftContext({ force = false } = {}) {
   await Promise.allSettled(tasks);
 }
 
+function formatRecoverableDraftTextForUser() {
+  const entries = [];
+  const seen = new Set();
+  const add = (label, text) => {
+    const body = String(text || "");
+    if (!body.trim()) return;
+    const sig = `${label}\u0000${body}`;
+    if (seen.has(sig)) return;
+    seen.add(sig);
+    entries.push(`[${label}]\n${body}`);
+  };
+  if (elements.promptInput?.value?.trim()) {
+    const activeLabel = activeTabId
+      ? `Active thread: ${threadDisplayTitle(activeTab()?.title) || activeTabId}`
+      : `Active draft`;
+    add(activeLabel, elements.promptInput.value);
+  }
+  for (const draft of draftConversations.list()) {
+    add(`Draft: ${draft.title || draft.cwd || draft.id}`, draft.text);
+  }
+  for (const [tabId, text] of composerStore.draftEntries()) {
+    const tab = tabs.find((item) => item.id === tabId);
+    add(`Composer: ${threadDisplayTitle(tab?.title) || tabId}`, text);
+  }
+  for (const item of workspaceDraftStore.getRecoverableTextSnapshot()) {
+    add(`${item.kind}: ${item.label}`, item.text);
+  }
+  return entries.join("\n\n---\n\n");
+}
+
 function reportDraftStorageError() {
-  const message = draftConversations.error;
+  const errorMessage = workspaceDraftStore.error || draftConversations.error || "";
+  const recoveryMessage = errorMessage ? "" : (workspaceDraftStore.recoveryNotice || "");
+  const message = errorMessage || recoveryMessage;
   if (message && message !== reportedDraftStorageError) {
-    addEvent(message, "error");
+    addEvent(message, errorMessage ? "error" : "info");
   }
   let status = document.getElementById("draftStorageStatus");
   if (!status && message) {
-    status = make("p", "draft-storage-status");
+    status = make("div", "draft-storage-status");
     status.id = "draftStorageStatus";
     status.setAttribute("role", "status");
     elements.composer.append(status);
   }
   if (status) {
-    status.textContent = message;
+    status.replaceChildren();
+    if (message) {
+      status.append(make("p", "draft-storage-status-message", message));
+      const recoverable = formatRecoverableDraftTextForUser();
+      if (recoverable) {
+        const details = make("details", "draft-storage-recovery");
+        details.append(make("summary", "", "Recover unsent draft text"));
+        const textarea = make("textarea", "draft-storage-recovery-text");
+        textarea.readOnly = true;
+        textarea.setAttribute("aria-label", "Recoverable unsent draft text");
+        textarea.value = recoverable;
+        details.append(textarea);
+        status.append(details);
+      }
+    }
     status.hidden = !message;
   }
   reportedDraftStorageError = message;
@@ -17493,9 +20638,21 @@ function saveClientDraft({ leaving = false } = {}) {
   // The first send clears the composer at once. Until the thread exists, the
   // stored draft keeps the submitted text so a failed start can restore it.
   if (!draftSubmissions.has(id) || text.trim()) draftConversations.edit(id, text);
-  if (leaving && !elements.promptInput.value.trim() && !draftSubmissions.has(id) && !sessionOrganization.entry({ draftId: id })) draftConversations.remove(id);
+  const hasDraftMeta = isWorkspaceOrganizationSupported()
+    ? Boolean(getLocalDraftTitle(id) || isLocalDraftPinned(id))
+    : Boolean(sessionOrganization.entry({ draftId: id }));
+  if (leaving && !elements.promptInput.value.trim() && !draftSubmissions.has(id) && !hasDraftMeta) draftConversations.remove(id);
   else draftConversations.save(id);
   reportDraftStorageError();
+}
+
+function saveActiveTypedStandaloneDraftIfNeeded() {
+  if (activeTabId || !draftConversations.activeId) return;
+  const text = elements.promptInput?.value || "";
+  if (!text.trim()) return;
+  const existing = draftConversations.get(draftConversations.activeId);
+  if (existing?.saved && existing.text === text) return;
+  saveClientDraft({ leaving: false });
 }
 
 function saveActiveDraft() {
@@ -17507,25 +20664,214 @@ function saveActiveDraft() {
 
 function restoreActiveDraft() {
   resetPromptHistoryNavigation();
-  elements.promptInput.value = activeTabId ? composerStore.getDraft(activeTabId) || "" : draftConversations.get(draftConversations.activeId)?.text || "";
+  const nextValue = activeTabId ? composerStore.getDraft(activeTabId) || "" : draftConversations.get(draftConversations.activeId)?.text || "";
+  if (elements.promptInput.value !== nextValue) {
+    elements.promptInput.value = nextValue;
+  }
+  syncPromptInputOwner();
+  if (typeof syncComposerInputOwnership === "function") syncComposerInputOwnership();
   resizePromptInput();
   renderCommandSuggestions();
   renderAttachmentTray();
 }
 
+let pendingPromptInputFocusFrame = null;
+let pendingPromptInputSwitchFocus = null;
+let pendingPromptInputFocusinCleanup = null;
+
+function hasDistinctInteractiveFocus(scheduledActiveElement = null, excludedElement = null) {
+  const current = document.activeElement;
+  if (!(current instanceof HTMLElement)) return false;
+  if (current === document.body || current === document.documentElement) return false;
+  if (excludedElement && current === excludedElement) return false;
+  if (scheduledActiveElement && current === scheduledActiveElement) return false;
+  if (!current.isConnected || current.closest?.("[hidden], [inert]")) return false;
+  return true;
+}
+
+function clearPendingPromptInputFocusTracking() {
+  if (pendingPromptInputFocusinCleanup) {
+    pendingPromptInputFocusinCleanup();
+    pendingPromptInputFocusinCleanup = null;
+  }
+  pendingPromptInputSwitchFocus = null;
+}
+
+function selectedTabSwitchControlKey(tabId = activeTabId, draftId = draftConversations?.activeId || null) {
+  if (activeSubagentTerminalId) return "";
+  if (tabId) return `terminal-tab:${tabId}:switch`;
+  if (draftId) return `client-${draftId}:switch`;
+  return "";
+}
+
+function tabSwitchControlSurfaceRoot(node) {
+  if (!(node instanceof HTMLElement)) return null;
+  if (elements.tabBar?.contains?.(node)) return elements.tabBar;
+  const mobileList = typeof mobileShellElement === "function" ? mobileShellElement("mobileSessionsList") : null;
+  if (mobileList?.contains?.(node)) return mobileList;
+  return null;
+}
+
+function captureSelectedTabSwitchFocus(node, tabId = activeTabId, draftId = draftConversations?.activeId || null) {
+  if (!(node instanceof HTMLElement) || !node.isConnected) return null;
+  if (!node.classList?.contains?.("terminal-tab-button")) return null;
+  const expectedKey = selectedTabSwitchControlKey(tabId, draftId);
+  if (!expectedKey || !expectedKey.endsWith(":switch")) return null;
+  const key = typeof terminalTabControlKey === "function" ? terminalTabControlKey(node) : "";
+  if (!key || key !== expectedKey) return null;
+  const surfaceRoot = tabSwitchControlSurfaceRoot(node);
+  if (!surfaceRoot) return null;
+  const mobileShellActive = typeof isMobileShellV2Active === "function" ? Boolean(isMobileShellV2Active()) : false;
+  const focusedShellActive = Boolean(focusedShell?.active);
+  const focusedDestination = focusedShellActive ? (focusedShellState?.destination || "") : "";
+  return {
+    node,
+    restoredNode: null,
+    invalidated: false,
+    key,
+    surfaceRoot,
+    mobileShellActive,
+    focusedShellActive,
+    focusedDestination,
+  };
+}
+
+function noteRedrawnPromptTabSwitchFocus(root, previousNode, nextNode, targetKey) {
+  const pending = pendingPromptInputSwitchFocus;
+  if (!pending || pending.invalidated || pending.surfaceRoot !== root || pending.key !== targetKey) return;
+  const expectedPrevious = pending.restoredNode || pending.node;
+  if (previousNode !== expectedPrevious || nextNode === previousNode) return;
+  if (document.activeElement !== nextNode) return;
+  pending.restoredNode = nextNode;
+}
+
+function isRedrawnSelectedTabSwitchFocus(scheduledSwitchFocus, current = document.activeElement) {
+  if (!scheduledSwitchFocus || scheduledSwitchFocus.invalidated) return false;
+  if (!(current instanceof HTMLElement) || !current.isConnected) return false;
+  if (current === scheduledSwitchFocus.node || scheduledSwitchFocus.node.isConnected) return false;
+  if (scheduledSwitchFocus.restoredNode !== current) return false;
+  if (!current.classList?.contains?.("terminal-tab-button")) return false;
+  if (current.closest?.("[hidden], [inert]")) return false;
+  const mobileShellActive = typeof isMobileShellV2Active === "function" ? Boolean(isMobileShellV2Active()) : false;
+  const focusedShellActive = Boolean(focusedShell?.active);
+  const focusedDestination = focusedShellActive ? (focusedShellState?.destination || "") : "";
+  if (
+    mobileShellActive !== scheduledSwitchFocus.mobileShellActive
+    || focusedShellActive !== scheduledSwitchFocus.focusedShellActive
+    || focusedDestination !== scheduledSwitchFocus.focusedDestination
+  ) return false;
+  const surfaceRoot = tabSwitchControlSurfaceRoot(current);
+  if (!surfaceRoot || surfaceRoot !== scheduledSwitchFocus.surfaceRoot) return false;
+  const currentKey = typeof terminalTabControlKey === "function" ? terminalTabControlKey(current) : "";
+  const expectedKey = selectedTabSwitchControlKey(activeTabId, draftConversations?.activeId || null);
+  return Boolean(currentKey)
+    && currentKey.endsWith(":switch")
+    && currentKey === scheduledSwitchFocus.key
+    && currentKey === expectedKey;
+}
+
 function focusPromptInput({ defer = false } = {}) {
+  if (pendingPromptInputFocusFrame !== null) {
+    cancelAnimationFrame(pendingPromptInputFocusFrame);
+    pendingPromptInputFocusFrame = null;
+  }
+  clearPendingPromptInputFocusTracking();
+  const scheduledActiveElement = document.activeElement;
+  const scheduledTabId = activeTabId;
+  const scheduledTabGeneration = activeTabGeneration;
+  const scheduledDraftId = draftConversations.activeId;
+  const scheduledDraftRevision = draftNavigationRevision;
+  const scheduledMobileNavSerial = mobileNavigationSerial;
+  const scheduledSwitchFocus = defer ? captureSelectedTabSwitchFocus(scheduledActiveElement, scheduledTabId, scheduledDraftId) : null;
+  const resolveComposerFocusTarget = () => (
+    elements.citationEditor && !elements.citationEditor.hidden
+      ? elements.citationEditor
+      : elements.promptInput
+  );
   const focus = () => {
-    if (activeSubagentTerminalId || !elements.promptInput || elements.dialog.open || elements.issueWizardDialog?.open || elements.pathPickerDialog.open || elements.gitChangesDialog?.open || elements.commandPaletteDialog?.open || elements.editRetryDialog?.open || elements.nativeCommandDialog.open || elements.remoteQrDialog?.open || elements.appRunnerInfoDialog?.open || elements.gitFooterVisibilityDialog?.open || elements.statsOverlayDialog?.open || elements.promptListDialog?.open || elements.attachmentTextDialog?.open || elements.skillEditorDialog?.open || document.visibilityState === "hidden") return;
-    try {
-      citations.focus();
-    } catch {
-      elements.promptInput.focus();
+    const focusTarget = resolveComposerFocusTarget();
+    if (
+      (typeof isComposerInputOwned === "function" && !isComposerInputOwned())
+      || activeSubagentTerminalId
+      || isAbortLongPressActive()
+      || !elements.promptInput
+      || elements.promptInput.disabled
+      || !focusTarget
+      || (focusTarget === elements.citationEditor && (
+        focusTarget.contentEditable === "false"
+        || focusTarget.getAttribute?.("aria-disabled") === "true"
+      ))
+      || focusTarget.closest?.("[hidden], [inert]")
+      || (elements.serverOfflinePanel && !elements.serverOfflinePanel.hidden)
+      || elements.dialog.open
+      || elements.issueWizardDialog?.open
+      || elements.pathPickerDialog.open
+      || elements.gitChangesDialog?.open
+      || elements.commandPaletteDialog?.open
+      || elements.editRetryDialog?.open
+      || elements.nativeCommandDialog.open
+      || elements.remoteQrDialog?.open
+      || elements.appRunnerInfoDialog?.open
+      || elements.gitFooterVisibilityDialog?.open
+      || elements.statsOverlayDialog?.open
+      || elements.promptListDialog?.open
+      || elements.attachmentTextDialog?.open
+      || elements.skillEditorDialog?.open
+      || document.querySelector("dialog[open]")
+      || document.body.classList.contains("file-viewer-open")
+      || (isMobileShellV2Active() && (mobileShellState.route !== "chat" || mobileShellState.surface !== "none"))
+      || document.visibilityState === "hidden"
+    ) return;
+    if (defer) {
+      if (
+        activeTabId !== scheduledTabId
+        || activeTabGeneration !== scheduledTabGeneration
+        || draftConversations.activeId !== scheduledDraftId
+        || draftNavigationRevision !== scheduledDraftRevision
+        || mobileNavigationSerial !== scheduledMobileNavSerial
+        || (
+          hasDistinctInteractiveFocus(scheduledActiveElement, focusTarget)
+          && !isRedrawnSelectedTabSwitchFocus(scheduledSwitchFocus)
+        )
+      ) return;
     }
-    syncMobileChatToBottomForInput();
+    const preservePausedMobileScroll = defer && !autoFollowChat;
+    const previousSuppress = suppressDeferredMobileFocusScroll;
+    if (preservePausedMobileScroll) suppressDeferredMobileFocusScroll = true;
+    try {
+      try {
+        citations.focus();
+      } catch {
+        focusTarget.focus();
+      }
+      if (!preservePausedMobileScroll) syncMobileChatToBottomForInput();
+    } finally {
+      suppressDeferredMobileFocusScroll = previousSuppress;
+    }
     setTimeout(updateVisualViewportVars, 0);
   };
-  if (defer) requestAnimationFrame(focus);
-  else focus();
+  if (defer) {
+    if (scheduledSwitchFocus) {
+      pendingPromptInputSwitchFocus = scheduledSwitchFocus;
+      if (typeof document.addEventListener === "function") {
+        const onFocusIn = (event) => {
+          if (restoringScopedControlContinuity) return;
+          if (event?.target === resolveComposerFocusTarget()) return;
+          scheduledSwitchFocus.invalidated = true;
+          clearPendingPromptInputFocusTracking();
+        };
+        document.addEventListener("focusin", onFocusIn, true);
+        pendingPromptInputFocusinCleanup = () => document.removeEventListener("focusin", onFocusIn, true);
+      }
+    }
+    pendingPromptInputFocusFrame = requestAnimationFrame(() => {
+      pendingPromptInputFocusFrame = null;
+      clearPendingPromptInputFocusTracking();
+      focus();
+    });
+  } else {
+    focus();
+  }
 }
 
 function clearRefreshTimers() {
@@ -17660,6 +21006,7 @@ function cachedStateForTabSwitch(tabId = activeTabId) {
 function resetActiveTabUi({ preserveFileTree = false, deferTranscriptRestore = false } = {}) {
   clearRefreshTimers();
   sessionEvents.close();
+  if (isAbortLongPressActive()) resetAbortLongPressAffordance();
   currentState = cachedStateForTabSwitch(activeTabId);
   latestStats = activeTabId ? tabStatsCache.get(activeTabId) || null : null;
   latestStatsOverlayPayload = null;
@@ -17746,7 +21093,7 @@ function tabCwdGroupKey(tab) {
 }
 
 function tabCwdGroups() {
-  syncTerminalCustomGroupsWithTabs(tabs);
+  syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
   const groups = [];
   const byKey = new Map();
   const customByTab = terminalCustomGroupByTabId();
@@ -17812,7 +21159,7 @@ function gitPanelSectionExpanded() {
 }
 
 function gitPanelTerminalGroups() {
-  const cwdGroups = tabCwdGroups();
+  const cwdGroups = startupViewReady ? tabCwdGroups() : [];
   const groups = [];
   for (const group of cwdGroups) {
     if (shouldRenderTerminalTabGroup(group, cwdGroups.length)) {
@@ -18697,6 +22044,7 @@ function createTerminalTabCwdAddMenu(tab) {
 }
 
 function renderTerminalTab(tab, { showCwdAdd = false } = {}) {
+  const surface = typeof activeSidebarRenderSurface === "string" ? activeSidebarRenderSurface : "default";
   const isActive = tab.id === activeTabId && !activeSubagentTerminalId;
   const indicator = tabIndicator(tab);
   const appRunnerRun = tabAppRunnerRunningRun(tab);
@@ -18705,22 +22053,31 @@ function renderTerminalTab(tab, { showCwdAdd = false } = {}) {
   const conversationLabel = conversationModeActive ? `, natural conversation ${tabConversationMode(tab).uiState || "listening"}` : "";
   const workflowModeActive = tabWorkflowModeActive(tab);
   const workflowCount = workflowRunningCountForTab(tab.id);
-  const wrapper = make("div", `terminal-tab${showCwdAdd ? " terminal-tab-cwd-add-host" : ""} activity-${indicator.state}${isActive ? " active" : ""}${tab.running ? "" : " stopped"}${appRunnerRun ? " app-runner-running" : ""}${conversationModeActive ? " conversation-mode-running" : ""}${workflowModeActive ? " workflow-mode-running" : ""}${workflowCount ? " workflow-run-running" : ""}`);
+  const mobileV2 = surface === "mobile-v2";
+  const mobileState = mobileV2 ? mobileTabActivityState(tab) : "";
+  const wrapper = make("div", `terminal-tab${mobileV2 ? ` mobile-session-row is-${mobileState}${isActive ? " is-active" : ""}` : ""}${showCwdAdd ? " terminal-tab-cwd-add-host" : ""} activity-${indicator.state}${isActive ? " active" : ""}${tab.running ? "" : " stopped"}${appRunnerRun ? " app-runner-running" : ""}${conversationModeActive ? " conversation-mode-running" : ""}${workflowModeActive ? " workflow-mode-running" : ""}${workflowCount ? " workflow-run-running" : ""}`);
   wrapper.dataset.tabId = tab.id;
-  bindTerminalTabDragAndDrop(wrapper, { sourceTabId: tab.id, target: { type: "tab", tabId: tab.id } });
-  const button = make("button", "terminal-tab-button");
+  if (!mobileV2) bindTerminalTabDragAndDrop(wrapper, { sourceTabId: tab.id, target: { type: "tab", tabId: tab.id } });
+  const button = make("button", mobileV2 ? "terminal-tab-button mobile-session-select" : "terminal-tab-button");
   button.type = "button";
   button.draggable = false;
-  button.setAttribute("role", "tab");
-  button.setAttribute("aria-selected", isActive ? "true" : "false");
+  if (mobileV2) {
+    button.setAttribute("aria-current", isActive ? "page" : "false");
+  } else {
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", isActive ? "true" : "false");
+  }
   button.setAttribute("aria-label", `${threadDisplayTitle(tab.title)}: ${indicator.label}${appRunnerLabel ? `, ${appRunnerLabel}` : ""}${conversationLabel}${workflowModeActive ? ", workflow mode active" : ""}${workflowCount ? `, ${workflowCount} workflow runs active` : ""}`);
   applyStyledTooltip(button, terminalTabTooltip(tab), { ariaLabel: false, align: "start", description: true, preserveInternalSpaces: true, variant: "workspace", targetKey: `terminal-tab:${tab.id}:switch` });
   appendTerminalTabContent(button, { title: threadDisplayTitle(tab.title), indicator, meta: terminalTabMeta(tab, indicator), appRunnerRun, conversationModeActive, workflowModeActive, workflowCount });
-  button.addEventListener("click", () => switchTab(tab.id));
+  button.addEventListener("click", () => {
+    if (mobileV2) mobileSwitchToTab(tab.id, { focus: true });
+    else switchTab(tab.id);
+  });
   wrapper.append(button, createTerminalTabActions(tab));
-  if (showCwdAdd) wrapper.append(createTerminalTabCwdAddMenu(tab));
+  if (showCwdAdd && !mobileV2) wrapper.append(createTerminalTabCwdAddMenu(tab));
   // Compact rows offer Close in their context menu instead.
-  if (usesSessionShelves()) return wrapper;
+  if (usesSessionShelves() || mobileV2) return wrapper;
 
   const close = make("button", "terminal-tab-close", "×");
   close.type = "button";
@@ -18737,6 +22094,7 @@ function renderTerminalTab(tab, { showCwdAdd = false } = {}) {
 }
 
 function renderTerminalTabGroupItem(tab, group) {
+  const surface = typeof activeSidebarRenderSurface === "string" ? activeSidebarRenderSurface : "default";
   const isActive = tab.id === activeTabId && !activeSubagentTerminalId;
   const indicator = tabIndicator(tab);
   const appRunnerRun = tabAppRunnerRunningRun(tab);
@@ -18745,20 +22103,27 @@ function renderTerminalTabGroupItem(tab, group) {
   const conversationLabel = conversationModeActive ? `, natural conversation ${tabConversationMode(tab).uiState || "listening"}` : "";
   const workflowModeActive = tabWorkflowModeActive(tab);
   const workflowCount = workflowRunningCountForTab(tab.id);
-  const item = make("div", `terminal-tab-group-item activity-${indicator.state}${isActive ? " active" : ""}${tab.running ? "" : " stopped"}${appRunnerRun ? " app-runner-running" : ""}${conversationModeActive ? " conversation-mode-running" : ""}${workflowModeActive ? " workflow-mode-running" : ""}${workflowCount ? " workflow-run-running" : ""}`);
+  const mobileV2 = surface === "mobile-v2";
+  const mobileState = mobileV2 ? mobileTabActivityState(tab) : "";
+  const item = make("div", `terminal-tab-group-item${mobileV2 ? ` mobile-session-row is-${mobileState}${isActive ? " is-active" : ""}` : ""} activity-${indicator.state}${isActive ? " active" : ""}${tab.running ? "" : " stopped"}${appRunnerRun ? " app-runner-running" : ""}${conversationModeActive ? " conversation-mode-running" : ""}${workflowModeActive ? " workflow-mode-running" : ""}${workflowCount ? " workflow-run-running" : ""}`);
   item.dataset.tabId = tab.id;
-  bindTerminalTabDragAndDrop(item, { sourceTabId: tab.id, target: group?.custom ? { type: "group", group } : { type: "tab", tabId: tab.id } });
-  const button = make("button", "terminal-tab-button terminal-tab-group-item-button");
+  if (!mobileV2) bindTerminalTabDragAndDrop(item, { sourceTabId: tab.id, target: group?.custom ? { type: "group", group } : { type: "tab", tabId: tab.id } });
+  const button = make("button", mobileV2 ? "terminal-tab-button terminal-tab-group-item-button mobile-session-select" : "terminal-tab-button terminal-tab-group-item-button");
   button.type = "button";
   button.draggable = false;
-  button.setAttribute("role", "tab");
-  button.setAttribute("aria-selected", isActive ? "true" : "false");
+  if (mobileV2) {
+    button.setAttribute("aria-current", isActive ? "page" : "false");
+  } else {
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", isActive ? "true" : "false");
+  }
   button.setAttribute("aria-label", `${threadDisplayTitle(tab.title)}: ${indicator.label}${appRunnerLabel ? `, ${appRunnerLabel}` : ""}${conversationLabel}${workflowModeActive ? ", workflow mode active" : ""}${workflowCount ? `, ${workflowCount} workflow runs active` : ""}`);
   applyStyledTooltip(button, terminalTabTooltip(tab), { ariaLabel: false, align: "start", description: true, preserveInternalSpaces: true, variant: "workspace", targetKey: `terminal-tab:${tab.id}:switch` });
   appendTerminalTabContent(button, { title: threadDisplayTitle(tab.title), indicator, meta: terminalTabMeta(tab, indicator), appRunnerRun, conversationModeActive, workflowModeActive, workflowCount });
   button.addEventListener("click", (event) => {
     event.stopPropagation();
-    switchTab(tab.id);
+    if (mobileV2) mobileSwitchToTab(tab.id, { focus: true });
+    else switchTab(tab.id);
   });
   item.append(button, createTerminalTabActions(tab));
   if (group?.shelfSection) return markSidebarRow(item, sidebarItem(`tab:${tab.id}`));
@@ -18782,7 +22147,7 @@ function shouldRenderTerminalTabGroup(group, groupCount) {
   return groupCount > 1 && group.tabs.length > 1 && Boolean(group.cwd);
 }
 
-function renderTerminalTabGroup(group, groupCount = 1) {
+function renderTerminalTabGroup(group, groupCount = 1, { surface = "default" } = {}) {
   const groupTabs = group.tabs;
   const activeGroupTab = terminalTabGroupRepresentedTab(groupTabs);
   const isActive = !activeSubagentTerminalId && groupTabs.some((tab) => tab.id === activeTabId);
@@ -18797,24 +22162,26 @@ function renderTerminalTabGroup(group, groupCount = 1) {
   const activeGroupTitle = threadDisplayTitle(activeGroupTab?.title);
   const groupTitle = terminalDisplayGroupTitle(group, activeGroupTitle || "group");
   const activeTitle = activeGroupTitle || groupTitle;
+  const mobileV2 = surface === "mobile-v2";
+  const touchGroup = isMobileView() || mobileV2;
   const wrapper = make("div", `terminal-tab terminal-tab-group${group.custom ? " terminal-tab-custom-group" : ""} activity-${indicator.state}${isActive ? " active" : ""}${isStopped ? " stopped" : ""}${appRunnerRun ? " app-runner-running" : ""}${workflowModeActive ? " workflow-mode-running" : ""}${workflowCount ? " workflow-run-running" : ""}`);
   wrapper.dataset.groupKey = group.key;
   if (group.shelfSection) wrapper.dataset.sidebarKey = `group:${group.key}`;
   if (group.customGroupId) wrapper.dataset.customGroupId = group.customGroupId;
-  bindTerminalTabDragAndDrop(wrapper, { sourceTabId: activeGroupTab?.id || "", target: { type: "group", group } });
+  if (!mobileV2) bindTerminalTabDragAndDrop(wrapper, { sourceTabId: activeGroupTab?.id || "", target: { type: "group", group } });
   wrapper.addEventListener("pointerenter", (event) => {
-    if (event.pointerType === "touch") return;
+    if (event.pointerType === "touch" || touchGroup) return;
     setOpenTerminalTabGroup(group.key);
   });
   wrapper.addEventListener("pointerleave", (event) => {
-    if (event.pointerType === "touch") return;
+    if (event.pointerType === "touch" || touchGroup) return;
     clearOpenTerminalTabGroup(group.key, { preserveFocus: true });
   });
   wrapper.addEventListener("focusin", () => {
-    if (!isMobileView()) setOpenTerminalTabGroup(group.key);
+    if (!touchGroup) setOpenTerminalTabGroup(group.key);
   });
   wrapper.addEventListener("focusout", () => {
-    if (isMobileView()) return;
+    if (touchGroup) return;
     setTimeout(() => {
       if (!wrapper.contains(document.activeElement)) clearOpenTerminalTabGroup(group.key, { preserveFocus: true });
     }, 0);
@@ -18822,15 +22189,19 @@ function renderTerminalTabGroup(group, groupCount = 1) {
   const button = make("button", "terminal-tab-button terminal-tab-group-button");
   button.type = "button";
   button.draggable = false;
-  button.setAttribute("role", "tab");
-  button.setAttribute("aria-selected", isActive ? "true" : "false");
+  if (mobileV2) {
+    button.setAttribute("aria-current", isActive ? "page" : "false");
+  } else {
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", isActive ? "true" : "false");
+  }
   button.setAttribute("aria-haspopup", "true");
   button.setAttribute("aria-expanded", group.key === openTerminalTabGroupKey ? "true" : "false");
-  button.setAttribute("aria-label", `${groupTitle} ${group.custom ? "custom" : "cwd"} group: ${groupTabs.length} threads, ${indicator.label}${appRunnerSummary ? `, ${appRunnerSummary}` : ""}${workflowModeActive ? ", workflow mode active" : ""}${workflowCount ? `, ${workflowCount} workflow runs active` : ""}. Active ${activeTitle}. ${isMobileView() ? "Toggle group thread list" : "Switch to the active group thread"}`);
+  button.setAttribute("aria-label", `${groupTitle} ${group.custom ? "custom" : "cwd"} group: ${groupTabs.length} threads, ${indicator.label}${appRunnerSummary ? `, ${appRunnerSummary}` : ""}${workflowModeActive ? ", workflow mode active" : ""}${workflowCount ? `, ${workflowCount} workflow runs active` : ""}. Active ${activeTitle}. ${touchGroup ? "Toggle group thread list" : "Switch to the active group thread"}`);
   applyStyledTooltip(button, terminalTabGroupTooltip(group, groupTitle), { ariaLabel: false, description: true, placement: "right", preserveInternalSpaces: true, variant: "workspace", targetKey: `terminal-group:${group.key}:switch` });
   appendTerminalTabContent(button, { title: activeTitle, indicator, meta: `${groupTitle} · ${indicator.meta}${groupAppRunnerMeta ? ` · ${groupAppRunnerMeta}` : ""}${workflowModeActive ? " · workflow mode" : ""}${workflowCount ? ` · ${workflowCount} workflows` : ""}`, appRunnerRun, count: groupTabs.length, workflowModeActive, workflowCount, dropdown: true });
   button.addEventListener("click", () => {
-    if (isMobileView()) {
+    if (touchGroup) {
       toggleOpenTerminalTabGroup(group.key);
       return;
     }
@@ -18840,6 +22211,13 @@ function renderTerminalTabGroup(group, groupCount = 1) {
 
   if (group.shelfSection) {
     button.setAttribute("aria-keyshortcuts", "Shift+F10");
+    if ((typeof usesPhoneSessionShelves === "function" && usesPhoneSessionShelves()) || mobileV2) {
+      const actions = make("div", "terminal-tab-actions terminal-tab-group-actions");
+      actions.setAttribute("role", "group");
+      actions.setAttribute("aria-label", `Actions for ${groupTitle} group`);
+      actions.append(createSidebarRowMenuButton(`group:${group.key}`, `${groupTitle} group`, { surface }));
+      wrapper.append(actions);
+    }
   } else if (groupCount > 1 || group.custom) {
     const close = make("button", "terminal-tab-close terminal-tab-group-close", "×");
     close.type = "button";
@@ -18875,10 +22253,12 @@ function renderTerminalTabGroup(group, groupCount = 1) {
 }
 
 function updateTerminalTabGroupOpenState() {
-  for (const group of elements.tabBar.querySelectorAll(".terminal-tab-group")) {
-    const open = Boolean(openTerminalTabGroupKey && group.dataset.groupKey === openTerminalTabGroupKey);
-    group.classList.toggle("menu-open", open);
-    group.querySelector(".terminal-tab-group-button")?.setAttribute("aria-expanded", open ? "true" : "false");
+  for (const root of sidebarMenuRoots()) {
+    for (const group of root.querySelectorAll(".terminal-tab-group")) {
+      const open = Boolean(openTerminalTabGroupKey && group.dataset.groupKey === openTerminalTabGroupKey);
+      group.classList.toggle("menu-open", open);
+      group.querySelector(".terminal-tab-group-button")?.setAttribute("aria-expanded", open ? "true" : "false");
+    }
   }
 }
 
@@ -18942,8 +22322,73 @@ function scheduleTabsRender() {
   else tabsRenderFrame = setTimeout(flush, 0);
 }
 
+function usesPhoneSessionShelves() {
+  return Boolean(!embeddedSplitMode && mobileShellState.viewportMode === "phone");
+}
+
 function usesSessionShelves() {
-  return Boolean(!embeddedSplitMode && focusedShell?.active && (shellPreferenceState.value.navigation || "left") === "left");
+  if (embeddedSplitMode) return false;
+  if (focusedShell?.active) return (shellPreferenceState.value.navigation || "left") === "left";
+  return usesPhoneSessionShelves();
+}
+
+function isMobileSessionsRouteVisible() {
+  return Boolean(mobilePhoneExperienceInstalled && isMobileShellV2Active() && mobileShellState.route === "sessions" && mobileShellState.surface === "none");
+}
+
+function activeSidebarRoot() {
+  if (isMobileSessionsRouteVisible()) return mobileShellElement("mobileSessionsList") || elements.tabBar;
+  return elements.tabBar;
+}
+
+function activeSessionShelves() {
+  if (isMobileSessionsRouteVisible()) return mobileSessionShelves || sessionShelves;
+  return sessionShelves;
+}
+
+function activeSidebarMenu() {
+  if (isMobileSessionsRouteVisible()) return mobileSidebarMenu || sidebarMenu;
+  return sidebarMenu;
+}
+
+function sidebarMenuRoots() {
+  const mobileList = mobileShellElement("mobileSessionsList");
+  return mobileList ? [elements.tabBar, mobileList] : [elements.tabBar];
+}
+
+function syncSidebarMenuTriggerStates() {
+  const activeMenu = activeSidebarMenu();
+  const activeKey = activeMenu?.isOpen() ? activeMenu.targetKey : null;
+  for (const root of sidebarMenuRoots()) {
+    for (const button of root.querySelectorAll("[data-sidebar-menu-trigger]")) {
+      button.setAttribute("aria-expanded", button.dataset.sidebarMenuTrigger === activeKey ? "true" : "false");
+    }
+  }
+}
+
+function createSidebarRowMenuButton(key, title, { surface = "default" } = {}) {
+  const button = make("button", "terminal-tab-menu-button");
+  button.type = "button";
+  button.draggable = false;
+  button.dataset.sidebarMenuTrigger = key;
+  button.setAttribute("aria-haspopup", "menu");
+  const currentMenu = surface === "mobile-v2" ? mobileSidebarMenu : sidebarMenu;
+  button.setAttribute("aria-expanded", currentMenu?.isOpen() && currentMenu.targetKey === key ? "true" : "false");
+  const label = `Actions for ${title || "thread"}`;
+  applyStyledTooltip(button, label, { ariaLabel: label, targetKey: `sidebar-menu:${key}` });
+  button.append(sessionMenuIcon(document, "menu"));
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const targetMenu = surface === "mobile-v2" ? installMobileSidebarMenu() : (installSidebarMenu(), sidebarMenu);
+    if (!targetMenu) return;
+    if (targetMenu.isOpen() && targetMenu.targetKey === key) {
+      targetMenu.close({ restoreFocus: true });
+      return;
+    }
+    const rect = button.getBoundingClientRect();
+    targetMenu.open(key, { x: rect.right, y: rect.bottom + 4 }, { viaTrigger: true });
+  });
+  return button;
 }
 
 function sessionShelfRecord(tab) {
@@ -18958,14 +22403,1116 @@ function sessionShelfRecord(tab) {
   };
 }
 
+function isSidebarOrganizationShared() {
+  return typeof isWorkspaceOrganizationSupported === "function"
+    && isWorkspaceOrganizationSupported()
+    && typeof sessionOrganizationSync !== "undefined"
+    && Boolean(sessionOrganizationSync);
+}
+
+function isSidebarOrganizationReadOnly() {
+  if (!isSidebarOrganizationShared()) return false;
+  return (typeof isWorkspaceOrganizationDegraded === "function" && isWorkspaceOrganizationDegraded())
+    || sessionOrganizationSync.readOnly === true;
+}
+
+function currentSidebarOrganizationScopeKey() {
+  if (!isSidebarOrganizationShared()) return "";
+  const current = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+  if (!current) return "";
+  return typeof workspaceContextOwnershipKey === "function" ? workspaceContextOwnershipKey(current) : "";
+}
+
+function isSidebarOrganizationScopeStale({ expectedScopeKey = null, target = null } = {}) {
+  if (!isSidebarOrganizationShared()) return false;
+  if (typeof activeWorkspaceSwitchState !== "undefined" && activeWorkspaceSwitchState) return true;
+  const current = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+  const syncCtx = sessionOrganizationSync.context || null;
+  if (!current || !syncCtx || !sameOrganizationContextScope(current, syncCtx)) return true;
+  if (typeof isBrowserBootRetired === "function"
+    ? isBrowserBootRetired(current.boot)
+    : ((typeof retiredWorkspaceOrganizationBoots !== "undefined" && retiredWorkspaceOrganizationBoots.has(current.boot))
+      || (typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(current.boot)))) {
+    return true;
+  }
+  if (typeof serverBootIdentity === "string" && serverBootIdentity && current.boot !== serverBootIdentity) return true;
+  if (typeof sidebarOrgDriftState !== "undefined" && sidebarOrgDriftState?.inFlight) return true;
+  if (expectedScopeKey && typeof workspaceContextOwnershipKey === "function" && workspaceContextOwnershipKey(current) !== expectedScopeKey) return true;
+  if (target?.kind === "transient" && target.boot && target.boot !== current.boot) return true;
+  return false;
+}
+
+function guardSharedSidebarMutation({ expectedScopeKey = null, target = null } = {}) {
+  if (!isSidebarOrganizationShared()) return true;
+  if (isSidebarOrganizationReadOnly()) {
+    addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+    return false;
+  }
+  if (isSidebarOrganizationScopeStale({ expectedScopeKey, target })) {
+    addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
+    return false;
+  }
+  return true;
+}
+
+function sameOrganizationContextScope(left, right) {
+  return sameSidebarContextScope(left, right);
+}
+
+function sidebarExpansionScopeKey() {
+  const ctx = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+  if (!ctx?.catalogId || !ctx?.workspaceId) return "";
+  return `${ctx.catalogId}\u0000${ctx.workspaceId}`;
+}
+
+function readStoredSidebarExpansionMap() {
+  try {
+    const raw = browserStorage?.getItem(SESSION_SHELF_EXPANSION_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || parsed.v !== 1 || !parsed.workspaces || typeof parsed.workspaces !== "object") {
+      return {};
+    }
+    return parsed.workspaces;
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredSidebarExpansionMap() {
+  try {
+    if (!browserStorage) return;
+    const entries = [...sidebarExpandedByWorkspace.entries()].slice(-64);
+    const workspaces = Object.fromEntries(entries.map(([key, value]) => [key, { working: value.working !== false, settled: value.settled === true }]));
+    browserStorage.setItem(SESSION_SHELF_EXPANSION_STORAGE_KEY, JSON.stringify({ v: 1, workspaces }));
+  } catch {
+    // Denied or full storage keeps workspace section expansion in memory.
+  }
+}
+
+function getSidebarExpandedSections() {
+  if (!isSidebarOrganizationShared()) {
+    return sessionShelfState.snapshot().expanded;
+  }
+  const key = sidebarExpansionScopeKey();
+  if (!key) return { working: true, settled: false };
+  let current = sidebarExpandedByWorkspace.get(key);
+  if (!current) {
+    const stored = readStoredSidebarExpansionMap()[key];
+    if (stored && typeof stored === "object") {
+      current = { working: stored.working !== false, settled: stored.settled === true };
+    } else {
+      const legacy = sessionShelfState.snapshot().expanded;
+      current = { working: legacy.working !== false, settled: legacy.settled === true };
+    }
+    sidebarExpandedByWorkspace.set(key, current);
+  }
+  return { ...current };
+}
+
+function setSidebarSectionExpanded(section, value) {
+  if (!["working", "settled"].includes(section)) return;
+  if (!isSidebarOrganizationShared()) {
+    reportSessionShelfResult(sessionShelfState.setExpanded(section, Boolean(value)));
+    return;
+  }
+  const key = sidebarExpansionScopeKey();
+  if (!key) return;
+  const current = getSidebarExpandedSections();
+  if (current[section] === Boolean(value)) return;
+  current[section] = Boolean(value);
+  sidebarExpandedByWorkspace.set(key, current);
+  writeStoredSidebarExpansionMap();
+}
+
+function organizationTargetForTab(tab) {
+  if (!tab?.organizationTarget || typeof normalizeOrganizationTarget !== "function") return null;
+  try {
+    const normalized = normalizeOrganizationTarget(tab.organizationTarget);
+    return normalized ? stripWireTarget(normalized) : null;
+  } catch {
+    return null;
+  }
+}
+
+function organizationTargetForSaved(session) {
+  if (!session?.path || !session?.id) return null;
+  return { kind: "saved", path: session.path, sessionId: session.id };
+}
+
+function organizationTargetForRow(row) {
+  if (!row || row.kind === "draft") return null;
+  if (row.kind === "saved") return organizationTargetForSaved(row.session);
+  if (row.kind === "live") return organizationTargetForTab(row.tab);
+  return null;
+}
+
+function liveOrganizationTargetsFromTabs(tabList = tabs) {
+  const targets = [];
+  for (const tab of Array.isArray(tabList) ? tabList : []) {
+    const target = organizationTargetForTab(tab);
+    if (target) targets.push(target);
+  }
+  return targets;
+}
+
+function reconcileSidebarLiveTargets(tabList = tabs, { complete = true } = {}) {
+  if (!isSidebarOrganizationShared()) return false;
+  return sessionOrganizationSync.reconcileLiveTargets(liveOrganizationTargetsFromTabs(tabList), { complete });
+}
+
+function buildSavedCatalogMembershipSignature(list = savedSessions) {
+  const parts = [];
+  for (const session of Array.isArray(list) ? list : []) {
+    if (!session?.path || !session?.id) continue;
+    const pathKey = typeof sessionPathKey === "function" ? sessionPathKey(session.path) : session.path;
+    parts.push(`${session.id}\u0000${pathKey}`);
+  }
+  parts.sort();
+  return parts.join("|");
+}
+
+function buildLiveTargetMembershipSignature(tabList = tabs) {
+  const parts = [];
+  for (const tab of Array.isArray(tabList) ? tabList : []) {
+    const target = organizationTargetForTab(tab);
+    if (target && typeof organizationTargetKey === "function") {
+      parts.push(organizationTargetKey(target));
+    } else if (tab?.id) {
+      parts.push(`tab:${tab.id}:${tab.createdAt || ""}`);
+    }
+  }
+  parts.sort();
+  return parts.join("|");
+}
+
+function maybeTriggerLegacyOrganizationImport() {
+  if (!isSidebarOrganizationShared() || isSidebarOrganizationReadOnly()) return;
+  if (!sessionOrganizationSync.hasFullSnapshot) return;
+  const ctx = sessionOrganizationSync.context;
+  if (!ctx || ctx.workspaceId !== ctx.initialWorkspaceId) return;
+  if (usesSessionShelves() && historyBoot && (historyStatus === "initial" || historyStatus === "loading")) return;
+  const attemptKey = [
+    ctx.boot,
+    ctx.catalogId,
+    ctx.workspaceId,
+    ctx.activationGeneration,
+    historyStatus,
+    buildSavedCatalogMembershipSignature(savedSessions),
+    buildLiveTargetMembershipSignature(tabs),
+  ].join("\u0001");
+  if (attemptKey === lastLegacyImportAttemptKey) return;
+  lastLegacyImportAttemptKey = attemptKey;
+  void sessionOrganizationSync.maybeRunLegacyImport({
+    savedSessions,
+    tabs,
+    getTabPath: tabSessionPath,
+    getTabSessionId: tabSessionIdForCatalog,
+    getTabActivityAt: sessionActivityAt,
+  }).catch(() => {});
+}
+
+function handleSavedSessionsCatalogLoaded({ complete = true } = {}) {
+  if (!isSidebarOrganizationShared()) return;
+  const ctxKey = workspaceContextOwnershipKey();
+  const nextSignature = buildSavedCatalogMembershipSignature(savedSessions);
+  const sameContext = lastSidebarCatalogContextKey === ctxKey;
+  const hadPrevious = sameContext && lastSidebarSavedCatalogSignature !== null;
+  const membershipChanged = hadPrevious && lastSidebarSavedCatalogSignature !== nextSignature;
+  const becameComplete = hadPrevious && lastSidebarCatalogComplete === false && complete === true;
+  lastSidebarCatalogContextKey = ctxKey;
+  lastSidebarSavedCatalogSignature = nextSignature;
+  lastSidebarCatalogComplete = complete;
+  if ((membershipChanged || becameComplete) && sessionOrganizationSync.hasFullSnapshot && !isWorkspaceOrganizationDegraded()) {
+    void sessionOrganizationSync.refresh({ full: true, reason: "catalog_membership" });
+  }
+  maybeTriggerLegacyOrganizationImport();
+}
+
+function handleWorkspaceOrganizationChanged({ previous, current, tabs: tabsSnapshot } = {}) {
+  if (typeof sessionOrganizationSync === "undefined" || !sessionOrganizationSync) return;
+  const scopeChanged = !sameOrganizationContextScope(previous, current);
+  sessionOrganizationSync.applyOrganizationContext(current, { fetch: true });
+  if (current) {
+    reconcileSidebarLiveTargets(tabsSnapshot, { complete: true });
+    if (scopeChanged) {
+      const nextContextKey = workspaceContextOwnershipKey(current);
+      lastSidebarSavedCatalogSignature = null;
+      lastSidebarCatalogContextKey = nextContextKey;
+      lastSidebarCatalogComplete = null;
+      lastLegacyImportAttemptKey = "";
+      lastReportedSidebarOrgErrorKey = "";
+      if (typeof sidebarActivityWakeState !== "undefined" && sidebarActivityWakeState) {
+        sidebarActivityWakeState.pending = null;
+        sidebarActivityWakeState.scheduledRevisionByScope?.clear?.();
+      }
+      const [nextBoot, nextCatalogId] = nextContextKey.split("\u0000");
+      for (const [retryId, entry] of [...pendingSidebarMetadataRetries.entries()]) {
+        if (!entry.contextKey) continue;
+        if (entry.kind === "close_settlement" && entry.contextKey !== nextContextKey) {
+          pendingSidebarMetadataRetries.delete(retryId);
+          continue;
+        }
+        if (entry.kind === "delete_retirement") {
+          const [entryBoot, entryCatalogId] = entry.contextKey.split("\u0000");
+          if (entryBoot !== nextBoot || entryCatalogId !== nextCatalogId) {
+            pendingSidebarMetadataRetries.delete(retryId);
+          }
+        }
+      }
+    }
+  } else {
+    lastSidebarSavedCatalogSignature = null;
+    lastSidebarCatalogContextKey = "";
+    lastSidebarCatalogComplete = null;
+    lastLegacyImportAttemptKey = "";
+    lastReportedSidebarOrgErrorKey = "";
+    if (typeof sidebarActivityWakeState !== "undefined" && sidebarActivityWakeState) {
+      sidebarActivityWakeState.pending = null;
+      sidebarActivityWakeState.scheduledRevisionByScope?.clear?.();
+    }
+    pendingSidebarMetadataRetries.clear();
+  }
+}
+
+function handleSessionOrganizationSyncChange() {
+  if (startupViewReady || renderedSessionShelves || sidebarProjection) {
+    scheduleTabsRender();
+  } else if (elements?.workspaceSaveButton) {
+    elements.workspaceSaveButton.disabled = !canSaveCurrentWorkspace();
+  }
+  maybeTriggerLegacyOrganizationImport();
+}
+
+function describeOrganizationActionLabel(action) {
+  return ({ pin: "Pin", unpin: "Unpin", settle: "Settle", unsettle: "Unsettle" })[action] || String(action || "Update");
+}
+
+function describeOrganizationRecordState(record, code = "") {
+  if (code === "CONVERSATION_ACTIVE") return "Active (working or awaiting input)";
+  if (code === "IDENTITY_PROMOTED") {
+    if (!record) return "Saved conversation";
+  }
+  if (!record) return "Default (no shared override)";
+  const parts = [];
+  if (Number.isSafeInteger(record.pinOrder) && record.pinOrder > 0) parts.push("Pinned");
+  else parts.push("Unpinned");
+  if (record.place === "settled") parts.push("Settled");
+  else if (record.place === "top") parts.push("Top");
+  else parts.push("Default placement");
+  if (Number.isSafeInteger(record.revision)) parts.push(`rev ${record.revision}`);
+  return parts.join(" · ");
+}
+
+function titleForOrganizationTarget(target) {
+  if (!target) return "conversation";
+  if (target.kind === "saved") {
+    const saved = savedSessionForPath(target.path, target.sessionId);
+    if (saved) return threadDisplayTitle(saved.title) || "Saved conversation";
+    const tab = tabs.find(item => item.organizationTarget?.kind === "saved"
+      && sameSessionPath(item.organizationTarget.path, target.path)
+      && item.organizationTarget.sessionId === target.sessionId);
+    if (tab) return threadDisplayTitle(tab.title) || "Thread";
+    return "Saved conversation";
+  }
+  if (target.kind === "transient") {
+    const tab = tabs.find(item => item.id === target.tabId || (item.organizationTarget?.kind === "transient" && item.organizationTarget.token === target.token));
+    if (tab) return threadDisplayTitle(tab.title) || "Thread";
+  }
+  return "Thread";
+}
+
+function formatSidebarOrganizationConflictMessage(conflict) {
+  const actionLabel = describeOrganizationActionLabel(conflict?.action);
+  const target = conflict?.promotedTo || conflict?.target || null;
+  const title = titleForOrganizationTarget(target);
+  const isDeletedSaved = Boolean(
+    target?.kind === "saved"
+    && typeof savedSessionDeleted === "function"
+    && savedSessionDeleted({ path: target.path })
+  );
+  const hasAuthoritativeStore = Boolean(
+    target
+    && isSidebarOrganizationShared()
+    && sessionOrganizationSync.supported
+    && typeof sessionOrganizationSync.recordFor === "function"
+  );
+  // Always resolve against the authoritative server record (never optimistic state)
+  // so later edits, deletions, or absences replace the snapshot captured at conflict time.
+  const latestRecord = isDeletedSaved
+    ? null
+    : (hasAuthoritativeStore ? sessionOrganizationSync.recordFor(target) : (conflict?.currentState ?? null));
+  const recordChangedSinceConflict = hasAuthoritativeStore && (
+    (latestRecord?.revision ?? null) !== (conflict?.currentState?.revision ?? null)
+    || (latestRecord?.place ?? null) !== (conflict?.currentState?.place ?? null)
+    || (latestRecord?.pinOrder ?? null) !== (conflict?.currentState?.pinOrder ?? null)
+  );
+  const stateLabel = isDeletedSaved
+    ? "Deleted"
+    : describeOrganizationRecordState(latestRecord, recordChangedSinceConflict ? "" : conflict?.code);
+  const reason = conflict?.message || "Sidebar organization changed.";
+  return `${actionLabel} for “${title}” did not apply: ${reason} Latest state: ${stateLabel}.`;
+}
+
+function handleSessionOrganizationConflict(conflict) {
+  if (!conflict) return;
+  addEvent(formatSidebarOrganizationConflictMessage(conflict), "warn");
+  scheduleTabsRender();
+  // A Settle rejected with CONVERSATION_ACTIVE never became settled on the server, so no
+  // activity_wake event will follow; request one coalesced live-tab read via the existing scheduler.
+  if (conflict.code !== "CONVERSATION_ACTIVE" || conflict.action !== "settle") return;
+  const target = conflict.promotedTo || conflict.target || null;
+  if (!target || (target.kind !== "saved" && target.kind !== "transient")) return;
+  if (
+    target.kind === "saved"
+    && typeof savedSessionDeleted === "function"
+    && savedSessionDeleted({ path: target.path })
+  ) {
+    return;
+  }
+  if (!isSidebarOrganizationShared() || isSidebarOrganizationReadOnly()) return;
+  if (typeof sessionOrganizationSync.getConflicts === "function") {
+    const activeConflicts = sessionOrganizationSync.getConflicts();
+    if (!conflict.id || !activeConflicts.some(entry => entry === conflict || entry?.id === conflict.id)) {
+      return;
+    }
+  }
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+  if (typeof activeWorkspaceSwitchState !== "undefined" && activeWorkspaceSwitchState) return;
+  if (typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest) return;
+  if (typeof sidebarOrgDriftState !== "undefined" && (sidebarOrgDriftState?.inFlight || sidebarOrgDriftState?.pending)) return;
+  if (isSidebarOrganizationScopeStale({ target })) return;
+  if (!Array.isArray(tabs) || tabs.length === 0) return;
+  if (typeof attentionScheduler !== "undefined" && typeof attentionScheduler?.request === "function") {
+    attentionScheduler.request(0);
+  }
+}
+
+function handleSessionOrganizationContextDrift(info) {
+  const reason = info?.reason || "";
+  const isRecognized = reason === "workspace_activation_mismatch"
+    || reason === "activation_ahead"
+    || reason === "read_context_conflict"
+    || reason === "mutation_context_conflict"
+    || reason === "snapshot_context_mismatch"
+    || reason === "mutation_response_context_mismatch"
+    || reason === "migration_context_conflict"
+    || reason === "migration_response_context_mismatch"
+    || reason === "record_activation_ahead"
+    || reason === "stream_greeting_ahead"
+    || reason === "lifecycle_context_ahead"
+    || reason === "workspace_saved_ahead"
+    || reason === "workspace_deleted_ahead"
+    || reason === "workspaces_list_ahead"
+    || reason === "resume_picker_ahead"
+    || reason === "new_session_ahead";
+  if (!isRecognized) return;
+  if (activeWorkspaceSwitchState) return;
+
+  const extractHintedScope = (entry) => {
+    const candidate = entry?.actual || entry?.serverContext || entry?.event || null;
+    if (
+      candidate
+      && typeof candidate.boot === "string" && candidate.boot
+      && typeof candidate.catalogId === "string" && candidate.catalogId
+      && typeof candidate.workspaceId === "string" && candidate.workspaceId
+      && Number.isSafeInteger(candidate.activationGeneration)
+    ) {
+      return candidate;
+    }
+    return null;
+  };
+
+  const hintedScope = extractHintedScope(info);
+  if (hintedScope && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+    const hintedVerdict = evaluateIncomingBrowserOrganizationContext(hintedScope, {
+      allowBootChange: true,
+      allowCatalogChange: true,
+      allowActivationChange: true,
+      allowDegradedRevisionLag: true,
+    });
+    if (hintedVerdict.stale && !hintedVerdict.drift) return;
+  }
+
+  const isSatisfiedByCurrent = (entry) => {
+    const hinted = extractHintedScope(entry);
+    if (!hinted) return false;
+    const current = typeof getWorkspaceOrganizationContext === "function"
+      ? getWorkspaceOrganizationContext()
+      : null;
+    return Boolean(current && sameOrganizationContextScope(current, hinted));
+  };
+
+  if (isSatisfiedByCurrent(info)) return;
+
+  const currentKey = typeof workspaceContextOwnershipKey === "function"
+    ? workspaceContextOwnershipKey()
+    : "";
+  if (sidebarOrgDriftState.noProgressKey && sidebarOrgDriftState.noProgressKey !== currentKey) {
+    sidebarOrgDriftState.noProgressKey = "";
+    sidebarOrgDriftState.noProgressCount = 0;
+    lastSidebarOrgDriftRefreshAt = 0;
+  }
+
+  if (sidebarOrgDriftState.inFlight || (typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest)) {
+    // Coalesce concurrent drifts so a newer activation or context conflict is never dropped,
+    // and never cancel an active startup request that still owns initial tab selection.
+    const prevHinted = extractHintedScope(sidebarOrgDriftState.pending);
+    const nextHinted = extractHintedScope(info);
+    if (
+      !sidebarOrgDriftState.pending
+      || !prevHinted
+      || !nextHinted
+      || nextHinted.boot !== prevHinted.boot
+      || nextHinted.catalogId !== prevHinted.catalogId
+      || nextHinted.activationGeneration >= prevHinted.activationGeneration
+    ) {
+      sidebarOrgDriftState.pending = info;
+    }
+    if (!sidebarOrgDriftState.inFlight && typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest && !sidebarOrgDriftState.waitingForStartup) {
+      sidebarOrgDriftState.waitingForStartup = true;
+      void activeStartupTabsRequest.promise.catch(() => {}).finally(() => {
+        sidebarOrgDriftState.waitingForStartup = false;
+        const pending = sidebarOrgDriftState.pending;
+        sidebarOrgDriftState.pending = null;
+        if (pending && !activeWorkspaceSwitchState && !isSatisfiedByCurrent(pending)) {
+          handleSessionOrganizationContextDrift(pending);
+        }
+      });
+    }
+    return;
+  }
+
+  const nowMs = Date.now();
+  if (sidebarOrgDriftState.noProgressCount >= 2) {
+    const cooldownMs = Math.min(15_000, 250 * (2 ** Math.min(sidebarOrgDriftState.noProgressCount - 2, 6)));
+    if (nowMs - lastSidebarOrgDriftRefreshAt < cooldownMs) return;
+  }
+
+  const runDriftRefresh = () => {
+    if (activeWorkspaceSwitchState) return;
+    const beforeKey = typeof workspaceContextOwnershipKey === "function"
+      ? workspaceContextOwnershipKey()
+      : "";
+    sidebarOrgDriftState.inFlight = true;
+    let refreshPromise;
+    try {
+      refreshPromise = Promise.resolve(refreshTabs());
+    } catch (error) {
+      refreshPromise = Promise.reject(error);
+    }
+    void refreshPromise.catch(() => {}).finally(() => {
+      sidebarOrgDriftState.inFlight = false;
+      const afterKey = typeof workspaceContextOwnershipKey === "function"
+        ? workspaceContextOwnershipKey()
+        : "";
+      const madeProgress = afterKey !== beforeKey;
+      if (madeProgress) {
+        sidebarOrgDriftState.noProgressKey = "";
+        sidebarOrgDriftState.noProgressCount = 0;
+        lastSidebarOrgDriftRefreshAt = 0;
+      } else {
+        if (sidebarOrgDriftState.noProgressKey === afterKey) {
+          sidebarOrgDriftState.noProgressCount += 1;
+        } else {
+          sidebarOrgDriftState.noProgressKey = afterKey;
+          sidebarOrgDriftState.noProgressCount = 1;
+        }
+        lastSidebarOrgDriftRefreshAt = Date.now();
+      }
+      const pending = sidebarOrgDriftState.pending;
+      sidebarOrgDriftState.pending = null;
+      if (!pending || activeWorkspaceSwitchState) return;
+      if (isSatisfiedByCurrent(pending)) return;
+      // Stop immediate auto-chaining after repeated no-progress refreshes to prevent loops.
+      if (!madeProgress && sidebarOrgDriftState.noProgressCount >= 2) return;
+      runDriftRefresh();
+    });
+  };
+
+  runDriftRefresh();
+}
+
+function handleSessionOrganizationSyncError(error) {
+  const message = error instanceof Error ? error.message : String(error || "Sidebar sync failed.");
+  const key = `${error?.statusCode || ""}:${error?.data?.code || error?.code || message}`;
+  if (key === lastReportedSidebarOrgErrorKey) return;
+  lastReportedSidebarOrgErrorKey = key;
+  addEvent(`Sidebar sync failed: ${message}`, "warn");
+}
+
+/**
+ * Reconciles live tab activity promptly when an organization event reports a
+ * server-side activity wake. Tracks scheduled wakes by scope+revision
+ * separately from organization snapshot freshness so an earlier ordinary
+ * organization GET that already fetched the wake revision without live tab
+ * activity cannot suppress the prompt tab reconcile, while keeping strict
+ * lower-revision, retired-boot, scope, bounded dedup, and startup guards.
+ */
+function scheduleSidebarActivityWakeReconcile(event) {
+  if (!event || typeof event !== "object" || event.reason !== "activity_wake") return false;
+  if (!Number.isSafeInteger(event.revision) || event.revision < 0) return false;
+  if (!isSidebarOrganizationShared() || isSidebarOrganizationReadOnly()) return false;
+  if (typeof activeWorkspaceSwitchState !== "undefined" && activeWorkspaceSwitchState) return false;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
+  const current = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+  if (!current || !sameOrganizationContextScope(current, event)) return false;
+  if (typeof isBrowserBootRetired === "function" && isBrowserBootRetired(event.boot)) return false;
+
+  const sync = typeof sessionOrganizationSync !== "undefined" ? sessionOrganizationSync : null;
+  const syncCtx = sync?.context || null;
+  if (!syncCtx || !sameOrganizationContextScope(syncCtx, event)) return false;
+  const syncLoadedRevision = Number.isSafeInteger(sync.loadedRevision) ? sync.loadedRevision : -1;
+  const syncHighestObservedRevision = Number.isSafeInteger(sync.highestObservedRevision) ? sync.highestObservedRevision : -1;
+  const knownRevision = Math.max(
+    Number.isSafeInteger(current.revision) ? current.revision : 0,
+    Number.isSafeInteger(syncCtx.revision) ? syncCtx.revision : 0,
+    syncLoadedRevision,
+    syncHighestObservedRevision,
+  );
+  if (event.revision < knownRevision) return false;
+
+  const scopeKey = typeof workspaceContextOwnershipKey === "function"
+    ? workspaceContextOwnershipKey(current)
+    : `${current.boot}\u0000${current.catalogId}\u0000${current.workspaceId}\u0000${current.activationGeneration}`;
+  const wakeState = typeof sidebarActivityWakeState !== "undefined" && sidebarActivityWakeState
+    ? sidebarActivityWakeState
+    : null;
+  let scheduledByScope = null;
+  if (wakeState) {
+    if (!(wakeState.scheduledRevisionByScope instanceof Map)) {
+      wakeState.scheduledRevisionByScope = new Map();
+    }
+    scheduledByScope = wakeState.scheduledRevisionByScope;
+    const prevScheduled = scheduledByScope.get(scopeKey);
+    if (prevScheduled !== undefined && event.revision <= prevScheduled) return false;
+  }
+
+  if (typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest) {
+    if (wakeState) {
+      const existing = wakeState.pending;
+      if (!existing || !sameOrganizationContextScope(existing, current) || event.revision > existing.revision) {
+        wakeState.pending = {
+          boot: current.boot,
+          catalogId: current.catalogId,
+          workspaceId: current.workspaceId,
+          activationGeneration: current.activationGeneration,
+          revision: event.revision,
+          reason: "activity_wake",
+        };
+      }
+      if (!wakeState.waitingForStartup) {
+        wakeState.waitingForStartup = true;
+        void activeStartupTabsRequest.promise.catch(() => {}).finally(() => {
+          wakeState.waitingForStartup = false;
+          const pending = wakeState.pending;
+          wakeState.pending = null;
+          if (!pending) return;
+          scheduleSidebarActivityWakeReconcile(pending);
+        });
+      }
+    }
+    return true;
+  }
+
+  if (!Array.isArray(tabs) || tabs.length === 0) return false;
+  if (typeof sidebarOrgDriftState !== "undefined" && sidebarOrgDriftState?.inFlight) return false;
+  if (typeof attentionScheduler !== "undefined" && typeof attentionScheduler?.request === "function") {
+    if (scheduledByScope) {
+      const dedupLimit = typeof SIDEBAR_ACTIVITY_WAKE_DEDUP_LIMIT === "number" && SIDEBAR_ACTIVITY_WAKE_DEDUP_LIMIT > 0
+        ? SIDEBAR_ACTIVITY_WAKE_DEDUP_LIMIT
+        : 64;
+      if (scheduledByScope.has(scopeKey)) scheduledByScope.delete(scopeKey);
+      scheduledByScope.set(scopeKey, event.revision);
+      while (scheduledByScope.size > dedupLimit) {
+        const oldestKey = scheduledByScope.keys().next().value;
+        if (oldestKey === undefined) break;
+        scheduledByScope.delete(oldestKey);
+      }
+    }
+    attentionScheduler.request(0);
+    return true;
+  }
+  return false;
+}
+
+function handleSessionOrganizationChangedEvent(event) {
+  if (!isSidebarOrganizationShared()) return { ignored: true, reason: "unsupported" };
+  if (event && typeof event === "object" && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+    const verdict = evaluateIncomingBrowserOrganizationContext(event, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+    });
+    if (!verdict.accept) {
+      if (verdict.drift) {
+        handleSessionOrganizationContextDrift({
+          reason: verdict.reason === "activation_ahead" ? "activation_ahead" : "workspace_activation_mismatch",
+          event: { ...event },
+          actual: normalizeWorkspaceOrganizationContext(event),
+        });
+        return { ignored: true, reason: verdict.reason === "activation_ahead" ? "activation-ahead" : "context-mismatch" };
+      }
+      if (verdict.reason === "stale_activation") return { ignored: true, reason: "stale-activation" };
+      if (verdict.reason === "stale_revision") return { ignored: true, reason: "already-applied" };
+      if (verdict.reason === "workspace_mismatch_same_activation") return { ignored: true, reason: "workspace-mismatch" };
+      return { ignored: true, reason: "context-mismatch" };
+    }
+  }
+  const result = sessionOrganizationSync.handleServerEvent(event);
+  if (
+    result
+    && (result.ignored === false || result.reason === "already-applied")
+    && event?.reason === "activity_wake"
+    && typeof scheduleSidebarActivityWakeReconcile === "function"
+  ) {
+    scheduleSidebarActivityWakeReconcile(event);
+  }
+  return result;
+}
+
+function handleSidebarOrganizationStreamGreeting(event) {
+  if (!event || typeof event !== "object") return;
+  if (event.organization) {
+    const incoming = normalizeWorkspaceOrganizationContext(event.organization);
+    if (!incoming) return;
+    const current = getWorkspaceOrganizationContext();
+    const verdict = evaluateIncomingBrowserOrganizationContext(incoming, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+      allowDegradedRevisionLag: true,
+    });
+    if (!current) {
+      if (verdict.accept) {
+        handleSessionOrganizationContextDrift({ reason: "stream_greeting_ahead", actual: verdict.next });
+      }
+      return;
+    }
+    if (verdict.accept) {
+      const degradedChanged = Boolean(current.readOnly || current.status === "degraded") !== Boolean(verdict.next.readOnly || verdict.next.status === "degraded");
+      if (degradedChanged) {
+        adoptWorkspaceOrganizationContext(verdict.next, {
+          source: "stream_greeting",
+          tabsSnapshot: tabs,
+          previousTabs: tabs,
+          allowBootChange: false,
+        });
+      }
+      if (isSidebarOrganizationShared()) {
+        void sessionOrganizationSync.handleStreamOpen({ organization: verdict.next });
+      }
+      return;
+    }
+    if (verdict.drift) {
+      handleSessionOrganizationContextDrift({ reason: "stream_greeting_ahead", expected: current, actual: incoming });
+    }
+    return;
+  }
+  if (isSidebarOrganizationShared()) {
+    void sessionOrganizationSync.handleStreamOpen();
+  }
+}
+
+function handleSessionHistoryStreamGreeting(event) {
+  if (!event || typeof event !== "object") return;
+  const greetingBoot = typeof event.historyBoot === "string" ? event.historyBoot : "";
+  const greetingRetired = typeof isBrowserBootRetired === "function"
+    ? isBrowserBootRetired(greetingBoot)
+    : Boolean(greetingBoot && typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(greetingBoot));
+  if (greetingBoot && greetingRetired) return;
+  if (greetingBoot && historyBoot && greetingBoot !== historyBoot) {
+    if (!activeWorkspaceSwitchState && !isSidebarOrganizationShared()) {
+      if (typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest) {
+        observedExternalBootDuringStartup = true;
+      } else {
+        void refreshTabs({ selectStored: false }).catch(() => {});
+      }
+    }
+    return;
+  }
+  if (greetingBoot && historyBoot === greetingBoot && Number.isFinite(event.historyVersion)) {
+    handleSessionHistoryChanged({ historyBoot: greetingBoot, historyVersion: event.historyVersion });
+  }
+}
+
+function reconcileSidebarOrganizationOnForeground() {
+  if (!isSidebarOrganizationShared()) return Promise.resolve({ ok: false, code: "UNSUPPORTED" });
+  return sessionOrganizationSync.handleForeground();
+}
+
+function adoptOrganizationContextUpdate(rawOrg, { source = "lifecycle" } = {}) {
+  if (!isSidebarOrganizationShared() || !rawOrg) return;
+  const next = normalizeWorkspaceOrganizationContext(rawOrg);
+  if (!next) return;
+  const current = getWorkspaceOrganizationContext();
+  const verdict = typeof evaluateIncomingBrowserOrganizationContext === "function"
+    ? evaluateIncomingBrowserOrganizationContext(next, {
+        allowBootChange: false,
+        allowCatalogChange: false,
+        allowActivationChange: false,
+        allowDegradedRevisionLag: true,
+      })
+    : {
+        accept: sameOrganizationContextScope(current, next),
+        drift: !(retiredWorkspaceOrganizationBoots.has(next.boot)
+          || (current && next.boot === current.boot && next.catalogId === current.catalogId && next.activationGeneration < current.activationGeneration)),
+        next,
+      };
+  if (verdict.accept) {
+    adoptWorkspaceOrganizationContext(verdict.next, {
+      source,
+      tabsSnapshot: tabs,
+      previousTabs: tabs,
+      allowBootChange: false,
+    });
+    return;
+  }
+  if (verdict.drift) {
+    handleSessionOrganizationContextDrift({ reason: "lifecycle_context_ahead", expected: current, actual: next });
+  }
+}
+
+function getSharedWorkspacePresence() {
+  if (!isSidebarOrganizationShared()) {
+    return { hasSharedChoices: false, savedUnsettledCount: 0, pinCount: 0 };
+  }
+  const projection = sidebarProjection || projectSessionSidebar();
+  const pinCount = (projection?.pinned || []).filter(item => item?.row?.kind !== "draft").length;
+  const savedUnsettledCount = (projection?.top || []).filter(item => item?.row?.kind === "saved").length
+    + (projection?.pinned || []).filter(item => item?.row?.kind === "saved" && item.section === "top").length;
+  return {
+    hasSharedChoices: pinCount > 0 || savedUnsettledCount > 0,
+    savedUnsettledCount,
+    pinCount,
+  };
+}
+
+function handleDraftPromotedToTab({ tab, pinned } = {}) {
+  if (!pinned || !isSidebarOrganizationShared()) return;
+  const target = organizationTargetForTab(tab);
+  if (!target) return;
+  if (isSidebarOrganizationReadOnly()) {
+    addEvent("Started the thread, but sidebar storage is read-only so its pin could not be saved.", "warn");
+    return;
+  }
+  if (isSidebarOrganizationScopeStale({ target })) {
+    addEvent("Started the thread, but the sidebar workspace changed so its pin could not be saved.", "warn");
+    return;
+  }
+  void sessionOrganizationSync.pin(target).then(handleSharedOrganizationActionResult);
+}
+
+function handleSharedOrganizationActionResult(result) {
+  if (!result || result.ok || result.cancelled || result.conflict) return;
+  const code = result.code || "";
+  if (code === "STORE_READ_ONLY") {
+    addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+    return;
+  }
+  if (code === "STALE_IDENTITY") {
+    addEvent("This conversation changed. Refreshing sidebar state.", "warn");
+    return;
+  }
+  if (code === "STORAGE_LIMIT_EXCEEDED") {
+    addEvent("Sidebar organization storage limit reached. Unpin or delete some items first.", "error");
+    return;
+  }
+  if (result.message) {
+    addEvent(result.message, "error");
+  }
+}
+
+function getSidebarOrganizationConflicts() {
+  if (!isSidebarOrganizationShared()) return [];
+  return sessionOrganizationSync.getConflicts();
+}
+
+async function retrySidebarOrganizationConflict(id) {
+  if (!isSidebarOrganizationShared() || !id) return { ok: false, code: "UNSUPPORTED" };
+  if (isSidebarOrganizationScopeStale()) {
+    addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
+    return { ok: false, code: "STALE_CONTEXT" };
+  }
+  const conflict = sessionOrganizationSync.getConflicts().find(item => item.id === id);
+  if (!conflict || typeof conflict.retry !== "function") return { ok: false, code: "NOT_RETRYABLE" };
+  const result = await conflict.retry();
+  handleSharedOrganizationActionResult(result);
+  return result;
+}
+
+function dismissSidebarOrganizationConflict(id) {
+  if (!isSidebarOrganizationShared() || !id) return false;
+  return sessionOrganizationSync.dismissConflict(id);
+}
+
+function getPendingMetadataRetries() {
+  return [...pendingSidebarMetadataRetries.values()].map(entry => ({ ...entry }));
+}
+
+function recordSidebarMetadataRetry({ endpoint, kind, error, label = "thread", contextKey = "", tabId = null } = {}) {
+  const err = error && typeof error === "object" ? error : {};
+  const message = err.message || "Sidebar organization metadata could not be saved.";
+  const retryId = typeof err.retryId === "string" && err.retryId.trim() ? err.retryId.trim() : "";
+  const retryable = err.retryable === true && Boolean(retryId);
+  if (retryable) {
+    pendingSidebarMetadataRetries.set(retryId, {
+      retryId,
+      endpoint,
+      kind,
+      code: err.code || "METADATA_PERSIST_FAILED",
+      message,
+      retryable: true,
+      label,
+      contextKey,
+      tabId,
+      retrying: false,
+    });
+    scheduleTabsRender();
+  }
+  addEvent(
+    retryable
+      ? `${label}: ${message} Use Retry metadata to finish without repeating the close or delete.`
+      : `${label}: ${message}`,
+    "warn",
+  );
+}
+
+function dismissSidebarMetadataRetry(retryId) {
+  if (!pendingSidebarMetadataRetries.delete(retryId)) return false;
+  scheduleTabsRender();
+  return true;
+}
+
+async function retrySidebarMetadata(retryId) {
+  const entry = pendingSidebarMetadataRetries.get(retryId);
+  if (!entry || entry.retrying) return { ok: false, code: "NOT_FOUND" };
+
+  const isEntryContextValid = (candidate) => {
+    if (!isSidebarOrganizationShared()) return false;
+    if (!candidate?.contextKey) return true;
+    const currentKey = typeof workspaceContextOwnershipKey === "function"
+      ? workspaceContextOwnershipKey()
+      : "";
+    if (!currentKey) return false;
+    if (candidate.kind === "close_settlement") {
+      return candidate.contextKey === currentKey;
+    }
+    if (candidate.kind === "delete_retirement") {
+      const [entryBoot, entryCatalogId] = candidate.contextKey.split("\u0000");
+      const [currentBoot, currentCatalogId] = currentKey.split("\u0000");
+      return entryBoot === currentBoot && entryCatalogId === currentCatalogId;
+    }
+    return candidate.contextKey === currentKey;
+  };
+
+  if (!isEntryContextValid(entry)) {
+    pendingSidebarMetadataRetries.delete(retryId);
+    scheduleTabsRender();
+    return { ok: false, code: "STALE_CONTEXT" };
+  }
+
+  entry.retrying = true;
+  scheduleTabsRender();
+  try {
+    const isScoped = entry.endpoint === "/api/session-delete";
+    const response = await api(entry.endpoint, {
+      method: "POST",
+      scoped: isScoped,
+      ...(isScoped && entry.tabId ? { tabId: entry.tabId } : {}),
+      body: { metadataRetryId: retryId },
+    });
+    if (pendingSidebarMetadataRetries.get(retryId) === entry) {
+      pendingSidebarMetadataRetries.delete(retryId);
+    }
+    if (response?.data?.organization) {
+      adoptOrganizationContextUpdate(response.data.organization, { source: "metadata_retry" });
+    } else if (isSidebarOrganizationShared() && isEntryContextValid(entry)) {
+      void sessionOrganizationSync.refresh({ full: false, reason: "metadata_retry" });
+    }
+    addEvent("Sidebar organization metadata updated.", "success");
+    scheduleTabsRender();
+    return { ok: true, data: response?.data || {} };
+  } catch (error) {
+    const errPayload = error?.data?.data || error?.data || {};
+    const errOrg = errPayload.organization || error?.data?.organization || null;
+    if (errOrg) {
+      adoptOrganizationContextUpdate(errOrg, { source: "metadata_retry_error" });
+    }
+    const nextErr = (errPayload.organizationMetadataError && typeof errPayload.organizationMetadataError === "object")
+      ? errPayload.organizationMetadataError
+      : (error?.data?.organizationMetadataError && typeof error.data.organizationMetadataError === "object"
+        ? error.data.organizationMetadataError
+        : null);
+    const errCode = (typeof nextErr?.code === "string" && nextErr.code)
+      || (typeof errPayload.code === "string" && errPayload.code)
+      || (typeof error?.data?.code === "string" && error.data.code)
+      || (typeof error?.code === "string" && error.code)
+      || "";
+    const TERMINAL_RETRY_CODES = new Set([
+      "METADATA_RETRY_NOT_FOUND",
+      "INVALID_RETRY_KIND",
+      "ORGANIZATION_UNSUPPORTED",
+      "REVISION_CONFLICT",
+      "STALE_ACTIVATION",
+      "STALE_WORKSPACE",
+      "STALE_BOOT",
+      "STALE_CATALOG",
+      "STALE_IDENTITY",
+      "UNDO_SUPERSEDED",
+      "IDENTITY_MISMATCH",
+      "STORE_SHUTTING_DOWN",
+    ]);
+
+    const stillOwned = pendingSidebarMetadataRetries.get(retryId) === entry;
+    const stillValid = stillOwned && isEntryContextValid(entry);
+    if (!stillValid) {
+      if (stillOwned) pendingSidebarMetadataRetries.delete(retryId);
+    } else if (nextErr?.retryable === true) {
+      const nextRetryId = typeof nextErr.retryId === "string" && nextErr.retryId.trim()
+        ? nextErr.retryId.trim()
+        : retryId;
+      const updated = {
+        ...entry,
+        retryId: nextRetryId,
+        code: nextErr.code || entry.code,
+        message: nextErr.message || error?.message || entry.message,
+        retrying: false,
+      };
+      if (nextRetryId !== retryId) pendingSidebarMetadataRetries.delete(retryId);
+      pendingSidebarMetadataRetries.set(nextRetryId, updated);
+    } else if (nextErr?.retryable === false || TERMINAL_RETRY_CODES.has(errCode)) {
+      pendingSidebarMetadataRetries.delete(retryId);
+    } else {
+      // Transient, network, timeout, or unstructured failure: retain handle for retry.
+      const replacementId = typeof nextErr?.retryId === "string" && nextErr.retryId.trim()
+        ? nextErr.retryId.trim()
+        : retryId;
+      const retained = {
+        ...entry,
+        retryId: replacementId,
+        code: nextErr?.code || entry.code,
+        message: nextErr?.message || error?.message || entry.message,
+        retrying: false,
+      };
+      if (replacementId !== retryId) pendingSidebarMetadataRetries.delete(retryId);
+      pendingSidebarMetadataRetries.set(replacementId, retained);
+    }
+    addEvent(error?.message || nextErr?.message || "Could not retry sidebar metadata update.", "error");
+    scheduleTabsRender();
+    return { ok: false, error };
+  }
+}
+
+function getSidebarOrganizationStatus() {
+  if (!isSidebarOrganizationShared()) {
+    return {
+      supported: false,
+      readOnly: false,
+      degraded: false,
+      errorCode: null,
+      hasFullSnapshot: false,
+      conflictCount: 0,
+      pendingCount: 0,
+      metadataRetryCount: 0,
+    };
+  }
+  const status = sessionOrganizationSync.getStatus();
+  return {
+    supported: true,
+    readOnly: isSidebarOrganizationReadOnly(),
+    degraded: isWorkspaceOrganizationDegraded(),
+    errorCode: status.errorCode,
+    hasFullSnapshot: status.hasFullSnapshot,
+    conflictCount: status.conflictCount,
+    pendingCount: status.pendingCount,
+    metadataRetryCount: pendingSidebarMetadataRetries.size,
+  };
+}
+
+function renderSidebarOrganizationNotices() {
+  if (!isSidebarOrganizationShared()) return null;
+  const degraded = isWorkspaceOrganizationDegraded();
+  const conflicts = getSidebarOrganizationConflicts();
+  const metadataRetries = getPendingMetadataRetries();
+  if (!degraded && !conflicts.length && !metadataRetries.length) return null;
+
+  const container = make("div", "sidebar-organization-notices");
+  container.setAttribute("role", "region");
+  container.setAttribute("aria-label", "Sidebar sync notices");
+  container.setAttribute("aria-live", "polite");
+
+  if (degraded) {
+    const ctx = getWorkspaceOrganizationContext();
+    const note = make("div", "sidebar-organization-notice sidebar-organization-notice-warn");
+    note.dataset.organizationDegraded = "true";
+    const codeSuffix = ctx?.errorCode ? ` (${ctx.errorCode})` : "";
+    note.append(make("p", "sidebar-organization-notice-text", `Sidebar storage is read-only${codeSuffix}. Threads still work, but pins, settlement, and workspace switching are disabled until storage recovers.`));
+    container.append(note);
+  }
+
+  for (const conflict of conflicts) {
+    const notice = make("div", "sidebar-organization-notice sidebar-organization-notice-conflict");
+    notice.dataset.conflictId = conflict.id;
+    notice.dataset.conflictCode = conflict.code || "";
+    notice.append(make("p", "sidebar-organization-notice-text", formatSidebarOrganizationConflictMessage(conflict)));
+    const actions = make("div", "sidebar-organization-notice-actions");
+    if (conflict.retryable && typeof conflict.retry === "function") {
+      const retry = make("button", "sidebar-organization-notice-retry", `Retry ${describeOrganizationActionLabel(conflict.action)}`);
+      retry.type = "button";
+      retry.dataset.conflictRetry = conflict.id;
+      retry.disabled = isSidebarOrganizationReadOnly();
+      retry.addEventListener("click", () => void retrySidebarOrganizationConflict(conflict.id));
+      actions.append(retry);
+    }
+    const dismiss = make("button", "sidebar-organization-notice-dismiss", "Dismiss");
+    dismiss.type = "button";
+    dismiss.dataset.conflictDismiss = conflict.id;
+    dismiss.addEventListener("click", () => dismissSidebarOrganizationConflict(conflict.id));
+    actions.append(dismiss);
+    notice.append(actions);
+    container.append(notice);
+  }
+
+  for (const entry of metadataRetries) {
+    const notice = make("div", "sidebar-organization-notice sidebar-organization-notice-warn");
+    notice.dataset.metadataRetryId = entry.retryId;
+    notice.append(make("p", "sidebar-organization-notice-text", `${entry.label}: ${entry.message}`));
+    const actions = make("div", "sidebar-organization-notice-actions");
+    const retry = make("button", "sidebar-organization-notice-retry", entry.retrying ? "Retrying…" : "Retry metadata");
+    retry.type = "button";
+    retry.dataset.metadataRetry = entry.retryId;
+    retry.disabled = entry.retrying;
+    retry.addEventListener("click", () => void retrySidebarMetadata(entry.retryId));
+    actions.append(retry);
+    const dismiss = make("button", "sidebar-organization-notice-dismiss", "Dismiss");
+    dismiss.type = "button";
+    dismiss.dataset.metadataDismiss = entry.retryId;
+    dismiss.addEventListener("click", () => dismissSidebarMetadataRetry(entry.retryId));
+    actions.append(dismiss);
+    notice.append(actions);
+    container.append(notice);
+  }
+
+  return container;
+}
+
 function reconcileSessionShelves(catalog = tabs, options) {
+  if (typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported()) {
+    const projection = typeof projectSessionSidebar === "function" ? projectSessionSidebar() : null;
+    return {
+      inbox: (projection?.top || []).filter(item => item.row.kind === "live").map(item => item.row.record),
+      working: (projection?.working || []).filter(item => item.row.kind === "live").map(item => item.row.record),
+      settled: (projection?.settled || []).filter(item => item.row.kind === "live").map(item => item.row.record),
+    };
+  }
   const projection = sessionShelfState.reconcile(catalog.map(sessionShelfRecord), options);
   settledSessionIds = new Set(projection.settled.map(record => record.id));
   return projection;
 }
 
 function sessionShelfHeader(section) {
-  return sessionShelves?.element.querySelector(`[data-session-shelf-toggle="${section}"]`);
+  return activeSessionShelves()?.element.querySelector(`[data-session-shelf-toggle="${section}"]`);
 }
 
 function reportSessionShelfResult(result) {
@@ -18986,7 +23533,32 @@ function sidebarBoot() {
 }
 
 function tabSessionPath(tab) {
+  if (tab?.organizationTarget?.kind === "saved" && typeof tab.organizationTarget.path === "string" && tab.organizationTarget.path) {
+    return tab.organizationTarget.path;
+  }
   return tab?.historyPath || tab?.sessionFile || "";
+}
+
+function tabSessionIdForCatalog(tab) {
+  if (tab?.organizationTarget?.kind === "saved" && typeof tab.organizationTarget.sessionId === "string" && tab.organizationTarget.sessionId) {
+    return tab.organizationTarget.sessionId;
+  }
+  return typeof tab?.sessionId === "string" ? tab.sessionId : "";
+}
+
+function getSessionCatalogIndex() {
+  if (typeof activeSidebarRenderCatalogIndex !== "undefined" && activeSidebarRenderCatalogIndex) {
+    return activeSidebarRenderCatalogIndex;
+  }
+  if (typeof createSessionCatalogIndex === "function") {
+    return createSessionCatalogIndex({
+      savedSessions,
+      tabs,
+      getTabPath: tabSessionPath,
+      getTabSessionId: tabSessionIdForCatalog,
+    });
+  }
+  return null;
 }
 
 /** Stable identity: session ID and saved path, plus a tab ID scoped by its creation time. */
@@ -19007,10 +23579,14 @@ function sessionRefForSaved(session) {
 
 function savedSessionForPath(path, sessionId = "") {
   if (!path) return null;
+  const index = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  if (index) return index.findSavedByPath(path, sessionId);
   return savedSessions.find(session => sameSessionPath(session.path, path) && (!sessionId || session.id === sessionId)) || null;
 }
 
 function savedSessionForTab(tab) {
+  const index = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  if (index) return index.findSavedForTab(tab);
   return savedSessionForPath(tabSessionPath(tab), tab?.sessionId || "");
 }
 
@@ -19026,6 +23602,8 @@ function sessionActivityAt(tab) {
 }
 
 function savedSessionIsLive(session) {
+  const index = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  if (index) return index.isSessionLive(session);
   return tabs.some(tab => sameSessionPath(tabSessionPath(tab), session.path));
 }
 
@@ -19034,25 +23612,30 @@ function savedSessionDeleted(session) {
   return false;
 }
 
-function visibleSavedSessions() {
+function visibleSavedSessions(catalogIndex = null) {
+  const index = catalogIndex || (typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null);
+  if (index) return index.visibleSavedSessions(deletedSessionPaths);
   return savedSessions.filter(session => !savedSessionIsLive(session) && !savedSessionDeleted(session));
 }
 
-function sidebarRows() {
+function sidebarRows(catalogIndex = null) {
   const rows = [];
+  const shared = typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported();
   for (const draft of draftConversations.list()) {
     rows.push({ key: `draft:${draft.id}`, kind: "draft", ref: { draftId: draft.id }, state: "draft", draft });
   }
   for (const tab of tabs) {
     const record = sessionShelfRecord(tab);
+    const target = shared && typeof organizationTargetForTab === "function" ? organizationTargetForTab(tab) : null;
     rows.push({
-      key: `tab:${tab.id}`, kind: "live", ref: sessionRefForTab(tab), state: record.state,
-      serial: record.completionSerial, activityAt: sessionActivityAt(tab), legacySettled: settledSessionIds.has(tab.id), tab, record,
+      key: `tab:${tab.id}`, kind: "live", ref: sessionRefForTab(tab), ...(target ? { target } : {}), state: record.state,
+      serial: record.completionSerial, activityAt: sessionActivityAt(tab), legacySettled: shared ? false : settledSessionIds.has(tab.id), tab, record,
     });
   }
   if (historyBoot) {
-    for (const session of visibleSavedSessions()) {
-      rows.push({ key: `saved:${session.path}`, kind: "saved", ref: sessionRefForSaved(session), state: "saved", session });
+    for (const session of visibleSavedSessions(catalogIndex)) {
+      const target = shared && typeof organizationTargetForSaved === "function" ? organizationTargetForSaved(session) : null;
+      rows.push({ key: `saved:${session.path}`, kind: "saved", ref: sessionRefForSaved(session), ...(target ? { target } : {}), state: "saved", session });
     }
   }
   return rows;
@@ -19073,13 +23656,23 @@ function sidebarConversationReplaced(tab) {
 }
 
 /**
- * After New session the tab holds a fresh conversation. The previous one keeps
- * its own sidebar choice by session ID and path, but no longer by this tab, and
- * the tab drops identity fields the server reset, so the fresh conversation
- * starts in the top list instead of inheriting the old placement or pin.
+ * After New session or in-place replacement the tab holds a fresh conversation.
+ * In shared mode the server owns identity transitions and we only retire an
+ * obsolete transient target locally; in legacy mode the previous choice stays
+ * keyed by session ID and path while detaching from this tab.
  */
 function applyReplacedConversationTab(tabId, returned = null) {
+  const shared = typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported();
   const tab = tabs.find(item => item.id === tabId);
+  if (shared) {
+    if (tab?.organizationTarget?.kind === "transient" && typeof sessionOrganizationSync !== "undefined" && sessionOrganizationSync) {
+      sessionOrganizationSync.noteSupersededTarget(tab.organizationTarget);
+    }
+    if (returned?.id === tabId) applyTabMetadata({ sessionId: "", sessionFile: "", historyPath: "", organizationTarget: null, ...returned });
+    else renderTabs();
+    void refreshTabs().catch(() => {});
+    return;
+  }
   if (tab) {
     const ref = sessionRefForTab(tab);
     const previous = ref ? sessionOrganization.entry(ref) : null;
@@ -19097,19 +23690,66 @@ function applyReplacedConversationTab(tabId, returned = null) {
 
 /** Projects drafts, live tabs and saved history into pinned, top, Working and Settled lists. */
 function projectSessionSidebar() {
-  // A replaced conversation starts unsettled; the old one keeps its own choice.
-  for (const tab of tabs) {
-    if (settledSessionIds.has(tab.id) && sidebarConversationReplaced(tab)) reportSessionShelfResult(sessionShelfState.restore(tab.id));
+  const supported = isWorkspaceOrganizationSupported();
+  const catalogIndex = typeof createSessionCatalogIndex === "function"
+    ? createSessionCatalogIndex({
+      savedSessions,
+      tabs,
+      getTabPath: tabSessionPath,
+      getTabSessionId: typeof tabSessionIdForCatalog === "function" ? tabSessionIdForCatalog : undefined,
+    })
+    : null;
+  if (supported && typeof sessionOrganizationSync !== "undefined" && sessionOrganizationSync) {
+    const rows = sidebarRows(catalogIndex);
+    const boot = (typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext()?.boot : null) || sidebarBoot();
+    const projection = sessionOrganizationSync.project(rows, {
+      boot,
+      getDraftEntry(row) {
+        const draft = row?.draft;
+        return {
+          pin: Number.isSafeInteger(draft?.pinOrder) && draft.pinOrder > 0 ? draft.pinOrder : 0,
+          title: typeof draft?.title === "string" ? draft.title : "",
+        };
+      },
+    });
+    settledSessionIds = new Set([...projection.byKey.values()].filter(item => item.row.kind === "live" && item.section === "settled").map(item => item.row.tab.id));
+    projection.scopeKey = currentSidebarOrganizationScopeKey();
+    sidebarProjection = projection;
+    return sidebarProjection;
   }
-  reconcileSessionShelves();
-  const projection = sessionOrganization.reconcile(sidebarRows(), { boot: sidebarBoot() });
+  if (!supported) {
+    // A replaced conversation starts unsettled; the old one keeps its own choice.
+    for (const tab of tabs) {
+      if (settledSessionIds.has(tab.id) && sidebarConversationReplaced(tab)) reportSessionShelfResult(sessionShelfState.restore(tab.id));
+    }
+    reconcileSessionShelves();
+  }
+  const rows = sidebarRows(catalogIndex);
+  const nonDraftRows = supported ? rows.filter(row => row.kind !== "draft") : rows;
+  const projection = sessionOrganization.reconcile(nonDraftRows, { boot: sidebarBoot() });
+  if (supported) {
+    const draftRows = rows.filter(row => row.kind === "draft");
+    const pinnedDrafts = [];
+    const unpinnedDrafts = [];
+    for (const row of draftRows) {
+      const title = row.draft?.title || "";
+      const pin = Number.isSafeInteger(row.draft?.pinOrder) && row.draft.pinOrder > 0 ? row.draft.pinOrder : null;
+      const item = { row, section: "top", ...(pin ? { pin } : {}), ...(title ? { title } : {}) };
+      if (pin) pinnedDrafts.push(item);
+      else unpinnedDrafts.push(item);
+    }
+    projection.pinned = [...projection.pinned, ...pinnedDrafts].sort((left, right) => (right.pin || 0) - (left.pin || 0));
+    projection.top = [...unpinnedDrafts, ...projection.top];
+  }
   const byKey = new Map();
   for (const item of [...projection.pinned, ...projection.top, ...projection.working, ...projection.settled]) byKey.set(item.row.key, item);
-  // Mirror stable choices into the v1 record so an older client shows the same settlement.
-  for (const { row, section } of byKey.values()) {
-    if (row.kind !== "live" || !["idle", "done"].includes(row.state)) continue;
-    if (section === "settled" && !row.legacySettled) sessionShelfState.settle(row.record);
-    else if (section === "top" && row.legacySettled) sessionShelfState.restore(row.tab.id);
+  // Mirror stable choices into the v1 record only on legacy servers without shared sync.
+  if (!supported) {
+    for (const { row, section } of byKey.values()) {
+      if (row.kind !== "live" || !["idle", "done"].includes(row.state)) continue;
+      if (section === "settled" && !row.legacySettled) sessionShelfState.settle(row.record);
+      else if (section === "top" && row.legacySettled) sessionShelfState.restore(row.tab.id);
+    }
   }
   settledSessionIds = new Set([...byKey.values()].filter(item => item.row.kind === "live" && item.section === "settled").map(item => item.row.tab.id));
   sidebarProjection = { ...projection, byKey };
@@ -19120,10 +23760,15 @@ function sidebarItem(key) {
   return sidebarProjection?.byKey.get(key) || null;
 }
 
-function sidebarControl(key) {
-  if (!key) return null;
-  const row = [...elements.tabBar.querySelectorAll("[data-sidebar-key]")].find(node => node.dataset.sidebarKey === key);
+function sidebarControl(key, root = activeSidebarRoot()) {
+  if (!key || !root) return null;
+  const row = [...root.querySelectorAll("[data-sidebar-key]")].find(node => node.dataset.sidebarKey === key);
   return row?.querySelector(":scope > .terminal-tab-button") || null;
+}
+
+function sidebarMenuTrigger(key, root = activeSidebarRoot()) {
+  if (!key || !root) return null;
+  return [...root.querySelectorAll("[data-sidebar-menu-trigger]")].find(node => node.dataset.sidebarMenuTrigger === key) || null;
 }
 
 function sidebarRowVisible(key) {
@@ -19153,8 +23798,9 @@ function runPendingSidebarFocus() {
   pendingSidebarFocus = null;
   if (!pending) return;
   const active = document.activeElement;
+  const root = activeSidebarRoot();
   const sidebarOwnsFocus = !active || active === document.body || active === pending.origin
-    || elements.tabBar.contains(active) || Boolean(active.closest?.(".session-context-menu"));
+    || root.contains(active) || elements.tabBar.contains(active) || Boolean(active.closest?.(".session-context-menu"));
   if (sidebarOwnsFocus) pending.move();
 }
 
@@ -19177,7 +23823,8 @@ function restoreSidebarRowFocus(keys) {
   afterSidebarRender(() => {
     // A just-closed dialog can still hold focus until the browser moves it to the body.
     const active = document.activeElement?.closest?.("dialog:not([open])") ? document.body : document.activeElement;
-    if (active && active !== document.body && !elements.tabBar.contains(active)) return;
+    const root = activeSidebarRoot();
+    if (active && active !== document.body && !root.contains(active) && !elements.tabBar.contains(active)) return;
     const key = keys.find(sidebarRowVisible);
     const control = key ? sidebarControl(key) : null;
     if (!control || control === active) return;
@@ -19187,7 +23834,8 @@ function restoreSidebarRowFocus(keys) {
 }
 
 function visibleSidebarKeys() {
-  return [...elements.tabBar.querySelectorAll("[data-sidebar-key]")]
+  const root = activeSidebarRoot();
+  return [...root.querySelectorAll("[data-sidebar-key]")]
     .filter(node => node.querySelector(":scope > .terminal-tab-button")?.getClientRects().length)
     .map(node => node.dataset.sidebarKey);
 }
@@ -19202,8 +23850,9 @@ function focusSidebarAfterRemoval(order, removedKeys, preferredKeys = []) {
 
 function focusSidebarNeighbour(order, removedKeys, preferredKeys) {
   const active = document.activeElement;
-  if (active && active !== document.body && !elements.tabBar.contains(active)) return;
-  if (active && active !== document.body && elements.tabBar.contains(active) && !removedKeys.some(key => sidebarControl(key) === active)) return;
+  const root = activeSidebarRoot();
+  if (active && active !== document.body && !root.contains(active) && !elements.tabBar.contains(active)) return;
+  if (active && active !== document.body && (root.contains(active) || elements.tabBar.contains(active)) && !removedKeys.some(key => sidebarControl(key) === active || sidebarMenuTrigger(key) === active)) return;
   const removed = new Set(removedKeys);
   const index = Math.max(...removedKeys.map(key => order.indexOf(key)));
   const candidates = [
@@ -19212,7 +23861,7 @@ function focusSidebarNeighbour(order, removedKeys, preferredKeys) {
     ...order.slice(0, Math.max(0, index)).filter(key => !removed.has(key)).reverse(),
   ];
   const key = candidates.find(sidebarRowVisible);
-  const target = key ? sidebarControl(key) : sessionShelfHeader("settled") || elements.newTabButton;
+  const target = key ? sidebarControl(key) : sessionShelfHeader("settled") || (isMobileSessionsRouteVisible() ? mobileShellElement("mobileNewCurrentDirectoryButton") : elements.newTabButton);
   target?.focus({ preventScroll: true });
   target?.scrollIntoView?.({ block: "nearest" });
 }
@@ -19255,16 +23904,57 @@ function unsettleSession(record, ref = null) {
  * Settles a closed conversation that was remembered at the top. It never
  * launches Pi; like any explicit settlement it clears the pin.
  */
-function settleSavedSidebarRow(key) {
+function settleSavedSidebarRow(key, { focus = true } = {}) {
   const item = sidebarItem(key);
   if (item?.row.kind !== "saved" || item.section !== "top") {
     addEvent("This thread changed. Choose Settle again.", "error");
     return;
   }
   const { session } = item.row;
+  if (isSidebarOrganizationShared()) {
+    const target = organizationTargetForSaved(session);
+    if (!guardSharedSidebarMutation({ expectedScopeKey: sidebarProjection?.scopeKey || null, target })) return;
+    if (!target) {
+      addEvent("This thread changed. Choose Settle again.", "error");
+      return;
+    }
+    void sessionOrganizationSync.settle(target).then(handleSharedOrganizationActionResult);
+    renderTabs();
+    if (focus) focusSidebarDestination("settled", key);
+    return;
+  }
   reportSessionShelfResult(sessionOrganization.settle(item.row.ref, { boot: sidebarBoot(), serial: 0, activityAt: parseActivityTime(session.modified) }));
   renderTabs();
-  focusSidebarDestination("settled", key);
+  if (focus) focusSidebarDestination("settled", key);
+}
+
+/**
+ * Moves a saved conversation to the top list purely as a sidebar choice.
+ * Never launches Pi, never posts to `/api/tabs/history`, retains any pin, and
+ * focuses the moved row on the initiating device without changing selection.
+ */
+function unsettleSavedSidebarRow(key, { focus = true } = {}) {
+  const item = sidebarItem(key);
+  if (item?.row.kind !== "saved") {
+    addEvent("This thread changed. Choose Unsettle again.", "error");
+    return;
+  }
+  const { session } = item.row;
+  if (isSidebarOrganizationShared()) {
+    const target = organizationTargetForSaved(session);
+    if (!guardSharedSidebarMutation({ expectedScopeKey: sidebarProjection?.scopeKey || null, target })) return;
+    if (!target) {
+      addEvent("This thread changed. Choose Unsettle again.", "error");
+      return;
+    }
+    void sessionOrganizationSync.unsettle(target).then(handleSharedOrganizationActionResult);
+    renderTabs();
+    if (focus) focusSidebarDestination("top", key);
+    return;
+  }
+  reportSessionShelfResult(sessionOrganization.unsettle(item.row.ref));
+  renderTabs();
+  if (focus) focusSidebarDestination("top", key);
 }
 
 /** Explicit settlement clears the pin. Returns the previous organization for Undo. */
@@ -19294,17 +23984,36 @@ function createTerminalTabSettlementButton(tab) {
   const lifetime = sessionContext.captureLifetime(tab.id);
   const title = threadDisplayTitle(tab.title) || "session";
   const targetKey = `terminal-tab:${tab.id}:settlement`;
+  const shared = typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared();
+  const sharedReadOnly = shared && typeof isSidebarOrganizationReadOnly === "function" && isSidebarOrganizationReadOnly();
+  const sharedTarget = shared && typeof organizationTargetForTab === "function" ? organizationTargetForTab(tab) : null;
+  const capturedScopeKey = shared ? currentSidebarOrganizationScopeKey() : "";
+  const sharedStale = shared && isSidebarOrganizationScopeStale({ expectedScopeKey: capturedScopeKey, target: sharedTarget });
   const button = settled ? createUnsettleButton(title, targetKey) : make("button", "terminal-tab-settlement-button");
   if (!settled) {
     button.append(sessionMenuIcon(document, "settle"));
     button.type = "button";
     button.draggable = false;
     button.dataset.settlementAction = "settle";
-    button.disabled = ["input", "working"].includes(record.state);
-    applyStyledTooltip(button, button.disabled
-      ? `Finish the current work or respond to pending input before settling ${title}.`
-      : `Settle ${title}. Move to Settled without closing or stopping it.`,
+    button.disabled = ["input", "working"].includes(record.state) || sharedReadOnly || sharedStale || (shared && !sharedTarget);
+    applyStyledTooltip(button, sharedReadOnly
+      ? "Sidebar storage is read-only right now."
+      : sharedStale
+        ? "Sidebar workspace is refreshing."
+        : shared && !sharedTarget
+          ? "Thread identity is still initializing."
+          : button.disabled
+            ? `Finish the current work or respond to pending input before settling ${title}.`
+            : `Settle ${title}. Move to Settled without closing or stopping it.`,
       { ariaLabel: `Settle ${title}`, targetKey });
+  } else if (sharedReadOnly || sharedStale || (shared && !sharedTarget)) {
+    button.disabled = true;
+    applyStyledTooltip(button, sharedReadOnly
+      ? "Sidebar storage is read-only right now."
+      : sharedStale
+        ? "Sidebar workspace is refreshing."
+        : "Thread identity is still initializing.",
+      { ariaLabel: `Unsettle ${title || "session"}`, targetKey });
   }
   button.addEventListener("click", event => {
     event.stopPropagation();
@@ -19313,6 +24022,25 @@ function createTerminalTabSettlementButton(tab) {
     if (!latest || !sessionContext.isLifetimeCurrent(lifetime) || latest.identity !== record.identity
       || (!settled && latest.completionSerial !== record.completionSerial)) {
       addEvent("This session changed. Choose Settle or Unsettle again.", "error");
+      return;
+    }
+    if (typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared()) {
+      const target = organizationTargetForTab(current);
+      if (!guardSharedSidebarMutation({ expectedScopeKey: capturedScopeKey || null, target })) return;
+      if (!target) {
+        addEvent("This thread is still initializing. Try again shortly.", "warn");
+        return;
+      }
+      if (!settled && ["input", "working"].includes(latest.state)) {
+        reportSessionShelfResult({ ok: false, reason: latest.state });
+        return;
+      }
+      const destination = settled ? (latest.state === "working" ? "working" : "top") : "settled";
+      if (settled && destination === "working") setSidebarSectionExpanded("working", true);
+      void (settled ? sessionOrganizationSync.unsettle(target) : sessionOrganizationSync.settle(target))
+        .then(handleSharedOrganizationActionResult);
+      renderTabs();
+      focusSidebarDestination(destination, `tab:${tab.id}`);
       return;
     }
     // Reconcile first: an old Unsettle control must never settle a newly woken session.
@@ -19326,28 +24054,46 @@ function createTerminalTabSettlementButton(tab) {
 }
 
 function draftDisplayTitle(draft, item = sidebarItem(`draft:${draft.id}`)) {
-  return item?.title || draft.text.trim().split(/\r?\n/)[0].slice(0, 60) || "Untitled draft";
+  return item?.title || draft.title || draft.text.trim().split(/\r?\n/)[0].slice(0, 60) || "Untitled draft";
 }
 
-function renderClientDraft(draft, item = null) {
+function renderClientDraft(draft, item = null, { surface = "default" } = {}) {
   const selected = !activeTabId && draftConversations.activeId === draft.id;
+  const mobileV2 = surface === "mobile-v2";
   const row = make("div", `terminal-tab terminal-tab-draft${selected ? " active" : ""}`);
   row.dataset.draftId = draft.id;
   const title = draftDisplayTitle(draft, item);
-  const shelves = usesSessionShelves();
+  const shelves = usesSessionShelves() || mobileV2;
   const button = make("button", "terminal-tab-button");
   button.type = "button";
-  button.setAttribute("role", "tab");
-  button.setAttribute("aria-selected", String(selected));
+  if (mobileV2) {
+    button.setAttribute("aria-current", selected ? "page" : "false");
+  } else {
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", String(selected));
+  }
   button.setAttribute("aria-label", `Draft: ${title}`);
   const folder = draft.cwd ? tabGroupTitle(draft.cwd, "folder") : "No project";
   const label = make("span", "terminal-tab-title", title);
   const titleRow = shelves ? make("span", "terminal-tab-title-row") : label;
   if (shelves) titleRow.append(label);
   button.append(titleRow, make("span", "terminal-tab-meta", shelves ? `Draft · ${folder}` : "Draft · browser only"));
-  button.addEventListener("click", () => openClientDraft(draft.id));
+  button.addEventListener("click", () => {
+    void Promise.resolve(openClientDraft(draft.id)).then(() => {
+      if (mobileV2) mobileNavigate("chat", { focus: false });
+    });
+  });
   row.append(button);
-  if (shelves) return row;
+  if (shelves) {
+    if ((typeof usesPhoneSessionShelves === "function" && usesPhoneSessionShelves()) || mobileV2) {
+      const actions = make("div", "terminal-tab-actions");
+      actions.setAttribute("role", "group");
+      actions.setAttribute("aria-label", `Actions for ${title}`);
+      actions.append(createSidebarRowMenuButton(`draft:${draft.id}`, title, { surface }));
+      row.append(actions);
+    }
+    return row;
+  }
   const close = make("button", "terminal-tab-close", "×");
   close.type = "button";
   close.setAttribute("aria-label", `Close draft: ${title}`);
@@ -19358,8 +24104,11 @@ function renderClientDraft(draft, item = null) {
 
 function discardClientDraft(draftId) {
   const isSelected = !activeTabId && draftConversations.activeId === draftId;
-  draftConversations.remove(draftId);
-  reportSessionShelfResult(sessionOrganization.remove({ draftId }));
+  markClientDraftDisposed(draftId, { reason: "discarded" });
+  draftConversations.remove(draftId, { reason: "discarded" });
+  if (!isWorkspaceOrganizationSupported()) {
+    reportSessionShelfResult(sessionOrganization.remove({ draftId }));
+  }
   if (isSelected) {
     elements.promptInput.value = "";
     void openClientDraft();
@@ -19397,6 +24146,7 @@ function latestHistoryRead(serial) {
 }
 
 async function loadSavedSessions(serial) {
+  let catalogComplete = true;
   try {
     const { data } = await api("/api/tabs/history", { scoped: false, timeoutMs: 60_000 });
     if (serial !== historyRequest) return latestHistoryRead(serial);
@@ -19404,6 +24154,7 @@ async function loadSavedSessions(serial) {
       throw new Error("The server changed while loading saved sessions.");
     }
     savedSessions = data.sessions;
+    catalogComplete = data.complete !== false;
     savedCanDelete = data.canDelete === true;
     if (data.canRename === false) remoteTitleSupport.rename = false;
     if (data.canSuggest === false) remoteTitleSupport.suggest = false;
@@ -19416,6 +24167,7 @@ async function loadSavedSessions(serial) {
     }
     historyStatus = "ready";
     pruneSessionOrganization();
+    handleSavedSessionsCatalogLoaded({ complete: catalogComplete });
   } catch (error) {
     if (serial !== historyRequest) return latestHistoryRead(serial);
     historyStatus = "failed";
@@ -19432,7 +24184,9 @@ async function loadSavedSessions(serial) {
  * for a newer version; replayed or older events change nothing.
  */
 function handleSessionHistoryChanged(event) {
-  if (!historyBoot || !Number.isFinite(event?.historyVersion) || !newerHistoryVersion(event.historyVersion, historyVersion)) return;
+  if (!historyBoot || !Number.isFinite(event?.historyVersion)) return;
+  if (typeof event?.historyBoot === "string" && event.historyBoot && event.historyBoot !== historyBoot) return;
+  if (!newerHistoryVersion(event.historyVersion, historyVersion)) return;
   historyVersion = event.historyVersion;
   if (historyStatus === "ready" && newerHistoryVersion(historyVersion, savedHistoryVersion)) {
     void refreshSavedSessions({ force: true }).then(() => renderTabs());
@@ -19457,6 +24211,7 @@ function newerHistoryVersion(next, current) {
  * skipped an unreadable folder or file is not evidence that it is gone.
  */
 function pruneSessionOrganization() {
+  if (typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported()) return;
   if (!historyBoot || historyStatus !== "ready" || draftConversations.error) return;
   const refs = [
     ...draftConversations.list().map(draft => ({ draftId: draft.id })),
@@ -19466,37 +24221,76 @@ function pruneSessionOrganization() {
   reportSessionShelfResult(sessionOrganization.prune({ refs, liveComplete: true, draftsComplete: true }));
 }
 
-async function resumeSavedSession(session, { unsettle = false } = {}) {
-  if (openingSession) return;
+async function resumeSavedSession(session) {
+  if (!session?.path || openingSession) return;
   const context = activeTabContext();
   const revision = draftNavigationRevision;
   const boot = historyBoot;
-  // The placement the user saw when choosing the title, before the request can change it.
-  const keepTop = !unsettle && sessionOrganization.entry(sessionRefForSaved(session))?.place === "top";
+  const reqToken = typeof captureBrowserContextRequestToken === "function" ? captureBrowserContextRequestToken() : null;
+  const shared = isSidebarOrganizationShared();
+  const orgContextKey = shared ? workspaceContextOwnershipKey() : "";
   openingSession = session.path;
   scheduleTabsRender();
   try {
     const response = await api("/api/tabs/history", {
-      method: "POST", scoped: false, body: { sessionPath: session.path, sessionId: session.id, includeSnapshot: !unsettle },
+      method: "POST", scoped: false, body: { sessionPath: session.path, sessionId: session.id, includeSnapshot: true },
     });
     if (boot !== historyBoot) return;
-    const tab = response.data.tab;
-    // Opening a saved title keeps its placement and any pin: a remembered top
-    // row stays at the top, any other saved row stays settled unless new
-    // activity already needs attention.
-    const record = sessionShelfRecord(tab);
-    const ref = { ...sessionRefForTab(tab), ...(!tab.sessionId && { sessionId: session.id }), path: tabSessionPath(tab) || session.path };
-    const destination = unsettle ? unsettleSession(record, ref) : null;
-    if (!unsettle && !keepTop && record.state === "idle") {
-      reportSessionShelfResult(sessionShelfState.settle(record));
-      reportSessionShelfResult(sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record.completionSerial, activityAt: parseActivityTime(session.modified), keepPin: true }));
+    if (reqToken?.boot && typeof serverBootIdentity === "string" && serverBootIdentity && serverBootIdentity !== reqToken.boot) return;
+    if (shared && workspaceContextOwnershipKey() !== orgContextKey) return;
+    if (response.data?.historyBoot && typeof isBrowserBootRetired === "function" && isBrowserBootRetired(response.data.historyBoot)) return;
+    if (response.data?.organization && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+      const verdict = evaluateIncomingBrowserOrganizationContext(response.data.organization, {
+        allowBootChange: false,
+        allowCatalogChange: false,
+        allowActivationChange: false,
+      });
+      if (!verdict.accept) {
+        if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+          handleSessionOrganizationContextDrift({
+            reason: "resume_picker_ahead",
+            expected: getWorkspaceOrganizationContext(),
+            actual: normalizeWorkspaceOrganizationContext(response.data.organization),
+          });
+        }
+        return;
+      }
+    }
+    const tab = response.data?.tab;
+    if (!tab?.id) return;
+    if (session.id) {
+      const target = tab.organizationTarget;
+      const matchesTarget = target?.kind === "saved"
+        ? target.sessionId === session.id
+        : !(shared && Object.prototype.hasOwnProperty.call(tab, "organizationTarget"));
+      if (!matchesTarget) {
+        throw new Error("The selected session changed before it could be opened. Refresh the sidebar and try again.");
+      }
+    }
+    if (!shared) {
+      // Legacy servers without shared sync preserve placement locally: a remembered
+      // top row stays at the top; any other idle saved row stays settled while keeping its pin.
+      const keepTop = sessionOrganization.entry(sessionRefForSaved(session))?.place === "top";
+      const record = sessionShelfRecord(tab);
+      const ref = { ...sessionRefForTab(tab), ...(!tab.sessionId && { sessionId: session.id }), path: tabSessionPath(tab) || session.path };
+      if (!keepTop && record.state === "idle") {
+        reportSessionShelfResult(sessionShelfState.settle(record));
+        reportSessionShelfResult(sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record.completionSerial, activityAt: parseActivityTime(session.modified), keepPin: true }));
+      }
     }
     const staysCurrent = isCurrentTabContext(context) && revision === draftNavigationRevision;
-    const willSwitch = staysCurrent && !unsettle && tab.id !== activeTabId && !themeCustomizerState?.saving;
+    const willSwitch = staysCurrent && tab.id !== activeTabId && !themeCustomizerState?.saving;
     applyTabMetadata(tab, { render: !willSwitch });
-    if (staysCurrent) {
-      if (unsettle) focusSidebarDestination(destination, `tab:${tab.id}`);
-      else if (response.data.initialSnapshot?.messages?.length) {
+    if (shared) void sessionOrganizationSync.refresh({ full: false, reason: "resume" });
+    if (staysCurrent && !themeCustomizerState?.saving) {
+      const navigateToResumedMobileChat = () => {
+        if (typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible()) {
+          mobileNavigate("chat", { focus: false });
+        } else if (typeof setMobileTabsExpanded === "function" && typeof isMobileShellV2Active === "function" && !isMobileShellV2Active() && mobileTabsExpanded) {
+          setMobileTabsExpanded(false);
+        }
+      };
+      if (response.data?.initialSnapshot?.messages?.length) {
         const { messages, digest } = response.data.initialSnapshot;
         provisionalTranscripts.add(messages);
         if (digest) provisionalTranscriptDigests.set(messages, digest);
@@ -19504,10 +24298,18 @@ async function resumeSavedSession(session, { unsettle = false } = {}) {
         // Clear openingSession before switchTab renders so the happy path runs
         // a single sidebar projection instead of three back-to-back redraws.
         if (willSwitch) openingSession = null;
-        void switchTab(tab.id).catch(error => {
-          addEvent(`Could not refresh saved session: ${error.message || error}`, "error");
-        });
-      } else await switchTab(tab.id);
+        if (tab.id !== activeTabId) {
+          void switchTab(tab.id).catch(error => {
+            addEvent(`Could not refresh saved session: ${error.message || error}`, "error");
+          });
+        }
+        navigateToResumedMobileChat();
+      } else if (willSwitch) {
+        await switchTab(tab.id);
+        navigateToResumedMobileChat();
+      } else if (tab.id === activeTabId) {
+        navigateToResumedMobileChat();
+      }
     }
   } catch (error) {
     addEvent(`Could not open saved session: ${error.message || error}`, "error");
@@ -19520,13 +24322,14 @@ async function resumeSavedSession(session, { unsettle = false } = {}) {
   }
 }
 
-function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path}`)) {
+function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path}`), { surface = "default" } = {}) {
   const row = make("div", "terminal-tab terminal-tab-saved activity-idle");
   const button = make("button", "terminal-tab-button");
   button.type = "button";
   button.dataset.savedSession = session.path;
   const title = threadDisplayTitle(session.title) || "Saved conversation";
-  button.disabled = openingSession === session.path;
+  button.disabled = Boolean(openingSession && sameSessionPath(openingSession, session.path));
+  const readOnly = isSidebarOrganizationReadOnly();
   const modified = session.modified ? new Date(session.modified) : null;
   const meta = button.disabled ? "Opening…" : ["Saved", tabGroupTitle(session.cwd, "Saved"), modified?.toLocaleDateString()].filter(Boolean).join(" · ");
   appendTerminalTabContent(button, { title, meta });
@@ -19534,6 +24337,8 @@ function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path
     { ariaLabel: `Resume ${title}, saved in ${session.cwd}`, targetKey: `saved:${session.path}` });
   button.addEventListener("click", () => void resumeSavedSession(session));
   const actions = make("div", "terminal-tab-actions");
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", `Actions for ${title}`);
   if (item?.section === "top") {
     // A closed conversation remembered at the top settles in place, without launching Pi.
     const settle = make("button", "terminal-tab-settlement-button");
@@ -19542,8 +24347,10 @@ function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path
     settle.draggable = false;
     settle.dataset.savedSettle = session.path;
     settle.dataset.settlementAction = "settle";
-    settle.disabled = button.disabled;
-    applyStyledTooltip(settle, `Settle ${title}. Move to Settled without opening it.`,
+    settle.disabled = button.disabled || readOnly;
+    applyStyledTooltip(settle, readOnly
+      ? "Sidebar storage is read-only right now."
+      : `Settle ${title}. Move to Settled without opening it.`,
       { ariaLabel: `Settle ${title}`, targetKey: `saved-settle:${session.path}` });
     settle.addEventListener("click", event => {
       event.stopPropagation();
@@ -19553,30 +24360,42 @@ function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path
   } else {
     const unsettle = createUnsettleButton(title, `saved-unsettle:${session.path}`);
     unsettle.dataset.savedUnsettle = session.path;
-    unsettle.disabled = button.disabled;
-    unsettle.addEventListener("click", () => void resumeSavedSession(session, { unsettle: true }));
+    unsettle.disabled = button.disabled || readOnly;
+    if (readOnly) {
+      applyStyledTooltip(unsettle, "Sidebar storage is read-only right now.", {
+        ariaLabel: `Unsettle ${title || "session"}`, targetKey: `saved-unsettle:${session.path}`,
+      });
+    }
+    unsettle.addEventListener("click", event => {
+      event.stopPropagation();
+      unsettleSavedSidebarRow(`saved:${session.path}`);
+    });
     actions.append(unsettle);
+  }
+  if (typeof createSidebarRowMenuButton === "function"
+    && ((typeof usesPhoneSessionShelves === "function" && usesPhoneSessionShelves()) || surface === "mobile-v2")) {
+    actions.append(createSidebarRowMenuButton(`saved:${session.path}`, title, { surface }));
   }
   row.append(button, actions);
   return markSidebarRow(row, item || { row: { key: `saved:${session.path}` }, pin: 0 });
 }
 
-function renderSavedSessions(slot, expanded, items = []) {
+function renderSavedSessions(slot, expanded, items = [], { surface = "default" } = {}) {
   if (!historyBoot) return 0;
   const live = new Set(tabs.map(tabSessionPath).filter(Boolean));
   const stale = historyStatus === "ready" && savedHistoryVersion !== null && newerHistoryVersion(historyVersion, savedHistoryVersion);
-  if (historyStatus === "initial" || stale || [...previousLiveFiles].some(file => !live.has(file))) void refreshSavedSessions();
+  if (historyStatus === "initial" || stale || [...previousLiveFiles].some(file => !live.has(file))) void refreshSavedSessions({ force: surface === "mobile-v2" });
   previousLiveFiles = live;
   if (!expanded) return items.length;
   if (historyStatus === "failed") {
     const retry = make("button", "terminal-tab-button session-shelf-retry", "Retry loading saved sessions");
     retry.type = "button";
-    retry.addEventListener("click", () => void refreshSavedSessions());
+    retry.addEventListener("click", () => void refreshSavedSessions({ force: surface === "mobile-v2" }));
     slot.append(retry);
   } else if (historyStatus === "loading") {
     slot.append(make("span", "terminal-tab-meta session-shelf-loading", "Loading saved sessions…"));
   }
-  for (const item of items.slice(0, historyLimit)) slot.append(renderSavedSessionRow(item.row.session, item));
+  for (const item of items.slice(0, historyLimit)) slot.append(renderSavedSessionRow(item.row.session, item, { surface }));
   if (items.length > historyLimit) {
     const more = make("button", "terminal-tab-button", "Show more saved sessions");
     more.type = "button";
@@ -19585,91 +24404,152 @@ function renderSavedSessions(slot, expanded, items = []) {
       const next = historyLimit;
       historyLimit += HISTORY_PAGE_SIZE;
       renderTabs();
-      sessionShelves?.slots.settled.querySelectorAll("[data-saved-session]")[next]?.focus();
+      activeSessionShelves()?.slots.settled.querySelectorAll("[data-saved-session]")[next]?.focus();
     });
     slot.append(more);
   }
   return items.length;
 }
 
-function renderPinnedSidebarItem(item) {
+function renderPinnedSidebarItem(item, { surface = "default" } = {}) {
   const { row } = item;
-  if (row.kind === "draft") return markSidebarRow(renderClientDraft(row.draft, item), item);
-  if (row.kind === "saved") return renderSavedSessionRow(row.session, item);
+  if (row.kind === "draft") return markSidebarRow(renderClientDraft(row.draft, item, { surface }), item);
+  if (row.kind === "saved") return renderSavedSessionRow(row.session, item, { surface });
   return markSidebarRow(renderTerminalTab(row.tab), item);
 }
 
 const SIDEBAR_SECTION_LABELS = { top: "", working: "Working", settled: "Settled" };
 const sidebarGroups = new Map();
+const sidebarGroupsBySurface = new Map([["default", sidebarGroups]]);
+
+function sidebarGroupMapForSurface(surface = "default") {
+  const normalized = surface === "mobile-v2" ? "mobile-v2" : "default";
+  if (normalized === "default") return sidebarGroups;
+  let map = sidebarGroupsBySurface.get(normalized);
+  if (!map) {
+    map = new Map();
+    sidebarGroupsBySurface.set(normalized, map);
+  }
+  return map;
+}
+
+function defaultSidebarSurface() {
+  return typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible() ? "mobile-v2" : "default";
+}
+
+function sidebarGroupFragment(key, surface = defaultSidebarSurface()) {
+  if (surface === "mobile-v2") {
+    return sidebarGroupsBySurface.get("mobile-v2")?.get(key) || null;
+  }
+  return sidebarGroups.get(key) || null;
+}
+
+function populateSessionShelves(shelvesInstance, { groups, subagentGroups, projection, expanded, surface = "default", filterItem = null, populateGroups = true } = {}) {
+  const previousSurface = activeSidebarRenderSurface;
+  activeSidebarRenderSurface = surface;
+  try {
+    const counts = { working: 0, settled: 0 };
+    const groupKeys = new Set();
+    const matches = filterItem || (() => true);
+    const surfaceGroups = populateGroups ? sidebarGroupMapForSurface(surface) : null;
+    if (surfaceGroups) surfaceGroups.clear();
+    for (const section of ["top", "working", "settled"]) shelvesInstance.slots[section].replaceChildren();
+    const top = shelvesInstance.slots.top;
+    for (const item of projection.pinned) {
+      if (matches(item)) top.append(renderPinnedSidebarItem(item, { surface }));
+    }
+    for (const item of projection.top) {
+      if (item.row.kind === "draft" && matches(item)) top.append(markSidebarRow(renderClientDraft(item.row.draft, item, { surface }), item));
+    }
+    for (const section of ["top", "working", "settled"]) {
+      const slot = shelvesInstance.slots[section];
+      const ids = new Set(projection[section].filter(item => item.row.kind === "live" && matches(item)).map(item => item.row.tab.id));
+      if (section !== "top") counts[section] += ids.size;
+      for (const group of groups) {
+        const members = group.tabs.filter(tab => ids.has(tab.id));
+        if (!members.length) continue;
+        const fragment = { ...group, key: `${section}:${group.key}`, tabs: members, shelfSection: section, shelfLabel: SIDEBAR_SECTION_LABELS[section] };
+        if (shouldRenderTerminalTabGroup(group, groups.length)) {
+          groupKeys.add(fragment.key);
+          if (surfaceGroups) surfaceGroups.set(`group:${fragment.key}`, fragment);
+          slot.append(renderTerminalTabGroup(fragment, groups.length, { surface }));
+        } else {
+          for (const tab of members) {
+            slot.append(markSidebarRow(renderTerminalTab(tab, { showCwdAdd: groups.length > 1 && Boolean(group.cwd) }), sidebarItem(`tab:${tab.id}`)));
+          }
+        }
+      }
+      if (section === "top") {
+        for (const item of projection.top) {
+          if (item.row.kind === "saved" && matches(item)) slot.append(renderSavedSessionRow(item.row.session, item, { surface }));
+        }
+      }
+      if (section === "settled" || filterItem) continue;
+      for (const group of subagentGroups) {
+        const views = group.views.filter(view => section === (subagentTerminalViewIsRunning(view) ? "working" : "top"));
+        if (section === "working") counts.working += views.length;
+        if (views.length > 1) {
+          const fragment = { ...group, key: `${section}:${group.key}`, views };
+          groupKeys.add(fragment.key);
+          slot.append(renderSubagentTerminalTabGroup(fragment));
+        } else if (views.length) slot.append(renderSubagentTerminalTab(views[0]));
+      }
+    }
+    counts.settled += renderSavedSessions(
+      shelvesInstance.slots.settled,
+      expanded.settled,
+      projection.settled.filter(item => item.row.kind === "saved" && matches(item)),
+      { surface },
+    );
+    shelvesInstance.update({ counts, expanded: { working: expanded.working, settled: expanded.settled }, historyStatus: historyBoot ? historyStatus : null });
+    return { counts, groupKeys };
+  } finally {
+    activeSidebarRenderSurface = previousSurface;
+  }
+}
 
 function renderSessionShelves(groups, subagentGroups) {
   if (!sessionShelves) sessionShelves = createSessionShelves({ document, onToggle(section, expanded) {
-    const result = sessionShelfState.setExpanded(section, expanded);
-    reportSessionShelfResult(result);
+    setSidebarSectionExpanded(section, expanded);
     renderTabs();
     sessionShelfHeader(section)?.focus();
   } });
   installSidebarMenu();
-  const projection = projectSessionSidebar();
-  const { expanded } = sessionShelfState.snapshot();
-  const counts = { working: 0, settled: 0 };
-  const groupKeys = new Set();
-  sidebarGroups.clear();
-  for (const section of ["top", "working", "settled"]) sessionShelves.slots[section].replaceChildren();
-  const top = sessionShelves.slots.top;
-  for (const item of projection.pinned) top.append(renderPinnedSidebarItem(item));
-  for (const item of projection.top) {
-    if (item.row.kind === "draft") top.append(markSidebarRow(renderClientDraft(item.row.draft, item), item));
+  activeSidebarRenderCatalogIndex = typeof createSessionCatalogIndex === "function"
+    ? createSessionCatalogIndex({
+      savedSessions,
+      tabs,
+      getTabPath: tabSessionPath,
+      getTabSessionId: tabSessionIdForCatalog,
+    })
+    : null;
+  try {
+    const projection = projectSessionSidebar();
+    const expanded = getSidebarExpandedSections();
+    const { groupKeys } = populateSessionShelves(sessionShelves, { groups, subagentGroups, projection, expanded, surface: "default", populateGroups: true });
+    const notices = renderSidebarOrganizationNotices();
+    elements.tabBar.append(elements.newTabMenu);
+    if (notices) elements.tabBar.append(notices);
+    elements.tabBar.append(sessionShelves.element);
+    return groupKeys;
+  } finally {
+    activeSidebarRenderCatalogIndex = null;
   }
-  for (const section of ["top", "working", "settled"]) {
-    const slot = sessionShelves.slots[section];
-    const ids = new Set(projection[section].filter(item => item.row.kind === "live").map(item => item.row.tab.id));
-    if (section !== "top") counts[section] += ids.size;
-    for (const group of groups) {
-      const members = group.tabs.filter(tab => ids.has(tab.id));
-      if (!members.length) continue;
-      const fragment = { ...group, key: `${section}:${group.key}`, tabs: members, shelfSection: section, shelfLabel: SIDEBAR_SECTION_LABELS[section] };
-      if (shouldRenderTerminalTabGroup(group, groups.length)) {
-        groupKeys.add(fragment.key);
-        sidebarGroups.set(`group:${fragment.key}`, fragment);
-        slot.append(renderTerminalTabGroup(fragment, groups.length));
-      } else {
-        for (const tab of members) {
-          slot.append(markSidebarRow(renderTerminalTab(tab, { showCwdAdd: groups.length > 1 && Boolean(group.cwd) }), sidebarItem(`tab:${tab.id}`)));
-        }
-      }
-    }
-    if (section === "top") {
-      for (const item of projection.top) if (item.row.kind === "saved") slot.append(renderSavedSessionRow(item.row.session, item));
-    }
-    if (section === "settled") continue;
-    for (const group of subagentGroups) {
-      const views = group.views.filter(view => section === (subagentTerminalViewIsRunning(view) ? "working" : "top"));
-      if (section === "working") counts.working += views.length;
-      if (views.length > 1) {
-        const fragment = { ...group, key: `${section}:${group.key}`, views };
-        groupKeys.add(fragment.key);
-        slot.append(renderSubagentTerminalTabGroup(fragment));
-      } else if (views.length) slot.append(renderSubagentTerminalTab(views[0]));
-    }
-  }
-  counts.settled += renderSavedSessions(sessionShelves.slots.settled, expanded.settled, projection.settled.filter(item => item.row.kind === "saved"));
-  sessionShelves.update({ counts, expanded: { working: expanded.working, settled: expanded.settled }, historyStatus: historyBoot ? historyStatus : null });
-  elements.tabBar.append(elements.newTabMenu, sessionShelves.element);
-  return groupKeys;
 }
 
 // ----- Sidebar context menu -------------------------------------------------
 
 function installSidebarMenu() {
-  if (sidebarMenu) return;
+  if (sidebarMenu) return sidebarMenu;
   sidebarMenu = createSessionContextMenu({
     document,
     root: elements.tabBar,
-    describe: describeSidebarMenu,
-    findControl: sidebarControl,
-    fallbackFocus: key => sidebarFallbackFocus.get(key)?.() || sessionShelfHeader("settled"),
+    describe: key => describeSidebarMenu(key, { surface: "default" }),
+    findControl: key => sidebarControl(key, elements.tabBar),
+    findTrigger: key => sidebarMenuTrigger(key, elements.tabBar),
+    fallbackFocus: key => sidebarFallbackFocus.get(key)?.() || sessionShelves?.element.querySelector('[data-session-shelf-toggle="settled"]'),
     onOpenChange(key) {
+      syncSidebarMenuTriggerStates();
       if (key) {
         hideFooterTooltip();
         return;
@@ -19677,15 +24557,36 @@ function installSidebarMenu() {
       // The folder popover stayed open while its menu was in use.
       setTimeout(() => {
         const group = openTerminalTabGroupKey && [...elements.tabBar.querySelectorAll(".terminal-tab-group")].find(node => node.dataset.groupKey === openTerminalTabGroupKey);
-        if (group && !group.matches(":hover") && !group.contains(document.activeElement)) clearOpenTerminalTabGroup(openTerminalTabGroupKey);
+        if (group && !isMobileView() && !group.matches(":hover") && !group.contains(document.activeElement)) clearOpenTerminalTabGroup(openTerminalTabGroupKey);
       }, 0);
     },
   });
+  return sidebarMenu;
+}
+
+function installMobileSidebarMenu() {
+  if (mobileSidebarMenu) return mobileSidebarMenu;
+  const list = mobileShellElement("mobileSessionsList");
+  if (!list) return null;
+  mobileSidebarMenu = createSessionContextMenu({
+    document,
+    root: list,
+    describe: key => describeSidebarMenu(key, { surface: "mobile-v2" }),
+    findControl: key => sidebarControl(key, list),
+    findTrigger: key => sidebarMenuTrigger(key, list),
+    fallbackFocus: key => sidebarFallbackFocus.get(key)?.() || mobileSessionShelves?.element.querySelector('[data-session-shelf-toggle="settled"]') || mobileShellElement("mobileNewCurrentDirectoryButton"),
+    onOpenChange(key) {
+      syncSidebarMenuTriggerStates();
+      if (key) hideFooterTooltip();
+    },
+  });
+  return mobileSidebarMenu;
 }
 
 function sidebarMenuHoldsGroup(groupKey) {
-  if (!sidebarMenu?.isOpen() || !groupKey) return false;
-  const key = sidebarMenu.targetKey;
+  const menu = activeSidebarMenu();
+  if (!menu?.isOpen() || !groupKey) return false;
+  const key = menu.targetKey;
   if (key === `group:${groupKey}`) return true;
   const control = sidebarControl(key);
   return control?.closest(".terminal-tab-group")?.dataset.groupKey === groupKey;
@@ -19697,9 +24598,18 @@ function savedSessionDeletable(session) {
     && savedEntryDeletable(savedCanDelete, session);
 }
 
-/** Live tabs holding a saved conversation now, matched by path or session ID. */
+/** Live tabs holding a saved conversation now, matched by path and ID with unambiguous pathless fallback. */
 function liveOwnersOfSession(session) {
-  return tabs.filter(tab => sameSessionPath(tabSessionPath(tab), session.path) || (session.id && tab.sessionId === session.id));
+  const index = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  if (index) return index.liveOwnersOfSession(session);
+  return tabs.filter(tab => {
+    const tabPath = tabSessionPath(tab);
+    if (tabPath) {
+      if (!sameSessionPath(tabPath, session.path)) return false;
+      return !session.id || !tab.sessionId || tab.sessionId === session.id;
+    }
+    return Boolean(session.id && tab.sessionId === session.id);
+  });
 }
 
 /** Remembers a local-only refusal so the sidebar stops offering the action on this server. */
@@ -19711,6 +24621,7 @@ function sidebarTargetFor(item) {
   const { row } = item;
   const pinnedCount = sidebarProjection?.pinned.length || 0;
   const supportsTitles = Boolean(historyBoot) && agentBackend !== "omp";
+  const catalogIndex = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
   if (row.kind === "draft") {
     const text = !activeTabId && draftConversations.activeId === row.draft.id ? elements.promptInput.value : row.draft.text;
     return {
@@ -19720,9 +24631,10 @@ function sidebarTargetFor(item) {
   }
   if (row.kind === "saved") {
     const session = row.session;
+    const destructiveSafe = catalogIndex ? catalogIndex.isDestructiveActionSafe(session) : true;
     return {
       kind: "saved", title: threadDisplayTitle(session.title) || "Saved conversation", folder: session.cwd, state: "saved",
-      settled: item.section !== "top", pinned: Boolean(item.pin), pinnedCount, canDelete: savedSessionDeletable(session),
+      settled: item.section !== "top", pinned: Boolean(item.pin), pinnedCount, canDelete: savedSessionDeletable(session) && destructiveSafe,
       canRename: Boolean(historyBoot) && remoteTitleSupport.rename !== false,
       canSuggest: Boolean(historyBoot) && remoteTitleSupport.suggest !== false, hasMessages: session.hasMessages !== false,
     };
@@ -19730,8 +24642,10 @@ function sidebarTargetFor(item) {
   const tab = row.tab;
   const indicator = tabIndicator(tab);
   const saved = savedSessionForTab(tab);
-  // Only a matched, permitted catalog entry and a token binding this tab's activity allow a live delete.
-  const canDelete = Boolean(saved && tab.sessionId && tab.actionToken && savedSessionDeletable(saved));
+  const ownership = saved && catalogIndex ? catalogIndex.inspectSessionOwnership(saved) : null;
+  const unambiguousOwner = !ownership || (!ownership.ambiguous && ownership.owners.length === 1 && ownership.owners[0].id === tab.id);
+  // Only a matched, permitted catalog entry, unambiguous ownership and a token binding this tab's activity allow a live delete.
+  const canDelete = Boolean(saved && tab.sessionId && tab.actionToken && savedSessionDeletable(saved) && unambiguousOwner);
   return {
     kind: "live", title: threadDisplayTitle(tab.title) || "Thread", folder: tab.workspaceKind === "no-project" ? "No Project" : normalizeDisplayPath(tab.cwd || "") || "No folder",
     state: row.state, settled: item.section === "settled", pinned: Boolean(item.pin), pinnedCount, canDelete,
@@ -19744,8 +24658,43 @@ function sidebarTargetFor(item) {
   };
 }
 
-function describeSidebarMenu(key) {
-  if (key.startsWith("group:")) return describeSidebarGroupMenu(key);
+function sidebarOrganizationMenuItemState(id, row) {
+  if (row.kind === "saved" && openingSession && sameSessionPath(openingSession, row.session.path)) {
+    if (["open", "pin", "unpin", "settle", "unsettle", "rename", "delete"].includes(id)) {
+      return { disabled: true, title: "Opening saved conversation…" };
+    }
+  }
+  if (!isSidebarOrganizationShared()) return {};
+  const sharedReadOnly = isSidebarOrganizationReadOnly();
+  const sharedStale = isSidebarOrganizationScopeStale({ expectedScopeKey: sidebarProjection?.scopeKey || null });
+  if (id === "unpin-all") {
+    const hasSharedPinned = (sidebarProjection?.pinned || []).some(item => item?.row?.kind !== "draft");
+    if (hasSharedPinned && sharedReadOnly) {
+      return { disabled: true, title: "Sidebar storage is read-only right now." };
+    }
+    if (hasSharedPinned && sharedStale) {
+      return { disabled: true, title: "Sidebar workspace is refreshing." };
+    }
+    return {};
+  }
+  if (row.kind === "draft") return {};
+  if (["pin", "unpin", "settle", "unsettle"].includes(id)) {
+    if (sharedReadOnly) {
+      return { disabled: true, title: "Sidebar storage is read-only right now." };
+    }
+    const target = organizationTargetForRow(row);
+    if (sharedStale || isSidebarOrganizationScopeStale({ expectedScopeKey: sidebarProjection?.scopeKey || null, target })) {
+      return { disabled: true, title: "Sidebar workspace is refreshing." };
+    }
+    if (!target) {
+      return { disabled: true, title: "Thread identity is still initializing." };
+    }
+  }
+  return {};
+}
+
+function describeSidebarMenu(key, { focus = true, surface = defaultSidebarSurface() } = {}) {
+  if (key.startsWith("group:")) return describeSidebarGroupMenu(key, { focus, surface });
   const item = sidebarItem(key);
   if (!item) return null;
   const target = sidebarTargetFor(item);
@@ -19756,7 +24705,12 @@ function describeSidebarMenu(key) {
   }
   return {
     heading: target.title,
-    items: entries.map(entry => entry.separator ? entry : { ...entry, ...liveRowMenuState(entry.id, item.row), run: () => void runSidebarAction(entry.id, key) }),
+    items: entries.map(entry => entry.separator ? entry : {
+      ...entry,
+      ...liveRowMenuState(entry.id, item.row),
+      ...sidebarOrganizationMenuItemState(entry.id, item.row),
+      run: () => void runSidebarAction(entry.id, key, { focus }),
+    }),
   };
 }
 
@@ -19774,29 +24728,78 @@ function liveRowMenuState(id, row) {
   return {};
 }
 
-function describeSidebarGroupMenu(key) {
-  const fragment = sidebarGroups.get(key);
+function describeSidebarGroupMenu(key, { focus = true, surface = defaultSidebarSurface() } = {}) {
+  const fragment = sidebarGroupFragment(key, surface);
   if (!fragment) return null;
   const members = fragment.tabs.map(tab => sidebarItem(`tab:${tab.id}`)).filter(Boolean);
+  if (!members.length) return null;
   const targets = members.map(sidebarTargetFor);
   const entries = sessionGroupMenuEntries({ section: fragment.shelfSection, members: targets });
   const title = terminalDisplayGroupTitle(fragment, threadDisplayTitle(fragment.tabs[0]?.title) || "group");
+  const sharedReadOnly = isSidebarOrganizationReadOnly();
+  const sharedStale = isSidebarOrganizationScopeStale({ expectedScopeKey: sidebarProjection?.scopeKey || null });
+  const orgActions = new Set(["pin-all", "unpin-all", "settle-all", "unsettle-all"]);
   return {
     heading: `${title} · ${members.length} thread${members.length === 1 ? "" : "s"}`,
-    items: entries.map(entry => entry.separator ? entry : { ...entry, run: () => void runSidebarGroupAction(entry.id, key) }),
+    items: entries.map(entry => entry.separator ? entry : {
+      ...entry,
+      ...(sharedReadOnly && orgActions.has(entry.id) ? { disabled: true, title: "Sidebar storage is read-only right now." } : {}),
+      ...(!sharedReadOnly && sharedStale && orgActions.has(entry.id) ? { disabled: true, title: "Sidebar workspace is refreshing." } : {}),
+      run: () => void runSidebarGroupAction(entry.id, key, { focus, surface }),
+    }),
   };
 }
 
-async function runSidebarGroupAction(action, key) {
-  const fragment = sidebarGroups.get(key);
+function collectUniqueSharedActions(rowsOrTabs, action, { resolveTarget = organizationTargetForTab } = {}) {
+  const actions = [];
+  const seen = new Set();
+  for (const item of rowsOrTabs) {
+    const target = resolveTarget(item);
+    if (!target) continue;
+    const key = organizationTargetKey(target);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    actions.push({ action, target });
+  }
+  return actions;
+}
+
+async function runSidebarGroupAction(action, key, { focus = true, surface = defaultSidebarSurface() } = {}) {
+  const fragment = sidebarGroupFragment(key, surface);
   if (!fragment) return;
   const members = fragment.tabs.filter(tab => tabs.some(item => item.id === tab.id));
+  if (!members.length) return;
   if (action === "open") {
     const represented = terminalTabGroupRepresentedTab(members);
-    if (represented) await switchTab(represented.id);
+    if (represented) {
+      if (surface === "mobile-v2" || (typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible())) mobileSwitchToTab(represented.id, { focus: true });
+      else await switchTab(represented.id);
+    }
     return;
   }
+  const shared = isSidebarOrganizationShared();
+  const expectedScopeKey = sidebarProjection?.scopeKey || null;
   if (action === "pin-all" || action === "unpin-all") {
+    if (shared) {
+      if (!guardSharedSidebarMutation({ expectedScopeKey })) return;
+      // Pin in reverse so the group's first row becomes the newest pin.
+      const ordered = action === "pin-all" ? [...members].reverse() : members;
+      const batch = collectUniqueSharedActions(ordered, action === "pin-all" ? "pin" : "unpin");
+      if (!batch.length) {
+        addEvent("Threads in this group are still initializing. Try again shortly.", "warn");
+        return;
+      }
+      if (batch.some(entry => isSidebarOrganizationScopeStale({ expectedScopeKey, target: entry.target }))) {
+        addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
+        return;
+      }
+      void sessionOrganizationSync.applyBatch(batch).then(result => {
+        if (!result.ok && !result.partial) handleSharedOrganizationActionResult(result);
+      });
+      renderTabs();
+      if (focus) afterSidebarRender(() => sidebarControl(`tab:${members[0]?.id}`)?.focus({ preventScroll: true }));
+      return;
+    }
     sessionOrganization.batch(() => {
       // Pin in reverse so the group's first row becomes the newest pin.
       for (const tab of [...members].reverse()) {
@@ -19805,34 +24808,71 @@ async function runSidebarGroupAction(action, key) {
       }
     });
     renderTabs();
-    afterSidebarRender(() => sidebarControl(`tab:${members[0]?.id}`)?.focus({ preventScroll: true }));
+    if (focus) afterSidebarRender(() => sidebarControl(`tab:${members[0]?.id}`)?.focus({ preventScroll: true }));
     return;
   }
   if (action === "settle-all") {
+    if (shared) {
+      if (!guardSharedSidebarMutation({ expectedScopeKey })) return;
+      const eligible = members.filter(tab => {
+        const record = sessionShelfRecord(tab);
+        return !["input", "working"].includes(record.state) && !settledSessionIds.has(tab.id);
+      });
+      const batch = collectUniqueSharedActions(eligible, "settle");
+      if (!batch.length) return;
+      if (batch.some(entry => isSidebarOrganizationScopeStale({ expectedScopeKey, target: entry.target }))) {
+        addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
+        return;
+      }
+      void sessionOrganizationSync.applyBatch(batch).then(result => {
+        if (!result.ok && !result.partial) handleSharedOrganizationActionResult(result);
+      });
+      renderTabs();
+      if (focus) focusSidebarDestination("settled", `tab:${members[0]?.id}`);
+      return;
+    }
     for (const tab of members) {
       const record = sessionShelfRecord(tab);
       if (["input", "working"].includes(record.state) || settledSessionIds.has(tab.id)) continue;
       settleSidebarTab(tab, record);
     }
     renderTabs();
-    focusSidebarDestination("settled", `tab:${members[0]?.id}`);
+    if (focus) focusSidebarDestination("settled", `tab:${members[0]?.id}`);
     return;
   }
   if (action === "unsettle-all") {
+    if (shared) {
+      if (!guardSharedSidebarMutation({ expectedScopeKey })) return;
+      const batch = collectUniqueSharedActions(members, "unsettle");
+      if (!batch.length) return;
+      if (batch.some(entry => isSidebarOrganizationScopeStale({ expectedScopeKey, target: entry.target }))) {
+        addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
+        return;
+      }
+      if (members.some(tab => sessionShelfRecord(tab).state === "working")) {
+        setSidebarSectionExpanded("working", true);
+      }
+      void sessionOrganizationSync.applyBatch(batch).then(result => {
+        if (!result.ok && !result.partial) handleSharedOrganizationActionResult(result);
+      });
+      renderTabs();
+      if (focus) focusSidebarDestination("top", `tab:${members[0]?.id}`);
+      return;
+    }
     for (const tab of members) unsettleSession(sessionShelfRecord(tab), sessionRefForTab(tab));
     renderTabs();
-    focusSidebarDestination("top", `tab:${members[0]?.id}`);
+    if (focus) focusSidebarDestination("top", `tab:${members[0]?.id}`);
     return;
   }
   if (action === "close-all") {
     const title = terminalDisplayGroupTitle(fragment, members[0]?.title || "group");
     await closeTerminalTabs(members.map(tab => tab.id), {
-      label: `${title} group${fragment.shelfLabel ? ` sessions in ${fragment.shelfLabel}` : ""}`, fromSidebar: true,
+      label: `${title} group${fragment.shelfLabel ? ` sessions in ${fragment.shelfLabel}` : ""}`, fromSidebar: true, closeReason: "group_close",
     });
   }
 }
 
-async function runSidebarAction(action, key) {
+async function runSidebarAction(action, key, { focus = true } = {}) {
   const item = sidebarItem(key);
   if (!item) {
     addEvent("This thread changed. Open its menu again.", "error");
@@ -19840,46 +24880,111 @@ async function runSidebarAction(action, key) {
   }
   const { row } = item;
   const ref = row.ref;
+  const shared = isSidebarOrganizationShared();
+  const expectedScopeKey = sidebarProjection?.scopeKey || null;
   try {
     switch (action) {
       case "open":
-        if (row.kind === "draft") await openClientDraft(row.draft.id);
-        else if (row.kind === "saved") await resumeSavedSession(row.session);
-        else await switchTab(row.tab.id);
+        if (row.kind === "draft") {
+          await openClientDraft(row.draft.id);
+          if (typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible()) mobileNavigate("chat", { focus: false });
+        } else if (row.kind === "saved") {
+          await resumeSavedSession(row.session);
+        } else if (typeof isMobileSessionsRouteVisible === "function" && isMobileSessionsRouteVisible()) {
+          mobileSwitchToTab(row.tab.id, { focus: true });
+        } else {
+          await switchTab(row.tab.id);
+        }
         return;
       case "pin":
       case "unpin": {
-        reportSessionShelfResult(action === "pin" ? sessionOrganization.pin(ref) : sessionOrganization.unpin(ref));
+        if (row.kind === "draft" && isWorkspaceOrganizationSupported()) {
+          setLocalDraftPinOrder(row.draft.id, action === "pin" ? true : null);
+        } else if (shared) {
+          const target = organizationTargetForRow(row);
+          if (!guardSharedSidebarMutation({ expectedScopeKey, target })) return;
+          if (!target) {
+            addEvent("This thread is still initializing. Try again shortly.", "warn");
+            return;
+          }
+          void (action === "pin" ? sessionOrganizationSync.pin(target) : sessionOrganizationSync.unpin(target))
+            .then(handleSharedOrganizationActionResult);
+        } else {
+          reportSessionShelfResult(action === "pin" ? sessionOrganization.pin(ref) : sessionOrganization.unpin(ref));
+        }
         let destination = item.section;
         if (action === "unpin" && (destination === "working" || destination === "settled")) {
-          reportSessionShelfResult(sessionShelfState.setExpanded(destination, true));
+          setSidebarSectionExpanded(destination, true);
         }
         renderTabs();
         if (action === "pin") destination = "top";
-        focusSidebarDestination(destination, key);
+        if (focus) focusSidebarDestination(destination, key);
         return;
       }
-      case "unpin-all":
+      case "unpin-all": {
+        const pinnedItems = sidebarProjection?.pinned || [];
+        if (shared) {
+          const sharedPinned = pinnedItems.filter(pinned => pinned.row.kind !== "draft");
+          if (sharedPinned.length && !guardSharedSidebarMutation({ expectedScopeKey })) return;
+          for (const pinned of pinnedItems) {
+            if (pinned.row.kind === "draft") setLocalDraftPinOrder(pinned.row.draft.id, null);
+          }
+          const batch = collectUniqueSharedActions(sharedPinned, "unpin", { resolveTarget: pinned => organizationTargetForRow(pinned.row) });
+          if (batch.some(entry => isSidebarOrganizationScopeStale({ expectedScopeKey, target: entry.target }))) {
+            addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
+            return;
+          }
+          if (batch.length) {
+            void sessionOrganizationSync.applyBatch(batch).then(result => {
+              if (!result.ok && !result.partial) handleSharedOrganizationActionResult(result);
+            });
+          }
+          renderTabs();
+          if (focus) focusSidebarDestination(sidebarItem(key)?.section || "top", key);
+          return;
+        }
         sessionOrganization.batch(() => {
-          for (const pinned of sidebarProjection?.pinned || []) reportSessionShelfResult(sessionOrganization.unpin(pinned.row.ref));
+          for (const pinned of pinnedItems) {
+            if (pinned.row.kind === "draft" && isWorkspaceOrganizationSupported()) {
+              setLocalDraftPinOrder(pinned.row.draft.id, null);
+            } else {
+              reportSessionShelfResult(sessionOrganization.unpin(pinned.row.ref));
+            }
+          }
         });
         renderTabs();
-        focusSidebarDestination(sidebarItem(key)?.section || "top", key);
+        if (focus) focusSidebarDestination(sidebarItem(key)?.section || "top", key);
         return;
+      }
       case "rename":
         await openSidebarRename(key);
         return;
       case "settle":
-        if (row.kind === "live") settleFromMenu(row.tab);
-        else if (row.kind === "saved") settleSavedSidebarRow(key);
+        if (row.kind === "live") settleFromMenu(row.tab, { focus });
+        else if (row.kind === "saved") settleSavedSidebarRow(key, { focus });
         return;
       case "unsettle":
-        if (row.kind === "saved") await resumeSavedSession(row.session, { unsettle: true });
+        if (row.kind === "saved") unsettleSavedSidebarRow(key, { focus });
         else if (row.kind === "live") {
+          if (shared) {
+            const target = organizationTargetForTab(row.tab);
+            if (!guardSharedSidebarMutation({ expectedScopeKey, target })) return;
+            if (!target) {
+              addEvent("This thread is still initializing. Try again shortly.", "warn");
+              return;
+            }
+            const record = sessionShelfRecord(row.tab);
+            const destination = record.state === "working" ? "working" : "top";
+            if (destination === "working") setSidebarSectionExpanded("working", true);
+            void sessionOrganizationSync.unsettle(target).then(handleSharedOrganizationActionResult);
+            renderTabs();
+            if (focus) focusSidebarDestination(destination, key);
+            return;
+          }
           reconcileSessionShelves();
           const destination = unsettleSession(sessionShelfRecord(row.tab), sessionRefForTab(row.tab));
           renderTabs();
-          focusSidebarDestination(destination, key);
+          if (focus) focusSidebarDestination(destination, key);
         }
         return;
       case "stop":
@@ -19894,7 +24999,7 @@ async function runSidebarAction(action, key) {
         await openSessionSummaryForTab(row.tab.id, { focusReturnKey: `terminal-tab:${row.tab.id}:switch` });
         return;
       case "close":
-        await closeTerminalTabs([row.tab.id], { label: threadDisplayTitle(row.tab.title), allowEmpty: true, allowQuickClose: true, fromSidebar: true });
+        await closeTerminalTabs([row.tab.id], { label: threadDisplayTitle(row.tab.title), allowEmpty: true, allowQuickClose: true, fromSidebar: true, closeReason: "close" });
         return;
       case "delete":
         await deleteSidebarSession(key);
@@ -19909,7 +25014,7 @@ async function runSidebarAction(action, key) {
         if (!confirmed || !draftConversations.get(row.draft.id)) return;
         const order = visibleSidebarKeys();
         discardClientDraft(row.draft.id);
-        focusSidebarAfterRemoval(order, [key]);
+        if (focus) focusSidebarAfterRemoval(order, [key]);
         return;
       }
       default:
@@ -19919,7 +25024,7 @@ async function runSidebarAction(action, key) {
   }
 }
 
-function settleFromMenu(tab) {
+function settleFromMenu(tab, { focus = true } = {}) {
   const current = tabs.find(item => item.id === tab.id);
   if (!current || (current.sessionId || "") !== (tab.sessionId || "") || current.createdAt !== tab.createdAt) {
     addEvent("This session changed. Choose Settle again.", "error");
@@ -19930,9 +25035,21 @@ function settleFromMenu(tab) {
     reportSessionShelfResult({ ok: false, reason: record.state });
     return;
   }
+  if (isSidebarOrganizationShared()) {
+    const target = organizationTargetForTab(current);
+    if (!guardSharedSidebarMutation({ expectedScopeKey: sidebarProjection?.scopeKey || null, target })) return;
+    if (!target) {
+      addEvent("This thread is still initializing. Try again shortly.", "warn");
+      return;
+    }
+    void sessionOrganizationSync.settle(target).then(handleSharedOrganizationActionResult);
+    renderTabs();
+    if (focus) focusSidebarDestination("settled", `tab:${current.id}`);
+    return;
+  }
   settleSidebarTab(current, record);
   renderTabs();
-  focusSidebarDestination("settled", `tab:${current.id}`);
+  if (focus) focusSidebarDestination("settled", `tab:${current.id}`);
 }
 
 // ----- Rename and AI title suggestions -------------------------------------
@@ -19982,9 +25099,8 @@ async function openSidebarRename(key) {
       suggestUnavailable,
       async save(name) {
         if (!draftConversations.get(draftId)) throw new Error("This draft no longer exists.");
-        const result = sessionOrganization.setTitle({ draftId }, name.slice(0, SESSION_TITLE_MAX_LENGTH));
+        const result = setLocalDraftTitle(draftId, name.slice(0, SESSION_TITLE_MAX_LENGTH));
         if (!result.ok && result.reason !== "unavailable") throw new Error("The draft title could not be stored.");
-        reportSessionShelfResult(result);
       },
     });
     if (saved !== null) renderTabs();
@@ -20020,10 +25136,16 @@ async function openSidebarRename(key) {
 }
 
 /** Moves a draft's local title and pin to the thread it just started. */
-function promoteDraftOrganization(draftId, tab) {
+function promoteDraftOrganization(draftId, tab, { submission = null } = {}) {
   const draftItem = sidebarItem(`draft:${draftId}`);
-  const title = draftItem?.title || sessionOrganization.entry({ draftId })?.title || "";
-  reportSessionShelfResult(sessionOrganization.transfer({ draftId }, sessionRefForTab(tab)));
+  const title = draftItem?.title || getLocalDraftTitle(draftId) || submission?.title || "";
+  const pinned = Boolean(draftItem?.pin) || isLocalDraftPinned(draftId) || Boolean(submission?.pinOrder);
+  if (isWorkspaceOrganizationSupported()) {
+    markClientDraftDisposed(draftId, { reason: "sent", submission });
+    onDraftPromotedToTabHook?.({ draftId, tab, title, pinned });
+  } else {
+    reportSessionShelfResult(sessionOrganization.transfer({ draftId }, sessionRefForTab(tab)));
+  }
   if (!title || !historyBoot || agentBackend === "omp" || remoteTitleSupport.rename === false) return;
   void api("/api/tabs/history/rename", {
     method: "POST", scoped: false, body: { name: title, tabId: tab.id, ...(tab.actionToken ? { actionToken: tab.actionToken } : {}) },
@@ -20043,7 +25165,17 @@ function deleteFailureClosures(error) {
   const closedIds = [...(Array.isArray(payload.closedIds) ? payload.closedIds : []), ...(Array.isArray(nested.closedIds) ? nested.closedIds : [])];
   const closedSessions = [...(Array.isArray(payload.closedSessions) ? payload.closedSessions : []), ...(Array.isArray(nested.closedSessions) ? nested.closedSessions : [])];
   const nextTabs = Array.isArray(nested.tabs) ? nested.tabs : Array.isArray(payload.tabs) ? payload.tabs : null;
-  return { closedIds: [...new Set(closedIds.filter(id => typeof id === "string"))], closedSessions, tabs: nextTabs };
+  const organization = nested.organization || payload.organization || null;
+  const organizationMetadataPartial = Boolean(nested.organizationMetadataPartial || payload.organizationMetadataPartial);
+  const organizationMetadataError = nested.organizationMetadataError || payload.organizationMetadataError || null;
+  return {
+    closedIds: [...new Set(closedIds.filter(id => typeof id === "string"))],
+    closedSessions,
+    tabs: nextTabs,
+    organization,
+    organizationMetadataPartial,
+    organizationMetadataError,
+  };
 }
 
 const DELETE_CONFLICT_MESSAGES = {
@@ -20066,6 +25198,15 @@ async function refreshDeleteState() {
 function currentDeleteState(path, sessionId) {
   const session = savedSessionForPath(path, sessionId);
   if (!session) return { session: null, owners: [], state: "" };
+  const catalogIndex = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  if (catalogIndex) {
+    const ownership = catalogIndex.inspectSessionOwnership(session);
+    if (ownership.ambiguous) {
+      return { session, owners: ownership.owners.length > 1 ? ownership.owners : [{ id: "ambiguous-1" }, { id: "ambiguous-2" }], state: "" };
+    }
+    const owner = ownership.owners.length === 1 ? ownership.owners[0] : null;
+    return { session, owners: ownership.owners, state: owner ? sessionShelfRecord(owner).state : "saved" };
+  }
   const owners = liveOwnersOfSession(session);
   const owner = owners.length === 1 ? owners[0] : null;
   return { session, owners, state: owner ? sessionShelfRecord(owner).state : owners.length ? "" : "saved" };
@@ -20104,8 +25245,10 @@ async function deleteSidebarSession(key) {
     renderTabs();
     return;
   }
-  const owners = liveOwnersOfSession(session);
-  if (owners.length > 1 || (tab && owners[0]?.id !== tab.id)) {
+  const catalogIndex = typeof getSessionCatalogIndex === "function" ? getSessionCatalogIndex() : null;
+  const ownership = catalogIndex ? catalogIndex.inspectSessionOwnership(session) : null;
+  const owners = ownership ? ownership.owners : liveOwnersOfSession(session);
+  if (ownership?.ambiguous || owners.length > 1 || (tab && owners[0]?.id !== tab.id)) {
     addEvent(DELETE_CONFLICT_MESSAGES.ambiguous, "error");
     renderTabs();
     return;
@@ -20148,6 +25291,8 @@ async function deleteSidebarSession(key) {
   const latestTab = tab ? tabs.find(item => item.id === confirmedIdentity.tabId) || null : null;
   const body = deleteRequestBody(confirmedIdentity);
   const title = target.title;
+  const shared = typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared();
+  const deleteOrgKey = shared && typeof workspaceContextOwnershipKey === "function" ? workspaceContextOwnershipKey() : "";
   // A live delete stops the terminal. Mark it like a close so the expected
   // shutdown is not reported as a lost connection while the request runs.
   const closingId = latestTab?.id || null;
@@ -20163,6 +25308,19 @@ async function deleteSidebarSession(key) {
       deletedSessionPaths.add(data.sessionPath || session.path);
       forgetDeletedSession(session, latestTab);
       if (Array.isArray(data.tabs)) applyClosedTabs(data.tabs, closedIds);
+      if (shared) {
+        reconcileSidebarLiveTargets(tabs, { complete: true });
+        if (data.organization) adoptOrganizationContextUpdate(data.organization, { source: "delete" });
+        if (data.organizationMetadataPartial) {
+          recordSidebarMetadataRetry({
+            endpoint: "/api/tabs/history/delete",
+            kind: "delete_retirement",
+            error: data.organizationMetadataError,
+            label: `Deleted “${title}”, but sidebar metadata did not finish updating`,
+            contextKey: deleteOrgKey,
+          });
+        }
+      }
       const method = data.method === "unlink" ? "Deleted “" + title + "” permanently." : "Moved “" + title + "” to the system trash.";
       addEvent(method, "success");
       renderTabs();
@@ -20173,6 +25331,19 @@ async function deleteSidebarSession(key) {
       if (partial.closedIds.length || partial.tabs) applyClosedTabs(partial.tabs || tabs.filter(item => !partial.closedIds.includes(item.id)), partial.closedIds);
       const stoppedTarget = Boolean(latestTab) && partial.closedIds.includes(latestTab.id);
       if (stoppedTarget) settleSurvivingConversation(latestTab, session, partial.closedSessions);
+      if (shared) {
+        if (partial.closedIds.length || partial.tabs) reconcileSidebarLiveTargets(tabs, { complete: true });
+        if (partial.organization) adoptOrganizationContextUpdate(partial.organization, { source: "delete_partial" });
+        if (partial.organizationMetadataPartial) {
+          recordSidebarMetadataRetry({
+            endpoint: "/api/tabs/history/delete",
+            kind: "close_settlement",
+            error: partial.organizationMetadataError,
+            label: `Stopped “${title}”, but sidebar settlement metadata failed`,
+            contextKey: deleteOrgKey,
+          });
+        }
+      }
       const stopped = stoppedTarget
         ? `The terminal was stopped and closed, but the conversation was not deleted: ${error.message || error}. It remains in Settled.`
         : `Could not delete “${title}”: ${error.message || error}`;
@@ -20198,6 +25369,10 @@ async function deleteSidebarSession(key) {
  * conversation is a closed, saved row: settle it like a close, which clears its pin.
  */
 function settleSurvivingConversation(tab, session, closedSessions = []) {
+  if (typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared()) {
+    // Server lifecycle owns close-fallback settlement in shared mode; never mirror to v1.
+    return;
+  }
   const info = closedSessions.find(item => item?.id === tab.id) || {};
   const ref = { ...sessionRefForTab(tab), sessionId: info.sessionId || session.id, path: info.sessionPath || session.path };
   const record = sessionShelfRecord(tab);
@@ -20206,13 +25381,25 @@ function settleSurvivingConversation(tab, session, closedSessions = []) {
 
 /** Forgets browser state that belongs only to the deleted conversation. */
 function forgetDeletedSession(session, tab) {
-  reportSessionShelfResult(sessionOrganization.remove(sessionRefForSaved(session)));
-  if (tab) reportSessionShelfResult(sessionOrganization.remove(sessionRefForTab(tab)));
+  if (typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared()) {
+    const savedTarget = organizationTargetForSaved(session);
+    if (savedTarget) sessionOrganizationSync.noteDeletedTarget(savedTarget);
+    const liveTarget = tab ? organizationTargetForTab(tab) : null;
+    if (liveTarget && liveTarget.kind === "transient") sessionOrganizationSync.noteDeletedTarget(liveTarget);
+  } else {
+    reportSessionShelfResult(sessionOrganization.remove(sessionRefForSaved(session)));
+    if (tab) reportSessionShelfResult(sessionOrganization.remove(sessionRefForTab(tab)));
+  }
   if (closeUndo && sameSessionPath(closeUndo.path, session.path) && activeUndoAction?.undo === closeUndo.undo) dismissUndoToast();
   if (closeUndo && sameSessionPath(closeUndo.path, session.path)) closeUndo = null;
 }
 
 function terminalTabControlKey(node) {
+  if (node?.dataset?.sidebarMenuTrigger) return `sidebar-menu:${node.dataset.sidebarMenuTrigger}`;
+  if (node?.dataset?.conflictRetry) return `org-conflict-retry:${node.dataset.conflictRetry}`;
+  if (node?.dataset?.conflictDismiss) return `org-conflict-dismiss:${node.dataset.conflictDismiss}`;
+  if (node?.dataset?.metadataRetry) return `org-metadata-retry:${node.dataset.metadataRetry}`;
+  if (node?.dataset?.metadataDismiss) return `org-metadata-dismiss:${node.dataset.metadataDismiss}`;
   if (node?.dataset?.savedUnsettle) return `saved-unsettle:${node.dataset.savedUnsettle}`;
   if (node?.dataset?.savedSettle) return `saved-settle:${node.dataset.savedSettle}`;
   if (node?.dataset?.savedSession) return `saved:${node.dataset.savedSession}`;
@@ -20270,12 +25457,13 @@ function renderTabs() {
   elements.tabBar.classList.toggle("has-session-shelves", renderedSessionShelves);
   elements.tabBar.dataset.tabCount = String(totalTabCount);
   elements.tabBar.classList.toggle("terminal-tabs-dense", totalTabCount >= 10);
-  const groups = tabCwdGroups();
+  const groups = startupViewReady ? tabCwdGroups() : [];
   const subagentGroups = subagentTerminalViewGroups();
   let renderedGroupKeys;
   if (renderedSessionShelves) {
     renderedGroupKeys = renderSessionShelves(groups, subagentGroups);
   } else {
+    sidebarGroups.clear();
     renderedGroupKeys = new Set([
       ...groups.filter((group) => shouldRenderTerminalTabGroup(group, groups.length)).map((group) => group.key),
       ...subagentGroups.filter((group) => group.views.length > 1).map((group) => group.key),
@@ -20294,6 +25482,8 @@ function renderTabs() {
     }
     elements.tabBar.append(...draftConversations.list().map(draft => renderClientDraft(draft)));
     elements.tabBar.append(elements.newTabMenu);
+    const notices = renderSidebarOrganizationNotices();
+    if (notices) elements.tabBar.prepend(notices);
   }
   if (openTerminalTabGroupKey && !renderedGroupKeys.has(openTerminalTabGroupKey)) openTerminalTabGroupKey = null;
   // Rows combine selection with separate actions. Own only their selection
@@ -20329,16 +25519,22 @@ function renderTabs() {
     }
   }
   sidebarMenu?.refresh();
-  runPendingSidebarFocus();
+  syncSidebarMenuTriggerStates();
+  if (!isMobileSessionsRouteVisible()) runPendingSidebarFocus();
   restoreReloadScroll();
   restoreTooltipContinuity(elements.tabBar, tooltipSnapshot);
   elements.closeAllTabsButton.disabled = tabs.length === 0;
   if (elements.workspaceSaveButton) {
-    const canSave = tabs.length > 0;
+    const canSave = canSaveCurrentWorkspace();
+    const degraded = isWorkspaceOrganizationDegraded();
     elements.workspaceSaveButton.disabled = !canSave;
-    applyStyledTooltip(elements.workspaceSaveButton, canSave
-      ? "Save workspace:\n• Captures all open threads, sessions, order, custom groups, and the active thread."
-      : "Save workspace is available after you open a thread.", { ariaLabel: canSave ? "Save workspace" : "Save workspace (no open threads)" });
+    applyStyledTooltip(elements.workspaceSaveButton, degraded
+      ? "Workspace storage is read-only right now; saving is unavailable until storage recovers."
+      : canSave
+        ? (isWorkspaceOrganizationSupported()
+          ? "Save workspace:\n• Captures open threads, saved Unsettled threads, pins, groups, and this browser's local drafts."
+          : "Save workspace:\n• Captures all open threads, sessions, order, custom groups, and the active thread.")
+        : "Save workspace is available after you open a thread, pin/unsettle a session, or write a draft.", { ariaLabel: canSave ? "Save workspace" : "Save workspace (unavailable)" });
   }
   updateTerminalTabGroupOpenState();
   reconcileTerminalSplitState();
@@ -20352,13 +25548,42 @@ function renderTabs() {
   if (mobilePhoneExperienceInstalled && isMobileShellV2Active()) renderMobilePhoneExperience();
 }
 
+const MAX_INACTIVE_COMMAND_CATALOG_CONCURRENCY = 2;
+let criticalStartupRefreshComplete = false;
+let inactiveCommandPrefetchInFlight = 0;
+let inactiveCommandPrefetchPass = 0;
+const inactiveCommandPrefetchAttemptedPass = registerTabScoped(new Map());
+
+function completeCriticalStartupRefresh() {
+  if (criticalStartupRefreshComplete) return;
+  criticalStartupRefreshComplete = true;
+  prefetchInactiveTabCommandCatalogs();
+}
+
 function prefetchInactiveTabCommandCatalogs() {
+  if (!criticalStartupRefreshComplete) return;
+  const pass = inactiveCommandPrefetchInFlight === 0
+    ? ++inactiveCommandPrefetchPass
+    : inactiveCommandPrefetchPass;
   for (const tab of tabs) {
-    if (!tab?.id || tab.id === activeTabId || commandCatalogsByTab.has(tab.id) || commandCatalogRefreshesByTab.has(tab.id)) continue;
+    if (inactiveCommandPrefetchInFlight >= MAX_INACTIVE_COMMAND_CATALOG_CONCURRENCY) break;
+    if (!tab?.id || tab.running !== true || tab.id === activeTabId || commandCatalogsByTab.has(tab.id) || commandCatalogRefreshesByTab.has(tab.id)) continue;
+    if (inactiveCommandPrefetchAttemptedPass.get(tab.id) === pass) continue;
+    inactiveCommandPrefetchAttemptedPass.set(tab.id, pass);
+    inactiveCommandPrefetchInFlight += 1;
     const refresh = refreshCommands(activeTabContext(tab.id))
       .catch(() => {})
       .finally(() => {
+        inactiveCommandPrefetchInFlight = Math.max(0, inactiveCommandPrefetchInFlight - 1);
         if (commandCatalogRefreshesByTab.get(tab.id) === refresh) commandCatalogRefreshesByTab.delete(tab.id);
+        if (tabs.some((item) => item?.id
+          && item.running === true
+          && item.id !== activeTabId
+          && !commandCatalogsByTab.has(item.id)
+          && !commandCatalogRefreshesByTab.has(item.id)
+          && inactiveCommandPrefetchAttemptedPass.get(item.id) !== pass)) {
+          prefetchInactiveTabCommandCatalogs();
+        }
       });
     commandCatalogRefreshesByTab.set(tab.id, refresh);
   }
@@ -20433,11 +25658,93 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   const nextTabs = response.data?.tabs || [];
   const snapshotComplete = response.data?.startupReady !== false && response.data?.complete !== false;
   if (!snapshotComplete) return tabs;
+  const responseBoot = response.data?.organization?.boot || response.data?.historyBoot || "";
+  const bootRetired = typeof isBrowserBootRetired === "function"
+    ? isBrowserBootRetired(responseBoot)
+    : Boolean(responseBoot && retiredServerBootIdentities.has(responseBoot));
+  if (responseBoot && bootRetired) return tabs;
+
+  let orgAdoption = null;
+  const hasOrgResponse = Boolean(response.data?.organization);
+  if (hasOrgResponse && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+    const verdict = evaluateIncomingBrowserOrganizationContext(response.data.organization, {
+      allowBootChange: true,
+      allowCatalogChange: true,
+      allowActivationChange: true,
+    });
+    if (!verdict.accept) return tabs;
+  }
+  const hasAutoDraftField = Object.prototype.hasOwnProperty.call(response.data || {}, "automaticDraft");
+  const preAdoptLayoutActiveTabId = hasOrgResponse
+    && typeof resolveApplicableWorkspaceLayout === "function"
+    && typeof resolveWorkspaceLayoutActiveTabId === "function"
+    ? resolveWorkspaceLayoutActiveTabId(
+      resolveApplicableWorkspaceLayout(response.data?.workspaceLayout, response.data.organization),
+      nextTabs,
+    )
+    : null;
+  if (hasOrgResponse || workspaceOrganizationContext) {
+    orgAdoption = adoptWorkspaceOrganizationContext(hasOrgResponse ? response.data.organization : null, {
+      source: "tabs",
+      tabsSnapshot: nextTabs,
+      previousTabs,
+      preferredActiveTabId: preAdoptLayoutActiveTabId,
+      automaticDraft: hasAutoDraftField ? response.data.automaticDraft : null,
+    });
+    if (hasOrgResponse && orgAdoption && !orgAdoption.accepted) {
+      return tabs;
+    }
+  }
+  if (responseBoot && !serverRestartInProgress) {
+    noteServerBootIdentity(responseBoot, { reconcile: false });
+  }
+  if (typeof recordBrowserOnlineObservation === "function") {
+    recordBrowserOnlineObservation();
+  }
+  tabsAuthoritativeApplyCount += 1;
+  if (hasAutoDraftField) {
+    automaticWorkspaceDraft = response.data.automaticDraft && typeof response.data.automaticDraft === "object" && response.data.automaticDraft.revisionId
+      ? { ...response.data.automaticDraft, slotId: AUTOMATIC_WORKSPACE_SLOT_ID }
+      : null;
+  }
+  const workspaceSwitchedViaSnapshot = Boolean(
+    orgAdoption?.accepted
+    && ["workspace", "activation", "catalog", "boot"].includes(orgAdoption.transition)
+    && orgAdoption.previousContext,
+  );
+  if (workspaceSwitchedViaSnapshot) {
+    if (orgAdoption.currentContext) markWorkspaceLoadActivationHandled(orgAdoption.currentContext);
+    invalidatePendingCloseUndo();
+    const nextIdSet = new Set(nextTabs.map((tab) => tab.id));
+    const removedIds = previousTabs.map((tab) => tab.id).filter((id) => id && !nextIdSet.has(id));
+    if (removedIds.length) {
+      for (const id of removedIds) {
+        clearAttachments(id);
+        composerStore.clearTab(id);
+        sessionContext.invalidate(id);
+        projectFiles.forgetTab(id);
+        btwWidgetDismissedIdsByTab.delete(id);
+        removeSubagentTerminalViewsForParent(id);
+        lastObservedTabById.delete(id);
+      }
+      syncTerminalCustomGroupsWithTabs(nextTabs, { persist: !isWorkspaceOrganizationSupported() });
+      clearOpenTerminalTabGroup(null, { force: true });
+    }
+    savedWorkspacesLoaded = false;
+    savedWorkspacesError = "";
+  }
+
   const tabsChanged = previousTabsSignature !== tabsSnapshotSignature(nextTabs);
   const tabsRenderChanged = previousTabsRenderSignature !== tabsRenderSnapshotSignature(nextTabs);
   if (tabsChanged) {
     tabs = nextTabs;
     syncTabMetadata(tabs);
+    if (isWorkspaceOrganizationSupported()) {
+      reconcileLiveTabIdentityPromotions(previousTabs, tabs);
+      restoreScopedComposerDraftsForTabs(tabs, { overwriteEmptyOnly: !workspaceSwitchedViaSnapshot });
+      if (typeof reconcileSidebarLiveTargets === "function") reconcileSidebarLiveTargets(tabs, { complete: true });
+      if (typeof maybeTriggerLegacyOrganizationImport === "function") maybeTriggerLegacyOrganizationImport();
+    }
     const liveParentTabIds = new Set(tabs.map((tab) => tab.id));
     activityIntercom.prune(liveParentTabIds);
     for (const view of [...subagentTerminalViews.values()]) {
@@ -20445,7 +25752,19 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     }
     syncBlockedTabNotificationsFromTabs(tabs, previousTabs);
     syncAgentDoneNotificationsFromTabs(tabs, previousTabs);
+  } else if (isWorkspaceOrganizationSupported()) {
+    reconcileLiveTabIdentityPromotions(previousTabs, nextTabs);
+    if (typeof reconcileSidebarLiveTargets === "function") reconcileSidebarLiveTargets(nextTabs, { complete: true });
   }
+  if (typeof reconcileDeferredPendingCustomGroupsJournal === "function") {
+    reconcileDeferredPendingCustomGroupsJournal();
+  }
+  const workspaceLayoutApplied = typeof applyWorkspaceLayoutFromTabsSnapshot === "function"
+    ? applyWorkspaceLayoutFromTabsSnapshot(response.data?.workspaceLayout, {
+      orgAdoption,
+      workspaceSwitchedViaSnapshot,
+    })
+    : { groupsInstalled: false, activeTabId: null, shouldApplyInitialActive: false, preferLayoutActiveOverStored: false };
   const historyChanged = historyBoot !== (response.data?.historyBoot || null);
   const nextHistoryVersion = response.data?.historyVersion ?? null;
   // A new boot restarts the count. Otherwise a poll answered before a history
@@ -20462,7 +25781,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     remoteTitleSupport.rename = null;
     remoteTitleSupport.suggest = null;
     historyLimit = HISTORY_PAGE_SIZE;
-    if (historyBoot) {
+    if (historyBoot && !(typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared())) {
       // A blank, newly created terminal has no saved conversation yet.
       const previousSessions = tabs.filter(tab => tab.hasSavedSession);
       reconcileSessionShelves(previousSessions, { initialBoot: historyBoot });
@@ -20470,17 +25789,56 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   }
   const requested = selectStored ? initialTabId() : null;
   const stored = selectStored ? restoreStoredTabId() : null;
-  if ((!activeTabId && !draftConversations.activeId) || (activeTabId && !tabs.some((tab) => tab.id === activeTabId)) || (selectStored && requested && tabs.some(tab => tab.id === requested))) {
-    setActiveTabId((requested && tabs.some((tab) => tab.id === requested) ? requested : stored && tabs.some((tab) => tab.id === stored) ? stored : tabs[0]?.id) || null, { remember: true });
+  const validRequested = requested && tabs.some((tab) => tab.id === requested) ? requested : null;
+  const validStored = stored && tabs.some((tab) => tab.id === stored) ? stored : null;
+  const layoutActiveTabId = workspaceLayoutApplied.activeTabId;
+  if (workspaceSwitchedViaSnapshot) {
+    const keepSameBootSelection = Boolean(
+      orgAdoption?.transition === "boot"
+      && orgAdoption.previousContext?.workspaceId === workspaceOrganizationContext?.workspaceId
+      && previousActiveTabId
+      && tabs.some((tab) => tab.id === previousActiveTabId),
+    );
+    const nextActive = (selectStored && validRequested)
+      || (keepSameBootSelection ? previousActiveTabId : null)
+      || layoutActiveTabId
+      || ((activeTabId && tabs.some((tab) => tab.id === activeTabId)) ? activeTabId : (tabs[0]?.id || null));
+    setActiveTabId(nextActive, { remember: true });
+    if (!nextActive && !draftConversations.activeId && startupViewReady) draftConversations.ensureBlank();
+    if (startupViewReady) {
+      resetActiveTabUi({ deferTranscriptRestore: true });
+      restoreActiveDraft();
+      restoreActiveTabTranscript();
+      if (activeTabId) {
+        const ctx = activeTabContext();
+        connectEvents(ctx);
+        void refreshAll(ctx).catch(() => {});
+      } else {
+        refreshDraftContext().catch(() => {});
+      }
+    }
+  } else if ((!activeTabId && !draftConversations.activeId) || (activeTabId && !tabs.some((tab) => tab.id === activeTabId)) || (selectStored && validRequested)) {
+    const nextActive = validRequested
+      || (workspaceLayoutApplied.preferLayoutActiveOverStored
+        ? (layoutActiveTabId || validStored)
+        : (validStored || (workspaceLayoutApplied.shouldApplyInitialActive ? layoutActiveTabId : null)))
+      || tabs[0]?.id
+      || null;
+    setActiveTabId(nextActive, { remember: true });
+    if (!activeTabId && !draftConversations.activeId && startupViewReady) draftConversations.ensureBlank();
+  }
+  if (orgAdoption?.transition === "initial" && workspaceOrganizationContext && typeof markWorkspaceLoadActivationHandled === "function") {
+    markWorkspaceLoadActivationHandled(workspaceOrganizationContext);
   }
   rememberServerStartCwd(tabs.find((tab) => tab.id === activeTabId)?.cwd || tabs[0]?.cwd);
-  if (!tabs.length && previousTabs.length) {
+  if ((!tabs.length && previousTabs.length) || (workspaceSwitchedViaSnapshot && !tabs.length)) {
     savedWorkspacesLoaded = false;
     savedWorkspacesError = "";
     setWorkspaceDashboardCollapsed(false, { persist: false });
+    if (workspaceSwitchedViaSnapshot) refreshSavedWorkspaces({ force: true }).catch(() => {});
   }
   renderSessionSkillTags(activeTabId);
-  if (historyChanged || tabsRenderChanged || activeTabId !== previousActiveTabId || selectStored) renderTabs();
+  if (workspaceSwitchedViaSnapshot || workspaceLayoutApplied.groupsInstalled || historyChanged || tabsRenderChanged || activeTabId !== previousActiveTabId || selectStored) renderTabs();
   else syncTabPolling();
   // Another browser or the server changed saved history; reload only what is already shown.
   if (!historyChanged && historyVersionChanged && historyBoot && historyStatus === "ready" && newerHistoryVersion(historyVersion, savedHistoryVersion)) {
@@ -20493,6 +25851,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
 async function switchTab(tabId) {
   if (!tabId || !tabs.some((tab) => tab.id === tabId)) return;
   if (tabId === activeTabId) {
+    subagentTerminalActivationSerial += 1;
     clearOpenTerminalTabGroup(null, { force: true });
     setMobileTabsExpanded(false);
     if (activeSubagentTerminalId) deactivateSubagentTerminalView({ focusParent: true });
@@ -20672,7 +26031,7 @@ async function openClientDraft(id = null) {
   closeTerminalSplitView();
   if (voiceConversation) stopVoiceConversationLoop();
   draftNavigationRevision += 1;
-  draftConversations.select(id || draftConversations.create());
+  draftConversations.select(id || draftConversations.ensureBlank());
   setActiveTabId(null);
   resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
@@ -20698,6 +26057,7 @@ async function createTerminalTab(cwd, { triggerButton = elements.newTabButton, c
   }
   const disabledButtons = new Set([elements.newTabButton, triggerButton].filter(Boolean));
   for (const button of disabledButtons) button.disabled = true;
+  newTabCreationInFlightCount += 1;
   try {
     const response = await api("/api/tabs", { method: "POST", body: workspaceKind === "no-project" ? { workspaceKind } : { cwd: resolvedCwd }, scoped: false });
     const tab = response.data?.tab;
@@ -20717,7 +26077,12 @@ async function createTerminalTab(cwd, { triggerButton = elements.newTabButton, c
   } catch (error) {
     addEvent(error.message, "error");
   } finally {
-    for (const button of disabledButtons) button.disabled = false;
+    newTabCreationInFlightCount = Math.max(0, newTabCreationInFlightCount - 1);
+    for (const button of disabledButtons) {
+      if (button === elements.newTabButton) continue;
+      button.disabled = false;
+    }
+    if (typeof syncComposerInputOwnership === "function") syncComposerInputOwnership();
   }
 }
 
@@ -20889,6 +26254,21 @@ function renderWorkspaceChoiceList({ list, input, state, idPrefix, compact, onCh
   const active = list.children[state.index];
   input.setAttribute("aria-activedescendant", active.id);
   active.scrollIntoView({ block: "nearest" });
+  // Chromium floors integer scrollTop during scrollIntoView, which can leave a
+  // sub-pixel sliver of a rem-sized option clipped at the scrollport edge.
+  const scroller = [list, list.closest?.("form")].find((node) => {
+    if (!node || node.scrollHeight <= node.clientHeight + 1) return false;
+    const overflowY = typeof getComputedStyle === "function" ? getComputedStyle(node).overflowY : "";
+    return overflowY === "auto" || overflowY === "scroll";
+  });
+  if (scroller) {
+    const itemRect = active.getBoundingClientRect();
+    const scrollerRect = scroller.getBoundingClientRect();
+    const viewTop = scrollerRect.top + scroller.clientTop;
+    const viewBottom = viewTop + scroller.clientHeight;
+    if (itemRect.bottom > viewBottom) scroller.scrollTop += Math.ceil(itemRect.bottom - viewBottom);
+    else if (itemRect.top < viewTop) scroller.scrollTop -= Math.ceil(viewTop - itemRect.top);
+  }
 }
 
 function renderNewThreadPalette() {
@@ -20926,8 +26306,10 @@ function closeNewThreadPalette({ restoreFocus = true } = {}) {
 }
 
 function restoreNewThreadPaletteFocus() {
+  if (elements.newThreadDialog?.open) return;
   const { returnFocus, restoreFocus } = newThreadPaletteState;
   newThreadPaletteState.returnFocus = null;
+  newThreadPaletteState.restoreFocus = false;
   if (!restoreFocus) return;
   const focusable = (node) => node?.isConnected && node.getClientRects().length && !node.disabled;
   // Opening the palette closed the phone thread drawer; return to the toggle that opened it.
@@ -21165,13 +26547,71 @@ async function confirmCloseTerminalTabs(targetTabs, label) {
 }
 
 /**
- * Reopens a closed terminal through its server-side record. `beforeRefresh`
- * receives the reopened tab's metadata before the refresh projects it.
+ * Reopens a closed terminal through its server-side record. On shared servers,
+ * guards stale workspace activation and applies `organizationRecord` before
+ * `refreshTabs()` projects the reopened tab. On legacy servers, `beforeRefresh`
+ * preserves local `sessionOrganization.reopen` and v1 mark rebasing.
  */
-async function reopenClosedTerminalTab(tabId, { beforeRefresh = null } = {}) {
-  const response = await api("/api/tabs/reopen", { method: "POST", body: { id: tabId }, scoped: false });
-  const reopened = response.data?.tab;
-  if (reopened?.id) beforeRefresh?.(reopened);
+async function reopenClosedTerminalTab(tabId, { beforeRefresh = null, organizationContext = null } = {}) {
+  const shared = typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared();
+  if (shared && organizationContext) {
+    const current = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+    if (!sameOrganizationContextScope(current, organizationContext)) {
+      throw new Error("Active workspace changed since this thread was closed; Undo is no longer available.");
+    }
+  }
+  const body = shared && organizationContext
+    ? {
+      id: tabId,
+      boot: organizationContext.boot,
+      catalogId: organizationContext.catalogId,
+      workspaceId: organizationContext.workspaceId,
+      activationGeneration: organizationContext.activationGeneration,
+    }
+    : { id: tabId };
+  let response;
+  try {
+    response = await api("/api/tabs/reopen", { method: "POST", body, scoped: false });
+  } catch (error) {
+    if (shared) {
+      const errPayload = error?.data?.data || error?.data || {};
+      const errCode = errPayload.code || error?.data?.code || "";
+      if (errPayload.organization) {
+        adoptOrganizationContextUpdate(errPayload.organization, { source: "undo_error" });
+      }
+      if (errCode === "UNDO_SUPERSEDED") {
+        void sessionOrganizationSync.refresh({ full: false, reason: "undo_superseded" });
+      } else if (["STALE_BOOT", "STALE_CATALOG", "STALE_WORKSPACE", "STALE_ACTIVATION"].includes(errCode)) {
+        void refreshTabs().catch(() => {});
+      }
+    }
+    throw error;
+  }
+  const data = response.data || {};
+  const reopened = data.tab;
+  if (shared && organizationContext) {
+    const current = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+    const responseOrg = data.organization || null;
+    if (!sameOrganizationContextScope(current, organizationContext)
+      || (responseOrg && !sameOrganizationContextScope(current, responseOrg))) {
+      await refreshTabs().catch(() => {});
+      throw new Error("Active workspace changed while reopening; Undo was not applied.");
+    }
+  }
+  if (shared && data.organization) {
+    if (Object.prototype.hasOwnProperty.call(data, "organizationRecord")) {
+      sessionOrganizationSync.applyServerRecord(data.organizationRecord, {
+        target: reopened ? organizationTargetForTab(reopened) : null,
+        context: data.organization,
+        revision: data.organization?.revision ?? null,
+      });
+    }
+    if (data.organizationMetadataPartial) {
+      addEvent("Thread reopened, but its previous sidebar placement could not be restored.", "warn");
+    }
+  } else if (reopened?.id) {
+    beforeRefresh?.(reopened);
+  }
   await refreshTabs();
   if (reopened?.id) await switchTab(reopened.id);
 }
@@ -21231,7 +26671,7 @@ async function activateFallbackAfterClose(closedIds, closedActiveCwd, { preferre
     ? tabs.find((item) => !closedIds.includes(item.id) && item.cwd === closedActiveCwd)?.id || null
     : null;
   const tabContext = setActiveTabId(live(sameCwd) || live(preferredId) || tabs[0]?.id || null, { remember: true });
-  if (!activeTabId && !draftConversations.activeId) draftConversations.select(draftConversations.create());
+  if (!activeTabId && !draftConversations.activeId) draftConversations.ensureBlank();
   resetActiveTabUi();
   renderTabs();
   restoreActiveDraft();
@@ -21274,7 +26714,7 @@ async function refreshTabsForClose({ timeoutMs = 5000 } = {}) {
   }
 }
 
-async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpty = false, allowQuickClose = !allowEmpty, fromSidebar = false } = {}) {
+async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpty = false, allowQuickClose = !allowEmpty, fromSidebar = false, closeReason = null } = {}) {
   const targetIds = [...new Set(tabIds.filter(Boolean))];
   let targetTabs = targetIds.map((id) => tabs.find((item) => item.id === id)).filter(Boolean);
   if (!targetTabs.length) return;
@@ -21310,13 +26750,22 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
     targetTabs = current.filter(Boolean);
     if (!targetTabs.length) return;
   }
+  const shared = typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared();
+  const closeOrgContext = shared && typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+  const closeOrgKey = closeOrgContext && typeof workspaceContextOwnershipKey === "function" ? workspaceContextOwnershipKey(closeOrgContext) : "";
   const sidebarOrder = fromSidebar ? visibleSidebarKeys() : [];
   const before = new Map(targetTabs.map(tab => {
     const ref = sessionRefForTab(tab);
-    return [tab.id, { tab, ref, entry: sessionOrganization.entry(ref), legacySettled: settledSessionIds.has(tab.id) }];
+    return [tab.id, {
+      tab,
+      ref,
+      entry: shared ? null : sessionOrganization.entry(ref),
+      legacySettled: shared ? false : settledSessionIds.has(tab.id),
+    }];
   }));
   const ids = targetTabs.map(tab => tab.id);
   const actionTokens = closeActionTokens(snapshots);
+  const resolvedCloseReason = shared ? (closeReason || (ids.length > 1 ? "group_close" : (fromSidebar ? "close" : "classic_close"))) : null;
 
   const closedActiveTab = targetTabs.some((tab) => tab.id === activeTabId);
   const closedActiveCwd = closedActiveTab ? tabs.find((tab) => tab.id === activeTabId)?.cwd || "" : "";
@@ -21328,15 +26777,35 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
     try {
       const response = await api("/api/tabs/close", {
         method: "POST", scoped: false,
-        body: { ids, allowEmpty, ...(Object.keys(actionTokens).length && { actionTokens }) },
+        body: {
+          ids,
+          allowEmpty,
+          ...(Object.keys(actionTokens).length && { actionTokens }),
+          ...(resolvedCloseReason ? { reason: resolvedCloseReason } : {}),
+        },
       });
       data = response.data || {};
     } catch (error) {
       const partial = deleteFailureClosures(error);
       if (!partial.closedIds.length) throw error;
-      data = { closedIds: partial.closedIds, tabs: partial.tabs, closedSessions: partial.closedSessions, failed: [{ message: error.message }] };
+      data = {
+        closedIds: partial.closedIds,
+        tabs: partial.tabs,
+        closedSessions: partial.closedSessions,
+        organization: partial.organization,
+        organizationMetadataPartial: partial.organizationMetadataPartial,
+        organizationMetadataError: partial.organizationMetadataError,
+        failed: [{ message: error.message }],
+      };
     }
     const closedIds = Array.isArray(data.closedIds) ? data.closedIds : ids;
+    const closeScopeStillCurrent = !shared || !closeOrgKey || workspaceContextOwnershipKey() === closeOrgKey;
+    if (shared && data.organization) {
+      adoptOrganizationContextUpdate(data.organization, { source: "close" });
+    }
+    if (!closeScopeStillCurrent) {
+      return;
+    }
     applyClosedTabs(Array.isArray(data.tabs) ? data.tabs : tabs.filter((item) => !closedIds.includes(item.id)), closedIds);
     // A partial close can leave the active tab running after its stream was closed for it.
     if (closedActiveTab && activeTabId && !closedIds.includes(activeTabId) && tabs.some(item => item.id === activeTabId)) {
@@ -21345,30 +26814,52 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
 
     const reported = new Map((Array.isArray(data.closedSessions) ? data.closedSessions : []).map(item => [item?.id, item]));
     const settled = [];
-    sessionOrganization.batch(() => {
+    if (shared) {
+      reconcileSidebarLiveTargets(tabs, { complete: true });
       for (const id of closedIds) {
         const previous = before.get(id);
         if (!previous) continue;
         const info = reported.get(id) || {};
         const ref = { ...previous.ref, ...(info.sessionId && { sessionId: info.sessionId }), ...(info.sessionPath && { path: info.sessionPath }) };
-        // An explicit null path is the server's verdict that nothing was saved,
-        // for example a reserved filename: never report the tab's path as saved.
         const unsaved = Object.hasOwn(info, "sessionPath") && !info.sessionPath;
-        if (unsaved) {
-          delete ref.path;
-          // Nothing survives to settle. A remembered session ID or reserved path
-          // would never be pruned, so forget this terminal's own choice; Undo
-          // restores it from the snapshot. A choice another identity owns stays.
-          const own = previous.entry && previous.entry.tabId === previous.ref?.tabId && previous.entry.boot === previous.ref?.boot;
-          if (own) sessionOrganization.remove(previous.ref);
-        } else {
-          const record = sessionShelfRecord(previous.tab);
-          // Closing settles the conversation, which also clears its pin.
-          sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record?.completionSerial || 0, activityAt: sessionActivityAt(previous.tab) });
-        }
-        settled.push({ id, ref, entry: previous.entry, legacySettled: previous.legacySettled, previousRef: previous.ref });
+        if (unsaved) delete ref.path;
+        settled.push({ id, ref, entry: null, legacySettled: false, previousRef: previous.ref });
       }
-    });
+      if (data.organizationMetadataPartial) {
+        recordSidebarMetadataRetry({
+          endpoint: "/api/tabs/close",
+          kind: "close_settlement",
+          error: data.organizationMetadataError,
+          label: `Closed ${label}, but sidebar settlement metadata failed`,
+          contextKey: closeOrgKey,
+        });
+      }
+    } else {
+      sessionOrganization.batch(() => {
+        for (const id of closedIds) {
+          const previous = before.get(id);
+          if (!previous) continue;
+          const info = reported.get(id) || {};
+          const ref = { ...previous.ref, ...(info.sessionId && { sessionId: info.sessionId }), ...(info.sessionPath && { path: info.sessionPath }) };
+          // An explicit null path is the server's verdict that nothing was saved,
+          // for example a reserved filename: never report the tab's path as saved.
+          const unsaved = Object.hasOwn(info, "sessionPath") && !info.sessionPath;
+          if (unsaved) {
+            delete ref.path;
+            // Nothing survives to settle. A remembered session ID or reserved path
+            // would never be pruned, so forget this terminal's own choice; Undo
+            // restores it from the snapshot. A choice another identity owns stays.
+            const own = previous.entry && previous.entry.tabId === previous.ref?.tabId && previous.entry.boot === previous.ref?.boot;
+            if (own) sessionOrganization.remove(previous.ref);
+          } else {
+            const record = sessionShelfRecord(previous.tab);
+            // Closing settles the conversation, which also clears its pin.
+            sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record?.completionSerial || 0, activityAt: sessionActivityAt(previous.tab) });
+          }
+          settled.push({ id, ref, entry: previous.entry, legacySettled: previous.legacySettled, previousRef: previous.ref });
+        }
+      });
+    }
     if (usesSessionShelves()) await refreshSavedSessions({ force: true });
 
     const failed = Array.isArray(data.failed) ? data.failed : [];
@@ -21379,7 +26870,11 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
       const entry = settled[0];
       const undo = async () => {
         if (closeUndo?.undo === undo) closeUndo = null;
-        await reopenClosedTerminalTab(closedIds[0], { beforeRefresh: entry ? tab => restoreClosedOrganization(entry, tab) : null });
+        if (shared) {
+          await reopenClosedTerminalTab(closedIds[0], { organizationContext: closeOrgContext });
+        } else {
+          await reopenClosedTerminalTab(closedIds[0], { beforeRefresh: entry ? tab => restoreClosedOrganization(entry, tab) : null });
+        }
       };
       closeUndo = { path: entry?.ref.path || null, undo };
       offerUndo({
@@ -21413,25 +26908,32 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
 async function closeTerminalTab(tabId) {
   const tab = tabs.find((item) => item.id === tabId);
   if (!tab) return;
-  await closeTerminalTabs([tabId], { label: threadDisplayTitle(tab.title), allowEmpty: true, allowQuickClose: true });
+  await closeTerminalTabs([tabId], { label: threadDisplayTitle(tab.title), allowEmpty: true, allowQuickClose: true, closeReason: "classic_close" });
 }
 
 async function closeTerminalTabGroup(group) {
   const title = terminalDisplayGroupTitle(group, group.tabs[0]?.title || "group");
-  await closeTerminalTabs(group.tabs.map((tab) => tab.id), { label: `${title} group${group.shelfLabel ? ` sessions in ${group.shelfLabel}` : ""}` });
+  await closeTerminalTabs(group.tabs.map((tab) => tab.id), { label: `${title} group${group.shelfLabel ? ` sessions in ${group.shelfLabel}` : ""}`, closeReason: "group_close" });
 }
 
 async function closeAllTerminalTabs() {
-  await closeTerminalTabs(tabs.map((tab) => tab.id), { label: "all threads", allowEmpty: true });
+  await closeTerminalTabs(tabs.map((tab) => tab.id), { label: "all threads", allowEmpty: true, closeReason: "group_close" });
 }
 
 const STARTUP_TABS_RETRY_ATTEMPTS = 40;
 const STARTUP_TABS_RETRY_DELAY_MS = 250;
+const MAX_STARTUP_BOOT_HOPS = 4;
 
 async function refreshTabsDuringStartup({ selectStored = false } = {}) {
   for (let attempt = 0; attempt < STARTUP_TABS_RETRY_ATTEMPTS; attempt += 1) {
     try {
-      return await refreshTabs({ selectStored });
+      const applyBefore = tabsAuthoritativeApplyCount;
+      const loaded = await refreshTabs({ selectStored });
+      if (tabsAuthoritativeApplyCount > applyBefore) return loaded;
+      if (attempt + 1 >= STARTUP_TABS_RETRY_ATTEMPTS) {
+        throw new Error("Server tab catalog did not become ready in time.");
+      }
+      await delay(STARTUP_TABS_RETRY_DELAY_MS);
     } catch (error) {
       if (error?.statusCode !== 503 || attempt + 1 >= STARTUP_TABS_RETRY_ATTEMPTS) throw error;
       await delay(STARTUP_TABS_RETRY_DELAY_MS);
@@ -21440,43 +26942,172 @@ async function refreshTabsDuringStartup({ selectStored = false } = {}) {
   return refreshTabs({ selectStored });
 }
 
+function startStartupTabsCatalog() {
+  const promise = refreshTabsDuringStartup({ selectStored: true });
+  // Prevent unhandled rejections if the initial fetch fails before initializeTabs awaits it.
+  promise.catch(() => {});
+  initialStartupCatalogPromise = promise;
+  return promise;
+}
+
+async function waitForActiveStartupTabs() {
+  const pending = activeStartupTabsRequest?.promise || initialStartupCatalogPromise;
+  if (!pending) return;
+  await pending.catch(() => {});
+}
+
+async function loadTabsForInitialize() {
+  if (activeStartupTabsRequest) return activeStartupTabsRequest.promise;
+  const owned = { promise: null };
+  const promise = (async () => {
+    let consumedInitial = false;
+    for (let hop = 0; hop < MAX_STARTUP_BOOT_HOPS; hop += 1) {
+      const bootBefore = serverBootIdentity;
+      const applyBefore = tabsAuthoritativeApplyCount;
+      observedExternalBootDuringStartup = false;
+      let loadedTabs;
+      if (!consumedInitial && initialStartupCatalogPromise) {
+        consumedInitial = true;
+        const initialPromise = initialStartupCatalogPromise;
+        initialStartupCatalogPromise = null;
+        loadedTabs = await initialPromise;
+      } else {
+        loadedTabs = await refreshTabsDuringStartup({ selectStored: !initialTabsSelectionConsumed });
+      }
+      const appliedFresh = tabsAuthoritativeApplyCount > applyBefore;
+      const currentAppliedBoot = workspaceOrganizationContext?.boot || historyBoot || "";
+      const bootMovedDuringLoad = (appliedFresh && currentAppliedBoot && serverBootIdentity)
+        ? currentAppliedBoot !== serverBootIdentity
+        : (observedExternalBootDuringStartup
+          || (Boolean(serverBootIdentity) && Boolean(bootBefore) && serverBootIdentity !== bootBefore)
+          || (Boolean(serverBootIdentity) && Boolean(currentAppliedBoot) && currentAppliedBoot !== serverBootIdentity));
+      if (appliedFresh && !initialTabsSelectionConsumed) {
+        // The first authoritative load consumed one-time ?tab=/reloadView/stored selection;
+        // do not replay it on follow-up boot fetches or later retries, while keeping
+        // initialTabsLoadSucceeded false until initializeTabs establishes UI ownership.
+        initialTabsSelectionConsumed = true;
+      }
+      if (appliedFresh && !bootMovedDuringLoad) {
+        pendingExternalBootReconcile = false;
+        return loadedTabs;
+      }
+      if (!bootMovedDuringLoad) {
+        throw new Error("Server tab catalog was superseded before startup completed.");
+      }
+    }
+    throw new Error("Server restarted repeatedly during tab initialization.");
+  })();
+  owned.promise = promise;
+  activeStartupTabsRequest = owned;
+  try {
+    return await promise;
+  } finally {
+    if (activeStartupTabsRequest === owned) activeStartupTabsRequest = null;
+  }
+}
+
 async function initializeTabs() {
   const previousProject = projectTargetFromContext();
-  const loadedTabs = await startupCatalog;
-  // Durable groups can arrive before the initial tab catalog. Rehydrate them
-  // after tabs load so valid memberships are not filtered against an empty set.
-  restoreTerminalCustomGroups();
-  syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
-  restoreMobileContinuityState();
-  restoreDesktopDrafts();
-  if (!activeTabId && !draftConversations.activeId) draftConversations.select(draftConversations.create());
-  resetActiveTabUi({ preserveFileTree: isCurrentProjectTarget(previousProject) });
-  startupViewReady = true;
-  renderTabs();
-  restoreActiveDraft();
-  reportDraftStorageError();
-  if (!loadedTabs.length) {
-    refreshSavedWorkspaces().catch((error) => {
-      addEvent(`Could not list saved workspaces: ${error.message || String(error)}`, "error");
-    });
+  initializeTabsInProgressCount += 1;
+  let startupSucceeded = false;
+  try {
+    const loadedTabs = await loadTabsForInitialize();
+    // Durable groups can arrive before the initial tab catalog. Rehydrate them
+    // after tabs load so valid memberships are not filtered against an empty set,
+    // unless workspaceLayout already installed authoritative groups for this activation.
+    const installedForCurrentActivation = Boolean(
+      workspaceOrganizationContext
+      && typeof workspaceActivationKey === "function"
+      && typeof lastInstalledWorkspaceLayoutGroupKey === "string"
+      && lastInstalledWorkspaceLayoutGroupKey
+      && lastInstalledWorkspaceLayoutGroupKey === workspaceActivationKey(workspaceOrganizationContext),
+    );
+    if (!installedForCurrentActivation) {
+      if (typeof deferredGenericTerminalCustomGroups !== "undefined" && deferredGenericTerminalCustomGroups) {
+        const pendingGenericGroups = deferredGenericTerminalCustomGroups;
+        deferredGenericTerminalCustomGroups = null;
+        const customGroupsDirty = typeof durableLayoutDirtyFields !== "undefined"
+          && durableLayoutDirtyFields?.get?.("terminalTabs")?.subfields?.has("customGroups") === true;
+        const workspaceAuthoritative = typeof isWorkspaceLayoutCustomGroupsAuthoritative === "function"
+          && isWorkspaceLayoutCustomGroupsAuthoritative();
+        if (!customGroupsDirty && !workspaceAuthoritative && typeof applyDurableTerminalTabsLayout === "function") {
+          applyDurableTerminalTabsLayout({ customGroups: pendingGenericGroups });
+        } else {
+          restoreTerminalCustomGroups();
+        }
+      } else {
+        restoreTerminalCustomGroups();
+      }
+      if (typeof deferredAutoMigrateTerminalCustomGroups !== "undefined" && deferredAutoMigrateTerminalCustomGroups) {
+        deferredAutoMigrateTerminalCustomGroups = false;
+        const customGroupsDirty = typeof durableLayoutDirtyFields !== "undefined"
+          && durableLayoutDirtyFields?.get?.("terminalTabs")?.subfields?.has("customGroups") === true;
+        const workspaceAuthoritative = typeof isWorkspaceLayoutCustomGroupsAuthoritative === "function"
+          && isWorkspaceLayoutCustomGroupsAuthoritative();
+        if (!customGroupsDirty && !workspaceAuthoritative && typeof collectDurableTerminalTabsLayout === "function" && typeof markDurableUiLayoutDirty === "function") {
+          const localCustomGroups = collectDurableTerminalTabsLayout()?.customGroups;
+          if (durableUiLayoutValuePresent(localCustomGroups)) {
+            markDurableUiLayoutDirty("terminalTabs", "customGroups");
+          }
+        }
+      }
+    } else {
+      if (typeof deferredGenericTerminalCustomGroups !== "undefined") {
+        deferredGenericTerminalCustomGroups = null;
+      }
+      if (typeof deferredAutoMigrateTerminalCustomGroups !== "undefined") {
+        deferredAutoMigrateTerminalCustomGroups = false;
+      }
+    }
+    syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
+    restoreMobileContinuityState();
+    restoreDesktopDrafts();
+    if (!activeTabId && !draftConversations.activeId) draftConversations.ensureBlank();
+    resetActiveTabUi({ preserveFileTree: isCurrentProjectTarget(previousProject) });
+    startupViewReady = true;
+    initialTabsLoadSucceeded = true;
+    startupSucceeded = true;
+    renderTabs();
+    restoreActiveDraft();
+    if (typeof syncComposerInputOwnership === "function") syncComposerInputOwnership();
+    if (typeof setInitialStartupFailure === "function") setInitialStartupFailure(null);
+    reportDraftStorageError();
+    if (!loadedTabs.length) {
+      refreshSavedWorkspaces().catch((error) => {
+        addEvent(`Could not list saved workspaces: ${error.message || String(error)}`, "error");
+      });
+    }
+    if (!activeTabId) {
+      refreshDraftContext().catch(() => {});
+      if (!hasDistinctInteractiveFocus(null, elements.promptInput)) focusPromptInput({ defer: true });
+      completeCriticalStartupRefresh();
+      await refreshThemeCatalog(activeTabContext()).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
+      return;
+    }
+    if (!hasDistinctInteractiveFocus(null, elements.promptInput)) focusPromptInput({ defer: true });
+    const tabContext = activeTabContext();
+    connectEvents(tabContext);
+    await refreshAll(tabContext);
+    completeCriticalStartupRefresh();
+    noteRecentFullRefresh();
+    if (isCurrentTabContext(tabContext)) markTabOutputSeen();
+    if (!subagentLaunchSlotDraftIsDirty() || subagentLaunchSlotConfigTabId !== activeTabId) {
+      loadSubagentLaunchSlotConfigWhenVisible().catch(() => {});
+    }
+    refreshSamplingParametersForTabContext(tabContext);
+    await refreshThemeCatalog(tabContext).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
+  } catch (error) {
+    if (!startupSucceeded && !(startupViewReady && initialTabsLoadSucceeded)) {
+      if (typeof setInitialStartupFailure === "function") setInitialStartupFailure(error);
+      if (typeof syncComposerInputOwnership === "function") syncComposerInputOwnership();
+    }
+    throw error;
+  } finally {
+    initializeTabsInProgressCount = Math.max(0, initializeTabsInProgressCount - 1);
+    if (startupSucceeded && initializeTabsInProgressCount === 0 && pendingExternalBootReconcile && !serverRestartInProgress) {
+      reconcileAfterExternalBootChange();
+    }
   }
-  if (!activeTabId) {
-    refreshDraftContext().catch(() => {});
-    focusPromptInput({ defer: true });
-    await refreshThemeCatalog(activeTabContext()).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
-    return;
-  }
-  focusPromptInput({ defer: true });
-  const tabContext = activeTabContext();
-  connectEvents(tabContext);
-  await refreshAll(tabContext);
-  noteRecentFullRefresh();
-  if (isCurrentTabContext(tabContext)) markTabOutputSeen();
-  if (!subagentLaunchSlotDraftIsDirty() || subagentLaunchSlotConfigTabId !== activeTabId) {
-    loadSubagentLaunchSlotConfigWhenVisible().catch(() => {});
-  }
-  refreshSamplingParametersForTabContext(tabContext);
-  await refreshThemeCatalog(tabContext).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
 }
 
 function chatEventTargetForLine(line) {
@@ -25099,30 +30730,44 @@ function renderSavedWorkspacePicker() {
     panel.append(status, retry);
     return panel;
   }
-  if (!savedWorkspaces.length) {
+  const hasAutoDraft = Boolean(automaticWorkspaceDraft);
+  if (!savedWorkspaces.length && !hasAutoDraft) {
     panel.append(make("p", "workspace-saved-workspaces-empty muted", "No saved workspaces yet. Open threads, then use Save workspace."));
     return panel;
   }
+  if (hasAutoDraft) {
+    const autoSection = renderAutomaticDraftBlock(automaticWorkspaceDraft, {
+      variant: "dashboard",
+      onLoad: (draft, button) => loadWebuiWorkspace(AUTOMATIC_WORKSPACE_SLOT_ID, {
+        triggerButton: button,
+        targetRevisionId: draft.revisionId,
+        targetName: draft.name || "Automatic draft",
+      }),
+    });
+    if (autoSection) panel.append(autoSection);
+    if (savedWorkspaces.length) panel.append(make("span", "workspace-named-section-heading", "Named workspaces"));
+  }
+  if (!savedWorkspaces.length) return panel;
   const list = make("div", "workspace-saved-workspaces-list");
   for (const workspace of savedWorkspaces) {
     const row = make("article", "workspace-saved-workspace");
     const copy = make("div", "workspace-saved-workspace-copy");
     const title = make("strong", "workspace-saved-workspace-name", workspace.name);
     title.title = workspace.name;
-    const detail = [
-      formatDate(workspace.savedAt),
-      `${workspace.tabCount || 0} thread${workspace.tabCount === 1 ? "" : "s"}`,
-      workspace.groupCount ? `${workspace.groupCount} group${workspace.groupCount === 1 ? "" : "s"}` : "",
-      Array.isArray(workspace.cwds) && workspace.cwds.length ? normalizeDisplayPath(workspace.cwds[0]) : "",
-    ].filter(Boolean).join(" · ");
-    copy.append(title, make("span", "workspace-saved-workspace-detail", detail));
+    copy.append(title, make("span", "workspace-saved-workspace-detail", workspaceSummaryDetailText(workspace)));
     const actions = make("div", "workspace-saved-workspace-actions");
     const load = make("button", "workspace-saved-workspace-load primary", "Load");
     load.type = "button";
+    load.disabled = isWorkspaceOrganizationDegraded();
     load.setAttribute("aria-label", `Load workspace ${workspace.name}`);
-    load.addEventListener("click", () => loadWebuiWorkspace(workspace.id, { triggerButton: load }));
+    load.addEventListener("click", () => loadWebuiWorkspace(workspace.id, {
+      triggerButton: load,
+      targetRevisionId: workspace.revisionId || null,
+      targetName: workspace.name,
+    }));
     const remove = make("button", "workspace-saved-workspace-delete", "Delete");
     remove.type = "button";
+    remove.disabled = isWorkspaceOrganizationDegraded();
     remove.setAttribute("aria-label", `Delete workspace ${workspace.name}`);
     remove.addEventListener("click", () => deleteWebuiWorkspace(workspace));
     actions.append(load, remove);
@@ -27545,16 +33190,52 @@ function deactivateSubagentTerminalView({ render = true, focusParent = false } =
 async function activateSubagentTerminalView(viewId) {
   const view = subagentTerminalViews.get(viewId);
   if (!view) return;
+  const expectedParent = tabs.find((tab) => tab.id === view.parentTabId) || null;
+  const allowExternal = !expectedParent && view.tab?.groupKind === "external";
+  if (!expectedParent && !allowExternal) return;
+  const activationSerial = ++subagentTerminalActivationSerial;
+  const startingActiveTabId = activeTabId;
+  const startingScopeKey = typeof currentSidebarOrganizationScopeKey === "function" ? currentSidebarOrganizationScopeKey() : null;
+  const startingMobileV2 = typeof isMobileShellV2Active === "function" && isMobileShellV2Active();
+  const startingMobileNav = mobileNavigationSerial;
+  const startingNavRevision = draftNavigationRevision;
+  const needsParentSwitch = Boolean(expectedParent && activeTabId !== view.parentTabId);
   clearOpenTerminalTabGroup(null, { force: true });
   setMobileTabsExpanded(false);
-  if (activeTabId !== view.parentTabId) await switchTab(view.parentTabId);
+  let expectedTabGeneration = !needsParentSwitch ? activeTabGeneration : null;
+  if (needsParentSwitch) {
+    const switchPromise = switchTab(view.parentTabId);
+    if (activeTabId === view.parentTabId) expectedTabGeneration = activeTabGeneration;
+    await switchPromise;
+  }
+  const currentScopeKey = typeof currentSidebarOrganizationScopeKey === "function" ? currentSidebarOrganizationScopeKey() : null;
+  const currentParent = expectedParent ? (tabs.find((tab) => tab.id === view.parentTabId) || null) : null;
+  const parentIdentityIntact = allowExternal
+    ? activeTabId === startingActiveTabId
+    : Boolean(currentParent)
+      && currentParent.createdAt === expectedParent.createdAt
+      && (!expectedParent.sessionFile || !currentParent.sessionFile || currentParent.sessionFile === expectedParent.sessionFile)
+      && activeTabId === view.parentTabId;
+  const stillCurrent = subagentTerminalActivationSerial === activationSerial
+    && subagentTerminalViews.get(viewId) === view
+    && parentIdentityIntact
+    && (expectedTabGeneration === null || activeTabGeneration === expectedTabGeneration)
+    && (!needsParentSwitch ? draftNavigationRevision === startingNavRevision : draftNavigationRevision <= startingNavRevision + 1)
+    && currentScopeKey === startingScopeKey
+    && (!startingMobileV2 || mobileNavigationSerial === startingMobileNav);
+  if (!stillCurrent) return;
   closeSubagentOverlay();
   activeSubagentTerminalId = view.id;
   renderSubagentTerminalView();
+  if (typeof isMobileShellV2Active === "function" && isMobileShellV2Active()
+    && (mobileShellState.route !== "chat" || mobileShellState.surface !== "none")) {
+    mobileNavigate("chat", { focus: false });
+  }
   renderTabs();
   updateDocumentTitle();
   if (isSidePanelOverlayView()) setSidePanelCollapsed(true, { persist: false });
   await refreshSubagentTerminalView(view.id);
+  if (subagentTerminalActivationSerial !== activationSerial || activeSubagentTerminalId !== view.id) return;
   scheduleSubagentTerminalRefresh();
 }
 
@@ -40917,6 +46598,7 @@ function noteChatUserScrollIntent(event) {
     chatPausedScrollRestoreUntil = 0;
     return;
   }
+  cancelMobileInputScrollSync();
   chatUserScrollAwayIntentUntil = now + CHAT_USER_SCROLL_INTENT_MS;
   autoFollowChat = false;
   updateJumpToLatestButton();
@@ -41003,12 +46685,37 @@ function jumpToLatest() {
   markTabOutputSeen(activeTabId, { force: true });
 }
 
+function cancelMobileInputScrollSync() {
+  mobileInputScrollSyncSeq += 1;
+  if (mobileInputScrollSyncFrame !== null) {
+    cancelAnimationFrame(mobileInputScrollSyncFrame);
+    mobileInputScrollSyncFrame = null;
+  }
+  for (const timer of mobileInputScrollSyncTimers) clearTimeout(timer);
+  mobileInputScrollSyncTimers.clear();
+}
+
 function syncMobileChatToBottomForInput() {
   if (!isMobileView() || isMobileShellV2Active()) return;
+  if (suppressDeferredMobileFocusScroll) return;
+  cancelMobileInputScrollSync();
+  const seq = mobileInputScrollSyncSeq;
   scrollChatToBottom({ force: true });
-  requestAnimationFrame(() => scrollChatToBottom({ force: true }));
-  setTimeout(() => scrollChatToBottom({ force: true }), 140);
-  setTimeout(() => scrollChatToBottom({ force: true }), 360);
+  const followWhileActive = () => {
+    if (seq !== mobileInputScrollSyncSeq || !autoFollowChat) return;
+    scrollChatToBottom();
+  };
+  mobileInputScrollSyncFrame = requestAnimationFrame(() => {
+    mobileInputScrollSyncFrame = null;
+    followWhileActive();
+  });
+  for (const delayMs of [140, 360]) {
+    const timer = setTimeout(() => {
+      mobileInputScrollSyncTimers.delete(timer);
+      followWhileActive();
+    }, delayMs);
+    mobileInputScrollSyncTimers.add(timer);
+  }
 }
 
 function showComposerButtonTooltip(button) {
@@ -41020,6 +46727,7 @@ function showComposerButtonTooltip(button) {
 }
 
 function sendPromptFromModeButton(kind, button) {
+  if (!isComposerInputOwned()) return;
   if (!hasComposerPayload()) {
     showComposerButtonTooltip(button);
     return;
@@ -41054,6 +46762,7 @@ async function sendBtwQuestion(question, { clearComposerDraft = false } = {}) {
 }
 
 async function sendBtwPromptFromButton() {
+  if (!isComposerInputOwned()) return;
   const question = String(elements.promptInput.value || "").trim();
   if (!question) {
     openBtwComposerWidget();
@@ -43314,15 +49023,27 @@ function normalizeSessionSummaryClientState(value, previous = null, { resetProje
   };
 }
 
+function isStaleSessionSummaryPlaceholder(tabId, cached = sessionSummaryByTab.get(tabId)) {
+  if (!tabId || !cached) return false;
+  const pending = sessionSummaryGenerationByTab.get(tabId);
+  return Boolean(
+    pending
+    && !isSessionSummaryPendingTargetCurrent(pending)
+    && sessionSummaryGenerationMetaByTarget.get(pending)?.generatingState === cached,
+  );
+}
+
 function sessionSummaryStateForTab(tabId = activeTabId) {
   if (!tabId) return null;
   const cached = sessionSummaryByTab.get(tabId);
   const pending = sessionSummaryGenerationByTab.get(tabId);
-  if (cached) return pending && isAliveProjectTarget(pending) ? { ...cached, status: "generating" } : cached;
+  const pendingCurrent = Boolean(pending && isSessionSummaryPendingTargetCurrent(pending));
+  const stalePendingPlaceholder = isStaleSessionSummaryPlaceholder(tabId, cached);
+  if (cached && !stalePendingPlaceholder) return pendingCurrent ? { ...cached, status: "generating" } : cached;
   const metadata = tabs.find((tab) => tab.id === tabId)?.sessionSummary;
   const normalized = normalizeSessionSummaryClientState(metadata);
-  if (normalized) sessionSummaryByTab.set(tabId, normalized);
-  return normalized;
+  if (normalized && !stalePendingPlaceholder) sessionSummaryByTab.set(tabId, normalized);
+  return normalized && pendingCurrent ? { ...normalized, status: "generating" } : normalized;
 }
 
 function sessionSummaryControlStatus(tabId) {
@@ -43375,12 +49096,17 @@ function createTerminalTabSplitButton(tab) {
 }
 
 function createTerminalTabActions(tab) {
+  const surface = typeof activeSidebarRenderSurface === "string" ? activeSidebarRenderSurface : "default";
   const actions = make("div", "terminal-tab-actions");
   actions.setAttribute("role", "group");
   actions.setAttribute("aria-label", `Actions for ${threadDisplayTitle(tab.title) || "Pi thread"}`);
   // Compact rows keep one line: Split and Summary move to the row's context menu.
-  if (usesSessionShelves()) {
+  if (usesSessionShelves() || surface === "mobile-v2") {
     actions.append(createTerminalTabSettlementButton(tab));
+    if (typeof createSidebarRowMenuButton === "function"
+      && ((typeof usesPhoneSessionShelves === "function" && usesPhoneSessionShelves()) || surface === "mobile-v2")) {
+      actions.append(createSidebarRowMenuButton(`tab:${tab.id}`, threadDisplayTitle(tab.title) || "Pi thread", { surface }));
+    }
     return actions;
   }
   actions.append(createTerminalTabSplitButton(tab));
@@ -43445,35 +49171,215 @@ function renderSessionSummaryControls() {
   scheduleTabsRender();
 }
 
+function isFocusableSessionSummaryElement(value) {
+  return typeof HTMLElement === "function"
+    ? value instanceof HTMLElement
+    : Boolean(value && typeof value === "object" && typeof value.focus === "function");
+}
+
+function hasOtherOpenSessionSummaryModalDialog(allowedDialog = null) {
+  if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return false;
+  for (const dialog of document.querySelectorAll("dialog[open]")) {
+    if (dialog && dialog !== allowedDialog) return true;
+  }
+  return false;
+}
+
+function captureSessionSummaryTabIdentity(tabId) {
+  if (!tabId || !Array.isArray(tabs)) return null;
+  const tab = tabs.find((item) => item.id === tabId) || null;
+  if (!tab) return null;
+  const orgTarget = tab.organizationTarget && typeof tab.organizationTarget === "object" ? tab.organizationTarget : null;
+  return {
+    tabId: tab.id,
+    cwd: tab.cwd || "",
+    createdAt: tab.createdAt ?? null,
+    sessionId: typeof tab.sessionId === "string" ? tab.sessionId : "",
+    sessionFile: typeof tab.sessionFile === "string" ? tab.sessionFile : "",
+    organizationTargetKind: typeof orgTarget?.kind === "string" ? orgTarget.kind : "",
+    organizationTargetToken: typeof orgTarget?.token === "string" ? orgTarget.token : "",
+    organizationTargetGeneration: Number.isFinite(orgTarget?.generation) ? orgTarget.generation : null,
+    organizationTargetPath: typeof orgTarget?.path === "string" ? orgTarget.path : "",
+    organizationTargetSessionId: typeof orgTarget?.sessionId === "string" ? orgTarget.sessionId : "",
+  };
+}
+
+function isSessionSummaryTabIdentityCurrent(captured) {
+  if (!captured?.tabId || !Array.isArray(tabs)) return false;
+  const current = tabs.find((item) => item.id === captured.tabId) || null;
+  if (!current) return false;
+  if ((current.cwd || "") !== captured.cwd) return false;
+  if (captured.createdAt !== null && (current.createdAt ?? null) !== captured.createdAt) return false;
+  if (captured.sessionId && (typeof current.sessionId !== "string" || current.sessionId !== captured.sessionId)) return false;
+  if (captured.sessionFile && (typeof current.sessionFile !== "string" || current.sessionFile !== captured.sessionFile)) return false;
+  const orgTarget = current.organizationTarget && typeof current.organizationTarget === "object" ? current.organizationTarget : null;
+  if (captured.organizationTargetKind === "saved") {
+    return orgTarget?.kind === "saved"
+      && (orgTarget.path || "") === captured.organizationTargetPath
+      && (orgTarget.sessionId || "") === captured.organizationTargetSessionId;
+  }
+  if (captured.organizationTargetKind === "transient") {
+    const sameTransient = orgTarget?.kind === "transient"
+      && (orgTarget.token || "") === captured.organizationTargetToken
+      && (Number.isFinite(orgTarget.generation) ? orgTarget.generation : null) === captured.organizationTargetGeneration;
+    const promotedFromCaptured = orgTarget?.kind === "saved"
+      && Boolean(captured.organizationTargetToken)
+      && current.organizationPromotedFromToken === captured.organizationTargetToken;
+    return sameTransient || promotedFromCaptured;
+  }
+  return true;
+}
+
+function captureSessionSummaryWorkspaceScope() {
+  const scope = typeof captureWorkspaceScopeGuard === "function" ? captureWorkspaceScopeGuard() : null;
+  const boot = typeof serverBootIdentity === "string" ? serverBootIdentity : "";
+  return { scope, boot };
+}
+
+function isSessionSummaryWorkspaceCurrent(captured) {
+  if (!captured) return true;
+  const currentBoot = typeof serverBootIdentity === "string" ? serverBootIdentity : "";
+  if (captured.boot && currentBoot && currentBoot !== captured.boot) return false;
+  if (captured.boot && typeof isBrowserBootRetired === "function" && isBrowserBootRetired(captured.boot)) return false;
+  if (!captured.scope || typeof captureWorkspaceScopeGuard !== "function") return true;
+  const current = captureWorkspaceScopeGuard();
+  if (current.supported !== captured.scope.supported) return false;
+  if (captured.scope.supported && current.scopeKey !== captured.scope.scopeKey) return false;
+  if (current.organization?.boot && typeof isBrowserBootRetired === "function" && isBrowserBootRetired(current.organization.boot)) {
+    return false;
+  }
+  return true;
+}
+
+function captureSessionSummaryLaunchContext() {
+  const currentActiveTabId = activeTabId || null;
+  if (currentActiveTabId) {
+    return {
+      kind: "tab",
+      tabContext: projectTargetFromContext(activeTabContext(currentActiveTabId)),
+      tabIdentity: captureSessionSummaryTabIdentity(currentActiveTabId),
+    };
+  }
+  const draftId = typeof draftConversations !== "undefined" && draftConversations
+    ? (draftConversations.activeId || null)
+    : null;
+  return {
+    kind: draftId ? "draft" : "none",
+    tabContext: activeTabContext(null),
+    draftId,
+    draftCwd: draftId && typeof activeDraftCwd === "function" ? (activeDraftCwd() || "") : "",
+    draftNavigationRevision: typeof draftNavigationRevision === "number" ? draftNavigationRevision : 0,
+  };
+}
+
+function isSessionSummaryLaunchContextCurrent(launchContext) {
+  if (!launchContext) return true;
+  const currentDraftId = typeof draftConversations !== "undefined" && draftConversations
+    ? (draftConversations.activeId || null)
+    : null;
+  if (launchContext.kind === "tab") {
+    return !currentDraftId
+      && isCurrentProjectTarget(launchContext.tabContext)
+      && isSessionSummaryTabIdentityCurrent(launchContext.tabIdentity);
+  }
+  if (!isCurrentTabContext(launchContext.tabContext) || activeTabId) return false;
+  if (currentDraftId !== launchContext.draftId) return false;
+  if (typeof draftNavigationRevision === "number" && draftNavigationRevision !== launchContext.draftNavigationRevision) return false;
+  if (launchContext.kind === "draft" && typeof activeDraftCwd === "function" && (activeDraftCwd() || "") !== launchContext.draftCwd) {
+    return false;
+  }
+  return true;
+}
+
+function captureSessionSummaryLaunch(tabId, { target = null, allowInactive = false, bumpRequestSerial = true } = {}) {
+  if (typeof finalizeClosedNativeCommandDialog === "function") finalizeClosedNativeCommandDialog();
+  if (bumpRequestSerial) sessionSummaryOpenRequestSerial += 1;
+  const resolvedTarget = target || projectTargetFromContext(activeTabContext(tabId));
+  return {
+    target: resolvedTarget,
+    tabIdentity: captureSessionSummaryTabIdentity(tabId),
+    launchContext: captureSessionSummaryLaunchContext(),
+    workspaceScope: captureSessionSummaryWorkspaceScope(),
+    focusReturn: isFocusableSessionSummaryElement(document?.activeElement) ? document.activeElement : null,
+    allowInactive: allowInactive === true,
+    requestSerial: sessionSummaryOpenRequestSerial,
+    initialNativeDialogGeneration: typeof nativeCommandDialogGeneration === "number" ? nativeCommandDialogGeneration : null,
+  };
+}
+
+function isSessionSummaryTargetCurrent(launch) {
+  if (!launch?.target?.tabId) return false;
+  if (!isSessionSummaryWorkspaceCurrent(launch.workspaceScope)) return false;
+  if (!isSessionSummaryTabIdentityCurrent(launch.tabIdentity)) return false;
+  if (!launch.allowInactive) return isCurrentProjectTarget(launch.target);
+  return isAliveProjectTarget(launch.target) && isSessionSummaryLaunchContextCurrent(launch.launchContext);
+}
+
+function isSessionSummaryPendingTargetCurrent(pending) {
+  if (!pending || !isAliveProjectTarget(pending)) return false;
+  const meta = sessionSummaryGenerationMetaByTarget.get(pending);
+  if (!meta) return true;
+  if (meta.tabIdentity && !isSessionSummaryTabIdentityCurrent(meta.tabIdentity)) return false;
+  if (meta.workspaceScope && !isSessionSummaryWorkspaceCurrent(meta.workspaceScope)) return false;
+  return true;
+}
+
+function isSessionSummaryOverlayOwnerCurrent(owner) {
+  return isSessionSummaryTargetCurrent(owner);
+}
+
 function closeSessionSummaryOverlay({ restoreFocus = true } = {}) {
   const overlay = elements.sessionSummaryOverlay;
   if (!overlay || overlay.hidden) return;
   overlay.hidden = true;
+  sessionSummaryOverlayCloseSerial += 1;
+  const closeSerial = sessionSummaryOverlayCloseSerial;
+  const owner = sessionSummaryOverlayOwner;
   const focusReturn = sessionSummaryOverlayFocusReturn;
   const focusReturnKey = sessionSummaryOverlayFocusReturnKey;
-  const keyedFocusReturn = focusReturnKey
+  const canRestoreFocus = restoreFocus
+    && (!owner || isSessionSummaryOverlayOwnerCurrent(owner))
+    && !hasOtherOpenSessionSummaryModalDialog();
+  const keyedFocusReturn = canRestoreFocus && focusReturnKey
     ? [...elements.tabBar.querySelectorAll("button")].find((node) => terminalTabControlKey(node) === focusReturnKey)
     : null;
-  const connectedFocusReturn = keyedFocusReturn || (focusReturn?.isConnected ? focusReturn : null);
+  const connectedFocusReturn = canRestoreFocus
+    ? (keyedFocusReturn || (focusReturn?.isConnected ? focusReturn : null))
+    : null;
   sessionSummaryOverlayTabId = null;
+  sessionSummaryOverlayOwner = null;
   sessionSummaryOverlayFocusReturn = null;
   sessionSummaryOverlayFocusReturnKey = "";
-  if (restoreFocus && connectedFocusReturn) {
+  if (canRestoreFocus && connectedFocusReturn) {
     const groupKey = connectedFocusReturn.closest?.("[data-group-key]")?.dataset?.groupKey;
     if (groupKey) setOpenTerminalTabGroup(groupKey);
-    queueMicrotask(() => connectedFocusReturn.focus({ preventScroll: true }));
+    queueMicrotask(() => {
+      if (closeSerial !== sessionSummaryOverlayCloseSerial) return;
+      if (hasOtherOpenSessionSummaryModalDialog()) return;
+      if (owner && !isSessionSummaryOverlayOwnerCurrent(owner)) return;
+      const liveFocusReturn = focusReturnKey
+        ? [...elements.tabBar.querySelectorAll("button")].find((node) => terminalTabControlKey(node) === focusReturnKey)
+        : null;
+      const targetFocusReturn = liveFocusReturn || (connectedFocusReturn?.isConnected ? connectedFocusReturn : null);
+      if (!targetFocusReturn?.isConnected) return;
+      targetFocusReturn.focus({ preventScroll: true });
+    });
   }
 }
 
 function renderSessionSummaryOverlay() {
   const overlay = elements.sessionSummaryOverlay;
   if (!overlay || overlay.hidden || !sessionSummaryOverlayTabId) return;
+  if (sessionSummaryOverlayOwner && !isSessionSummaryOverlayOwnerCurrent(sessionSummaryOverlayOwner)) {
+    closeSessionSummaryOverlay({ restoreFocus: false });
+    return;
+  }
   const tab = tabs.find((item) => item.id === sessionSummaryOverlayTabId);
   const state = sessionSummaryStateForTab(sessionSummaryOverlayTabId);
   elements.sessionSummaryOverlayTitle.textContent = state?.title || "Session summary";
   elements.sessionSummaryOverlayMeta.textContent = `${threadDisplayTitle(tab?.title) || "Pi thread"}${state?.durable === false ? " · in-memory session" : ""}`;
-  const generating = state?.status === "generating";
-  const failed = state?.status === "failure";
+  const generating = sessionSummaryOverlayRenderLoading || state?.status === "generating";
+  const failed = !generating && state?.status === "failure";
   elements.sessionSummaryOverlayStatus.textContent = generating
     ? "Generating with the configured background model…"
     : failed
@@ -43490,30 +49396,33 @@ function renderSessionSummaryOverlay() {
   elements.sessionSummaryOverlayRefreshButton.textContent = generating ? "Generating…" : "Refresh";
 }
 
-function openSessionSummaryOverlay(tabId, { loading = false, focusReturnKey = "" } = {}) {
+function openSessionSummaryOverlay(tabId, { loading = false, focusReturnKey = "", focusReturn = null, owner = null } = {}) {
   if (!tabId || !elements.sessionSummaryOverlay) return;
-  sessionSummaryOverlayFocusReturn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const resolvedOwner = owner || captureSessionSummaryLaunch(tabId, { allowInactive: tabId !== activeTabId, bumpRequestSerial: false });
+  if (!isSessionSummaryTargetCurrent(resolvedOwner)) return;
+  sessionSummaryOverlayCloseSerial += 1;
+  const activeElement = isFocusableSessionSummaryElement(document?.activeElement) ? document.activeElement : null;
+  sessionSummaryOverlayFocusReturn = isFocusableSessionSummaryElement(focusReturn) ? focusReturn : activeElement;
   sessionSummaryOverlayFocusReturnKey = focusReturnKey || terminalTabControlKey(sessionSummaryOverlayFocusReturn);
   sessionSummaryOverlayTabId = tabId;
-  if (loading) {
-    const previous = sessionSummaryStateForTab(tabId);
-    sessionSummaryByTab.set(tabId, normalizeSessionSummaryClientState({
-      version: SESSION_SUMMARY_PROTOCOL_VERSION,
-      status: "generating",
-      configured: true,
-      enabled: previous?.enabled === true,
-      durable: previous?.durable === true,
-      updatedAt: new Date().toISOString(),
-    }, previous));
-  }
+  sessionSummaryOverlayOwner = resolvedOwner;
   elements.sessionSummaryOverlay.hidden = false;
-  renderSessionSummaryOverlay();
+  // Let requestSessionSummaryGeneration own the single speculative cache entry so
+  // reopening during an in-flight refresh never orphans a second placeholder.
+  sessionSummaryOverlayRenderLoading = Boolean(loading);
+  try {
+    renderSessionSummaryOverlay();
+  } finally {
+    sessionSummaryOverlayRenderLoading = false;
+  }
 }
 
 function updateSessionSummaryForTab(tabId, value, { resetProjection = false } = {}) {
   if (!tabId) return null;
-  const previous = sessionSummaryByTab.get(tabId);
-  const normalized = normalizeSessionSummaryClientState(value, previous, { resetProjection });
+  const cached = sessionSummaryByTab.get(tabId);
+  const stalePlaceholder = isStaleSessionSummaryPlaceholder(tabId, cached);
+  const previous = stalePlaceholder ? null : cached;
+  const normalized = normalizeSessionSummaryClientState(value, previous, { resetProjection: resetProjection || stalePlaceholder });
   if (!normalized) return null;
   if (previous && tabsSnapshotSignature(previous) === tabsSnapshotSignature(normalized)) return previous;
   sessionSummaryByTab.set(tabId, normalized);
@@ -43524,12 +49433,36 @@ function updateSessionSummaryForTab(tabId, value, { resetProjection = false } = 
 }
 
 async function requestSessionSummaryGeneration(tabId, { refresh = false } = {}) {
-  const target = projectTargetFromContext(activeTabContext(tabId));
-  if (!isAliveProjectTarget(target)) return;
+  const handedOff = typeof pendingSessionSummaryGenerationContext !== "undefined"
+    && pendingSessionSummaryGenerationContext?.target?.tabId === tabId
+    ? pendingSessionSummaryGenerationContext
+    : null;
+  if (handedOff) pendingSessionSummaryGenerationContext = null;
+  const target = handedOff?.target || projectTargetFromContext(activeTabContext(tabId));
+  const tabIdentity = handedOff?.tabIdentity
+    || (typeof captureSessionSummaryTabIdentity === "function" ? captureSessionSummaryTabIdentity(tabId) : null);
+  const workspaceScope = handedOff?.workspaceScope
+    || (typeof captureSessionSummaryWorkspaceScope === "function" ? captureSessionSummaryWorkspaceScope() : null);
+  const isTargetStillAlive = () => isAliveProjectTarget(target)
+    && (!tabIdentity || typeof isSessionSummaryTabIdentityCurrent !== "function" || isSessionSummaryTabIdentityCurrent(tabIdentity))
+    && (!workspaceScope || typeof isSessionSummaryWorkspaceCurrent !== "function" || isSessionSummaryWorkspaceCurrent(workspaceScope));
+  if (!isTargetStillAlive()) return;
   const pending = sessionSummaryGenerationByTab.get(tabId);
-  if (pending && isAliveProjectTarget(pending)) return;
+  const pendingAlive = typeof isSessionSummaryPendingTargetCurrent === "function"
+    ? isSessionSummaryPendingTargetCurrent(pending)
+    : Boolean(pending && isAliveProjectTarget(pending));
+  if (pending && pendingAlive) return;
+  if (pending && !pendingAlive && typeof sessionSummaryGenerationMetaByTarget !== "undefined") {
+    const staleGeneratingState = sessionSummaryGenerationMetaByTarget.get(pending)?.generatingState;
+    if (staleGeneratingState && sessionSummaryByTab.get(tabId) === staleGeneratingState) {
+      sessionSummaryByTab.delete(tabId);
+    }
+  }
   const previous = sessionSummaryStateForTab(tabId);
   sessionSummaryGenerationByTab.set(tabId, target);
+  if (typeof sessionSummaryGenerationMetaByTarget !== "undefined") {
+    sessionSummaryGenerationMetaByTarget.set(target, { tabIdentity, workspaceScope });
+  }
   const generatingState = updateSessionSummaryForTab(tabId, {
     version: SESSION_SUMMARY_PROTOCOL_VERSION,
     status: "generating",
@@ -43538,15 +49471,18 @@ async function requestSessionSummaryGeneration(tabId, { refresh = false } = {}) 
     durable: previous?.durable === true,
     updatedAt: new Date().toISOString(),
   });
+  if (typeof sessionSummaryGenerationMetaByTarget !== "undefined") {
+    sessionSummaryGenerationMetaByTarget.set(target, { tabIdentity, workspaceScope, generatingState });
+  }
   try {
     const signal = globalThis.AbortSignal?.timeout?.(SESSION_SUMMARY_REQUEST_TIMEOUT_MS);
     const response = await api("/api/session-summary/generate", { method: "POST", body: { refresh }, tabId, signal });
-    if (!isAliveProjectTarget(target)) return response;
+    if (!isTargetStillAlive()) return response;
     if (response.data?.summary) updateSessionSummaryForTab(tabId, response.data.summary);
     if (response.data?.tab) applyTabMetadata(response.data.tab);
     return response;
   } catch (error) {
-    if (!isAliveProjectTarget(target)) throw error;
+    if (!isTargetStillAlive()) throw error;
     updateSessionSummaryForTab(tabId, {
       version: SESSION_SUMMARY_PROTOCOL_VERSION,
       status: "failure",
@@ -43560,7 +49496,7 @@ async function requestSessionSummaryGeneration(tabId, { refresh = false } = {}) 
   } finally {
     if (sessionSummaryGenerationByTab.get(tabId) === target) {
       sessionSummaryGenerationByTab.delete(tabId);
-      if (!isAliveProjectTarget(target) && sessionSummaryByTab.get(tabId) === generatingState) {
+      if (!isTargetStillAlive() && sessionSummaryByTab.get(tabId) === generatingState) {
         sessionSummaryByTab.delete(tabId);
       }
     }
@@ -43572,9 +49508,16 @@ async function requestSessionSummaryGeneration(tabId, { refresh = false } = {}) 
 
 async function openSessionSummaryForTab(tabId = activeTabId, { refresh = false, focusReturnKey = "" } = {}) {
   if (!tabId || !hasAvailableCommand("summary", { tabId })) return;
+  const launch = captureSessionSummaryLaunch(tabId, { allowInactive: tabId !== activeTabId });
+  const isLaunchStillCurrent = () => isSessionSummaryTargetCurrent(launch)
+    && launch.requestSerial === sessionSummaryOpenRequestSerial
+    && (launch.initialNativeDialogGeneration === null || launch.initialNativeDialogGeneration === nativeCommandDialogGeneration)
+    && !hasOtherOpenSessionSummaryModalDialog();
+  if (!isLaunchStillCurrent()) return;
   let state = sessionSummaryStateForTab(tabId);
   if (!state?.configured) {
     const response = await api("/api/session-summary/preferences", { tabId });
+    if (!isLaunchStillCurrent()) return;
     state = updateSessionSummaryForTab(tabId, response.data?.summary || {
       version: SESSION_SUMMARY_PROTOCOL_VERSION,
       status: "idle",
@@ -43584,12 +49527,25 @@ async function openSessionSummaryForTab(tabId = activeTabId, { refresh = false, 
       updatedAt: new Date().toISOString(),
     });
     if (!response.data?.preferences?.configured) {
-      await openNativeSessionSummarySetupDialog({ initialData: response.data, tabId, focusReturnKey });
+      pendingSessionSummaryLaunch = launch;
+      try {
+        await openNativeSessionSummarySetupDialog({ initialData: response.data, tabId, focusReturnKey });
+      } finally {
+        if (pendingSessionSummaryLaunch === launch) pendingSessionSummaryLaunch = null;
+      }
       return;
     }
   }
-  openSessionSummaryOverlay(tabId, { loading: refresh || !state?.summaryMarkdown, focusReturnKey });
-  if (refresh || !state?.summaryMarkdown) await requestSessionSummaryGeneration(tabId, { refresh }).catch(() => {});
+  if (!isLaunchStillCurrent()) return;
+  openSessionSummaryOverlay(tabId, { loading: refresh || !state?.summaryMarkdown, focusReturnKey, focusReturn: launch.focusReturn, owner: launch });
+  if (refresh || !state?.summaryMarkdown) {
+    pendingSessionSummaryGenerationContext = launch;
+    try {
+      await requestSessionSummaryGeneration(tabId, { refresh }).catch(() => {});
+    } finally {
+      if (pendingSessionSummaryGenerationContext === launch) pendingSessionSummaryGenerationContext = null;
+    }
+  }
 }
 
 function handleSessionSummaryEvent(event) {
@@ -43623,8 +49579,21 @@ function openNativeCommandDialog({ title, message = "", searchPlaceholder = "" }
   elements.nativeCommandActions.replaceChildren();
   addNativeCommandAction("Cancel", closeNativeCommandDialog);
   if (!elements.nativeCommandDialog.open) elements.nativeCommandDialog.showModal();
+  nativeCommandDialogOpenGeneration = elements.nativeCommandDialog.open ? dialogGeneration : 0;
   if (searchPlaceholder) queueMicrotask(() => elements.nativeCommandSearch.focus());
   return dialogGeneration;
+}
+
+function finalizeClosedNativeCommandDialog() {
+  if (elements.nativeCommandDialog?.open || !nativeCommandDialogOpenGeneration) return false;
+  nativeCommandDialogOpenGeneration = 0;
+  settingsResources.close();
+  nativeCommandDialogGeneration += 1;
+  if (elements.nativeCommandSearch) elements.nativeCommandSearch.oninput = null;
+  nativeSettingsDirty = false;
+  nativeCommandBusy = false;
+  nativeCommandTabId = null;
+  return true;
 }
 
 function closeNativeCommandDialog({ force = false } = {}) {
@@ -43644,8 +49613,10 @@ function closeNativeCommandDialog({ force = false } = {}) {
     });
     return;
   }
+  const hadOpenDialog = Boolean(nativeCommandDialogOpenGeneration || elements.nativeCommandDialog.open);
+  nativeCommandDialogOpenGeneration = 0;
   settingsResources.close();
-  nativeCommandDialogGeneration += 1;
+  if (hadOpenDialog) nativeCommandDialogGeneration += 1;
   if (elements.nativeCommandDialog.open) elements.nativeCommandDialog.close();
   elements.nativeCommandSearch.oninput = null;
   nativeSettingsDirty = false;
@@ -44925,14 +50896,33 @@ function gitWorkflowSetupModelKey(model) {
 }
 
 async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved, tabId = activeTabId, focusReturnKey = "" } = {}) {
-  const target = projectTargetFromContext(activeTabContext(tabId));
-  if (!isCurrentProjectTarget(target)) return;
+  const pendingLaunch = pendingSessionSummaryLaunch && pendingSessionSummaryLaunch.target?.tabId === tabId
+    ? pendingSessionSummaryLaunch
+    : null;
+  if (pendingLaunch) pendingSessionSummaryLaunch = null;
+  const launch = pendingLaunch || captureSessionSummaryLaunch(tabId, { allowInactive: false });
+  if (!isSessionSummaryTargetCurrent(launch) || launch.requestSerial !== sessionSummaryOpenRequestSerial || hasOtherOpenSessionSummaryModalDialog()) {
+    return;
+  }
   nativeCommandTabId = tabId;
   const dialogGeneration = openNativeCommandDialog({
     title: "/summary-setup",
     message: "Configure persistent background titles and Markdown summaries. Saving confirms the disclosure below, then immediately generates and opens the first summary.",
   });
-  const isCurrentSetup = () => isCurrentProjectTarget(target) && elements.nativeCommandDialog.open && nativeCommandDialogGeneration === dialogGeneration;
+  const ownsDialog = () => elements.nativeCommandDialog.open && nativeCommandDialogGeneration === dialogGeneration;
+  const isCurrentSetup = () => ownsDialog()
+    && !hasOtherOpenSessionSummaryModalDialog(elements.nativeCommandDialog)
+    && isSessionSummaryTargetCurrent(launch)
+    && launch.requestSerial === sessionSummaryOpenRequestSerial;
+  const closeStaleOwnedSetupDialog = () => {
+    if (sessionSummarySetupDialogOwner === setupOwner) sessionSummarySetupDialogOwner = null;
+    if (ownsDialog() && !hasOtherOpenSessionSummaryModalDialog(elements.nativeCommandDialog)) {
+      nativeSettingsDirty = false;
+      closeNativeCommandDialog({ force: true });
+    }
+  };
+  const setupOwner = { tabId, ownsDialog, closeIfOwned: closeStaleOwnedSetupDialog };
+  sessionSummarySetupDialogOwner = setupOwner;
   renderNativeLoading("Loading session summary preferences and available models…");
 
   let data = initialData;
@@ -44941,14 +50931,20 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
       const response = await nativeCommandApi("/api/session-summary/preferences", { tabId, signal: AbortSignal.timeout(15_000) });
       data = response.data || {};
     } catch (error) {
-      if (!isCurrentSetup()) return;
+      if (!isCurrentSetup()) {
+        closeStaleOwnedSetupDialog();
+        return;
+      }
       setNativeCommandError(error.message || String(error));
       elements.nativeCommandBody.replaceChildren();
       return;
     }
   }
 
-  if (!isCurrentSetup()) return;
+  if (!isCurrentSetup()) {
+    closeStaleOwnedSetupDialog();
+    return;
+  }
   const preferences = data.preferences || {};
   const models = Array.isArray(data.models) ? data.models : [];
   if (!models.length) {
@@ -44979,6 +50975,7 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
     return Array.isArray(levels) && levels.length ? levels : ["off"];
   };
   const syncThinkingLevels = () => {
+    if (!isCurrentSetup()) return;
     const current = controls.thinking.select.value || preferences.model?.thinkingLevel || "low";
     replaceNativeSettingSelectOptions(controls.thinking.select, thinkingLevelsForModel(controls.model.select.value), current);
   };
@@ -45018,7 +51015,10 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
   }
 
   const save = addNativeCommandAction("Save and generate", async () => {
-    if (!isCurrentSetup() || !save.isConnected || save.disabled) return;
+    if (!isCurrentSetup() || !save.isConnected || save.disabled) {
+      if (!isCurrentSetup()) closeStaleOwnedSetupDialog();
+      return;
+    }
     setNativeActionBusy(save, true, "Saving…");
     setNativeCommandError("");
     try {
@@ -45037,7 +51037,11 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
         confirmLabel: "Save and generate",
         danger: false,
       });
-      if (!reviewed || !isCurrentSetup()) return;
+      if (!isCurrentSetup()) {
+        closeStaleOwnedSetupDialog();
+        return;
+      }
+      if (!reviewed) return;
       const response = await nativeCommandApi("/api/session-summary/preferences", {
         method: "PUT",
         tabId: targetTabId,
@@ -45053,7 +51057,10 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
           },
         },
       });
-      if (!isCurrentSetup()) return;
+      if (!isCurrentSetup()) {
+        closeStaleOwnedSetupDialog();
+        return;
+      }
       updateSessionSummaryForTab(targetTabId, response.data?.summary || {
         version: SESSION_SUMMARY_PROTOCOL_VERSION,
         status: "idle",
@@ -45062,14 +51069,26 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
         durable: false,
         updatedAt: new Date().toISOString(),
       });
+      if (sessionSummarySetupDialogOwner === setupOwner) sessionSummarySetupDialogOwner = null;
       nativeSettingsDirty = false;
       closeNativeCommandDialog({ force: true });
-      openSessionSummaryOverlay(targetTabId, { loading: true, focusReturnKey });
-      await requestSessionSummaryGeneration(targetTabId, { refresh: true }).catch(() => {});
-      if (!isCurrentProjectTarget(target)) return;
+      if (!isSessionSummaryTargetCurrent(launch) || launch.requestSerial !== sessionSummaryOpenRequestSerial || hasOtherOpenSessionSummaryModalDialog()) {
+        return;
+      }
+      openSessionSummaryOverlay(targetTabId, { loading: true, focusReturnKey, focusReturn: launch.focusReturn, owner: launch });
+      pendingSessionSummaryGenerationContext = launch;
+      try {
+        await requestSessionSummaryGeneration(targetTabId, { refresh: true }).catch(() => {});
+      } finally {
+        if (pendingSessionSummaryGenerationContext === launch) pendingSessionSummaryGenerationContext = null;
+      }
+      if (!isSessionSummaryTargetCurrent(launch) || launch.requestSerial !== sessionSummaryOpenRequestSerial) return;
       if (typeof onSaved === "function") await onSaved(response.data?.preferences);
     } catch (error) {
-      if (!isCurrentSetup()) return;
+      if (!isCurrentSetup()) {
+        closeStaleOwnedSetupDialog();
+        return;
+      }
       setNativeCommandError(error.message || String(error));
     } finally {
       if (isCurrentSetup()) setNativeActionBusy(save, false);
@@ -45746,21 +51765,87 @@ async function openNativeResumeSelector(scope = "current", { query = "" } = {}) 
     const resumeButton = addNativeCommandAction("Resume", async () => {
       if (!selectedItem || selectedItem.disabled) return;
       setNativeCommandError("");
+      const resumeSerial = ++nativeResumeRequestSerial;
+      const reqToken = captureBrowserContextRequestToken();
+      const startTabContext = activeTabContext();
+      const startDraftRevision = draftNavigationRevision;
+      const startHistoryBoot = historyBoot;
+      const startShared = isSidebarOrganizationShared();
+      const startScopeKey = startShared ? workspaceContextOwnershipKey() : "";
       try {
-        const result = await nativeCommandApi("/api/switch-session", { method: "POST", body: { sessionPath: selectedItem.session.path, includeSnapshot: true } });
-        const resumedTab = syncResponseTabs(result);
+        const selectedSessionId = agentBackend !== "omp" && typeof selectedItem.session?.id === "string" && selectedItem.session.id.trim()
+          ? selectedItem.session.id.trim()
+          : "";
+        const result = await nativeCommandApi("/api/switch-session", {
+          method: "POST",
+          body: {
+            sessionPath: selectedItem.session.path,
+            ...(selectedSessionId ? { sessionId: selectedSessionId } : {}),
+            includeSnapshot: true,
+          },
+        });
+        if (resumeSerial !== nativeResumeRequestSerial) return;
+        if (startHistoryBoot && historyBoot !== startHistoryBoot) return;
+        if (reqToken.boot && serverBootIdentity && serverBootIdentity !== reqToken.boot) return;
+        if (startShared && workspaceContextOwnershipKey() !== startScopeKey) return;
+        if (result.data?.historyBoot && isBrowserBootRetired(result.data.historyBoot)) return;
+        if (result.data?.organization) {
+          const verdict = evaluateIncomingBrowserOrganizationContext(result.data.organization, {
+            allowBootChange: false,
+            allowCatalogChange: false,
+            allowActivationChange: false,
+          });
+          if (!verdict.accept) {
+            if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+              handleSessionOrganizationContextDrift({
+                reason: "resume_picker_ahead",
+                expected: getWorkspaceOrganizationContext(),
+                actual: normalizeWorkspaceOrganizationContext(result.data.organization),
+              });
+            }
+            return;
+          }
+        }
+        const returnedTab = result.tab || result.data?.tab || null;
+        if (selectedSessionId && returnedTab) {
+          const target = returnedTab.organizationTarget;
+          const matchesTarget = target?.kind === "saved"
+            ? target.sessionId === selectedSessionId
+            : !(startShared && Object.prototype.hasOwnProperty.call(returnedTab, "organizationTarget"));
+          if (!matchesTarget) {
+            throw new Error("The selected session changed before it could be opened. Refresh and try again.");
+          }
+        }
+        const resumedTab = syncResponseTabs(result, {
+          expectedScopeKey: startShared ? startScopeKey : null,
+          expectedBoot: reqToken.boot || null,
+        });
+        if (returnedTab && !resumedTab) return;
+        const staysCurrent = isCurrentTabContext(startTabContext) && draftNavigationRevision === startDraftRevision;
         closeNativeCommandDialog();
         if (resumedTab?.id) {
-          if (result.data?.initialSnapshot?.messages?.length) {
-            const { messages, digest } = result.data.initialSnapshot;
-            provisionalTranscripts.add(messages);
-            if (digest) provisionalTranscriptDigests.set(messages, digest);
-            cacheMessagesForTab(resumedTab.id, messages, `${resumedTab.id}|${selectedItem.session.id || ""}`);
+          if (startShared && isSidebarOrganizationShared()) {
+            void sessionOrganizationSync.refresh({ full: false, reason: "resume" });
           }
-          await switchTab(resumedTab.id);
-        } else await refreshAll();
+          if (staysCurrent && !themeCustomizerState?.saving) {
+            if (result.data?.initialSnapshot?.messages?.length) {
+              const { messages, digest } = result.data.initialSnapshot;
+              provisionalTranscripts.add(messages);
+              if (digest) provisionalTranscriptDigests.set(messages, digest);
+              cacheMessagesForTab(resumedTab.id, messages, `${resumedTab.id}|${selectedSessionId || selectedItem.session.id || ""}`);
+            }
+            await switchTab(resumedTab.id);
+          }
+        } else if (staysCurrent) {
+          await refreshAll();
+        }
         addTransientMessage({ role: "native", title: "/resume", content: result.data?.message || "Resumed selected session in a new thread.", level: "info" });
       } catch (error) {
+        const staleFailure = resumeSerial !== nativeResumeRequestSerial
+          || (startHistoryBoot && historyBoot !== startHistoryBoot)
+          || (reqToken.boot && serverBootIdentity && serverBootIdentity !== reqToken.boot)
+          || (startShared && workspaceContextOwnershipKey() !== startScopeKey);
+        if (staleFailure) return;
         setNativeCommandError(error.message || String(error));
       }
     }, selectedItem && !selectedItem.disabled ? "primary" : undefined);
@@ -45793,6 +51878,21 @@ async function openNativeResumeSelector(scope = "current", { query = "" } = {}) 
       setNativeCommandError("");
       try {
         const result = await nativeCommandApi("/api/session-delete", { method: "POST", body: { sessionPath: selectedItem.session.path, confirmed: true } });
+        if (isSidebarOrganizationShared()) {
+          const target = organizationTargetForSaved(selectedItem.session);
+          if (target) sessionOrganizationSync.noteDeletedTarget(target);
+          if (result.data?.organization) adoptOrganizationContextUpdate(result.data.organization, { source: "session_delete" });
+          if (result.data?.organizationMetadataPartial) {
+            recordSidebarMetadataRetry({
+              endpoint: "/api/session-delete",
+              kind: "delete_retirement",
+              error: result.data.organizationMetadataError,
+              label: `Deleted “${selectedItem.label}”, but sidebar metadata did not finish updating`,
+              contextKey: workspaceContextOwnershipKey(),
+              tabId: activeTabId,
+            });
+          }
+        }
         void refreshSavedSessions();
         addTransientMessage({ role: "native", title: "/resume", content: result.data?.message || "Session deleted.", level: "warn" });
         await openNativeResumeSelector(selectedScope, { query: elements.nativeCommandSearch.value });
@@ -46389,6 +52489,7 @@ function removeCompactLiveBubble(bubble) {
 }
 
 function clearCompactToolShells() {
+  if (compactToolShells.size && autoFollowChat) lastChatProgrammaticScrollAt = performance.now();
   for (const shell of compactToolShells.values()) removeCompactLiveBubble(shell?.bubble);
   compactToolShells.clear();
 }
@@ -48618,7 +54719,7 @@ function commandPaletteCoreItems() {
     { id: "session:new-tab", scope: "server", destination: "conversation", kind: "Action", label: "New thread", description: "Choose a folder, No project, or a branch worktree; nothing starts until the first message", keywords: "workspace session folder project draft compose", run: () => openNewThreadPalette({ returnFocus: elements.newTabButton }) },
     { id: "session:new-tab-directory", scope: "server", destination: "conversation", kind: "Action", label: "Choose directory for new thread", description: "Pick a cwd for a new thread draft", keywords: "cwd folder workspace browse", run: ({ triggerButton = elements.commandPaletteButton } = {}) => browseNewThreadFolder({ returnFocus: triggerButton }) },
     { id: "project:branch-worktree", scope: "project", destination: "project", kind: "Git", label: "Branch worktree", description: "Create or open a Git worktree thread for parallel branch work", keywords: "git branch worktree parallel checkout", run: () => openBranchWorktreePicker() },
-    { id: "session:new", scope: "session", destination: "conversation", kind: "Action", label: "New session", description: "Start a fresh session in the active thread", keywords: "/new clear", run: () => elements.newSessionButton.click() },
+    { id: "session:new", scope: "session", destination: "conversation", kind: "Action", label: "New session", description: agentBackend === "omp" ? "Start a fresh session in the active thread" : "Start a fresh session in a new thread", keywords: "/new clear", run: () => elements.newSessionButton.click() },
     { id: "session:compact", scope: "session", destination: "conversation", available: !currentState?.isCompacting && !composerStore.isCompactionPending(activeTabId), unavailableReason: "Context compaction is already running. Wait for it to finish.", kind: "Action", label: "Compact context", description: contextUsageDetail(), keywords: "/compact context window tokens", run: () => requestManualCompaction() },
     { id: "session:auto-compaction", scope: "session", destination: "conversation", kind: "Action", label: footerAutoCompactionEnabled() ? "Disable auto-compaction" : "Enable auto-compaction", description: footerAutoCompactionToggleAction(), keywords: "context automatic", run: () => toggleFooterAutoCompaction() },
     { id: "home:toggle", scope: "browser", destination: "home", kind: "Action", label: (focusedShell?.active ? focusedShellState.destination !== "home" : workspaceDashboardCollapsed) ? "Show workspace dashboard" : "Hide workspace dashboard", description: "Toggle the launch/workspace overview", keywords: "home overview", run: () => focusedShell?.active ? navigateFocusedShell(focusedShellState.destination === "home" ? "conversation" : "home") : setWorkspaceDashboardCollapsed(!workspaceDashboardCollapsed) },
@@ -48680,10 +54781,10 @@ function commandPaletteCoreItems() {
     { id: "settings:show-controls", scope: "server", destination: "settings", kind: "Action", label: "Show all controls", description: "Restore every hidden button and input tag", keywords: "visibility hidden restore controls buttons", run: () => showAllControls() },
     { id: "settings:reset-controls", scope: "server", destination: "settings", kind: "Action", label: "Reset control visibility", description: "Return hidden/visible controls to the defaults", keywords: "visibility defaults controls buttons", run: () => resetControlVisibilityDefaults() },
   ];
-  if (tabs.length) {
-    items.push({ id: "workspace:save", scope: "server", destination: "home", kind: "Workspace", label: "Workspace: Save", description: "Capture all open threads, sessions, groups, and the active thread", keywords: "workspace snapshot save sessions groups", run: () => saveWebuiWorkspace({ triggerButton: elements.commandPaletteButton }) });
+  if (canSaveCurrentWorkspace()) {
+    items.push({ id: "workspace:save", scope: "server", destination: "home", kind: "Workspace", label: "Workspace: Save", description: isWorkspaceOrganizationSupported() ? "Capture open threads, saved Unsettled threads, pins, groups, and local drafts" : "Capture all open threads, sessions, groups, and the active thread", keywords: "workspace snapshot save sessions groups drafts pins", run: () => saveWebuiWorkspace({ triggerButton: elements.commandPaletteButton }) });
   }
-  items.push({ id: "workspace:load", scope: "server", destination: "home", kind: "Workspace", label: "Workspace: Load…", description: tabs.length ? "Choose a saved workspace and decide whether to save current threads" : "Show saved workspaces to restore", keywords: "workspace restore saved sessions groups", run: () => openWorkspaceLoadPicker({ triggerButton: elements.commandPaletteButton }) });
+  items.push({ id: "workspace:load", scope: "server", destination: "home", kind: "Workspace", label: "Workspace: Load…", description: tabs.length ? "Choose a saved workspace or automatic draft to load" : "Show saved workspaces and automatic draft to restore", keywords: "workspace restore saved automatic draft sessions groups", run: () => openWorkspaceLoadPicker({ triggerButton: elements.commandPaletteButton }) });
   if (isOptionalFeatureEnabled("statsCommand")) items.push({ id: "native:stats", scope: "session", destination: "activity", kind: "Pi", label: "/stats-webui", description: "Open usage dashboard", keywords: "tokens cost budget", run: () => openStatsOverlay({ refresh: true }) });
   return items;
 }
@@ -48905,6 +55006,7 @@ async function refreshAll(tabContext = activeTabContext()) {
       (reason) => ({ status: "rejected", reason }),
     );
     const [stateResult] = await Promise.allSettled([statePromise]);
+    completeCriticalStartupRefresh();
     runDeferredStartupTasksOnce();
     if (!isCurrentTabContext(tabContext)) return;
     reportRefreshFailures([stateResult]);
@@ -48921,6 +55023,7 @@ async function refreshAll(tabContext = activeTabContext()) {
     return;
   }
   const criticalResults = await Promise.allSettled([statePromise, messagesPromise]);
+  completeCriticalStartupRefresh();
   runDeferredStartupTasksOnce();
   if (!isCurrentTabContext(tabContext)) return;
   reportRefreshFailures(criticalResults);
@@ -48957,62 +55060,111 @@ function ensureActiveEventStream(tabContext = activeTabContext()) {
   if (!sessionEvents.source || sessionEvents.source.readyState === EventSource.CLOSED) connectEvents(tabContext);
 }
 
-async function reconcileForegroundState(reason = "resume") {
-  // A pageshow or focus refresh must not invalidate the startup selection.
-  await startupCatalog.catch(() => {});
-  if (document.visibilityState === "hidden") return;
-
-  const wasAway = mobileConnectionState === "away";
-  const transcriptCatchUpRequired = foregroundTranscriptCatchUpRequired;
-  mobileConnectionState = navigator.onLine === false ? "offline" : "reconnecting";
-  mobileConnectionLabel = mobileConnectionState === "offline" ? "Paused/offline" : "Reconnecting";
-  recordMobileDiagnostic("foreground reconcile", reason);
-  renderMobilePhoneExperience();
-  const tabResult = await Promise.allSettled([refreshTabs()]);
-  const tabContext = activeTabContext();
-
-  const results = [...tabResult];
-  if (tabContext.tabId && transcriptCatchUpRequired) {
-    const criticalResults = await Promise.allSettled([
-      refreshState(tabContext),
-      refreshMessages(tabContext, { authoritative: true }),
-    ]);
-    results.push(...criticalResults);
-    if (isCurrentTabContext(tabContext)) {
-      if (foregroundTranscriptSuppressedEvents > 0) {
-        recordMobileDiagnostic("foreground output coalesced", `${foregroundTranscriptSuppressedEvents} raw transcript updates replaced by one authoritative snapshot`);
-      }
-      backgroundReconnectSnapshotFresh = ![...tabResult, ...criticalResults].some((result) => result.status === "rejected");
-      foregroundTranscriptCatchUpRequired = false;
-      foregroundTranscriptSuppressedEvents = 0;
-      ensureActiveEventStream(tabContext);
-      scheduleForegroundSupplementalRefresh(tabContext);
-    }
-  } else if (tabContext.tabId) {
-    ensureActiveEventStream(tabContext);
-    results.push(...(await Promise.allSettled([refreshAll(tabContext)])));
-  }
-  if (!isCurrentTabContext(tabContext)) return;
-
-  const failed = results.some((result) => result.status === "rejected");
-  for (const result of results) {
-    if (result.status === "rejected") addEvent(`foreground refresh failed after ${reason}: ${result.reason?.message || String(result.reason)}`, "error");
-  }
-  if (failed || backendOffline || navigator.onLine === false) {
+async function recoverFailedInitialStartupFromForeground(reason, wasAway) {
+  try {
+    await initializeTabs();
+    foregroundTranscriptCatchUpRequired = false;
+    foregroundTranscriptSuppressedEvents = 0;
+    mobileConnectionState = backendOffline || navigator.onLine === false ? "offline" : "online";
+    mobileConnectionLabel = mobileConnectionState === "offline" ? "Paused/offline" : (wasAway ? "Continued while away · reconciled" : "Online · reconciled");
+    if (mobileConnectionState === "online") await applyPendingMobileNavigationTarget();
+  } catch (error) {
+    addEvent(`foreground refresh failed after ${reason}: ${error?.message || String(error)}`, "error");
     mobileConnectionState = "offline";
     mobileConnectionLabel = "Paused/offline";
-  } else {
-    mobileConnectionState = "online";
-    mobileConnectionLabel = wasAway ? "Continued while away · reconciled" : "Online · reconciled";
-    clearTimeout(mobileConnectionLabelResetTimer);
-    mobileConnectionLabelResetTimer = setTimeout(() => {
-      if (mobileConnectionState !== "online") return;
-      mobileConnectionLabel = "Online";
-      renderMobilePhoneExperience();
-    }, 45_000);
-    await applyPendingMobileNavigationTarget();
   }
   renderMobilePhoneExperience();
+}
+
+async function reconcileForegroundState(reason = "resume") {
+  if (foregroundReconcileInFlight) {
+    pendingForegroundReconcileReason = reason;
+    return foregroundReconcileInFlight;
+  }
+  const run = (async () => {
+    // A pageshow or focus refresh must not invalidate the active startup selection.
+    await waitForActiveStartupTabs();
+    if (document.visibilityState === "hidden") return;
+
+    const wasAway = mobileConnectionState === "away";
+    const transcriptCatchUpRequired = foregroundTranscriptCatchUpRequired;
+    mobileConnectionState = navigator.onLine === false ? "offline" : "reconnecting";
+    mobileConnectionLabel = mobileConnectionState === "offline" ? "Paused/offline" : "Reconnecting";
+    recordMobileDiagnostic("foreground reconcile", reason);
+    renderMobilePhoneExperience();
+    pendingExternalBootReconcile = false;
+
+    if (!(startupViewReady && initialTabsLoadSucceeded)) {
+      await recoverFailedInitialStartupFromForeground(reason, wasAway);
+      return;
+    }
+
+    const tabResult = await Promise.allSettled([refreshTabs()]);
+    if (tabResult[0]?.status === "fulfilled" && isSidebarOrganizationShared()) {
+      const orgStatus = typeof sessionOrganizationSync.getStatus === "function" ? sessionOrganizationSync.getStatus() : null;
+      const orgNeedsCatchUp = !orgStatus
+        || !orgStatus.hasFullSnapshot
+        || orgStatus.readOnly
+        || Boolean(orgStatus.readError)
+        || (orgStatus.loadedRevision !== null && orgStatus.highestObservedRevision > orgStatus.loadedRevision);
+      if (orgNeedsCatchUp) void reconcileSidebarOrganizationOnForeground();
+    }
+    const tabContext = activeTabContext();
+
+    const results = [...tabResult];
+    if (tabContext.tabId && transcriptCatchUpRequired) {
+      const criticalResults = await Promise.allSettled([
+        refreshState(tabContext),
+        refreshMessages(tabContext, { authoritative: true }),
+      ]);
+      results.push(...criticalResults);
+      if (isCurrentTabContext(tabContext)) {
+        if (foregroundTranscriptSuppressedEvents > 0) {
+          recordMobileDiagnostic("foreground output coalesced", `${foregroundTranscriptSuppressedEvents} raw transcript updates replaced by one authoritative snapshot`);
+        }
+        backgroundReconnectSnapshotFresh = ![...tabResult, ...criticalResults].some((result) => result.status === "rejected");
+        foregroundTranscriptCatchUpRequired = false;
+        foregroundTranscriptSuppressedEvents = 0;
+        ensureActiveEventStream(tabContext);
+        scheduleForegroundSupplementalRefresh(tabContext);
+      }
+    } else if (tabContext.tabId) {
+      ensureActiveEventStream(tabContext);
+      results.push(...(await Promise.allSettled([refreshAll(tabContext)])));
+    }
+    if (!isCurrentTabContext(tabContext)) return;
+
+    const failed = results.some((result) => result.status === "rejected");
+    for (const result of results) {
+      if (result.status === "rejected") addEvent(`foreground refresh failed after ${reason}: ${result.reason?.message || String(result.reason)}`, "error");
+    }
+    if (failed || backendOffline || navigator.onLine === false) {
+      mobileConnectionState = "offline";
+      mobileConnectionLabel = "Paused/offline";
+    } else {
+      mobileConnectionState = "online";
+      mobileConnectionLabel = wasAway ? "Continued while away · reconciled" : "Online · reconciled";
+      clearTimeout(mobileConnectionLabelResetTimer);
+      mobileConnectionLabelResetTimer = setTimeout(() => {
+        if (mobileConnectionState !== "online") return;
+        mobileConnectionLabel = "Online";
+        renderMobilePhoneExperience();
+      }, 45_000);
+      await applyPendingMobileNavigationTarget();
+    }
+    renderMobilePhoneExperience();
+  })();
+  foregroundReconcileInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (foregroundReconcileInFlight === run) foregroundReconcileInFlight = null;
+    const queuedReason = pendingForegroundReconcileReason;
+    pendingForegroundReconcileReason = null;
+    if (queuedReason && document.visibilityState !== "hidden" && (foregroundTranscriptCatchUpRequired || pendingExternalBootReconcile || !(startupViewReady && initialTabsLoadSucceeded))) {
+      scheduleForegroundReconcile(queuedReason, 0);
+    }
+  }
 }
 
 // A tab activation/boot just ran the full refresh; the immediately following "event stream
@@ -49024,7 +55176,17 @@ function noteRecentFullRefresh() {
 }
 
 function scheduleForegroundReconcile(reason = "resume", delay = FOREGROUND_RECONCILE_DELAY_MS) {
-  if ((reason === "event stream reconnect" || reason === "page show") && performance.now() < recentFullRefreshFreshUntil && !foregroundTranscriptCatchUpRequired) return;
+  if ((reason === "event stream reconnect" || reason === "page show")
+    && startupViewReady
+    && initialTabsLoadSucceeded
+    && !pendingExternalBootReconcile
+    && performance.now() < recentFullRefreshFreshUntil
+    && !foregroundTranscriptCatchUpRequired) {
+    if (reason === "page show" && isSidebarOrganizationShared()) {
+      void reconcileSidebarOrganizationOnForeground();
+    }
+    return;
+  }
   clearTimeout(foregroundReconcileTimer);
   foregroundReconcileTimer = setTimeout(() => {
     foregroundReconcileTimer = null;
@@ -49121,17 +55283,65 @@ function resetServerActionControls() {
   updateServerActionButton();
 }
 
+function reconcileAfterExternalBootChange() {
+  if (activeStartupTabsRequest || initializeTabsInProgressCount > 0 || serverRestartInProgress) return;
+  if (externalBootReconcileInFlight || !pendingExternalBootReconcile) return;
+  pendingExternalBootReconcile = false;
+  externalBootReconcileInFlight = true;
+  const task = !(startupViewReady && initialTabsLoadSucceeded)
+    ? initializeTabs()
+    : refreshTabs({ selectStored: false }).then(() => {
+      if (activeTabId) {
+        const ctx = activeTabContext();
+        ensureActiveEventStream(ctx);
+        return refreshAll(ctx);
+      }
+      return undefined;
+    });
+  void Promise.resolve(task)
+    .catch((error) => addEvent(error?.message || String(error), "error"))
+    .finally(() => {
+      externalBootReconcileInFlight = false;
+      if (pendingExternalBootReconcile && !activeStartupTabsRequest && initializeTabsInProgressCount === 0 && !serverRestartInProgress) {
+        reconcileAfterExternalBootChange();
+      }
+    });
+}
+
 // Server actions such as Stop leave the panel busy until this page sees the server again. When the
 // server was restarted outside this page (terminal, another browser tab), that busy state belongs to
 // the previous server process and must not stay selected and ready to run against the new one.
-function noteServerBootIdentity(bootIdentity) {
-  if (!bootIdentity) return false;
+function noteServerBootIdentity(bootIdentity, { reconcile = true, requestToken = null } = {}) {
+  const verdict = evaluateIncomingBrowserBoot(bootIdentity, { requestToken });
+  if (!verdict.accept) return false;
   const previousBootIdentity = serverBootIdentity;
-  serverBootIdentity = bootIdentity;
-  if (!previousBootIdentity || previousBootIdentity === bootIdentity || serverRestartInProgress) return false;
+  if (!verdict.changed) {
+    if (!previousBootIdentity) {
+      serverBootIdentity = verdict.boot;
+      browserBootObservationSeq += 1;
+      browserContextObservationSeq += 1;
+    }
+    recordBrowserOnlineObservation();
+    return false;
+  }
+  retireBrowserBoot(previousBootIdentity);
+  serverBootIdentity = verdict.boot;
+  browserBootObservationSeq += 1;
+  browserContextObservationSeq += 1;
+  recordBrowserOnlineObservation();
+  if (serverRestartInProgress) return false;
   resetServerActionControls();
   setServerActionStatus("Server restarted and reconnected.", "success");
   addEvent("Pi Web UI server restarted outside this page; server actions were reset", "warn");
+  if (activeStartupTabsRequest || initializeTabsInProgressCount > 0) {
+    observedExternalBootDuringStartup = true;
+    pendingExternalBootReconcile = true;
+    return true;
+  }
+  if (reconcile) {
+    pendingExternalBootReconcile = true;
+    reconcileAfterExternalBootChange();
+  }
   return true;
 }
 
@@ -49145,10 +55355,14 @@ async function waitForServerRestart(previousBootIdentity = serverBootIdentity) {
     const message = `Restarting… waiting for changed server identity (${remainingSeconds}s remaining)`;
     setServerActionStatus(message, "warn");
     setServerRestartOverlay(true, message);
+    const probeToken = captureBrowserContextRequestToken();
     try {
       const health = await api("/api/health", { scoped: false });
-      if (!health.bootIdentity || health.bootIdentity === previousBootIdentity) continue;
-      serverBootIdentity = health.bootIdentity;
+      if (!health?.bootIdentity || health.bootIdentity === previousBootIdentity || isBrowserBootRetired(health.bootIdentity)) continue;
+      const verdict = evaluateIncomingBrowserBoot(health.bootIdentity, { requestToken: probeToken });
+      if (!verdict.accept) continue;
+      if (previousBootIdentity) retireBrowserBoot(previousBootIdentity);
+      noteServerBootIdentity(verdict.boot, { reconcile: false, requestToken: probeToken });
       setBackendOffline(false);
       await initializeTabs();
       setServerRestartOverlay(false);
@@ -49156,7 +55370,9 @@ async function waitForServerRestart(previousBootIdentity = serverBootIdentity) {
       addEvent("Pi Web UI server restarted with a changed boot identity", "warn");
       return true;
     } catch (error) {
-      setBackendOffline(true, error);
+      if (!isStaleBrowserHealthFailure(probeToken)) {
+        setBackendOffline(true, error);
+      }
     }
   }
   return false;
@@ -49348,6 +55564,10 @@ function userBashOutputSummary(result = {}, excludeFromContext = false) {
 
 function clearComposerAfterUserBash({ usesPromptInput, targetTabId, tabContext }) {
   if (!usesPromptInput) return;
+  const currentText = isCurrentTabContext(tabContext)
+    ? (elements.promptInput.value || "")
+    : (composerStore.getDraft(targetTabId) || "");
+  const submission = captureConversationComposerSubmission(targetTabId, { text: currentText });
   clearAttachments(targetTabId);
   if (isCurrentTabContext(tabContext)) {
     elements.promptInput.value = "";
@@ -49355,6 +55575,8 @@ function clearComposerAfterUserBash({ usesPromptInput, targetTabId, tabContext }
   } else {
     composerStore.setDraft(targetTabId, "");
   }
+  noteConversationComposerClearedForSend(targetTabId, submission);
+  markConversationComposerSent(targetTabId, { reason: "sent", submission });
 }
 
 function enqueueUserBashCommand(parsed, { usesPromptInput = false, targetTabId = activeTabId } = {}) {
@@ -49507,29 +55729,99 @@ function createBrowserGuidedGitLaunchId() {
 async function retryMobileFailedSend() {
   const pending = mobileFailedSend;
   if (!pending || pending.retrying) return;
+  const tabContext = activeTabContext(pending.tabId);
+  const lifetime = sessionContext.captureLifetime(pending.tabId);
+  const retryContextToken = captureBrowserContextRequestToken();
+  const retryStartScopeKey = isWorkspaceOrganizationSupported() ? workspaceContextOwnershipKey() : null;
+  const retryStartHistoryBoot = historyBoot;
+  const retryStartDraftRevision = draftNavigationRevision;
+  const retryStartMobileNavSerial = typeof mobileNavigationSerial === "number" ? mobileNavigationSerial : null;
+  const retryAttachments = [...attachmentsForTab(pending.tabId)];
+  const hasTrackedSubmission = Boolean(pending.submission?.lineageId);
+  const retrySubmission = hasTrackedSubmission
+    ? pending.submission
+    : captureConversationComposerSubmission(pending.tabId, { text: pending.inputMessage, requireMatchingText: true });
+  const ownedFallbackSubmission = !hasTrackedSubmission && Boolean(retrySubmission);
   pending.retrying = true;
   renderMobileFailedSendRecovery();
   recordMobileDiagnostic("manual send retry", pending.kind);
+  let response;
   try {
     const path = pending.kind === "steer" ? "/api/steer" : pending.kind === "follow-up" ? "/api/follow-up" : "/api/prompt";
-    const response = await api(path, { method: "POST", body: pending.body, tabId: pending.tabId });
-    applyResponseTab(response);
-    if (pending.tabId === activeTabId && elements.promptInput.value.trim() === pending.inputMessage.trim()) {
-      elements.promptInput.value = "";
-      composerStore.setDraft(pending.tabId, "");
-      resizePromptInput();
-    }
-    clearAttachments(pending.tabId);
-    mobileFailedSend = null;
-    renderMobileFailedSendRecovery();
-    persistMobileContinuityState();
-    addEvent("failed send retried manually with the original request identity", "info");
-    scheduleForegroundReconcile("manual failed-send retry", 0);
+    response = await api(path, { method: "POST", body: pending.body, tabId: pending.tabId });
   } catch (error) {
+    if (ownedFallbackSubmission) {
+      restoreConversationComposerAfterSendFailure(pending.tabId, retrySubmission, "");
+    }
     pending.retrying = false;
     renderMobileFailedSendRecovery();
     addEvent(`manual retry was not confirmed: ${error.message || String(error)}`, "error");
+    return;
   }
+
+  // Retire this recovery entry once the server accepts the request so a later
+  // navigation or refresh failure cannot leave it retryable or clear a newer one.
+  if (mobileFailedSend === pending) {
+    mobileFailedSend = null;
+    renderMobileFailedSendRecovery();
+  }
+
+  const hasFreshConversation = Boolean(response?.nextTabId || response?.data?.nextTabId);
+  const lifetimeCurrent = sessionContext.isLifetimeCurrent(lifetime);
+  const contextMatchesStart = (!retryContextToken.boot || !serverBootIdentity || serverBootIdentity === retryContextToken.boot)
+    && (!retryStartHistoryBoot || !historyBoot || historyBoot === retryStartHistoryBoot)
+    && (!retryStartScopeKey || !isWorkspaceOrganizationSupported() || workspaceContextOwnershipKey() === retryStartScopeKey);
+
+  if (!lifetimeCurrent || !contextMatchesStart) {
+    if (retrySubmission) {
+      markConversationComposerSent(null, { reason: "sent", submission: retrySubmission });
+    }
+    persistMobileContinuityState();
+    addEvent("failed send retried manually with the original request identity", "info");
+    return;
+  }
+
+  if (!hasFreshConversation) {
+    applyResponseTab(response);
+  }
+  const inputMatchesPending = (value) => String(value || "").trim() === String(pending.inputMessage || "").trim();
+  const promptMatchesOwner = typeof promptInputMatchesCurrentOwner !== "function" || promptInputMatchesCurrentOwner();
+  const pendingOwnsComposer = typeof doesConversationComposerOwnSubmission === "function"
+    ? doesConversationComposerOwnSubmission(pending.tabId, retrySubmission)
+    : true;
+  if (pending.tabId === activeTabId && promptMatchesOwner) {
+    if (pendingOwnsComposer && inputMatchesPending(elements.promptInput.value)) {
+      elements.promptInput.value = "";
+      composerStore.setDraft(pending.tabId, "");
+      resizePromptInput();
+      noteConversationComposerClearedForSend(pending.tabId, retrySubmission);
+    }
+  } else if (pending.tabId !== activeTabId && pendingOwnsComposer && inputMatchesPending(composerStore.getDraft(pending.tabId))) {
+    composerStore.setDraft(pending.tabId, "");
+    noteConversationComposerClearedForSend(pending.tabId, retrySubmission);
+  }
+  markConversationComposerSent(pending.tabId, { reason: "sent", submission: retrySubmission });
+  for (const attachment of retryAttachments) {
+    if (attachmentsForTab(pending.tabId).includes(attachment)) removeAttachment(attachment.id, pending.tabId);
+  }
+  persistMobileContinuityState();
+  addEvent("failed send retried manually with the original request identity", "info");
+
+  if (hasFreshConversation) {
+    if (isCurrentTabContext(tabContext)) hideCommandSuggestions();
+    try {
+      await followFreshConversationResponse(response, tabContext, {
+        expectedScopeKey: retryStartScopeKey,
+        expectedBoot: retryContextToken.boot || null,
+        expectedHistoryBoot: retryStartHistoryBoot || null,
+        expectedDraftRevision: retryStartDraftRevision,
+        expectedMobileNavigationSerial: retryStartMobileNavSerial,
+      });
+    } catch (error) {
+      addEvent(`manual retry succeeded, but opening the new conversation failed: ${error?.message || String(error)}`, "warn");
+    }
+  }
+  scheduleForegroundReconcile("manual failed-send retry", 0);
 }
 
 function discardMobileFailedSend() {
@@ -49579,8 +55871,13 @@ async function startActiveDraftThread() {
   if (activeTabId) return "";
   const draftId = draftConversations.activeId;
   if (!draftId || draftSubmissions.has(draftId) || !draftConversations.get(draftId)) return "";
-  draftConversations.edit(draftId, elements.promptInput.value || "");
-  const cwd = draftConversations.get(draftId).cwd || "";
+  const initialDraftText = elements.promptInput.value || "";
+  draftConversations.edit(draftId, initialDraftText);
+  const initialDraft = draftConversations.get(draftId);
+  const sourceDraftSubmission = isWorkspaceOrganizationSupported()
+    ? workspaceDraftStore.captureDraftSubmission(initialDraft)
+    : null;
+  const cwd = initialDraft.cwd || "";
   const selection = draftSelectionsById.get(draftId) ? { ...draftSelectionsById.get(draftId) } : null;
   const sourceContext = activeTabContext();
   const sourceNavigation = focusedShellState;
@@ -49590,10 +55887,27 @@ async function startActiveDraftThread() {
     const tab = await createTerminalTab(cwd, { workspaceKind: cwd ? "project" : "no-project", triggerButton: null, activate: false });
     if (!tab?.id) return "";
     const selected = !activeTabId && draftConversations.activeId === draftId;
-    if (selected) draftConversations.edit(draftId, elements.promptInput.value || "");
-    composerStore.setDraft(tab.id, draftConversations.get(draftId)?.text || "");
-    promoteDraftOrganization(draftId, tab);
-    draftConversations.remove(draftId);
+    let disposalSubmission = sourceDraftSubmission;
+    let carryOverText = draftConversations.get(draftId)?.text || "";
+    if (selected) {
+      const currentInput = elements.promptInput.value || "";
+      if (currentInput !== initialDraftText) {
+        carryOverText = currentInput;
+        if (currentInput.trim()) {
+          draftConversations.edit(draftId, currentInput);
+          if (isWorkspaceOrganizationSupported()) {
+            disposalSubmission = workspaceDraftStore.captureDraftSubmission(draftConversations.get(draftId)) || sourceDraftSubmission;
+          }
+        }
+      }
+    }
+    composerStore.setDraft(tab.id, carryOverText);
+    if (disposalSubmission && sourceDraftSubmission && disposalSubmission !== sourceDraftSubmission) {
+      markClientDraftDisposed(draftId, { reason: "sent", submission: sourceDraftSubmission });
+    }
+    promoteDraftOrganization(draftId, tab, { submission: disposalSubmission });
+    draftConversations.remove(draftId, { reason: "sent", submission: disposalSubmission });
+    syncSurvivingStandaloneDraftsAfterSend(draftId, { clearActiveSelection: true });
     draftSelectionsById.delete(draftId);
     if (selection?.model?.provider && selection?.model?.id) {
       await api("/api/model", { method: "POST", body: { provider: selection.model.provider, modelId: selection.model.id }, tabId: tab.id }).catch(() => {});
@@ -49646,6 +55960,9 @@ async function sendEmptyStartPrompt(inputMessage) {
   const sourceDraftSelection = draftSelectionsById.get(sourceDraftId) ? { ...draftSelectionsById.get(sourceDraftId) } : null;
   draftSubmissions.add(sourceDraftId);
   saveClientDraft();
+  const sourceDraftSubmission = isWorkspaceOrganizationSupported()
+    ? workspaceDraftStore.captureDraftSubmission(draftConversations.get(sourceDraftId))
+    : null;
   // Slash commands need the new session's command catalog before dispatch;
   // plain prompts can be shown and sent as soon as the thread exists.
   const needsSessionCatalog = inputMessage.trim().startsWith("/");
@@ -49668,14 +55985,43 @@ async function sendEmptyStartPrompt(inputMessage) {
       return;
     }
     const selected = !activeTabId && draftConversations.activeId === sourceDraftId;
-    if (selected) draftConversations.edit(sourceDraftId, elements.promptInput.value);
-    const draft = draftConversations.get(sourceDraftId);
-    const unchanged = draft?.text === inputMessage && draft.revision === sourceDraftRevision;
-    composerStore.setDraft(tab.id, draft && !unchanged ? draft.text : "");
-    // Retire only the submitted client identity. Other blank conversations and
-    // edits remain independent even when two creation responses cross.
-    promoteDraftOrganization(sourceDraftId, tab);
-    draftConversations.remove(sourceDraftId);
+    const localDraft = draftConversations.get(sourceDraftId);
+    let carryOverText = "";
+    let disposalSubmission = sourceDraftSubmission;
+    if (selected) {
+      const currentInput = elements.promptInput.value || "";
+      if (!needsSessionCatalog) {
+        if (currentInput.trim()) {
+          carryOverText = currentInput;
+          if (localDraft?.text !== currentInput) draftConversations.edit(sourceDraftId, currentInput);
+          if (isWorkspaceOrganizationSupported()) {
+            disposalSubmission = workspaceDraftStore.captureDraftSubmission(draftConversations.get(sourceDraftId)) || sourceDraftSubmission;
+          }
+        }
+      } else if (currentInput !== inputMessage) {
+        carryOverText = currentInput.trim() ? currentInput : "";
+        if (carryOverText && localDraft?.text !== carryOverText) {
+          draftConversations.edit(sourceDraftId, carryOverText);
+          if (isWorkspaceOrganizationSupported()) {
+            disposalSubmission = workspaceDraftStore.captureDraftSubmission(draftConversations.get(sourceDraftId)) || sourceDraftSubmission;
+          }
+        }
+      }
+    } else if (localDraft && (localDraft.text !== inputMessage || localDraft.revision !== sourceDraftRevision)) {
+      carryOverText = localDraft.text;
+      if (isWorkspaceOrganizationSupported()) {
+        disposalSubmission = workspaceDraftStore.captureDraftSubmission(localDraft) || sourceDraftSubmission;
+      }
+    }
+    composerStore.setDraft(tab.id, carryOverText);
+    // Retire only the submitted client version (and any same-pane follow-up moved into tab.id).
+    // Newer peer revisions of the standalone draft survive durably and stay visible.
+    if (disposalSubmission && sourceDraftSubmission && disposalSubmission !== sourceDraftSubmission) {
+      markClientDraftDisposed(sourceDraftId, { reason: "sent", submission: sourceDraftSubmission });
+    }
+    promoteDraftOrganization(sourceDraftId, tab, { submission: disposalSubmission });
+    draftConversations.remove(sourceDraftId, { reason: "sent", submission: disposalSubmission });
+    syncSurvivingStandaloneDraftsAfterSend(sourceDraftId, { clearActiveSelection: true });
     draftSelectionsById.delete(sourceDraftId);
     if (selected) {
       elements.promptInput.value = "";
@@ -49802,6 +56148,10 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
   if (voiceConversationActiveFor(targetTabId)) voiceConversation.handleUserActivity();
   const tabContext = activeTabContext(targetTabId);
   const lifetime = sessionContext.captureLifetime(targetTabId);
+  const promptContextToken = captureBrowserContextRequestToken();
+  const promptStartScopeKey = isWorkspaceOrganizationSupported() ? workspaceContextOwnershipKey() : null;
+  const promptStartHistoryBoot = historyBoot;
+  const promptStartDraftRevision = draftNavigationRevision;
   const attachments = usesPromptInput ? [...attachmentsForTab(targetTabId)] : [];
   const unavailableAttachments = attachments.filter((attachment) => attachment.requiresReselect);
   if (unavailableAttachments.length) {
@@ -49840,7 +56190,14 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
   const busyBehavior = normalizeBusyPromptBehavior(busyPromptBehavior);
   const startsRun = kind === "prompt" && !targetWasBusy;
   let optimisticPromptId = "";
+  const promptSubmission = usesPromptInput
+    ? captureConversationComposerSubmission(targetTabId, { text: inputMessage })
+    : null;
+  let promptSubmissionSettled = false;
   clearPromptInputForRouting({ usesPromptInput, targetTabId, tabContext });
+  if (usesPromptInput && promptSubmission) {
+    noteConversationComposerClearedForSend(targetTabId, promptSubmission);
+  }
   resumeChatAutoFollow();
   updateJumpToLatestButton();
   setComposerActionsOpen(false);
@@ -49883,16 +56240,53 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
     } else {
       const body = { ...bodyBase };
       if (targetWasBusy) body.streamingBehavior = streamingBehavior || busyBehavior;
-      dispatchedRequest = { kind, body, tabId: targetTabId, inputMessage };
+      dispatchedRequest = {
+        kind,
+        body,
+        tabId: targetTabId,
+        inputMessage,
+        ...(promptSubmission ? { submission: promptSubmission } : {}),
+      };
       response = await api("/api/prompt", { method: "POST", body, tabId: targetTabId });
     }
-    if (!sessionContext.isLifetimeCurrent(lifetime)) return;
+    if (!sessionContext.isLifetimeCurrent(lifetime)) {
+      if (usesPromptInput && promptSubmission) {
+        promptSubmissionSettled = true;
+        markConversationComposerSent(null, { reason: "sent", submission: promptSubmission });
+      }
+      return;
+    }
     if (response?.nextTabId || response?.data?.nextTabId) {
       promptRoutingTabs.delete(targetTabId);
       discardOptimisticUserPrompt(optimisticPromptId);
       markTabIdleLocally(targetTabId);
-      if (isCurrentTabContext(tabContext)) clearRunIndicatorActivity();
-      await followFreshConversationResponse(response, tabContext);
+      const contextMatchesStart = (!promptContextToken.boot || !serverBootIdentity || serverBootIdentity === promptContextToken.boot)
+        && (!promptStartHistoryBoot || !historyBoot || historyBoot === promptStartHistoryBoot)
+        && (!promptStartScopeKey || !isWorkspaceOrganizationSupported() || workspaceContextOwnershipKey() === promptStartScopeKey);
+      if (contextMatchesStart) {
+        if (isCurrentTabContext(tabContext)) {
+          clearRunIndicatorActivity();
+          hideCommandSuggestions();
+        }
+        if (usesPromptInput) {
+          promptSubmissionSettled = true;
+          markConversationComposerSent(targetTabId, { reason: "sent", submission: promptSubmission });
+          for (const attachment of attachments) {
+            if (attachmentsForTab(targetTabId).includes(attachment)) removeAttachment(attachment.id, targetTabId);
+          }
+        }
+        persistMobileContinuityState();
+        persistDesktopDrafts();
+      } else if (usesPromptInput && promptSubmission) {
+        promptSubmissionSettled = true;
+        markConversationComposerSent(targetTabId, { reason: "sent", submission: promptSubmission });
+      }
+      await followFreshConversationResponse(response, tabContext, {
+        expectedScopeKey: promptStartScopeKey,
+        expectedBoot: promptContextToken.boot || null,
+        expectedHistoryBoot: promptStartHistoryBoot || null,
+        expectedDraftRevision: promptStartDraftRevision,
+      });
       return;
     }
     applyResponseTab(response);
@@ -49918,11 +56312,14 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
       applyNativeSlashCommandEffects(response, message, tabContext);
     }
     if (usesPromptInput) {
+      promptSubmissionSettled = true;
+      markConversationComposerSent(targetTabId, { reason: "sent", submission: promptSubmission });
       for (const attachment of attachments) {
         if (attachmentsForTab(targetTabId).includes(attachment)) removeAttachment(attachment.id, targetTabId);
       }
     }
     persistMobileContinuityState();
+    persistDesktopDrafts();
     if (targetStillActive) {
       hideCommandSuggestions();
       if (response?.command !== "native_slash_command") scheduleRefreshState(120, tabContext);
@@ -49936,6 +56333,13 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
     }
     if (guidedGitPermitGranted) guidedGitLaunchPermits.clearTab(targetTabId);
     restorePromptInputAfterRoutingError(inputMessage, { usesPromptInput, targetTabId, tabContext });
+    if (usesPromptInput && promptSubmission) {
+      promptSubmissionSettled = true;
+      const restoredText = isCurrentTabContext(tabContext)
+        ? (elements.promptInput.value === inputMessage ? inputMessage : "")
+        : (composerStore.getDraft(targetTabId) === inputMessage ? inputMessage : "");
+      restoreConversationComposerAfterSendFailure(targetTabId, promptSubmission, restoredText);
+    }
     if (dispatchedRequest?.kind === "prompt" && dispatchedRequest.body?.requestId && error?.backendOffline === true && isMobileShellV2Active()) {
       mobileFailedSend = { ...dispatchedRequest, retrying: false };
       renderMobileFailedSendRecovery();
@@ -49953,6 +56357,10 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
       addTransientMessage({ role: "error", title: message.startsWith("/") ? message.split(/\s+/, 1)[0] : "error", content: error.message, level: "error" });
     }
     if (throwOnError) throw error;
+  } finally {
+    if (usesPromptInput && promptSubmission && !promptSubmissionSettled) {
+      restoreConversationComposerAfterSendFailure(targetTabId, promptSubmission, "");
+    }
   }
 }
 
@@ -50644,6 +57052,26 @@ function handleEvent(event) {
     handleSessionHistoryChanged(event);
     return;
   }
+  if (event?.type === "webui_session_organization_changed") {
+    handleSessionOrganizationChangedEvent(event);
+    return;
+  }
+  if (event?.type === "webui_workspace_loaded") {
+    void handleWorkspaceLoadedEvent(event).catch((error) => addEvent(error.message || String(error), "error"));
+    return;
+  }
+  if (event?.type === "webui_workspace_saved") {
+    handleWorkspaceSavedEvent(event);
+    return;
+  }
+  if (event?.type === "webui_workspace_deleted") {
+    handleWorkspaceDeletedEvent(event);
+    return;
+  }
+  if (event?.type === "webui_tab_closing" && event?.reason === "workspace_switch") {
+    void handleWorkspaceSwitchTabClosingEvent(event).catch((error) => addEvent(error.message || String(error), "error"));
+    return;
+  }
   if (event?.type === "scoped_models_changed") {
     scopedModelsRequestRevision += 1;
     refreshScopedModelsAfterChange();
@@ -50681,14 +57109,28 @@ function handleEvent(event) {
   if (["webui_connected", "agent_end", "message_end", "tool_execution_end"].includes(event.type)) activityIntercom.scheduleRefresh(projectTargetFromContext(tabContext));
   switch (event.type) {
     case "webui_connected": {
+      if (event.bootIdentity && isBrowserBootRetired(event.bootIdentity)) break;
+      if (event.organization) {
+        const greetingVerdict = evaluateIncomingBrowserOrganizationContext(event.organization, {
+          allowBootChange: true,
+          allowCatalogChange: true,
+          allowActivationChange: true,
+          allowDegradedRevisionLag: true,
+        });
+        if (greetingVerdict.stale && !greetingVerdict.drift) break;
+      }
       const connectedTabId = event.tabId || activeTabId;
+      sessionStreamState = "open";
+      recordBrowserOnlineObservation();
+      syncTabPolling();
       const resumedWithFreshSnapshot = eventStreamPausedForBackground && backgroundReconnectSnapshotFresh;
       eventStreamPausedForBackground = false;
       backgroundReconnectSnapshotFresh = false;
       if (resumedWithFreshSnapshot) foregroundReconnectSnapshotFreshUntil = performance.now() + 2_000;
       clearFeatureDecisionStateForTab(connectedTabId, { render: true });
       acceptOutputModeAcknowledgement(event);
-      if (event.bootIdentity) noteServerBootIdentity(event.bootIdentity);
+      const bootChanged = event.bootIdentity ? noteServerBootIdentity(event.bootIdentity, { reconcile: false }) : false;
+      if (bootChanged) pendingExternalBootReconcile = true;
       setWebuiVersion(event.version);
       agentBackend = event.agent || "pi";
       document.documentElement.dataset.agentBackend = agentBackend;
@@ -50703,8 +57145,11 @@ function handleEvent(event) {
         renderWidgets();
       }
       addEvent(`connected to ${threadDisplayTitle(event.tabTitle) || "thread"} for ${event.cwd}`);
+      handleSidebarOrganizationStreamGreeting(event);
+      handleSessionHistoryStreamGreeting(event);
       if (event.supervisorReplayGap === true && !resumedWithFreshSnapshot) scheduleSupervisorContinuityRefresh(event, { gap: true });
-      if (!resumedWithFreshSnapshot) scheduleForegroundReconcile("event stream reconnect", 0);
+      if (bootChanged) scheduleForegroundReconcile("event stream reconnect", 0);
+      else if (!resumedWithFreshSnapshot) scheduleForegroundReconcile("event stream reconnect", 0);
       break;
     }
     case "webui_supervisor_reconnected":
@@ -50732,6 +57177,8 @@ function handleEvent(event) {
       // reconnect loop against the deleted tab.
       if (!event.tabId || event.tabId === activeTabId) {
         sessionEvents.close();
+        sessionStreamState = "closed";
+        syncTabPolling();
         streamOutputController.cancel();
         clearRunIndicatorActivity();
       }
@@ -50773,7 +57220,7 @@ function handleEvent(event) {
         if (activeTabId && sessionEvents.source) return;
         if (!activeTabId && draftNavigationRevision !== initialDraftRevision) return;
         if (!activeTabId && !draftConversations.activeId) {
-          draftConversations.select(draftConversations.create());
+          draftConversations.ensureBlank();
         }
         const nextContext = activeTabContext();
         resetActiveTabUi();
@@ -51152,6 +57599,8 @@ function handleEvent(event) {
 }
 
 function handleSessionStreamOpen(event, tabContext) {
+  sessionStreamState = "open";
+  syncTabPolling();
   if (!eventStreamPausedForBackground) refreshOptionalFeaturePackageStatuses().catch(() => {});
   if (performance.now() >= recentFullRefreshFreshUntil) activityIntercom.scheduleRefresh(projectTargetFromContext(tabContext), 0);
 }
@@ -51167,12 +57616,15 @@ function handleSessionStreamMessage(message, tabContext) {
 }
 
 function handleSessionStreamError() {
+  sessionStreamState = "error";
+  syncTabPolling();
   streamOutputController.flush();
   flushNormalStreamRenders("disconnect");
   streamOutputController.cancel();
   fallbackStreamDerivedOutput("disconnect");
   if (compactOutputActive()) compactLiveScheduler.flushNow();
   addEvent("event stream disconnected; browser will retry", "warn");
+  const probeToken = captureBrowserContextRequestToken();
   const bounded = createBoundedFetchSignal({ timeoutMs: HEALTH_PROBE_TIMEOUT_MS });
   fetch("/api/health", { cache: "no-store", signal: bounded.signal })
     .then(async (response) => {
@@ -51183,10 +57635,18 @@ function handleSessionStreamError() {
         timeoutMs: bounded.timeoutMs,
         timeoutError: bounded.timeoutError,
       });
-      if (health?.bootIdentity) noteServerBootIdentity(health.bootIdentity);
+      if (health?.bootIdentity) {
+        const verdict = evaluateIncomingBrowserBoot(health.bootIdentity, { requestToken: probeToken });
+        if (!verdict.accept) return;
+        noteServerBootIdentity(verdict.boot, { requestToken: probeToken });
+      } else if (isStaleBrowserHealthFailure(probeToken)) {
+        return;
+      }
+      recordBrowserOnlineObservation();
       if (backendOffline) setBackendOffline(false);
     })
     .catch((error) => {
+      if (isStaleBrowserHealthFailure(probeToken) || sessionStreamState === "open") return;
       const failure = bounded.didTimeout() ? bounded.timeoutError() : error;
       setBackendOffline(true, failure);
     })
@@ -51198,6 +57658,7 @@ function connectEvents(tabContext = activeTabContext(), { requestedMode = "auto"
   flushNormalStreamRenders("reconnect");
   cancelNormalStreamRenders();
   sessionEvents.close();
+  sessionStreamState = "closed";
   streamOutputController.cancel();
   fallbackStreamDerivedOutput("reconnect");
   resetCompactLiveOutput();
@@ -51205,13 +57666,18 @@ function connectEvents(tabContext = activeTabContext(), { requestedMode = "auto"
   outputModeAcknowledged = false;
   eventSourceOutputModeRequest = requestedMode === "normal" ? "normal" : "auto";
   eventSourceOutputModeFallbackAttempted = !!fallbackAttempted;
-  if (!tabContext.tabId) return;
+  if (!tabContext.tabId) {
+    syncTabPolling();
+    return;
+  }
   const parameters = new URLSearchParams({
     tab: tabContext.tabId,
     outputMode: eventSourceOutputModeRequest,
     outputModeProtocol: "1",
   });
+  sessionStreamState = "connecting";
   sessionEvents.connect(`/api/events?${parameters.toString()}`, tabContext);
+  syncTabPolling();
 }
 
 elements.copyServerCommandButton?.addEventListener("click", copyServerStartCommand);
@@ -51325,6 +57791,7 @@ elements.chat.addEventListener("scroll", () => { if (feedbackTrigger) closeFeedb
 window.addEventListener("resize", () => { if (feedbackTrigger) closeFeedbackMenu(); });
 elements.composer.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (!isComposerInputOwned()) return;
   sendPrompt("prompt");
 });
 elements.mobileFailedSendRetryButton?.addEventListener("click", retryMobileFailedSend);
@@ -51405,6 +57872,7 @@ elements.tabBar?.addEventListener("keydown", (event) => {
   tabsInStrip[next]?.focus({ preventScroll: false });
 });
 elements.newTabButton.addEventListener("click", () => openNewThreadPalette({ returnFocus: elements.newTabButton }));
+newTabButtonListenerBound = true;
 elements.newThreadDialog?.querySelector("form")?.addEventListener("submit", (event) => event.preventDefault());
 elements.newThreadDialog?.addEventListener("cancel", (event) => {
   event.preventDefault();
@@ -51641,23 +58109,44 @@ elements.optionsStatsButton?.addEventListener("click", () => openStatsOverlay({ 
 elements.optionsFooterVisibilityButton?.addEventListener("click", openGitFooterVisibilityDialog);
 elements.sessionSummaryOverlayCloseButton?.addEventListener("click", () => closeSessionSummaryOverlay());
 elements.sessionSummaryOverlayCopyButton?.addEventListener("click", async () => {
-  const state = sessionSummaryStateForTab(sessionSummaryOverlayTabId);
+  const owner = sessionSummaryOverlayOwner;
+  if (owner && !isSessionSummaryOverlayOwnerCurrent(owner)) {
+    closeSessionSummaryOverlay({ restoreFocus: false });
+    return;
+  }
+  const tabId = sessionSummaryOverlayTabId;
+  const state = sessionSummaryStateForTab(tabId);
   if (!state?.summaryMarkdown) return;
   try {
     await copyText(state.summaryMarkdown);
+    if (sessionSummaryOverlayTabId !== tabId || sessionSummaryOverlayOwner !== owner) return;
+    if (owner && !isSessionSummaryOverlayOwnerCurrent(owner)) return;
     elements.sessionSummaryOverlayStatus.textContent = "Markdown copied to the clipboard.";
   } catch (error) {
+    if (sessionSummaryOverlayTabId !== tabId || sessionSummaryOverlayOwner !== owner) return;
+    if (owner && !isSessionSummaryOverlayOwnerCurrent(owner)) return;
     elements.sessionSummaryOverlayStatus.textContent = `Copy failed: ${error.message || String(error)}`;
     elements.sessionSummaryOverlayStatus.classList.add("error");
   }
 });
 elements.sessionSummaryOverlayRefreshButton?.addEventListener("click", () => {
   const tabId = sessionSummaryOverlayTabId;
-  if (tabId) void requestSessionSummaryGeneration(tabId, { refresh: true }).catch(() => {});
+  if (!tabId) return;
+  const owner = sessionSummaryOverlayOwner;
+  if (owner && !isSessionSummaryOverlayOwnerCurrent(owner)) {
+    closeSessionSummaryOverlay({ restoreFocus: false });
+    return;
+  }
+  if (owner) pendingSessionSummaryGenerationContext = owner;
+  try {
+    void requestSessionSummaryGeneration(tabId, { refresh: true }).catch(() => {});
+  } finally {
+    if (pendingSessionSummaryGenerationContext === owner) pendingSessionSummaryGenerationContext = null;
+  }
 });
 document.addEventListener("keydown", (event) => {
   // A row context menu opened above the overlay takes Escape first.
-  if (event.key !== "Escape" || elements.sessionSummaryOverlay?.hidden || document.querySelector("dialog[open]") || sidebarMenu?.isOpen()) return;
+  if (event.key !== "Escape" || elements.sessionSummaryOverlay?.hidden || document.querySelector("dialog[open]") || activeSidebarMenu()?.isOpen()) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   closeSessionSummaryOverlay();
@@ -51728,12 +58217,8 @@ elements.gitPrDialog?.addEventListener("close", () => {
   if (activeGitPrDialogResolve) resolveGitPrDialog(null);
 });
 elements.nativeCommandDialog.addEventListener("cancel", (event) => {
-  if (nativeCommandBusy) {
-    event.preventDefault();
-    return;
-  }
-  if (!nativeSettingsDirty) return;
   event.preventDefault();
+  if (nativeCommandBusy) return;
   closeNativeCommandDialog();
 });
 // The dialog form uses method="dialog"; without this, Enter inside the filter box (or any
@@ -51744,13 +58229,7 @@ elements.nativeCommandDialog.querySelector("form")?.addEventListener("submit", (
 });
 elements.nativeCommandSearch.addEventListener("keydown", handleNativeSelectorSearchKeydown);
 elements.nativeCommandDialog.addEventListener("close", () => {
-  if (elements.nativeCommandDialog.open) return;
-  settingsResources.close();
-  nativeCommandDialogGeneration += 1;
-  elements.nativeCommandSearch.oninput = null;
-  nativeSettingsDirty = false;
-  nativeCommandBusy = false;
-  nativeCommandTabId = null;
+  finalizeClosedNativeCommandDialog();
 });
 elements.undoToastButton?.addEventListener("click", () => runOfferedUndo());
 elements.undoToastDismissButton?.addEventListener("click", dismissUndoToast);
@@ -51797,8 +58276,13 @@ elements.workspaceLoadDialog?.addEventListener("close", () => {
 elements.workspaceReplaceCancelButton?.addEventListener("click", () => finishWorkspaceReplacement(null));
 elements.workspaceReplaceDiscardButton?.addEventListener("click", () => finishWorkspaceReplacement({ replaceOpenTabs: true, discardCurrent: true }));
 elements.workspaceReplaceSaveButton?.addEventListener("click", () => finishWorkspaceReplacement(workspaceSaveCurrentDecision()));
+elements.workspaceReplaceSwitchButton?.addEventListener("click", () => finishWorkspaceReplacement({ replaceOpenTabs: true, autoSaveCurrent: true }));
 elements.workspaceReplaceDialog?.querySelector("form")?.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (elements.workspaceReplaceDialog?.dataset?.mode === "auto-save") {
+    finishWorkspaceReplacement({ replaceOpenTabs: true, autoSaveCurrent: true });
+    return;
+  }
   finishWorkspaceReplacement(workspaceSaveCurrentDecision());
 });
 elements.workspaceReplaceDialog?.addEventListener("cancel", (event) => {
@@ -51940,6 +58424,11 @@ function renderAbortLongPressAffordance() {
 function completeAbortLongPress() {
   if (!isAbortLongPressActive()) return;
   if (abortLongPressReleasePending) return;
+  if (abortLongPressTabId !== activeTabId || abortLongPressTabGeneration !== activeTabGeneration) {
+    resetAbortLongPressAffordance();
+    updateComposerModeButtons();
+    return;
+  }
   const source = abortLongPressSource;
   if (source === "escape") suppressEmptyPromptEscapeAction({ untilKeyup: true });
   clearAbortLongPressResetTimer();
@@ -51954,6 +58443,11 @@ function completeAbortLongPress() {
 
 function tickAbortLongPressAffordance() {
   if (!isAbortLongPressActive()) return;
+  if (abortLongPressTabId !== activeTabId || abortLongPressTabGeneration !== activeTabGeneration) {
+    resetAbortLongPressAffordance();
+    updateComposerModeButtons();
+    return;
+  }
   renderAbortLongPressAffordance();
   if (abortLongPressRemainingMs() <= 0) completeAbortLongPress();
 }
@@ -51983,6 +58477,8 @@ function resetAbortLongPressAffordance() {
   abortLongPressStartedAt = 0;
   abortLongPressDeadlineAt = 0;
   abortLongPressSource = "long-press";
+  abortLongPressTabId = null;
+  abortLongPressTabGeneration = 0;
   abortLongPressReleasePending = false;
   elements.abortButton.classList.remove("long-pressing");
   elements.abortButton.style.removeProperty("--abort-long-press-duration");
@@ -52044,6 +58540,8 @@ function startAbortLongPress(event, { source = "long-press" } = {}) {
   abortLongPressHandled = false;
   abortLongPressReleasePending = false;
   abortLongPressSource = source;
+  abortLongPressTabId = activeTabId;
+  abortLongPressTabGeneration = activeTabGeneration;
   abortLongPressStartedAt = performance.now();
   abortLongPressDeadlineAt = abortLongPressStartedAt + ABORT_LONG_PRESS_MS;
   elements.abortButton.style.setProperty("--abort-long-press-duration", `${ABORT_LONG_PRESS_MS}ms`);
@@ -52073,20 +58571,49 @@ elements.abortButton.addEventListener("click", (event) => {
   }
   showAbortTapHint();
 });
+const newSessionRequestsInFlight = new Set();
 elements.newSessionButton.addEventListener("click", async () => {
   setComposerActionsOpen(false);
   const tabContext = activeTabContext();
+  if (!tabContext?.tabId || newSessionRequestsInFlight.has(tabContext.tabId)) return;
+  const reqToken = captureBrowserContextRequestToken();
+  const startScopeKey = isWorkspaceOrganizationSupported() ? workspaceContextOwnershipKey() : null;
+  const startHistoryBoot = historyBoot;
+  const startDraftRevision = draftNavigationRevision;
   const noProject = activeTab()?.workspaceKind === "no-project";
-  if (!(await appConfirm({
-    title: "Start a new Pi session?",
-    summary: noProject ? "Open a fresh No Project conversation in a new thread and folder." : "The active thread switches to a fresh conversation.",
-    affected: noProject ? "The current conversation and its files stay in the existing thread." : "The active thread; the previous session remains resumable.",
-    undoable: false,
-    confirmLabel: "Start new session",
-  }))) return;
+  const ompInPlace = !noProject && agentBackend === "omp";
+  newSessionRequestsInFlight.add(tabContext.tabId);
   try {
+    if (!(await appConfirm({
+      title: "Start a new Pi session?",
+      summary: noProject
+        ? "Open a fresh No Project conversation in a new thread and folder."
+        : ompInPlace
+          ? "The active thread switches to a fresh conversation."
+          : "Open a fresh Pi conversation in a new thread.",
+      affected: noProject
+        ? "The current conversation and its files stay in the existing thread."
+        : ompInPlace
+          ? "The active thread; the previous session remains resumable."
+          : "The current thread stays open and unchanged; the new thread uses the same project folder.",
+      undoable: false,
+      confirmLabel: "Start new session",
+    }))) return;
+    const contextStillCurrent = isCurrentTabContext(tabContext)
+      && draftNavigationRevision === startDraftRevision
+      && (!reqToken.boot || !serverBootIdentity || serverBootIdentity === reqToken.boot)
+      && (!startHistoryBoot || !historyBoot || historyBoot === startHistoryBoot)
+      && (!startScopeKey || !isWorkspaceOrganizationSupported() || workspaceContextOwnershipKey() === startScopeKey);
+    if (!contextStillCurrent) return;
     const response = await api("/api/new-session", { method: "POST", body: {}, tabId: tabContext.tabId });
-    if (await followFreshConversationResponse(response, tabContext)) return;
+    if (await followFreshConversationResponse(response, tabContext, {
+      expectedScopeKey: startScopeKey,
+      expectedBoot: reqToken.boot || null,
+      expectedHistoryBoot: startHistoryBoot || null,
+      expectedDraftRevision: startDraftRevision,
+    })) return;
+    if (startScopeKey && isWorkspaceOrganizationSupported() && workspaceContextOwnershipKey() !== startScopeKey) return;
+    if (reqToken.boot && serverBootIdentity && serverBootIdentity !== reqToken.boot) return;
     invalidateShellSessionActions(tabContext.tabId);
     applyReplacedConversationTab(tabContext.tabId, response?.tab || response?.data?.tab);
     forgetLastUserPrompt(tabContext.tabId);
@@ -52094,7 +58621,12 @@ elements.newSessionButton.addEventListener("click", async () => {
     const replacement = invalidateActiveSession(tabContext);
     if (replacement) focusPromptInput({ defer: true });
   } catch (error) {
-    if (isCurrentTabContext(tabContext)) addEvent(error.message, "error");
+    const contextMatches = isCurrentTabContext(tabContext)
+      && (!reqToken.boot || !serverBootIdentity || serverBootIdentity === reqToken.boot)
+      && (!startScopeKey || !isWorkspaceOrganizationSupported() || workspaceContextOwnershipKey() === startScopeKey);
+    if (contextMatches) addEvent(error.message, "error");
+  } finally {
+    newSessionRequestsInFlight.delete(tabContext.tabId);
   }
 });
 elements.compactButton.addEventListener("click", async () => {
@@ -52321,6 +58853,7 @@ if (elements.controlDeckPlacementSelect) {
     cacheControlDeckLayout(controlDeckLayout, "placement");
     markDurableUiLayoutDirty("sidePanel", "placement");
     reconcileControlDeckHosts();
+    syncResizablePanelWidthsForViewport();
     addEvent(`Control Deck placement changed to ${placement}.`);
   });
 }
@@ -52495,7 +59028,7 @@ document.addEventListener("pointerdown", (event) => {
   if (busyPromptBehaviorMenuOpen && !event.target?.closest?.(".composer-context-tags, .composer-busy-mode-menu")) {
     setBusyPromptBehaviorMenuOpen(false);
   }
-  if (document.body.classList.contains("mobile-tabs-expanded") && !elements.terminalTabsDrawerContent?.contains(event.target) && !elements.terminalTabsToggleButton.contains(event.target)) {
+  if (document.body.classList.contains("mobile-tabs-expanded") && !elements.terminalTabsDrawerContent?.contains(event.target) && !elements.terminalTabsToggleButton.contains(event.target) && !event.target?.closest?.(".session-context-menu")) {
     setMobileTabsExpanded(false, { restoreFocus: true });
   }
   if (isFooterPickerOpen() && !elements.statusBar.contains(event.target)) {
@@ -52518,7 +59051,7 @@ document.addEventListener("pointerdown", (event) => {
   }
 }, { passive: true });
 document.addEventListener("pointermove", (event) => {
-  if (openTerminalTabGroupKey && !event.target?.closest?.(".terminal-tab-group")) {
+  if (event.pointerType !== "touch" && openTerminalTabGroupKey && !event.target?.closest?.(".terminal-tab-group")) {
     clearOpenTerminalTabGroup(openTerminalTabGroupKey, { preserveFocus: true });
   }
   rememberPointerPosition(event);
@@ -52659,14 +59192,46 @@ function updateChatSearchCount() {
 }
 
 function focusChatSearchMatch() {
-  const match = chatSearchMatches[chatSearchIndex];
-  const bubble = match?.bubble;
+  let match = chatSearchMatches[chatSearchIndex];
+  let bubble = match?.bubble;
   if (!bubble) return;
   if (!bubble.isConnected) {
     runChatSearch({ navigate: false });
     return;
   }
   const query = chatSearchQueryText();
+  if (bubble.dataset?.deferredHydrate) {
+    // Hydrate the matched deferred shell before rendering CSS highlights and scrolling
+    // so IntersectionObserver replacement does not invalidate the highlight range.
+    const root = chatSearchRoot();
+    const itemKey = bubble.dataset.itemKey || "";
+    let matchOrdinalInBubble = 0;
+    for (let index = 0; index < chatSearchIndex; index += 1) {
+      if (chatSearchMatches[index]?.bubble === bubble) matchOrdinalInBubble += 1;
+    }
+    const prev = bubble.previousElementSibling;
+    const next = bubble.nextElementSibling;
+    hydrateDeferredTranscriptNode(bubble);
+    if (prev?.dataset?.deferredHydrate) hydrateDeferredTranscriptNode(prev);
+    if (next?.dataset?.deferredHydrate) hydrateDeferredTranscriptNode(next);
+    const hydrated = itemKey ? root?.querySelector(`.message[data-item-key="${CSS.escape(itemKey)}"]`) : null;
+    if (!hydrated?.isConnected) {
+      runChatSearch({ navigate: false });
+      return;
+    }
+    chatSearchMatches = collectChatSearchMatches(query);
+    const hydratedIndexes = [];
+    for (let index = 0; index < chatSearchMatches.length; index += 1) {
+      if (chatSearchMatches[index].bubble === hydrated) hydratedIndexes.push(index);
+    }
+    if (hydratedIndexes.length) {
+      chatSearchIndex = hydratedIndexes[Math.min(matchOrdinalInBubble, hydratedIndexes.length - 1)];
+      match = chatSearchMatches[chatSearchIndex];
+      bubble = match?.bubble || hydrated;
+    } else {
+      bubble = hydrated;
+    }
+  }
   for (const details of bubble.querySelectorAll("details")) {
     if (!details.open && (details.textContent || "").toLowerCase().includes(query)) details.open = true;
   }
@@ -52691,6 +59256,12 @@ function runChatSearch({ navigate = false } = {}) {
 }
 
 function stepChatSearch(step) {
+  if (chatSearchTimer !== null) {
+    clearTimeout(chatSearchTimer);
+    chatSearchTimer = null;
+    chatSearchIndex = -1;
+    runChatSearch({ navigate: false });
+  }
   if (chatSearchMatches.some((match) => !match.bubble.isConnected)) runChatSearch();
   if (!chatSearchMatches.length) {
     runChatSearch();
@@ -52718,6 +59289,10 @@ function openChatSearch() {
 }
 
 function closeChatSearch() {
+  clearTimeout(chatSearchTimer);
+  chatSearchTimer = null;
+  clearTimeout(chatSearchRefreshTimer);
+  chatSearchRefreshTimer = null;
   if (!elements.chatSearchBar || elements.chatSearchBar.hidden) return;
   elements.chatSearchBar.hidden = true;
   clearChatSearchHighlights();
@@ -52727,17 +59302,26 @@ function closeChatSearch() {
 }
 
 const chatSearchObserver = typeof MutationObserver === "function" ? new MutationObserver(() => {
-  if (elements.chatSearchBar?.hidden || !chatSearchQueryText()) return;
+  // Never let a passive DOM refresh publish counts/highlights ahead of a pending
+  // user input debounce that still needs to navigate to the match.
+  if (elements.chatSearchBar?.hidden || !chatSearchQueryText() || chatSearchTimer !== null) return;
   clearTimeout(chatSearchRefreshTimer);
-  chatSearchRefreshTimer = setTimeout(() => runChatSearch({ navigate: false }), 50);
+  chatSearchRefreshTimer = setTimeout(() => {
+    chatSearchRefreshTimer = null;
+    if (elements.chatSearchBar?.hidden || !chatSearchQueryText() || chatSearchTimer !== null) return;
+    runChatSearch({ navigate: false });
+  }, 50);
 }) : null;
 for (const root of [elements.chat, elements.subagentTerminalTranscript]) {
   if (root && chatSearchObserver) chatSearchObserver.observe(root, { childList: true, subtree: true, characterData: true });
 }
 
 elements.chatSearchInput?.addEventListener("input", () => {
+  clearTimeout(chatSearchRefreshTimer);
+  chatSearchRefreshTimer = null;
   clearTimeout(chatSearchTimer);
   chatSearchTimer = setTimeout(() => {
+    chatSearchTimer = null;
     chatSearchIndex = -1;
     runChatSearch({ navigate: true });
   }, 150);
@@ -52768,6 +59352,7 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("keydown", handleNativeAppShortcut, { capture: true });
 document.addEventListener("visibilitychange", () => {
   syncTabPolling();
+  sessionOrganizationSync.handleVisibilityChange(document.visibilityState === "visible");
   if (document.visibilityState === "visible") {
     flushNormalStreamRenders("visibility-recovery");
     scheduleForegroundReconcile("visibility resume", 0);
@@ -52784,6 +59369,16 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 window.addEventListener("pageshow", () => scheduleForegroundReconcile("page show", 0));
+window.addEventListener("pageshow", () => syncTabPolling());
+window.addEventListener("pagehide", (event) => {
+  if (event?.persisted) {
+    attentionScheduler.stop();
+    historyVersionWatcher.stop();
+  } else {
+    attentionScheduler.dispose();
+    historyVersionWatcher.dispose();
+  }
+});
 window.addEventListener("focus", () => scheduleForegroundReconcile("window focus"));
 window.addEventListener("online", () => scheduleForegroundReconcile("network online", 0));
 window.addEventListener("offline", () => {
@@ -52795,10 +59390,27 @@ window.addEventListener("offline", () => {
 window.addEventListener("beforeunload", persistMobileContinuityState);
 window.addEventListener("storage", (event) => {
   const sidePanelDirty = durableLayoutDirtyFields.get("sidePanel")?.subfields || new Set();
-  const hasControlDeckV2Cache = (() => {
-    try { return localStorage.getItem(CONTROL_DECK_LAYOUT_STORAGE_KEY) !== null; } catch { return false; }
-  })();
-  const ignoreLegacySidePanelEvent = (subfield, active = false) => hasControlDeckV2Cache || sidePanelDirty.has(subfield) || active;
+  const storedControlDeckRecord = sanitizeControlDeckLayoutRecord(readStoredControlDeckLayoutRecord());
+  const ignoreLegacySidePanelEvent = (subfield, active = false) => Object.hasOwn(storedControlDeckRecord, subfield) || sidePanelDirty.has(subfield) || active;
+  if (event.key === WORKSPACE_DRAFT_STORAGE_KEY && isWorkspaceOrganizationSupported()) {
+    const merged = workspaceDraftStore.mergeExternalStorageChange();
+    if (merged) {
+      if (activeTabId) {
+        draftConversations.replaceScopedSnapshot(merged.drafts, { preserveBlankSelection: false });
+      }
+      for (const tab of tabs) {
+        if (!tab?.id || tab.id === activeTabId) continue;
+        const nextText = workspaceDraftStore.getComposerTextForTab(tab);
+        if (nextText) {
+          composerStore.setDraft(tab.id, nextText);
+          if (typeof workspaceDraftStore.noteComposerDisplayedForTab === "function") {
+            workspaceDraftStore.noteComposerDisplayedForTab(tab, nextText);
+          }
+        }
+      }
+      renderTabs();
+    }
+  }
   if (event.key === OPTIONAL_FEATURES_STORAGE_KEY) reconcileDisabledOptionalFeaturesFromStorage();
   if (event.key === OPTIONAL_FEATURE_MIGRATION_DISMISS_STORAGE_KEY && optionalFeatureMigrationCompletionIsDismissed()) {
     optionalFeatureRestartNotice = null;
@@ -52810,16 +59422,18 @@ window.addEventListener("storage", (event) => {
     restoreSidePanelSectionOrder();
   }
   if (event.key === CONTROL_DECK_LAYOUT_STORAGE_KEY) {
-    const incoming = readStoredControlDeckLayout();
+    const incoming = storedControlDeckRecord;
     const dirty = sidePanelDirty;
     const sectionActive = Boolean(sidePanelSectionPointerDrag?.active);
     const widthActive = Boolean(sidePanelResizeState);
     const cleanSiblings = {};
     for (const subfield of UI_LAYOUT_SIDE_PANEL_FIELDS) {
       const activelyManipulated = (subfield === "sectionLayout" && sectionActive) || (subfield === "panelWidths" && widthActive);
-      if (!dirty.has(subfield) && !activelyManipulated && durableUiLayoutValuePresent(incoming?.[subfield])) cleanSiblings[subfield] = incoming[subfield];
+      if (!dirty.has(subfield) && !activelyManipulated && Object.hasOwn(incoming, subfield) && durableUiLayoutSubfieldValuePresent("sidePanel", subfield, incoming[subfield])) {
+        cleanSiblings[subfield] = incoming[subfield];
+      }
     }
-    applyDurableSidePanelLayout(cleanSiblings);
+    if (Object.keys(cleanSiblings).length) applyDurableSidePanelLayout(cleanSiblings);
   }
   if (event.key === COMPOSER_ACTION_ORDER_STORAGE_KEY) restoreComposerActionOrder();
   if (event.key === COMPOSER_ACTION_LAYOUT_STORAGE_KEY) restoreComposerActionSlotLayout();
@@ -53238,6 +59852,10 @@ elements.fileViewerCloseButton?.addEventListener("click", async () => {
 // A second refresh during startup must not replace saved text with an empty composer.
 function flushDraftsBeforeUnload() {
   if (!startupViewReady) return;
+  if (isWorkspaceOrganizationSupported()) {
+    captureOutgoingWorkspaceDrafts("unload");
+    return;
+  }
   saveClientDraft();
   persistDesktopDrafts();
 }
@@ -53338,6 +59956,7 @@ elements.pathPickerDialog.addEventListener("close", () => {
 
 if (elements.attachButton && elements.attachmentInput) {
   elements.attachButton.addEventListener("click", (event) => {
+    if (!isComposerInputOwned()) return;
     if (isMobileShellV2Active()) {
       event.preventDefault();
       mobileOpenSurface("actionSheet", "context");
@@ -53346,6 +59965,12 @@ if (elements.attachButton && elements.attachmentInput) {
     elements.attachmentInput.click();
   });
   elements.attachmentInput.addEventListener("change", () => {
+    if (!isComposerInputOwned()) {
+      elements.attachmentInput.value = "";
+      elements.attachmentInput.removeAttribute("capture");
+      delete elements.attachmentInput.dataset.mobileAttachmentSource;
+      return;
+    }
     const source = elements.attachmentInput.dataset.mobileAttachmentSource || "picker";
     addAttachmentFiles(elements.attachmentInput.files, source);
     elements.attachmentInput.value = "";
@@ -53369,12 +59994,13 @@ elements.composer.addEventListener("drop", handleComposerDrop);
 window.addEventListener("dragover", (event) => {
   if (event.defaultPrevented || !isFileDrag(event)) return;
   event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+  if (event.dataTransfer) event.dataTransfer.dropEffect = isComposerInputOwned() ? "copy" : "none";
 });
 window.addEventListener("drop", (event) => {
   if (event.defaultPrevented || !isFileDrag(event)) return;
   event.preventDefault();
   elements.composer.classList.remove("drag-over");
+  if (!isComposerInputOwned()) return;
   addAttachmentFiles(event.dataTransfer?.files, "drop");
 });
 
@@ -53411,6 +60037,7 @@ function shouldAcceptSuggestionFromEnter(event) {
 }
 
 elements.promptInput.addEventListener("keydown", (event) => {
+  if (!isComposerInputOwned()) return;
   if (event.defaultPrevented || insertNumpadDecimal(event)) return;
   if (shouldAcceptSuggestionFromEnter(event)) {
     event.preventDefault();
@@ -53458,10 +60085,18 @@ elements.promptInput.addEventListener("keydown", (event) => {
 let lastPromptSuggestionSignature = "";
 
 elements.promptInput.addEventListener("input", () => {
-  if (!activeTabId && draftConversations.activeId) {
+  if (!isComposerInputOwned()) return;
+  if (activeTabId) {
+    clearLegacyHydratedComposerDraft(activeTabId);
+    composerStore.setDraft(activeTabId, elements.promptInput.value);
+  } else if (draftConversations.activeId) {
     draftConversations.edit(draftConversations.activeId, elements.promptInput.value);
     reportDraftStorageError();
+    if (elements.workspaceSaveButton && isWorkspaceOrganizationSupported()) {
+      elements.workspaceSaveButton.disabled = !canSaveCurrentWorkspace();
+    }
   }
+  syncPromptInputOwner();
   resetPromptHistoryNavigation();
   // Typed text always stays editable in the composer; only large pastes become attachments
   // (handleAttachmentPaste). Ripping a prompt out mid-typing was surprising and lossy.
@@ -53509,6 +60144,7 @@ installMiddleButtonDragScroll({
   },
 });
 initializeIssueWizard();
+syncComposerInputOwnership();
 resizePromptInput();
 clearRemovedSidePanelSectionHeightState();
 restoreDurableUiLayoutPendingJournal();
@@ -53596,7 +60232,7 @@ function runDeferredStartupTasksOnce() {
 
 refreshSidebarOutputMode().catch((error) => addEvent(error.message || String(error), "error"));
 refreshWebuiDefaults().catch((error) => addEvent(error.message || String(error), "error"));
-const startupCatalog = refreshTabsDuringStartup({ selectStored: true });
+const startupCatalog = startStartupTabsCatalog();
 const initialTabsPromise = initializeTabs()
   .catch((error) => addEvent(error.message, "error"))
   .finally(() => runDeferredStartupTasksOnce());

@@ -71,6 +71,12 @@ try {
     "--system-prompt", "keep system instructions", "--custom-extension-option", "value", "--custom-boolean=true", "--no-session",
     "--", "--model", "ignore positional tail",
   ]), ["--model", "fake/model", "--thinking", "high", "--no-tools", "--session-dir", "/custom/sessions", "--system-prompt", "keep system instructions", "--custom-extension-option", "value", "--custom-boolean=true", "--no-session"]);
+  assert.deepEqual(noProjectPiArgs([
+    "--session", "/private/history.jsonl", "--continue", "--resume", "initial prompt", "@input.txt",
+    "--agent-dir", "./project-profile", "--model", "fake/model", "--extension", "/ext/a.mjs", "-e", "/ext/b.mjs",
+    "--session-dir", "/custom/sessions",
+  ]), ["--agent-dir", "./project-profile", "--model", "fake/model", "--extension", "/ext/a.mjs", "-e", "/ext/b.mjs", "--session-dir", "/custom/sessions"]);
+  assert.deepEqual(noProjectPiArgs(["--agent-dir", "@profile-dir", "--model", "fake/model"]), ["--agent-dir", "@profile-dir", "--model", "fake/model"]);
 } finally {
   await rm(root, { recursive: true, force: true });
 }

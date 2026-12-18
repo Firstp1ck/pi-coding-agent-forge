@@ -13,6 +13,13 @@ const serverScript = join(root, "bin", "pi-webui.mjs");
 const fakePi = join(root, "tests", "fixtures", "fake-pi.mjs");
 const fixtureRoot = await mkdtemp(path.join(tmpdir(), "pi-webui-workspaces-harness-"));
 const cwd = path.join(fixtureRoot, "cwd");
+const agentDir = path.join(fixtureRoot, "agent");
+const sessionsDir = path.join(fixtureRoot, "sessions");
+const homeDir = path.join(fixtureRoot, "home");
+const configDir = path.join(fixtureRoot, "config");
+const cacheDir = path.join(fixtureRoot, "cache");
+const stateDir = path.join(fixtureRoot, "state");
+const settingsFile = path.join(fixtureRoot, "settings.json");
 const missingCwd = path.join(fixtureRoot, "missing-cwd");
 const missingSession = path.join(fixtureRoot, "missing-session.jsonl");
 const workspacesFile = path.join(fixtureRoot, "workspaces.json");
@@ -35,13 +42,29 @@ async function request(port, pathname, { method = "GET", body } = {}) {
   return { status: response.status, body: await response.json().catch(() => undefined) };
 }
 
-async function startServer(port, { initialCwd } = {}) {
-  const args = [serverScript, "--host", "127.0.0.1", "--port", String(port), "--pi", fakePi];
+async function startServer(port, { initialCwd, extraArgs = [] } = {}) {
+  const args = [serverScript, "--host", "127.0.0.1", "--port", String(port), "--pi", fakePi, ...extraArgs];
   if (initialCwd) args.push("--cwd", initialCwd);
+  if (!extraArgs.includes("--no-session")) args.push("--", "--session-dir", sessionsDir);
+  const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PI_") && !k.startsWith("FAKE_PI_")));
   const child = spawn(process.execPath, args, {
     cwd: root,
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, PI_WEBUI_WORKSPACES_FILE: workspacesFile, PI_WEBUI_RPC_SUPERVISOR: "0" },
+    env: {
+      ...cleanEnv,
+      NODE_ENV: "test",
+      HOME: homeDir,
+      USERPROFILE: homeDir,
+      XDG_CONFIG_HOME: configDir,
+      XDG_CACHE_HOME: cacheDir,
+      XDG_STATE_HOME: stateDir,
+      PI_OFFLINE: "1",
+      PI_CODING_AGENT_DIR: agentDir,
+      PI_WEBUI_SETTINGS_FILE: settingsFile,
+      PI_WEBUI_WORKSPACES_FILE: workspacesFile,
+      PI_WEBUI_UPDATE_TEST_HOME: path.join(fixtureRoot, "coord"),
+      PI_WEBUI_RPC_SUPERVISOR: "0",
+    },
   });
   let output = "";
   child.stdout.on("data", (chunk) => { output += String(chunk); });
@@ -60,11 +83,11 @@ async function startServer(port, { initialCwd } = {}) {
 }
 
 async function stopServer(child) {
-  if (!child || child.exitCode !== null) return;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise((resolve) => child.once("exit", resolve));
   child.kill("SIGINT");
-  await Promise.race([exited, delay(5_000)]);
-  if (child.exitCode === null) {
+  await Promise.race([exited, delay(5_000, undefined, { ref: false })]);
+  if (child.exitCode === null && child.signalCode === null) {
     child.kill("SIGKILL");
     await exited;
   }
@@ -72,9 +95,13 @@ async function stopServer(child) {
 
 let firstServer;
 let secondServer;
+let noSessionServer;
 try {
   await chmod(fakePi, 0o755);
-  await mkdir(cwd, { recursive: true });
+  for (const dir of [cwd, agentDir, sessionsDir, homeDir, configDir, cacheDir, stateDir]) {
+    await mkdir(dir, { recursive: true });
+  }
+  await writeFile(settingsFile, "{}\n", "utf8");
   const port = await portForHarness();
 
   firstServer = await startServer(port, { initialCwd: cwd });
@@ -212,12 +239,34 @@ try {
   assert.deepEqual(deleted.body.data.workspaces.map((workspace) => workspace.id), [saveAndLoad.body.data.savedCurrent.workspace.id], "delete must retain the workspace saved by save-and-load");
   const deletedCurrent = await request(port, `/api/workspaces/${encodeURIComponent(saveAndLoad.body.data.savedCurrent.workspace.id)}`, { method: "DELETE" });
   assert.equal(deletedCurrent.status, 200);
-  assert.deepEqual(deletedCurrent.body.data, { deletedId: saveAndLoad.body.data.savedCurrent.workspace.id, workspaces: [] }, "delete must use the frozen response envelope");
+  assert.equal(deletedCurrent.body.data.deletedId, saveAndLoad.body.data.savedCurrent.workspace.id);
+  assert.deepEqual(deletedCurrent.body.data.workspaces, []);
+  assert.equal(Object.hasOwn(deletedCurrent.body.data, "automaticDraft"), true);
+  assert.equal(typeof deletedCurrent.body.data.organization?.workspaceId, "string");
+  assert.equal(Object.hasOwn(deletedCurrent.body.data.organization, "loadedRevisionId"), true);
+  assert.equal(Object.hasOwn(deletedCurrent.body.data.organization, "loadedOriginActivationGeneration"), true);
   assert.deepEqual((await request(port, "/api/workspaces")).body.data.workspaces, []);
+
+  await stopServer(secondServer.child);
+  secondServer = null;
+
+  // Legacy / --no-session mode keeps the exact v1 envelope without organization or automaticDraft.
+  noSessionServer = await startServer(port, { initialCwd: cwd, extraArgs: ["--no-session"] });
+  const noSessionTabs = await request(port, "/api/tabs");
+  assert.equal(noSessionTabs.status, 200);
+  assert.equal(Object.hasOwn(noSessionTabs.body.data, "organization"), false);
+  assert.equal(Object.hasOwn(noSessionTabs.body.data, "automaticDraft"), false);
+  const noSessionSaved = await request(port, "/api/workspaces", { method: "POST", body: { name: "No Session Workspace" } });
+  assert.equal(noSessionSaved.status, 201);
+  assert.equal(Object.hasOwn(noSessionSaved.body.data, "organization"), false);
+  const noSessionDeleted = await request(port, `/api/workspaces/${encodeURIComponent(noSessionSaved.body.data.workspace.id)}`, { method: "DELETE" });
+  assert.equal(noSessionDeleted.status, 200);
+  assert.deepEqual(noSessionDeleted.body.data, { deletedId: noSessionSaved.body.data.workspace.id, workspaces: [] }, "legacy --no-session delete must preserve the frozen v1 response envelope");
 
   console.log("webui-workspaces-harness.test.mjs passed");
 } finally {
   await stopServer(firstServer?.child);
   await stopServer(secondServer?.child);
+  await stopServer(noSessionServer?.child);
   await rm(fixtureRoot, { recursive: true, force: true });
 }

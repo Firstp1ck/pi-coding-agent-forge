@@ -121,7 +121,7 @@ assert.match(
 );
 assert.match(
   app,
-  /elements\.promptInput\.addEventListener\("keydown", \(event\) => \{\s*if \(event\.defaultPrevented \|\| insertNumpadDecimal\(event\)\) return;/,
+  /elements\.promptInput\.addEventListener\("keydown", \(event\) => \{\s*if \(!isComposerInputOwned\(\)\) return;\s*if \(event\.defaultPrevented \|\| insertNumpadDecimal\(event\)\) return;/,
   "main prompt should apply the numpad decimal helper",
 );
 

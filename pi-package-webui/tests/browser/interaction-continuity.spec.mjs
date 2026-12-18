@@ -79,6 +79,29 @@ async function triggerDelayedStream(page, tabId = "") {
   await expect.poll(async () => ((await page.locator("#chat").textContent() || "").length > beforeLength)).toBe(true);
 }
 
+async function startGatedCompactContinuityStream(page, tabId = "") {
+  const targetTabId = tabId || await activeTabId(page);
+  assert.ok(targetTabId, "a visible active terminal tab is required for the gated compact stream fixture");
+  const payload = await api(page, `/api/prompt?tab=${encodeURIComponent(targetTabId)}`, {
+    method: "POST",
+    data: {
+      message: "fixture continuity gated compact stream",
+      requestId: `continuity-compact-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    },
+  });
+  const runId = payload.data?.runId || "";
+  assert.match(runId, /^continuity-compact-\d+$/, "the gated compact stream fixture must return a run identifier");
+  return { tabId: targetTabId, runId };
+}
+
+async function advanceGatedCompactContinuityStream(page, tabId, runId, step) {
+  const payload = await api(page, `/api/steer?tab=${encodeURIComponent(tabId)}`, {
+    method: "POST",
+    data: { message: `fixture continuity gated compact advance ${runId} ${step}` },
+  });
+  assert.equal(payload.data?.step, step, `the gated compact stream fixture must acknowledge step ${step}`);
+}
+
 async function triggerTranscriptContinuity(page, scenario, tabId = "") {
   const targetTabId = tabId || await activeTabId(page);
   assert.ok(targetTabId, `an active terminal tab is required for the ${scenario} fixture`);
@@ -1208,27 +1231,121 @@ test("scrolled transcript stays pixel-stable while the live tail grows", async (
 
 test("compact live output keeps the selected Text node through repeated flushes", async ({ page }) => {
   await api(page, "/api/webui-output-mode", { method: "PUT", data: { outputModeDefault: "compact-v1" } });
+  let tabId = "";
+  let streamSettled = false;
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(baseURL);
-    await triggerDelayedStream(page);
+    tabId = await activeTabId(page) || (await tabIds(page))[0];
+    assert.ok(tabId, "compact live output continuity requires an active terminal tab");
+    await expect.poll(() => tabClientCount(page, tabId)).toBe(1);
+    await expect(page.locator(".message.assistant .compact-transcript-text").first()).toContainText("fake answer");
+    await expect(page.locator("#chat")).toHaveAttribute("aria-busy", "false");
+
+    const priorMessages = (await api(page, `/api/messages?tab=${encodeURIComponent(tabId)}`)).data?.messages;
+    assert.ok(Array.isArray(priorMessages), "compact live output continuity needs the authoritative transcript before this run");
+    const expectedMessageKey = `m:${priorMessages.length + 1}`;
+
+    const { runId } = await startGatedCompactContinuityStream(page, tabId);
 
     const compactOutput = page.locator(".message.compact-live-output .compact-live-text").last();
     const selectedText = "continuity";
     await expect(compactOutput).toContainText(selectedText);
     assert.equal((await selectRenderedText(compactOutput, selectedText)).text, selectedText);
+
     const textNode = await compactOutput.evaluateHandle((node) => node.firstChild);
     const surfaceHandle = await compactOutput.elementHandle();
     const bubbleHandle = await compactOutput.locator("xpath=ancestor::article[1]").elementHandle();
     assert.ok(surfaceHandle && bubbleHandle, "compact settlement needs stable surface and bubble identities");
-    await expect(compactOutput).toContainText("continuity stream");
-    await expect.poll(() => textNode.evaluate((node) => node?.isConnected === true)).toBe(true);
-    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() || "")).toBe(selectedText);
-    await waitForFixtureSettlement(page);
-    await expect.poll(() => surfaceHandle.evaluate((node) => node.isConnected && node.classList.contains("markdown-body"))).toBe(true);
-    await expect.poll(() => bubbleHandle.evaluate((node) => node.isConnected && !node.classList.contains("streaming") && /^m:\d+$/.test(node.dataset.itemKey || ""))).toBe(true);
-    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() || "")).toBe(selectedText);
+
+    const assertLiveSelectionOnSameTextNode = async (expectedLiveText) => {
+      await expect(compactOutput).toContainText(expectedLiveText.trim());
+      await expect.poll(() => page.evaluate(({ node, surface, bubble }) => {
+        const selection = window.getSelection();
+        return {
+          isTextNode: node?.nodeType === Node.TEXT_NODE,
+          textNodeConnected: node?.isConnected === true,
+          sameFirstChild: surface?.firstChild === node,
+          textData: node?.data || "",
+          surfaceConnected: surface?.isConnected === true && surface.classList.contains("compact-live-text"),
+          bubbleConnected: bubble?.isConnected === true && bubble.classList.contains("compact-live-output") && bubble.classList.contains("streaming"),
+          selected: selection?.toString() || "",
+          anchorSameNode: selection?.anchorNode === node,
+          focusSameNode: selection?.focusNode === node,
+        };
+      }, { node: textNode, surface: surfaceHandle, bubble: bubbleHandle })).toEqual({
+        isTextNode: true,
+        textNodeConnected: true,
+        sameFirstChild: true,
+        textData: expectedLiveText,
+        surfaceConnected: true,
+        bubbleConnected: true,
+        selected: selectedText,
+        anchorSameNode: true,
+        focusSameNode: true,
+      });
+    };
+
+    // Gate each real SSE delta so the browser paints multiple live flushes into
+    // the exact same Text node before settlement converts the surface in place.
+    await assertLiveSelectionOnSameTextNode("continuity ");
+
+    await advanceGatedCompactContinuityStream(page, tabId, runId, "delta-2");
+    await assertLiveSelectionOnSameTextNode("continuity stream ");
+
+    await advanceGatedCompactContinuityStream(page, tabId, runId, "delta-3");
+    await assertLiveSelectionOnSameTextNode("continuity stream complete");
+
+    await advanceGatedCompactContinuityStream(page, tabId, runId, "settle");
+    await waitForFixtureSettlement(page, tabId);
+    streamSettled = true;
+
+    await expect.poll(() => surfaceHandle.evaluate((node) => ({
+      connected: node.isConnected,
+      hasMarkdownBody: node.classList.contains("markdown-body"),
+      hasCompactTranscriptText: node.classList.contains("compact-transcript-text"),
+      hasCompactLiveText: node.classList.contains("compact-live-text"),
+      hasParagraph: node.querySelector("p") !== null,
+      text: (node.textContent || "").trim(),
+    }))).toEqual({
+      connected: true,
+      hasMarkdownBody: true,
+      hasCompactTranscriptText: true,
+      hasCompactLiveText: false,
+      hasParagraph: true,
+      text: "continuity stream complete",
+    });
+    await expect.poll(() => bubbleHandle.evaluate((node) => ({
+      connected: node.isConnected,
+      streaming: node.classList.contains("streaming"),
+      compactLiveOutput: node.classList.contains("compact-live-output"),
+      itemKey: node.dataset.itemKey || "",
+      messageKey: node.dataset.transcriptMessageKey || "",
+    }))).toEqual({
+      connected: true,
+      streaming: false,
+      compactLiveOutput: false,
+      itemKey: expectedMessageKey,
+      messageKey: expectedMessageKey,
+    });
+    assert.match(expectedMessageKey, /^m:\d+$/);
+    await expect.poll(() => page.evaluate((surface) => {
+      const selection = window.getSelection();
+      return {
+        text: selection?.toString() || "",
+        anchorInSurface: Boolean(selection?.anchorNode?.isConnected && surface.contains(selection.anchorNode)),
+        focusInSurface: Boolean(selection?.focusNode?.isConnected && surface.contains(selection.focusNode)),
+      };
+    }, surfaceHandle)).toEqual({
+      text: selectedText,
+      anchorInSurface: true,
+      focusInSurface: true,
+    });
   } finally {
+    if (tabId && !streamSettled) {
+      await api(page, `/api/abort?tab=${encodeURIComponent(tabId)}`, { method: "POST", data: {} }).catch(() => undefined);
+      await waitForFixtureSettlement(page, tabId).catch(() => undefined);
+    }
     await api(page, "/api/webui-output-mode", { method: "PUT", data: { outputModeDefault: "normal" } });
   }
 });

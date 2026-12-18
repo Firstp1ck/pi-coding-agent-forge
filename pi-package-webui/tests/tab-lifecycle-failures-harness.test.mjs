@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createSseDelivery } from "../lib/server/sse-delivery.mjs";
 import { createSessionPathReservations } from "../lib/server/session-file-actions.mjs";
+import { createSidebarLifecycleService } from "../lib/server/sidebar-lifecycle.mjs";
 import { sessionPathKey } from "../lib/session-actions.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -182,13 +183,18 @@ function pidAlive(pid) {
       rememberTabState, writeNativeRestartMarker, assertRestoredPiState,
       supervisedChild, sessionPathReservations, sessionPathKey,
     } = deps;
+    let shutdownInProgress = false;
+    let shutdownPreservesSessions = false;
+    const inFlightChildSpawns = new Set();
+    ${extractFn("shutdownLaunchError")}
+    ${extractFn("trackInFlightChildSpawn")}
     ${extractFn("tabSessionPathKeys")}
     ${extractFn("tabSessionBeingMutated")}
     ${extractFn("beginTabTransition")}
     ${extractFn("directStopFailureDetail")}
     ${extractFn("performTabCwdUpdate")}
     ${extractFn("restartTabRpc")}
-    return { performTabCwdUpdate, restartTabRpc };
+    return { performTabCwdUpdate, restartTabRpc, inFlightChildSpawns };
     `,
   );
 
@@ -203,7 +209,7 @@ function pidAlive(pid) {
   const tabsMap = new Map();
   const makeHttpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
   const sessionPathReservations = createSessionPathReservations();
-  const { performTabCwdUpdate, restartTabRpc } = factory({
+  const { performTabCwdUpdate, restartTabRpc, inFlightChildSpawns } = factory({
     tabs: tabsMap,
     makeHttpError,
     sanitizeError: (e) => e?.message || String(e),
@@ -336,6 +342,7 @@ function pidAlive(pid) {
   await assert.rejects(() => restartTabRpc(supervisedTab, "reload"), /supervisor replace rejected/);
   assert.equal(supervisedUnsubscribed, 0, "failed supervised reload must preserve old tab.rpcUnsubscribe listener");
   assert.equal(supervisedTab.rpc, failingSupervisedRpc, "failed supervised reload must keep old RPC attached");
+  assert.equal(inFlightChildSpawns.size, 0, "failed supervised reload must clean up inFlightChildSpawns tracking");
 
   // 2c. Behavioral verification (W2-R2): rejected tab.rpc.stop() in closeTab releases closing state,
   // restores RPC/watcher subscriptions, retains the advanced transitionGeneration, and allows retry.
@@ -351,7 +358,11 @@ function pidAlive(pid) {
   const buildCloseHarness = new Function(
     "deps",
     `
-      const { tabs, makeHttpError, options, safeRpcData, STATUS_RPC_TIMEOUT_MS, rememberClosedRestorableTab, gitLiveWatcher, workspaceFilesLiveWatcher, recordEvent, sendSseToClient, evictSlowSseClient, rejectTabBashQueue, stopAppRunnerForTab, attachRpcToTab, sessionPathReservations, sessionPathKey, tabSessionPathKey, tabRestorableSessionFile, sanitizeError } = deps;
+      const { tabs, makeHttpError, options, safeRpcData, STATUS_RPC_TIMEOUT_MS, rememberClosedRestorableTab, gitLiveWatcher, workspaceFilesLiveWatcher, recordEvent, sendSseToClient, evictSlowSseClient, rejectTabBashQueue, stopAppRunnerForTab, attachRpcToTab, sessionPathReservations, sessionPathKey, tabSessionPathKey, tabRestorableSessionFile, sanitizeError, sidebarLifecycle, sidebarOrganization, bootIdentity, pendingExtensionUiRequests } = deps;
+      ${extractFn("normalizedRestoreString")}
+      ${extractFn("sessionFileFromState")}
+      ${extractFn("tabSessionId")}
+      ${extractFn("currentTabOrganizationActivity")}
       ${extractFn("tabSessionPathKeys")}
       ${extractFn("tabSessionBeingMutated")}
       ${beginTransitionFn}
@@ -385,6 +396,15 @@ function pidAlive(pid) {
     tabSessionPathKey: () => "",
     tabRestorableSessionFile: () => undefined,
     sanitizeError: (error) => error?.message || String(error),
+    sidebarLifecycle: createSidebarLifecycleService({
+      sidebarOrganization: null,
+      sessionHistory: null,
+      bootIdentity: "boot-close-test",
+      createTab: async () => { throw new Error("unexpected createTab in close harness"); },
+    }),
+    sidebarOrganization: null,
+    bootIdentity: "boot-close-test",
+    pendingExtensionUiRequests: () => [],
   });
   const fencedCloseTab = {
     id: "tab-fenced-close",
@@ -486,6 +506,8 @@ function pidAlive(pid) {
           pendingExtensionUiRequests, publicAppRunnerState, replayExtensionStatuses,
           replayExtensionWidgets, replayGitWorkflowFallbackLifecycle, publicSessionSummaryState,
           replayPendingExtensionUiRequests, recordEvent, remoteAuthStatus, isLocalHost,
+          isWorkspaceSwitchInProgress, workspaceSwitchReadUnavailableError,
+          sessionHistory, historyVersion, sidebarOrganization,
         } = deps;
         ${rebindFn}
         ${authChangeFn}
@@ -544,6 +566,11 @@ function pidAlive(pid) {
       recordEvent: () => {},
       remoteAuthStatus: () => ({ required: remoteAuthEnabled }),
       isLocalHost: () => false,
+      isWorkspaceSwitchInProgress: () => false,
+      workspaceSwitchReadUnavailableError: () => Object.assign(new Error("A workspace switch is in progress. Retry shortly."), { statusCode: 503 }),
+      sessionHistory: null,
+      historyVersion: 0,
+      sidebarOrganization: null,
     });
     const fakeReq = { method: "GET", destroyed: false, on() {}, off() {} };
     let writeHeadCalls = 0;

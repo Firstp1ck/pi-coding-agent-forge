@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -22,11 +22,64 @@ async function freePort() {
 let child;
 let baseURL;
 let tempRoot;
+let baseTabId;
+let projectDirs;
 let output = "";
+
+async function resetServerState() {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const prefsResponse = await fetch(`${baseURL}/api/interface-preferences`);
+    expect(prefsResponse.ok).toBe(true);
+    const prefsPayload = await prefsResponse.json();
+    const currentGroups = prefsPayload?.data?.layout?.terminalTabs?.customGroups ?? null;
+    if (currentGroups === null) break;
+    const resetPrefs = await fetch(`${baseURL}/api/interface-preferences`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        expectedLayoutRevision: prefsPayload.data.layoutRevision,
+        layout: { version: 3, terminalTabs: { customGroups: null } },
+      }),
+    });
+    if (resetPrefs.status === 409 && attempt < 2) continue;
+    expect(resetPrefs.ok).toBe(true);
+    break;
+  }
+
+  const tabsResponse = await fetch(`${baseURL}/api/tabs`);
+  expect(tabsResponse.ok).toBe(true);
+  const openTabs = (await tabsResponse.json())?.data?.tabs || [];
+  let keepTab = openTabs.find((tab) => tab.id === baseTabId) || null;
+  if (!keepTab) {
+    const created = await fetch(`${baseURL}/api/tabs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cwd: tempRoot }),
+    });
+    expect(created.ok).toBe(true);
+    keepTab = (await created.json()).data.tab;
+    baseTabId = keepTab.id;
+  }
+  const extraIds = openTabs.map((tab) => tab.id).filter((id) => id && id !== keepTab.id);
+  if (extraIds.length > 0) {
+    const closed = await fetch(`${baseURL}/api/tabs/close`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids: extraIds }),
+    });
+    expect(closed.ok).toBe(true);
+  }
+}
 
 test.beforeAll(async () => {
   const port = await freePort();
   tempRoot = await mkdtemp(join(tmpdir(), "pi-webui-session-summary-"));
+  projectDirs = {
+    secondary: join(tempRoot, "project-secondary"),
+    inactiveTarget: join(tempRoot, "project-inactive-target"),
+    inactiveActive: join(tempRoot, "project-inactive-active"),
+  };
+  await Promise.all(Object.values(projectDirs).map((dir) => mkdir(dir, { recursive: true })));
   baseURL = `http://127.0.0.1:${port}`;
   child = spawn(process.execPath, [serverScript, "--cwd", tempRoot, "--host", "127.0.0.1", "--port", String(port), "--pi", fakePi], {
     stdio: ["ignore", "pipe", "pipe"],
@@ -44,13 +97,23 @@ test.beforeAll(async () => {
     if (child.exitCode !== null) break;
     try {
       const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) });
-      if (response.ok) return;
+      if (response.ok) {
+        const tabsResponse = await fetch(`${baseURL}/api/tabs`, { signal: AbortSignal.timeout(1000) });
+        if (!tabsResponse.ok) throw new Error(`Failed to read initial tabs: ${tabsResponse.status}`);
+        const initialTabs = (await tabsResponse.json())?.data?.tabs || [];
+        baseTabId = initialTabs[0]?.id || null;
+        return;
+      }
     } catch {
       // Wait for the isolated real server and fake RPC fixture.
     }
     await delay(100);
   }
   throw new Error(`Pi Web UI did not start:\n${output}`);
+});
+
+test.beforeEach(async () => {
+  await resetServerState();
 });
 
 test.afterAll(async () => {
@@ -289,60 +352,64 @@ test("inactive and grouped tab actions keep setup, generation, and busy state sc
       return generatedSummaryResponse();
     },
   });
-  await page.goto(baseURL);
-  await expect(page.locator(".terminal-tab[data-tab-id]").first()).toBeVisible();
-  const initialTabCount = await page.locator(".terminal-tab[data-tab-id]").count();
-  expect(initialTabCount).toBeGreaterThan(0);
-  await expect(page.locator(".terminal-tab-summary-button")).toHaveCount(initialTabCount);
+  try {
+    await page.goto(baseURL);
+    await expect(page.locator(".terminal-tab[data-tab-id]").first()).toBeVisible();
+    const initialTabCount = await page.locator(".terminal-tab[data-tab-id]").count();
+    expect(initialTabCount).toBeGreaterThan(0);
+    await expect(page.locator(".terminal-tab-summary-button")).toHaveCount(initialTabCount);
 
-  const firstTabId = await page.locator(".terminal-tab[data-tab-id]").first().getAttribute("data-tab-id");
-  // The new-thread palette only opens drafts, so create the idle second thread directly.
-  const created = await page.request.post(`${baseURL}/api/tabs`, { data: {} });
-  expect(created.ok()).toBe(true);
-  const createdTabId = (await created.json()).data.tab.id;
-  const expectedTabCount = initialTabCount + 1;
-  await page.reload();
-  await expect(page.locator(".terminal-tab[data-tab-id]")).toHaveCount(expectedTabCount);
-  await expect(page.locator(".terminal-tab-summary-button")).toHaveCount(expectedTabCount);
-  await page.locator(`[data-tab-id="${createdTabId}"] .terminal-tab-button`).click();
-  await expect(page.locator(`[data-tab-id="${createdTabId}"]`)).toHaveClass(/active/);
+    const firstTabId = await page.locator(".terminal-tab[data-tab-id]").first().getAttribute("data-tab-id");
+    // The new-thread palette only opens drafts, so create the idle second thread directly in its own project folder.
+    const created = await page.request.post(`${baseURL}/api/tabs`, { data: { cwd: projectDirs.secondary } });
+    expect(created.ok()).toBe(true);
+    const createdTabId = (await created.json()).data.tab.id;
+    const expectedTabCount = initialTabCount + 1;
+    await page.reload();
+    await expect(page.locator(".terminal-tab[data-tab-id]")).toHaveCount(expectedTabCount);
+    await expect(page.locator(".terminal-tab-summary-button")).toHaveCount(expectedTabCount);
+    await page.locator(`[data-tab-id="${createdTabId}"] .terminal-tab-button`).click();
+    await expect(page.locator(`[data-tab-id="${createdTabId}"]`)).toHaveClass(/active/);
 
-  const activeTab = page.locator(".terminal-tab.active[data-tab-id]");
-  const activeTabId = await activeTab.getAttribute("data-tab-id");
-  expect(activeTabId).not.toBe(firstTabId);
-  const inactiveSummary = page.locator(`[data-tab-id="${firstTabId}"] > .terminal-tab-actions > .terminal-tab-summary-button`);
-  const activeSummary = page.locator(`[data-tab-id="${activeTabId}"] > .terminal-tab-actions > .terminal-tab-summary-button`);
-  await inactiveSummary.click();
-  await expect(page.locator("#nativeCommandDialog")).toBeVisible();
-  await expect(page.locator("#nativeCommandTitle")).toHaveText("/summary-setup");
-  await expect(page.locator(`[data-tab-id="${activeTabId}"]`)).toHaveClass(/active/);
+    const activeTab = page.locator(".terminal-tab.active[data-tab-id]");
+    const activeTabId = await activeTab.getAttribute("data-tab-id");
+    expect(activeTabId).not.toBe(firstTabId);
+    const inactiveSummary = page.locator(`[data-tab-id="${firstTabId}"] > .terminal-tab-actions > .terminal-tab-summary-button`);
+    const activeSummary = page.locator(`[data-tab-id="${activeTabId}"] > .terminal-tab-actions > .terminal-tab-summary-button`);
+    await inactiveSummary.click();
+    await expect(page.locator("#nativeCommandDialog")).toBeVisible();
+    await expect(page.locator("#nativeCommandTitle")).toHaveText("/summary-setup");
+    await expect(page.locator(`[data-tab-id="${activeTabId}"]`)).toHaveClass(/active/);
 
-  await page.locator("#nativeCommandActions").getByRole("button", { name: "Save and generate" }).click();
-  await page.locator("#confirmationConfirmButton").click();
-  await expect.poll(() => requests.generate.length).toBe(1);
-  expect(requests.putTabs).toEqual([firstTabId]);
-  expect(requests.generateTabs).toEqual([firstTabId]);
-  await expect(inactiveSummary).toBeDisabled();
-  await expect(inactiveSummary).toHaveAttribute("aria-busy", "true");
-  await expect(activeSummary).toBeEnabled();
-  await expect(activeSummary).toHaveAttribute("aria-busy", "false");
-  await expect(page.locator(`[data-tab-id="${activeTabId}"]`)).toHaveClass(/active/);
+    await page.locator("#nativeCommandActions").getByRole("button", { name: "Save and generate" }).click();
+    await page.locator("#confirmationConfirmButton").click();
+    await expect.poll(() => requests.generate.length).toBe(1);
+    expect(requests.putTabs).toEqual([firstTabId]);
+    expect(requests.generateTabs).toEqual([firstTabId]);
+    await expect(inactiveSummary).toBeDisabled();
+    await expect(inactiveSummary).toHaveAttribute("aria-busy", "true");
+    await expect(activeSummary).toBeEnabled();
+    await expect(activeSummary).toHaveAttribute("aria-busy", "false");
+    await expect(page.locator(`[data-tab-id="${activeTabId}"]`)).toHaveClass(/active/);
 
-  releaseGeneration();
-  await expect(page.locator("#sessionSummaryOverlay")).toBeVisible();
-  await expect(page.locator("#sessionSummaryOverlayTitle")).toHaveText("Validated fixture title");
-  await expect(inactiveSummary).toBeEnabled();
-  await page.keyboard.press("Escape");
+    releaseGeneration();
+    await expect(page.locator("#sessionSummaryOverlay")).toBeVisible();
+    await expect(page.locator("#sessionSummaryOverlayTitle")).toHaveText("Validated fixture title");
+    await expect(inactiveSummary).toBeEnabled();
+    await page.keyboard.press("Escape");
 
-  await page.locator(`.terminal-tab[data-tab-id="${activeTabId}"]`).dragTo(page.locator(`.terminal-tab[data-tab-id="${firstTabId}"]`));
-  const group = page.locator(".terminal-tab-custom-group");
-  await expect(group).toHaveCount(1);
-  await group.hover();
-  await expect(group.locator(".terminal-tab-group-item")).toHaveCount(2);
-  await expect(group.locator(".terminal-tab-group-item > .terminal-tab-actions > .terminal-tab-summary-button")).toHaveCount(2);
-  await group.locator(`[data-tab-id="${firstTabId}"] > .terminal-tab-actions > .terminal-tab-summary-button`).click();
-  await expect(page.locator("#sessionSummaryOverlayTitle")).toHaveText("Validated fixture title");
-  await expect(group.locator(`[data-tab-id="${activeTabId}"]`)).toHaveClass(/active/);
+    await page.locator(`.terminal-tab[data-tab-id="${activeTabId}"]`).dragTo(page.locator(`.terminal-tab[data-tab-id="${firstTabId}"]`));
+    const group = page.locator(".terminal-tab-custom-group");
+    await expect(group).toHaveCount(1);
+    await group.hover();
+    await expect(group.locator(".terminal-tab-group-item")).toHaveCount(2);
+    await expect(group.locator(".terminal-tab-group-item > .terminal-tab-actions > .terminal-tab-summary-button")).toHaveCount(2);
+    await group.locator(`[data-tab-id="${firstTabId}"] > .terminal-tab-actions > .terminal-tab-summary-button`).click();
+    await expect(page.locator("#sessionSummaryOverlayTitle")).toHaveText("Validated fixture title");
+    await expect(group.locator(`[data-tab-id="${activeTabId}"]`)).toHaveClass(/active/);
+  } finally {
+    releaseGeneration();
+  }
 });
 
 test("focus returns to a regenerated per-tab summary action after tab controls rerender", async ({ page }) => {
@@ -401,4 +468,206 @@ test("each desktop terminal tab keeps adjacent accessible Split and Summary acti
   await splitControl.evaluate((button) => button.click());
   await expect(page.locator("#terminalSplitShell")).toBeHidden();
   await expect(splitControl).toHaveAttribute("aria-pressed", "false");
+});
+
+test("inactive setup rejects delayed preferences after navigation and aborts when target closes before confirmation", async ({ page }) => {
+  const requests = { get: 0, put: [], generate: [] };
+  await installSummaryRoutes(page, requests, { configured: false });
+
+  let holdFirstPrefs = true;
+  let resolvePrefsSeen;
+  const prefsSeen = new Promise((resolve) => { resolvePrefsSeen = resolve; });
+  let releasePrefs;
+  const prefsReleased = new Promise((resolve) => { releasePrefs = resolve; });
+
+  await page.route("**/api/session-summary/preferences?*", async (route) => {
+    const method = route.request().method();
+    const tabId = new URL(route.request().url()).searchParams.get("tab");
+    if (method === "GET" && holdFirstPrefs) {
+      holdFirstPrefs = false;
+      requests.get += 1;
+      requests.getTabs.push(tabId);
+      resolvePrefsSeen();
+      await prefsReleased;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: preferencesData({ configured: false }) }) });
+      return;
+    }
+    await route.fallback();
+  });
+
+  try {
+    await page.goto(baseURL);
+    await expect(page.locator(".terminal-tab[data-tab-id]").first()).toBeVisible();
+    // Give each new thread its own project directory so CWD grouping never hides ungrouped targets.
+    const targetCreated = await page.request.post(`${baseURL}/api/tabs`, { data: { cwd: projectDirs.inactiveTarget } });
+    expect(targetCreated.ok()).toBe(true);
+    const firstTabId = (await targetCreated.json()).data.tab.id;
+    const activeCreated = await page.request.post(`${baseURL}/api/tabs`, { data: { cwd: projectDirs.inactiveActive } });
+    expect(activeCreated.ok()).toBe(true);
+    const createdTabId = (await activeCreated.json()).data.tab.id;
+    await page.reload();
+    const targetTab = page.locator(`.terminal-tab[data-tab-id="${firstTabId}"]`);
+    const activeTab = page.locator(`.terminal-tab[data-tab-id="${createdTabId}"]`);
+    const inactiveSummary = page.locator(`.terminal-tab[data-tab-id="${firstTabId}"] > .terminal-tab-actions > .terminal-tab-summary-button`);
+    const activeSummary = page.locator(`.terminal-tab[data-tab-id="${createdTabId}"] > .terminal-tab-actions > .terminal-tab-summary-button`);
+    await expect(targetTab).toBeVisible();
+    await expect(activeTab).toBeVisible();
+    await expect(inactiveSummary).toBeVisible();
+    await expect(activeSummary).toBeVisible();
+
+    await activeTab.locator(".terminal-tab-button").click();
+    await expect(activeTab).toHaveClass(/active/);
+
+    await expect(inactiveSummary).toBeVisible();
+    await inactiveSummary.click();
+    await prefsSeen;
+
+    // ABA navigation while preferences are in flight must invalidate the launching selection.
+    await targetTab.locator(".terminal-tab-button").click();
+    await expect(targetTab).toHaveClass(/active/);
+    await activeTab.locator(".terminal-tab-button").click();
+    await expect(activeTab).toHaveClass(/active/);
+
+    const prompt = page.locator("#promptInput");
+    await prompt.focus();
+    await expect(prompt).toBeFocused();
+
+    const delayedPrefsResponse = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/session-summary/preferences"
+        && new URL(response.url()).searchParams.get("tab") === firstTabId,
+    );
+    releasePrefs();
+    await delayedPrefsResponse;
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(page.locator("#nativeCommandDialog")).toBeHidden();
+    await expect(page.locator("#sessionSummaryOverlay")).toBeHidden();
+    await expect(prompt).toBeFocused();
+    await expect(activeTab).toHaveClass(/active/);
+    expect(requests.put).toHaveLength(0);
+    expect(requests.generate).toHaveLength(0);
+
+    // Now open inactive setup cleanly, close the target tab before confirming, and confirm no PUT/generate/switch occurs.
+    await inactiveSummary.click();
+    await expect(page.locator("#nativeCommandDialog")).toBeVisible();
+    await expect(page.locator("#nativeCommandTitle")).toHaveText("/summary-setup");
+    await expect(activeTab).toHaveClass(/active/);
+
+    await page.locator("#nativeCommandActions").getByRole("button", { name: "Save and generate" }).click();
+    await expect(page.locator("#confirmationDialog")).toBeVisible();
+
+    const closed = await page.request.post(`${baseURL}/api/tabs/close`, { data: { ids: [firstTabId] } });
+    expect(closed.ok()).toBe(true);
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.locator(`[data-tab-id="${firstTabId}"]`)).toHaveCount(0);
+
+    await page.locator("#confirmationConfirmButton").click();
+    await expect(page.locator("#confirmationDialog")).toBeHidden();
+    await expect(page.locator("#nativeCommandDialog")).toBeHidden();
+    await expect(page.locator("#sessionSummaryOverlay")).toBeHidden();
+    await expect(activeTab).toHaveClass(/active/);
+    expect(requests.put).toHaveLength(0);
+    expect(requests.generate).toHaveLength(0);
+  } finally {
+    releasePrefs();
+  }
+});
+
+test("immediate reopen after cancel survives queued dialog close while intervening native dialog still aborts stale setup", async ({ page }) => {
+  const requests = { get: 0, put: [], generate: [] };
+  await installSummaryRoutes(page, requests, { configured: false });
+
+  let holdCall = 0;
+  let resolveSecondSeen;
+  const secondSeen = new Promise((resolve) => { resolveSecondSeen = resolve; });
+  let releaseSecond;
+  const secondReleased = new Promise((resolve) => { releaseSecond = resolve; });
+  let resolveThirdSeen;
+  const thirdSeen = new Promise((resolve) => { resolveThirdSeen = resolve; });
+  let releaseThird;
+  const thirdReleased = new Promise((resolve) => { releaseThird = resolve; });
+
+  await page.route("**/api/session-summary/preferences?*", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    holdCall += 1;
+    if (holdCall === 2) {
+      requests.get += 1;
+      requests.getTabs.push(new URL(route.request().url()).searchParams.get("tab"));
+      resolveSecondSeen();
+      await secondReleased;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: preferencesData({ configured: false }) }) });
+      return;
+    }
+    if (holdCall === 3) {
+      requests.get += 1;
+      requests.getTabs.push(new URL(route.request().url()).searchParams.get("tab"));
+      resolveThirdSeen();
+      await thirdReleased;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: preferencesData({ configured: false }) }) });
+      return;
+    }
+    await route.fallback();
+  });
+
+  try {
+    await page.goto(baseURL);
+    await page.evaluate(() => {
+      window.__nativeDialogCloseCount = 0;
+      document.querySelector("#nativeCommandDialog")?.addEventListener("close", () => {
+        window.__nativeDialogCloseCount += 1;
+      });
+    });
+
+    const summaryButton = page.locator(".terminal-tab.active[data-tab-id] > .terminal-tab-actions > .terminal-tab-summary-button");
+    await expect(summaryButton).toBeVisible();
+    await summaryButton.evaluate((button) => button.click());
+    await expect(page.locator("#nativeCommandDialog")).toBeVisible();
+    await expect(page.locator("#nativeCommandTitle")).toHaveText("/summary-setup");
+
+    // Click Cancel and immediately click Summary in the same JS turn, before Chromium dispatches the queued close event.
+    const sameTurnState = await page.evaluate(() => {
+      const dialog = document.querySelector("#nativeCommandDialog");
+      const cancel = [...document.querySelectorAll("#nativeCommandActions button")].find((button) => button.textContent?.trim() === "Cancel");
+      const trigger = document.querySelector(".terminal-tab.active[data-tab-id] > .terminal-tab-actions > .terminal-tab-summary-button");
+      cancel.click();
+      const openAfterCancel = dialog.open;
+      const closeCountBeforeReopen = window.__nativeDialogCloseCount;
+      trigger.click();
+      return { openAfterCancel, closeCountBeforeReopen };
+    });
+    expect(sameTurnState).toEqual({ openAfterCancel: false, closeCountBeforeReopen: 0 });
+
+    await secondSeen;
+    await expect.poll(() => page.evaluate(() => window.__nativeDialogCloseCount)).toBe(1);
+    releaseSecond();
+    await expect(page.locator("#nativeCommandDialog")).toBeVisible();
+    await expect(page.locator("#nativeCommandTitle")).toHaveText("/summary-setup");
+
+    await page.locator("#nativeCommandActions").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.locator("#nativeCommandDialog")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => window.__nativeDialogCloseCount)).toBe(2);
+
+    // An intervening native command dialog that opens and closes while preferences are in flight must still abort the stale launch.
+    await summaryButton.evaluate((button) => button.click());
+    await thirdSeen;
+    const prompt = page.locator("#promptInput");
+    await prompt.fill("/theme");
+    await prompt.press("Enter");
+    await expect(page.locator("#nativeCommandDialog")).toBeVisible();
+    await expect(page.locator("#nativeCommandTitle")).toHaveText("/theme");
+    await page.locator("#nativeCommandActions").getByRole("button", { name: "Cancel" }).click();
+    await expect(page.locator("#nativeCommandDialog")).toBeHidden();
+    await expect.poll(() => page.evaluate(() => window.__nativeDialogCloseCount)).toBe(3);
+
+    const thirdResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/session-summary/preferences");
+    releaseThird();
+    await thirdResponse;
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await expect(page.locator("#nativeCommandDialog")).toBeHidden();
+    await expect(page.locator("#sessionSummaryOverlay")).toBeHidden();
+    expect(requests.put).toHaveLength(0);
+    expect(requests.generate).toHaveLength(0);
+  } finally {
+    releaseSecond();
+    releaseThird();
+  }
 });

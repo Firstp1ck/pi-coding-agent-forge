@@ -67,7 +67,12 @@ test("Activity and composer conversations share the exact dialog and originating
   const rail = page.getByRole("navigation", { name: "Workspace destinations" });
   await rail.getByRole("button", { name: "Conversation", exact: true }).click();
   await page.locator("#composerActionsButton").click();
-  await page.locator(`#intercomConversationTags button[data-intercom-conversation-id="${id}"]`).first().click();
+  await expect(page.locator("#composerActionsPanel")).toBeVisible();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const composerTag = page.locator(`#intercomConversationTags button[data-intercom-conversation-id="${id}"]`).first();
+  await expect(composerTag).toBeVisible();
+  await expect(page.locator("#intercomConversationTags .composer-intercom-tag.overflow")).toBeHidden();
+  await composerTag.click();
   await expect(page.locator("#intercomConversationTranscript")).toContainText("Review notes stay");
   expect(await page.locator("#intercomConversationDialog").evaluate(node => node === window.canonicalConversation)).toBe(true);
   await page.keyboard.press("Escape");

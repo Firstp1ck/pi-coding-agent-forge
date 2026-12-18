@@ -10,6 +10,7 @@ const ICONS = {
   remove: 'M3 6h18M9 6V3h6v3m-10 0 1.5 15h11L19 6m-9 4v7m4-7v7',
   split: 'M4 5h16v14H4zM12 5v14',
   summary: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5',
+  menu: 'M12 5.5a.75.75 0 1 0 0 1.5a.75.75 0 1 0 0-1.5M12 11.25a.75.75 0 1 0 0 1.5a.75.75 0 1 0 0-1.5M12 17a.75.75 0 1 0 0 1.5a.75.75 0 1 0 0-1.5',
 };
 
 const LONG_PRESS_MS = 500;
@@ -47,7 +48,7 @@ export function sessionMenuIcon(document, name) {
  * @param {(key: string) => HTMLElement | null} [options.fallbackFocus] focus after the target vanished
  * @param {(key: string | null) => void} [options.onOpenChange]
  */
-export function createSessionContextMenu({ document, root, describe, findControl, fallbackFocus, onOpenChange } = {}) {
+export function createSessionContextMenu({ document, root, describe, findControl, findTrigger, fallbackFocus, onOpenChange } = {}) {
   const view = document.defaultView;
   const menu = document.createElement('div');
   menu.className = 'session-context-menu';
@@ -60,6 +61,7 @@ export function createSessionContextMenu({ document, root, describe, findControl
   let scrollSnapshot = null;
   let press = null;
   let held = false;
+  let openedViaTrigger = false;
   let disposed = false;
 
   const rowFor = node => node?.closest?.('[data-sidebar-key]');
@@ -135,13 +137,14 @@ export function createSessionContextMenu({ document, root, describe, findControl
     return result;
   }
 
-  function open(key, point = null) {
+  function open(key, point = null, { viaTrigger = false } = {}) {
     if (disposed || !key) return false;
     const content = describe(key);
-    const control = findControl(key);
+    const control = findControl(key) || (viaTrigger ? findTrigger?.(key) : null);
     if (!content || !control) return false;
     close();
     targetKey = key;
+    openedViaTrigger = Boolean(viaTrigger);
     const row = rowFor(control) || control;
     const rect = row.getBoundingClientRect();
     anchor = point && Number.isFinite(point.x) && Number.isFinite(point.y)
@@ -161,16 +164,18 @@ export function createSessionContextMenu({ document, root, describe, findControl
   function close({ restoreFocus = false } = {}) {
     if (menu.hidden && !targetKey) return;
     const key = targetKey;
+    const viaTrigger = openedViaTrigger;
     const returnFocus = restoreFocus || hasFocus();
     menu.hidden = true;
     menu.replaceChildren();
     targetKey = null;
     anchor = null;
     scrollSnapshot = null;
+    openedViaTrigger = false;
     markTarget();
     onOpenChange?.(null);
     if (returnFocus && key) {
-      const control = findControl(key) || fallbackFocus?.(key) || null;
+      const control = (viaTrigger ? findTrigger?.(key) : null) || findControl(key) || fallbackFocus?.(key) || null;
       control?.focus({ preventScroll: true });
       control?.scrollIntoView?.({ block: 'nearest' });
     }
@@ -216,6 +221,7 @@ export function createSessionContextMenu({ document, root, describe, findControl
     held = false;
     cancelPress();
     if (event.pointerType === 'mouse' || !event.isPrimary) return;
+    if (event.target?.closest?.('[data-sidebar-menu-trigger], [data-settlement-action]')) return;
     const key = keyFor(rowFor(event.target));
     if (!key) return;
     const start = { x: event.clientX, y: event.clientY };
@@ -273,6 +279,8 @@ export function createSessionContextMenu({ document, root, describe, findControl
 
   function onDocumentPointerDown(event) {
     if (menu.hidden || menu.contains(event.target)) return;
+    const trigger = event.target?.closest?.('[data-sidebar-menu-trigger]');
+    if (trigger && trigger.dataset.sidebarMenuTrigger === targetKey) return;
     close();
   }
 

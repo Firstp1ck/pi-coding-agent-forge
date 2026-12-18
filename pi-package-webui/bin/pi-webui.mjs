@@ -51,6 +51,7 @@ import {
   getWebuiWorkspace,
   listWebuiWorkspaces,
   saveWebuiWorkspace,
+  webuiWorkspacesFile,
 } from "../lib/webui-workspaces.mjs";
 import { allocateNoProjectWorkspace, resolveNoProjectWorkspace, validateNoProjectCreateIntent, noProjectPiArgs } from "../lib/server/no-project-workspaces.mjs";
 import { nativeExportDownloadPayload } from "../lib/native-export-payload.mjs";
@@ -104,6 +105,20 @@ import { OPTIONAL_FEATURE_BY_ID, OPTIONAL_FEATURE_CATALOG } from "../lib/optiona
 import { workspaceEditors, openWorkspaceEditor } from "../lib/server/workspace-editors.mjs";
 import { createWorkspaceFilesService, FILE_VIEWER_BODY_LIMIT_BYTES } from "../lib/server/workspace-files.mjs";
 import { createSessionHistory, readSavedSessionSnapshot } from "../lib/server/session-history.mjs";
+import { createSidebarOrganizationStore, MAX_BATCH_BYTES as ORGANIZATION_MAX_BATCH_BYTES } from "../lib/server/sidebar-organization-store.mjs";
+import { normalizeSavedIdentity } from "../lib/server/sidebar-identity.mjs";
+import { createSidebarLiveIdentityService } from "../lib/server/sidebar-live-identity.mjs";
+import { createSidebarOrganizationHttpService, ORGANIZATION_RESPONSE_HEADERS } from "../lib/server/sidebar-organization-http.mjs";
+import {
+  createSidebarLifecycleService,
+  DEFAULT_SHUTDOWN_HARD_DEADLINE_MS,
+} from "../lib/server/sidebar-lifecycle.mjs";
+import {
+  createSidebarWorkspaceService,
+  makeWorkspaceHttpError,
+  WORKSPACE_RESPONSE_HEADERS,
+} from "../lib/server/sidebar-workspace.mjs";
+import { resolveOptionalPackageNodeModulesRoots } from "../lib/server/optional-package-roots.mjs";
 import { createExtensionUiRequestService } from "../lib/server/extension-ui-requests.mjs";
 import { createRpcTransportTypes } from "../lib/server/rpc-transports.mjs";
 import { createSseDelivery } from "../lib/server/sse-delivery.mjs";
@@ -876,6 +891,10 @@ function sendError(res, statusCode, error) {
   if (isThemeError) payload.code = error.code;
   if (isThemeError && error?.details && typeof error.details === "object") payload.details = error.details;
   if (typeof error?.scopedModelsCode === "string") payload.code = error.scopedModelsCode;
+  if (error?.workspaceHttpError) {
+    if (typeof error.code === "string" && error.code) payload.code = error.code;
+    if (error.data !== undefined) payload.data = error.data;
+  }
   if (error?.optionalFeatureInstall) payload.optionalFeatureInstall = error.optionalFeatureInstall;
   if (error?.gitWorkflowGeneration && typeof error.gitWorkflowGeneration === "object") {
     payload.gitWorkflowGeneration = error.gitWorkflowGeneration;
@@ -886,7 +905,7 @@ function sendError(res, statusCode, error) {
       if (key !== "ok" && key !== "error") payload[key] = value;
     }
   }
-  sendJson(res, statusCode, payload);
+  sendJson(res, statusCode, payload, error?.workspaceHttpError ? WORKSPACE_RESPONSE_HEADERS : {});
 }
 
 function formatBytes(bytes) {
@@ -899,6 +918,20 @@ function formatBytes(bytes) {
     scaled /= 1024;
   }
   return `${value} B`;
+}
+
+async function readRawBody(req, { limitBytes = BODY_LIMIT_BYTES } = {}) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of req) {
+    bytes += chunk.length;
+    if (bytes > limitBytes) throw makeHttpError(413, `Request body too large (limit ${formatBytes(limitBytes)})`);
+    chunks.push(chunk);
+  }
+  return {
+    text: chunks.length ? Buffer.concat(chunks).toString("utf8") : "",
+    bytes,
+  };
 }
 
 async function readJsonBody(req, { limitBytes = BODY_LIMIT_BYTES, emptyError } = {}) {
@@ -1640,47 +1673,33 @@ function formatCommandForDisplay(command, args) {
   return [command, ...args].map((part) => (/\s/.test(part) ? JSON.stringify(part) : part)).join(" ");
 }
 
-async function npmGlobalNodeModulesRoot() {
-  const invocation = resolveNpmCommandInvocation(["root", "-g"]);
-  const result = await runCommand(invocation.command, invocation.args, { timeoutMs: 10_000, maxOutputLength: 8_000 });
-  if (result.exitCode !== 0 || result.timedOut || result.error) return null;
-  return result.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || null;
-}
-
-async function bunGlobalNodeModulesRoots() {
-  const available = await runCommand("bun", ["--version"], { timeoutMs: 10_000, maxOutputLength: 2_000 });
-  if (available.exitCode !== 0 || available.timedOut || available.error) return [];
-  const roots = new Set([path.join(homedir(), ".bun", "install", "global", "node_modules")]);
-  const binResult = await runCommand("bun", ["pm", "bin", "-g"], { timeoutMs: 10_000, maxOutputLength: 8_000 });
-  if (binResult.exitCode === 0 && !binResult.timedOut && !binResult.error) {
-    const binDir = binResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1);
-    if (binDir) roots.add(path.join(path.dirname(binDir), "install", "global", "node_modules"));
-  }
-  return [...roots];
-}
-
 let optionalPackageNodeModulesRootsCache = null;
+let optionalPackageNodeModulesRootsPromise = null;
 async function optionalPackageNodeModulesRoots() {
   if (optionalPackageNodeModulesRootsCache) return optionalPackageNodeModulesRootsCache;
-  const roots = [];
-  const seen = new Set();
-  const add = (root) => {
-    if (!root) return;
-    const normalized = path.resolve(root);
-    if (seen.has(normalized)) return;
-    seen.add(normalized);
-    roots.push(normalized);
-  };
-  const configuredRoot = process.env[OPTIONAL_FEATURE_INSTALL_ROOT_ENV];
-  if (configuredRoot) add(path.join(path.resolve(expandUserPath(configuredRoot)), "node_modules"));
-  add(path.join(packageRoot, "node_modules"));
-  add(path.join(nodeModulesParentForPackageRoot(packageRoot), "node_modules"));
-  add(path.join(configuredAgentNpmRoot(), "node_modules"));
-  const npmGlobalRoot = await npmGlobalNodeModulesRoot();
-  if (npmGlobalRoot) add(npmGlobalRoot);
-  for (const bunRoot of await bunGlobalNodeModulesRoots()) add(bunRoot);
-  optionalPackageNodeModulesRootsCache = roots;
-  return roots;
+  if (!optionalPackageNodeModulesRootsPromise) {
+    const staticRoots = [];
+    const configuredRoot = process.env[OPTIONAL_FEATURE_INSTALL_ROOT_ENV];
+    if (configuredRoot) staticRoots.push(path.join(path.resolve(expandUserPath(configuredRoot)), "node_modules"));
+    staticRoots.push(
+      path.join(packageRoot, "node_modules"),
+      path.join(nodeModulesParentForPackageRoot(packageRoot), "node_modules"),
+      path.join(configuredAgentNpmRoot(), "node_modules"),
+    );
+    optionalPackageNodeModulesRootsPromise = resolveOptionalPackageNodeModulesRoots({
+      staticRoots,
+      runCommand,
+      resolveNpmInvocation: resolveNpmCommandInvocation,
+      homeDir: homedir(),
+    }).then((roots) => {
+      optionalPackageNodeModulesRootsCache = roots;
+      return roots;
+    }, (error) => {
+      optionalPackageNodeModulesRootsPromise = null;
+      throw error;
+    });
+  }
+  return optionalPackageNodeModulesRootsPromise;
 }
 
 async function optionalPackageCandidateRoots(packageName) {
@@ -4798,8 +4817,12 @@ function commandFromPost(pathname, body) {
     }
     case "/api/abort-bash":
       return { type: "abort_bash" };
-    case "/api/new-session":
-      return body.parentSession ? { type: "new_session", parentSession: String(body.parentSession) } : { type: "new_session" };
+    case "/api/new-session": {
+      const parentSession = body.parentSession !== undefined && body.parentSession !== null
+        ? String(body.parentSession).trim()
+        : "";
+      return parentSession ? { type: "new_session", parentSession } : { type: "new_session" };
+    }
     case "/api/model": {
       const provider = String(body.provider || "").trim();
       const modelId = String(body.modelId || "").trim();
@@ -4911,6 +4934,130 @@ const sessionActionTokens = createActionTokens({ bootIdentity });
 // Advances whenever saved history may have changed, so zero-tab views and
 // reconnecting browsers know to refetch the catalog.
 let historyVersion = 0;
+function verifyLiveResumeOwner(verified) {
+  if (sidebarOrganization) {
+    return sidebarOrganization.inspectLiveOwnerForResume(verified);
+  }
+  const key = verified?.key || (verified?.path ? sessionPathKey(verified.path) : "");
+  const owners = liveSessionOwners(key);
+  if (owners.length === 0) return { status: "none" };
+  if (owners.length > 1) {
+    return {
+      status: "conflict",
+      code: "SESSION_IDENTITY_MISMATCH",
+      reason: "multiple_owners",
+      message: "Multiple open tabs reference this session file path. Refresh the sidebar and try again.",
+    };
+  }
+  const tab = owners[0];
+  if (tab.closing) {
+    return {
+      status: "conflict",
+      code: "TARGET_BUSY",
+      reason: "closing",
+      tab,
+      message: "This conversation is closing. Try again once it has closed.",
+    };
+  }
+  if (tabs.get(tab.id) !== tab) {
+    return {
+      status: "conflict",
+      code: "STALE_IDENTITY",
+      reason: "not_current_tab",
+      tab,
+      message: "This conversation is no longer active. Refresh the sidebar and try again.",
+    };
+  }
+  const currentKey = tabSessionPathKey(tab);
+  if (currentKey && currentKey !== key) {
+    return {
+      status: "mismatch",
+      code: "SESSION_IDENTITY_MISMATCH",
+      reason: "rpc_path_mismatch",
+      tab,
+      message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+    };
+  }
+  const rpcId = tabSessionId(tab);
+  if (rpcId && rpcId === verified?.id) {
+    return { status: "match", tab, needsReconcile: false };
+  }
+  return {
+    status: "mismatch",
+    code: "SESSION_IDENTITY_MISMATCH",
+    reason: rpcId ? "rpc_identity_mismatch" : "unverified_owner",
+    tab,
+    message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+  };
+}
+
+function assertVerifiedResumeResponseTab(tab, verifiedSaved, { expectedGeneration = null, expectedActivation = null } = {}) {
+  if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+  if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+  if (!tab || tab.closing || tabs.get(tab.id) !== tab) {
+    throw Object.assign(
+      makeHttpError(409, "Conversation ownership changed before response could be sent. Refresh the sidebar and try again."),
+      { code: "STALE_IDENTITY", sessionActionData: { code: "STALE_IDENTITY" } },
+    );
+  }
+  const live = verifyLiveResumeOwner(verifiedSaved);
+  if (live.status !== "match" || live.tab !== tab) {
+    const code = live.code || "SESSION_IDENTITY_MISMATCH";
+    throw Object.assign(
+      makeHttpError(409, live.message || "Conversation ownership changed before response could be sent. Refresh the sidebar and try again."),
+      { code, sessionActionData: { code } },
+    );
+  }
+  if (
+    expectedGeneration !== null
+    && expectedGeneration !== undefined
+    && live.generation !== null
+    && live.generation !== undefined
+    && live.generation !== expectedGeneration
+  ) {
+    throw Object.assign(
+      makeHttpError(409, "Conversation changed before response could be sent. Refresh the sidebar and try again."),
+      { code: "STALE_IDENTITY", sessionActionData: { code: "STALE_IDENTITY" } },
+    );
+  }
+  if (
+    expectedActivation
+    && live.activation
+    && (
+      live.activation.boot !== expectedActivation.boot
+      || live.activation.catalogId !== expectedActivation.catalogId
+      || live.activation.workspaceId !== expectedActivation.workspaceId
+      || live.activation.activationGeneration !== expectedActivation.activationGeneration
+    )
+  ) {
+    throw Object.assign(
+      makeHttpError(409, "Workspace changed before response could be sent. Refresh the sidebar and try again."),
+      { code: "STALE_ACTIVATION", sessionActionData: { code: "STALE_ACTIVATION" } },
+    );
+  }
+  const meta = tabMeta(tab);
+  if (sidebarOrganization) {
+    const expectedKey = verifiedSaved?.key || (verifiedSaved?.path ? sessionPathKey(verifiedSaved.path) : "");
+    const expectedId = verifiedSaved?.id || verifiedSaved?.sessionId || "";
+    const target = meta.organizationTarget;
+    const isDegraded = Boolean(sidebarOrganization.publicContext()?.readOnly);
+    if (target?.kind === "saved") {
+      if (!expectedKey || !expectedId || target.sessionId !== expectedId || sessionPathKey(target.path) !== expectedKey) {
+        throw Object.assign(
+          makeHttpError(409, "Conversation identity changed before response could be sent. Refresh the sidebar and try again."),
+          { code: "SESSION_IDENTITY_MISMATCH", sessionActionData: { code: "SESSION_IDENTITY_MISMATCH" } },
+        );
+      }
+    } else if (!isDegraded) {
+      throw Object.assign(
+        makeHttpError(409, "Conversation identity is not verified for this saved session. Refresh the sidebar and try again."),
+        { code: "SESSION_IDENTITY_MISMATCH", sessionActionData: { code: "SESSION_IDENTITY_MISMATCH" } },
+      );
+    }
+  }
+  return meta;
+}
+
 const sessionHistory = options.agent === "pi" && !options.noSession ? createSessionHistory({
   root: sessionStorageDir,
   customDir: configuredSessionDir(),
@@ -4920,11 +5067,27 @@ const sessionHistory = options.agent === "pi" && !options.noSession ? createSess
     const key = sessionPathKey(file);
     return [...tabs.values()].find(tab => tabSessionPathKey(tab) === key);
   },
-  resume: (entry, { deferPrime }) => createTab({
+  verifyOpenOwner: verified => verifyLiveResumeOwner(verified),
+  resume: (entry, { deferPrime, verifiedSaved, sessionName, source, beforeLaunch }) => createTab({
     deferPrime,
-    title: uniqueTabTitle(entry.title, null), titleSource: "auto",
+    title: source === "picker"
+      ? (sessionName ? uniqueTabTitle(sessionName, null) : undefined)
+      : (entry.title ? uniqueTabTitle(entry.title, null) : undefined),
+    titleSource: source === "picker"
+      ? (sessionName ? "explicit" : undefined)
+      : "auto",
     conversationStarted: true, cwd: entry.cwd, sessionFile: entry.path,
+    verifiedSaved: verifiedSaved || { path: entry.path, sessionId: entry.id },
+    organizationMode: "resume",
+    beforeLaunch,
   }),
+  onResumed: async ({ tab, verifiedSaved, launched, needsReconcile }) => {
+    if (launched || !sidebarOrganization) return { ok: true };
+    if (needsReconcile) {
+      await sidebarOrganization.reconcileTabIdentity(tab, { forceValidate: true }).catch(() => {});
+    }
+    return await sidebarOrganization.recordResumeTab(tab, { verifiedSaved });
+  },
 }) : null;
 
 await initializeWebuiShellRollout({
@@ -4939,6 +5102,130 @@ await initializeWebuiShellRollout({
     ].filter(Boolean).map(filename => path.resolve(expandUserPath(filename))),
   ],
 });
+
+const sidebarOrganizationStore = options.agent === "pi" && !options.noSession
+  ? createSidebarOrganizationStore({
+      agentDir,
+      profileDir: agentDir,
+      sessionRoot: sessionStorageDir,
+      customDir: Boolean(configuredSessionDir()),
+      agent: options.agent,
+      workspacesFile: webuiWorkspacesFile(),
+      bootIdentity,
+    })
+  : null;
+if (sidebarOrganizationStore) {
+  await sidebarOrganizationStore.open();
+}
+
+const sidebarOrganization = sidebarOrganizationStore && sessionHistory
+  ? createSidebarLiveIdentityService({
+      store: sidebarOrganizationStore,
+      sessionHistory,
+      bootIdentity,
+      getTabs: () => tabs.values(),
+      getTabById: (id) => tabs.get(id) || null,
+      tabSessionFile: (tab) => tabRestorableSessionFile(tab),
+      tabSessionPathKeys: (tab) => tabSessionPathKeys(tab),
+      tabSessionId: (tab) => tabSessionId(tab),
+      tabIsClosing: (tab) => Boolean(tab?.closing),
+      currentTabActivity: (tab) => currentTabOrganizationActivity(tab),
+      isWorkspaceSwitchInProgress: () => isWorkspaceSwitchInProgress(),
+      onOrganizationChanged: (event) => broadcastServerEvent(event),
+      onFirstSave: (tab, savedTarget) => {
+        const file = tabRestorableSessionFile(tab) || savedTarget.path;
+        recordVerifiedSavedSessionProbe(tab, file);
+        sessionHistory.invalidate([savedTarget.path]);
+        bumpHistoryVersion("saved");
+      },
+      onScheduleSupervisorMetadata: (tab) => scheduleSupervisorMetadataUpdate(tab),
+    })
+  : null;
+
+const sidebarOrganizationHttp = sidebarOrganizationStore && sidebarOrganization && sessionHistory
+  ? createSidebarOrganizationHttpService({
+      store: sidebarOrganizationStore,
+      sessionHistory,
+      identityService: sidebarOrganization,
+      isStartupReady: () => startupProbeReady,
+      isWorkspaceSwitchInProgress: () => isWorkspaceSwitchInProgress(),
+    })
+  : null;
+
+const sidebarLifecycle = createSidebarLifecycleService({
+  sidebarOrganization,
+  sessionHistory,
+  bootIdentity,
+  sessionPathReservations,
+  isWorkspaceSwitchInProgress: () => isWorkspaceSwitchInProgress(),
+  isShuttingDown: () => shutdownInProgress,
+  getTabs: () => tabs.values(),
+  liveSessionOwners: (key) => liveSessionOwners(key),
+  tabRestorableSessionFile: (tab) => tabRestorableSessionFile(tab),
+  tabSessionId: (tab) => tabSessionId(tab),
+  probeTabState: (tab, timeoutMs) => safeRpcData(tab, { type: "get_state" }, timeoutMs),
+  openSessionOnce: (sessionFile, launch, opts) => openSessionOnce(sessionFile, launch, opts),
+  createTab: (opts) => createTab(opts),
+  discardTab: (tab) => discardTab(tab),
+});
+
+const sidebarWorkspace = createSidebarWorkspaceService({
+  sidebarOrganization,
+  sessionHistory,
+  sessionPathReservations,
+  isStartupReady: () => startupProbeReady,
+  isShuttingDown: () => shutdownInProgress,
+  defaultCwd: () => options.cwd,
+  agentDir,
+  getTabs: () => [...tabs.values()],
+  getTabById: (id) => tabs.get(id) || null,
+  listTabs: () => listTabs(),
+  firstTabId: () => firstTab()?.id || null,
+  currentSessionState: (tab) => currentSessionState(tab),
+  restorableTabsForRestart: () => restorableTabsForRestart(),
+  tabSessionPathKey: (tab) => tabSessionPathKey(tab),
+  verifyTabActionToken: (tab, token, opts) => verifyTabActionToken(tab, token, opts),
+  closeTabsReport: (ids, opts) => closeTabsReport(ids, opts),
+  openSessionOnce: (sessionFile, launch, opts) => openSessionOnce(sessionFile, launch, opts),
+  resolveNoProjectWorkspace: (dir, opts) => resolveNoProjectWorkspace(dir, opts),
+  resolveCwd: (cwd, fallback) => resolveCwd(cwd, fallback),
+  statPath: (filePath) => stat(filePath),
+  createTab: (opts) => createTab(opts),
+  discardTab: (tab) => discardTab(tab),
+  broadcastServerEvent: (event) => broadcastServerEvent(event),
+  onHistoryClosed: (closedPaths) => {
+    if (sessionHistory) {
+      sessionHistory.invalidate(closedPaths);
+      bumpHistoryVersion("closed");
+    }
+  },
+  sanitizeError: (error) => sanitizeError(error),
+  formatCliError: (error) => formatCliError(error),
+  restoreTabLimit: RESTORE_TAB_LIMIT,
+  legacyWorkspaces: {
+    list: () => listWebuiWorkspaces(),
+    save: (opts) => saveWebuiWorkspace(opts),
+    get: (id) => getWebuiWorkspace(id),
+    remove: (id) => deleteWebuiWorkspace(id),
+  },
+});
+
+function isWorkspaceSwitchInProgress() {
+  return sidebarWorkspace.isSwitchInProgress();
+}
+
+function workspaceSwitchConflictError() {
+  return makeWorkspaceHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS", "A workspace switch is in progress. Retry shortly.");
+}
+
+function workspaceSwitchReadUnavailableError() {
+  return makeWorkspaceHttpError(
+    503,
+    "WORKSPACE_SWITCH_IN_PROGRESS",
+    "A workspace switch is in progress. Retry shortly.",
+    { retryable: true },
+  );
+}
 
 const { PiRpcProcess, SupervisorPiRpcProcess } = createRpcTransportTypes({
   assertNativeRpcAdmission, sanitizeError, requestTimeoutMs: REQUEST_TIMEOUT_MS,
@@ -5532,8 +5819,18 @@ async function selectedAppendSystemPromptPath() {
   return null;
 }
 
-async function buildPiLaunchForTab(tabIndex, title, tabCwd = options.cwd, workspaceKind) {
-  if (options.agent === "omp") return { args: ompLaunchArgs({ packageRoot, noSession: options.noSession, args: workspaceKind === "no-project" ? noProjectPiArgs(options.piArgs) : options.piArgs }), prompt: null };
+async function buildPiLaunchForTab(tabIndex, title, tabCwd = options.cwd, workspaceKind, { freshSession = false } = {}) {
+  const stripStartupSelectors = workspaceKind === "no-project" || freshSession;
+  if (options.agent === "omp") {
+    return {
+      args: ompLaunchArgs({
+        packageRoot,
+        noSession: options.noSession,
+        args: stripStartupSelectors ? noProjectPiArgs(options.piArgs) : options.piArgs,
+      }),
+      prompt: null,
+    };
+  }
   const args = ["--mode", "rpc", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes"];
   if (options.noSession) args.push("--no-session");
 
@@ -5559,7 +5856,9 @@ async function buildPiLaunchForTab(tabIndex, title, tabCwd = options.cwd, worksp
   // Keep tab naming inside Web UI metadata. Some bundled Pi CLI versions do not
   // support --name, and passing Web UI-generated tab titles through to child
   // RPC processes makes every tab after the first exit immediately.
-  args.push(...(workspaceKind === "no-project" ? noProjectPiArgs(options.piArgs, options.cwd) : options.piArgs));
+  args.push(...(stripStartupSelectors
+    ? noProjectPiArgs(options.piArgs, workspaceKind === "no-project" ? options.cwd : undefined)
+    : options.piArgs));
   return { args, prompt: appendSystemPromptDescriptor(appendSystemPromptPath) };
 }
 
@@ -5658,7 +5957,6 @@ let rpcSupervisor = null;
 let rpcSupervisorSnapshot = null;
 let rpcSupervisorEventUnsubscribe = null;
 let rpcSupervisorSequenceState = null;
-let workspaceLoadInProgress = false;
 
 function markRpcSupervisorDiscontinuity(reason) {
   for (const tab of tabs.values()) invalidateTabMessagesCache(tab);
@@ -5811,6 +6109,7 @@ function supervisedTabMetadata(tab, { cwd = tab.cwd, prompt = tab.prompt, worksp
     createdAt: tab.createdAt,
     prompt: normalizeTabPromptDescriptor(prompt),
     featureSystemPromptDetected: featureSystemPromptDetected(tab),
+    ...(sidebarOrganization ? sidebarOrganization.supervisorMetadataFields(tab) : {}),
   };
 }
 
@@ -5897,6 +6196,7 @@ function rememberTabState(tab, state) {
   if (!tab || !state || typeof state !== "object") return;
   tab.lastState = state;
   if (!options.noSession && Object.prototype.hasOwnProperty.call(state, "sessionFile")) tab.sessionFile = sessionFileFromState(state);
+  sidebarOrganization?.noteTabStateUpdated(tab, state);
   scheduleSupervisorMetadataUpdate(tab);
 }
 
@@ -5942,6 +6242,7 @@ function forgetTabState(tab) {
   tab.lastState = null;
   tab.sessionFile = undefined;
   tab.pendingThinkingLevel = undefined;
+  resetTabSavedSessionProbe(tab);
   scheduleSupervisorMetadataUpdate(tab);
 }
 
@@ -6806,6 +7107,7 @@ function markTabWorking(tab, timestamp = new Date().toISOString(), { runStarted 
   activity.lastStartedAt = timestamp;
   activity.lastChangedAt = timestamp;
   tab.activity = activity;
+  void sidebarOrganization?.noteTabActivityEvent(tab, { reason: "work_start" }).catch(() => {});
 }
 
 function markTabDone(tab, timestamp = new Date().toISOString()) {
@@ -6817,6 +7119,7 @@ function markTabDone(tab, timestamp = new Date().toISOString()) {
   activity.lastCompletedAt = timestamp;
   activity.lastChangedAt = timestamp;
   tab.activity = activity;
+  void sidebarOrganization?.noteTabActivityEvent(tab, { reason: "turn_done" }).catch(() => {});
 }
 
 function markTabFailed(tab, timestamp = new Date().toISOString()) {
@@ -6828,6 +7131,7 @@ function markTabFailed(tab, timestamp = new Date().toISOString()) {
   activity.lastCompletedAt = timestamp;
   activity.lastChangedAt = timestamp;
   tab.activity = activity;
+  void sidebarOrganization?.noteTabActivityEvent(tab, { reason: "turn_failed" }).catch(() => {});
 }
 
 function markTabIdle(tab, timestamp = new Date().toISOString()) {
@@ -6935,6 +7239,74 @@ async function reconcileWorkingTabActivity(tab) {
   }
 }
 
+function nextSavedSessionProbeSeq(tab) {
+  const next = (Number(tab.savedSessionProbeSeq) || 0) + 1;
+  tab.savedSessionProbeSeq = next;
+  return next;
+}
+
+function recordVerifiedSavedSessionProbe(tab, file) {
+  if (!tab) return;
+  const seq = nextSavedSessionProbeSeq(tab);
+  tab.savedSessionProbeAppliedSeq = seq;
+  tab.savedSessionProbe = { file, exists: true };
+}
+
+function resetTabSavedSessionProbe(tab) {
+  if (!tab) return;
+  const seq = nextSavedSessionProbeSeq(tab);
+  tab.savedSessionProbeAppliedSeq = seq;
+  tab.savedSessionProbe = null;
+}
+
+function captureSavedSessionProbeIdentity(tab) {
+  if (!tab || tab.closing || tabs.get(tab.id) !== tab || tab.inPlaceReplacementInProgress) {
+    return null;
+  }
+  const orgSnap = sidebarOrganization?.captureTabIdentitySnapshot?.(tab) || null;
+  if (orgSnap?.unresolved) return null;
+  return {
+    file: tabRestorableSessionFile(tab),
+    sessionId: tabSessionId(tab),
+    transitionGeneration: Number(tab.transitionGeneration) || 0,
+    hasOrg: Boolean(orgSnap),
+    generation: orgSnap ? orgSnap.generation : null,
+    transientToken: orgSnap?.transient?.token || null,
+    savedKey: orgSnap?.saved
+      ? (orgSnap.internalTarget?.kind === "saved"
+        ? orgSnap.internalTarget.key
+        : `${orgSnap.saved.path}\0${orgSnap.saved.sessionId}`)
+      : null,
+    activationBoot: orgSnap?.activation?.boot || null,
+    activationCatalogId: orgSnap?.activation?.catalogId || null,
+    activationWorkspaceId: orgSnap?.activation?.workspaceId || null,
+    activationGeneration: orgSnap?.activation?.activationGeneration ?? null,
+    tabActivationBoot: orgSnap?.tabActivation?.boot || null,
+    tabActivationCatalogId: orgSnap?.tabActivation?.catalogId || null,
+    tabActivationWorkspaceId: orgSnap?.tabActivation?.workspaceId || null,
+    tabActivationGeneration: orgSnap?.tabActivation?.activationGeneration ?? null,
+  };
+}
+
+function savedSessionProbeIdentityMatches(before, after) {
+  if (!before || !after) return false;
+  return before.file === after.file
+    && before.sessionId === after.sessionId
+    && before.transitionGeneration === after.transitionGeneration
+    && before.hasOrg === after.hasOrg
+    && before.generation === after.generation
+    && before.transientToken === after.transientToken
+    && before.savedKey === after.savedKey
+    && before.activationBoot === after.activationBoot
+    && before.activationCatalogId === after.activationCatalogId
+    && before.activationWorkspaceId === after.activationWorkspaceId
+    && before.activationGeneration === after.activationGeneration
+    && before.tabActivationBoot === after.tabActivationBoot
+    && before.tabActivationCatalogId === after.tabActivationCatalogId
+    && before.tabActivationWorkspaceId === after.tabActivationWorkspaceId
+    && before.tabActivationGeneration === after.tabActivationGeneration;
+}
+
 /**
  * Check whether the tab's session file exists and remember the answer for
  * `tabMeta().hasSavedSession`. Pi assigns the next filename before the first
@@ -6943,11 +7315,25 @@ async function reconcileWorkingTabActivity(tab) {
  */
 async function refreshTabSavedSession(tab) {
   if (!sessionHistory) return false;
-  const file = tabRestorableSessionFile(tab);
+  const identityBefore = captureSavedSessionProbeIdentity(tab);
+  if (!identityBefore) return false;
+  const file = identityBefore.file;
+  const probeSeq = nextSavedSessionProbeSeq(tab);
   const exists = file ? Boolean((await stat(file).catch(() => null))?.isFile()) : false;
-  // The tab may have switched conversations while the file was checked.
-  if (tabRestorableSessionFile(tab) !== file) return false;
+  // Reject stale probes if a newer probe or verification already committed, or
+  // if the tab closed, switched conversations, or replaced in place mid-await.
+  if (probeSeq <= (Number(tab.savedSessionProbeAppliedSeq) || 0)) return false;
+  const identityAfter = captureSavedSessionProbeIdentity(tab);
+  if (!savedSessionProbeIdentityMatches(identityBefore, identityAfter)) return false;
+  if (!exists) {
+    sidebarOrganization?.noteTabSavedFileAbsent?.(tab, file);
+  } else if (sidebarOrganization?.isSavedFileObservedAbsent?.(tab, file)) {
+    // Keep reporting absent until bounded path+ID verification in reconcileTabIdentity succeeds.
+    tab.savedSessionProbeAppliedSeq = probeSeq;
+    return false;
+  }
   const previous = tab.savedSessionProbe;
+  tab.savedSessionProbeAppliedSeq = probeSeq;
   tab.savedSessionProbe = { file, exists };
   return exists && !(previous?.file === file && previous.exists);
 }
@@ -6962,7 +7348,31 @@ function tabHasSavedSession(tab, sessionFile) {
  * saved state then, so live metadata and the history catalog agree before the
  * next poll; a first save advances historyVersion once.
  */
+function currentTabOrganizationActivity(tab) {
+  if (!tab) {
+    return { working: false, pendingInput: false, completionSerial: 0, activityAt: null };
+  }
+  const pendingInput = pendingExtensionUiRequests(tab).length > 0;
+  const working = tab.activity?.isWorking === true
+    || tab.lastState?.isStreaming === true
+    || tab.lastState?.isCompacting === true
+    || Number(tab.lastState?.pendingMessageCount || 0) > 0
+    || tab.appRunner?.status === "running"
+    || (tab.bashQueue?.length || 0) > 0
+    || (tab.compactionQueue?.length || 0) > 0;
+  const completionSerial = Number.isSafeInteger(tab.activity?.completionSerial) && tab.activity.completionSerial >= 0
+    ? tab.activity.completionSerial
+    : 0;
+  const rawTs = Date.parse(tab.activity?.lastCompletedAt || tab.activity?.lastStartedAt || tab.activity?.lastChangedAt || "");
+  const activityAt = Number.isFinite(rawTs) && rawTs > 0 ? Math.floor(rawTs) : null;
+  return { working, pendingInput, completionSerial, activityAt };
+}
+
 function noteTabSessionMaybeSaved(tab) {
+  if (sidebarOrganization) {
+    void sidebarOrganization.reconcileTabIdentity(tab).catch(() => {});
+    return;
+  }
   if (!sessionHistory || tab.savedSessionProbe?.exists && tab.savedSessionProbe.file === tabRestorableSessionFile(tab)) return;
   void refreshTabSavedSession(tab).then((firstSave) => {
     if (!firstSave || !tabs.has(tab.id)) return;
@@ -6974,6 +7384,9 @@ function noteTabSessionMaybeSaved(tab) {
 async function listTabsWithReconciledActivity() {
   await Promise.all([...tabs.values()].map(reconcileWorkingTabActivity));
   await Promise.all([...tabs.values()].map(refreshTabSavedSession));
+  if (sidebarOrganization) {
+    await Promise.all([...tabs.values()].map((tab) => sidebarOrganization.reconcileTabIdentity(tab).catch(() => {})));
+  }
   return listTabs();
 }
 
@@ -7007,6 +7420,7 @@ function updateTabActivityFromEvent(tab, event) {
         else markTabDone(tab, timestamp);
       } else if (tab.activity?.isWorking) markTabIdle(tab, timestamp);
       tab.pendingTurnFailure = false;
+      noteTabSessionMaybeSaved(tab);
       break;
     case "compaction_end":
       patchTabState(tab, { isCompacting: false });
@@ -7043,11 +7457,14 @@ function defaultTabTitle(tabIndex) {
   return `Thread ${tabIndex}`;
 }
 
-async function primeTabRpcWithTimeout(tab, { strict = false, timeoutMs = 15_000 } = {}) {
+async function primeTabRpcWithTimeout(tab, { strict = false, timeoutMs = 15_000, verifyState = null } = {}) {
   try {
     const response = await tab.rpc.send({ type: "get_state" }, timeoutMs);
     if (strict && response.success === false) throw new Error(response.error || "Pi state is unavailable");
     if (response.success !== false) {
+      if (typeof verifyState === "function") {
+        verifyState(response.data);
+      }
       rememberTabState(tab, response.data);
       reconcileTabActivityFromState(tab, response.data);
       return response;
@@ -7057,8 +7474,8 @@ async function primeTabRpcWithTimeout(tab, { strict = false, timeoutMs = 15_000 
   }
 }
 
-async function primeTabRpc(tab, { strict = false } = {}) {
-  return primeTabRpcWithTimeout(tab, { strict, timeoutMs: strict ? 15_000 : 1500 });
+async function primeTabRpc(tab, { strict = false, verifyState = null } = {}) {
+  return primeTabRpcWithTimeout(tab, { strict, timeoutMs: strict ? 15_000 : 1500, verifyState });
 }
 
 const TAB_MESSAGES_CACHE_MAX_TABS = 8;
@@ -7151,6 +7568,9 @@ function attachRpcToTab(tab, rpc) {
       rememberNaturalConversationStatusEvent(tab, scopedEvent);
       rememberExtensionWidgetEvent(tab, scopedEvent);
       trackPendingExtensionUiRequest(tab, scopedEvent);
+      if (isPendingExtensionUiRequest(scopedEvent)) {
+        void sidebarOrganization?.noteTabActivityEvent(tab, { reason: "pending_input" }).catch(() => {});
+      }
     }
     scopedEvent = { ...scopedEvent, tabActivity: tabActivitySnapshot(tab), pendingExtensionUiRequestCount: pendingExtensionUiRequests(tab).length };
     recordEvent(scopedEvent);
@@ -7165,7 +7585,7 @@ function attachRpcToTab(tab, rpc) {
   };
 }
 
-function createTabRecord({ id, index, title, titleSource, conversationStarted, cwd, workspaceKind, noProjectId, createdAt = new Date().toISOString(), sessionFile, gitWorkspace, prompt, rpc }) {
+function createTabRecord({ id, index, title, titleSource, conversationStarted, cwd, workspaceKind, noProjectId, createdAt = new Date().toISOString(), sessionFile, gitWorkspace, prompt, rpc, organizationIdentityOptions = null }) {
   const tab = {
     id,
     index,
@@ -7204,6 +7624,8 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
     compactionQueueDraining: false,
     cwdChangeInProgress: false,
     noProjectResetInProgress: false,
+    newSessionInProgress: false,
+    inPlaceReplacementInProgress: false,
     transitionGeneration: 0,
     transitionInFlight: null,
     closing: false,
@@ -7218,14 +7640,45 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
   };
   resetNaturalConversationMode(tab);
   resetCodexFastMode(tab);
+  if (sidebarOrganization) {
+    sidebarOrganization.initTabIdentity(tab, organizationIdentityOptions || {});
+  }
   return tab;
 }
 
-async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, deferPrime = false } = {}) {
+async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, freshSession = false, deferPrime = false, strictPrime = false, verifiedSaved = null, restoredConversationKey = null, organizationMode, beforeLaunch = null, allowDuringWorkspaceSwitch = false } = {}) {
   const releaseAdmittedWork = nativeAdmittedWork.begin();
   try {
   if (!nativeAdmissionState) throw new Error("Update admission is not initialized.");
   await assertEffectAdmission(nativeAdmissionState.root, nativeAdmissionState.participant.canonicalRoots);
+  if (shutdownInProgress) throw shutdownLaunchError();
+  if (!allowDuringWorkspaceSwitch && isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+  const creationActivation = !allowDuringWorkspaceSwitch && sidebarOrganization
+    ? sidebarOrganization.getCurrentActivation()
+    : null;
+  if (typeof beforeLaunch === "function") {
+    const prepareGuard = beforeLaunch({ phase: "prepare", cwd: cwd || options.cwd, sessionFile });
+    if (prepareGuard && typeof prepareGuard.then === "function") {
+      await prepareGuard;
+      if (shutdownInProgress) throw shutdownLaunchError();
+    }
+  }
+  const resolvedOrgMode = organizationMode || (startupProbeReady ? "new" : "startup");
+  const isVerifiedWorkspaceRestore = resolvedOrgMode === "workspace_restore" && Boolean(verifiedSaved);
+  const verifiedRestoreTarget = isVerifiedWorkspaceRestore
+    ? normalizeSavedIdentity({
+        kind: "saved",
+        path: verifiedSaved.path,
+        sessionId: verifiedSaved.sessionId || verifiedSaved.id,
+      })
+    : null;
+  if (isVerifiedWorkspaceRestore && !verifiedRestoreTarget) {
+    throw makeWorkspaceHttpError(
+      409,
+      "SESSION_IDENTITY_MISMATCH",
+      "Verified saved session identity is required for workspace restoration.",
+    );
+  }
   const tabIndex = Number.isInteger(index) && index > 0 ? index : nextTabIndex;
   nextTabIndex = Math.max(nextTabIndex, tabIndex + 1);
   const explicitTitle = String(title || "").trim();
@@ -7237,10 +7690,36 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
   const identity = allocation || await resolveNoProjectWorkspace(agentDir, { cwd: requestedCwd, workspaceKind, noProjectId });
   const tabCwd = identity.workspaceKind === "no-project" ? requestedCwd : cwd ? await resolveCwd(cwd, options.cwd) : options.cwd;
   const id = requestedId && !tabs.has(requestedId) ? requestedId : randomUUID();
-  const launch = await buildPiLaunchForTab(tabIndex, tabTitle, tabCwd, identity.workspaceKind);
+  const launch = await buildPiLaunchForTab(tabIndex, tabTitle, tabCwd, identity.workspaceKind, {
+    freshSession: Boolean(freshSession || freshNoProject),
+  });
   const piArgs = launch.args;
   if (sessionFile && !options.noSession) piArgs.push("--session", sessionFile);
   const piCommand = await resolvePiCommand(piArgs);
+  await assertEffectAdmission(nativeAdmissionState.root, nativeAdmissionState.participant.canonicalRoots);
+  // Final synchronous guard right before child spawn so shutdown, superseded
+  // Undo tickets, or workspace activation changes never start a new Pi process.
+  if (shutdownInProgress) throw shutdownLaunchError();
+  if (!allowDuringWorkspaceSwitch && isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+  if (creationActivation && sidebarOrganization) {
+    const nowActivation = sidebarOrganization.getCurrentActivation();
+    if (
+      nowActivation.workspaceId !== creationActivation.workspaceId
+      || nowActivation.activationGeneration !== creationActivation.activationGeneration
+    ) {
+      throw makeWorkspaceHttpError(409, "STALE_ACTIVATION", "Workspace activation changed before thread could launch.");
+    }
+  }
+  if (typeof beforeLaunch === "function") {
+    const spawnGuard = beforeLaunch({ phase: "spawn", tabId: id, cwd: tabCwd, sessionFile });
+    if (spawnGuard && typeof spawnGuard.then === "function") {
+      await spawnGuard;
+      if (shutdownInProgress) throw shutdownLaunchError();
+    }
+  }
+  const restoreActivation = verifiedRestoreTarget && sidebarOrganization
+    ? sidebarOrganization.getCurrentActivation()
+    : null;
   const createdAt = new Date().toISOString();
   const rpc = rpcSupervisor
     ? new SupervisorPiRpcProcess({ supervisor: rpcSupervisor, tabId: id, displayCommand: piCommand.displayCommand, cwd: tabCwd, snapshot: { startedAt: createdAt, running: false } })
@@ -7258,25 +7737,44 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
     sessionFile,
     gitWorkspace,
     rpc,
+    // Defer exposing restored saved identity / continuity token until priming
+    // proves the freshly spawned child actually opened the expected session.
+    organizationIdentityOptions: verifiedRestoreTarget
+      ? {
+          restoredConversationKey: null,
+          verifiedSaved: null,
+          preserveUndecided: false,
+        }
+      : {
+          restoredConversationKey,
+          verifiedSaved,
+          preserveUndecided: resolvedOrgMode === "startup",
+        },
   });
 
   attachRpcToTab(tab, rpc);
   tabs.set(id, tab);
   workspaceFilesLiveWatcher.subscribe(tab.id, tab.cwd);
+  let primingStarted = false;
   try {
-    await assertEffectAdmission(nativeAdmissionState.root, nativeAdmissionState.participant.canonicalRoots);
     if (rpc instanceof SupervisorPiRpcProcess) {
-      const snapshot = await rpcSupervisor.createTab({
+      const snapshot = await trackInFlightChildSpawn(rpcSupervisor.createTab({
         tabId: id,
         metadata: supervisedTabMetadata(tab, { prompt: launch.prompt }),
         child: supervisedChild(piCommand, tabCwd),
-      });
+      }));
       rpc.applySnapshot(snapshot);
     } else {
-      await rpc.start();
+      await trackInFlightChildSpawn(rpc.start());
+    }
+    if (shutdownInProgress) {
+      if (!shutdownPreservesSessions) {
+        await discardFreshTabIfOwned(tab).catch(() => {});
+      }
+      throw shutdownLaunchError();
     }
     tab.prompt = launch.prompt;
-    if (deferPrime && sessionFile && !freshNoProject) {
+    if (deferPrime && sessionFile && !freshNoProject && !verifiedRestoreTarget) {
       if (!tab.rpc.isRunning()) throw new Error("Pi RPC process exited during startup");
       // Background priming runs off the open-response path, so give real Pi
       // boots enough headroom for /api/state to reuse this probe instead of
@@ -7285,12 +7783,98 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
         console.warn(`Failed to prime saved session: ${sanitizeError(error)}`);
       }).finally(() => { tab.startupPrime = null; });
     } else {
-      await primeTabRpc(tab, { strict: identity.workspaceKind === "no-project" });
+      primingStarted = true;
+      await primeTabRpc(tab, {
+        strict: strictPrime || identity.workspaceKind === "no-project" || Boolean(verifiedRestoreTarget),
+        verifyState: verifiedRestoreTarget
+          ? (stateData) => {
+              if (shutdownInProgress) throw shutdownLaunchError();
+              if (tab.closing || tabs.get(tab.id) !== tab) {
+                throw makeWorkspaceHttpError(
+                  409,
+                  "STALE_IDENTITY",
+                  "Restored thread closed or changed before priming completed.",
+                );
+              }
+              if (sidebarOrganization) {
+                const snapBefore = sidebarOrganization.captureTabIdentitySnapshot(tab);
+                if (snapBefore && snapBefore.generation !== 1) {
+                  throw makeWorkspaceHttpError(
+                    409,
+                    "STALE_IDENTITY",
+                    "Restored thread was replaced before priming completed.",
+                  );
+                }
+                const currentAct = sidebarOrganization.getCurrentActivation();
+                if (
+                  restoreActivation
+                  && (
+                    currentAct.workspaceId !== restoreActivation.workspaceId
+                    || currentAct.activationGeneration !== restoreActivation.activationGeneration
+                  )
+                ) {
+                  throw makeWorkspaceHttpError(
+                    409,
+                    "STALE_ACTIVATION",
+                    "Workspace activation changed during thread priming.",
+                  );
+                }
+              }
+              const rpcSessionId = typeof stateData?.sessionId === "string" ? stateData.sessionId.trim() : "";
+              const rpcSessionFile = sessionFileFromState(stateData);
+              const rpcPathKey = rpcSessionFile ? sessionPathKey(rpcSessionFile) : "";
+              if (
+                !rpcSessionId
+                || rpcSessionId !== verifiedRestoreTarget.sessionId
+                || !rpcPathKey
+                || rpcPathKey !== verifiedRestoreTarget.pathKey
+              ) {
+                throw makeWorkspaceHttpError(
+                  409,
+                  "SESSION_IDENTITY_MISMATCH",
+                  "Opened thread reported a contradictory or unverified conversation identity.",
+                );
+              }
+              if (sidebarOrganization) {
+                sidebarOrganization.initTabIdentity(tab, {
+                  restoredConversationKey,
+                  verifiedSaved: {
+                    path: verifiedRestoreTarget.path,
+                    sessionId: verifiedRestoreTarget.sessionId,
+                  },
+                  preserveUndecided: false,
+                });
+              }
+            }
+          : null,
+      });
+    }
+    if (shutdownInProgress) {
+      if (!shutdownPreservesSessions) await discardFreshTabIfOwned(tab).catch(() => {});
+      throw shutdownLaunchError();
     }
     if (!sessionFile) await applyWebuiDefaultsToNewTab(tab);
   } catch (error) {
-    if (identity.workspaceKind === "no-project") {
-      await discardTab(tab).catch((cleanupError) => console.warn(`failed to stop rejected No Project tab: ${sanitizeError(cleanupError)}`));
+    if (error?.code === "STORE_SHUTTING_DOWN" || shutdownInProgress) {
+      if (!shutdownPreservesSessions) await discardFreshTabIfOwned(tab).catch(() => {});
+      throw error?.code === "STORE_SHUTTING_DOWN" ? error : shutdownLaunchError();
+    }
+    if (verifiedRestoreTarget) {
+      await discardFreshTabIfOwned(tab).catch((cleanupError) => {
+        console.warn(`failed to stop rejected restored tab: ${sanitizeError(cleanupError)}`);
+      });
+      if (error?.workspaceHttpError) throw error;
+      if (!primingStarted) {
+        throw new Error(`Pi RPC process failed while starting ${tabTitle}: ${sanitizeError(error)}`);
+      }
+      throw makeWorkspaceHttpError(
+        409,
+        "SESSION_IDENTITY_MISMATCH",
+        `Could not verify the restored conversation identity during startup: ${sanitizeError(error)}`,
+      );
+    }
+    if (strictPrime || identity.workspaceKind === "no-project") {
+      await discardFreshTabIfOwned(tab).catch((cleanupError) => console.warn(`failed to stop rejected tab: ${sanitizeError(cleanupError)}`));
       throw new Error(`Pi RPC process failed while starting ${tabTitle}: ${sanitizeError(error)}`);
     }
     if (!tab.rpc.isRunning()) {
@@ -7298,8 +7882,64 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
       rpc.dispose?.();
       gitLiveWatcher.unsubscribe(id);
       workspaceFilesLiveWatcher.unsubscribe(id);
-      tabs.delete(id);
+      sidebarOrganization?.clearTab(tab);
+      if (tabs.get(id) === tab) tabs.delete(id);
       throw new Error(`Pi RPC process failed while starting ${tabTitle}: ${sanitizeError(error)}`);
+    }
+  }
+  if (shutdownInProgress) {
+    if (!shutdownPreservesSessions) await discardFreshTabIfOwned(tab).catch(() => {});
+    throw shutdownLaunchError();
+  }
+  if (sidebarOrganization) {
+    if (resolvedOrgMode === "resume") {
+      const recorded = await sidebarOrganization.recordResumeTab(tab, { verifiedSaved });
+      if (recorded && recorded.ok === false) {
+        const code = typeof recorded.code === "string" && recorded.code ? recorded.code : "SESSION_IDENTITY_MISMATCH";
+        if (code === "STORE_SHUTTING_DOWN") throw shutdownLaunchError();
+        if (code !== "STORE_READ_ONLY" && code !== "LOCK_TIMEOUT" && code !== "STORAGE_LIMIT_EXCEEDED") {
+          // Discard ONLY if this freshly created tab itself has a contradictory
+          // identity on generation 1; never discard a tab that was replaced
+          // in-place to a new conversation while recording was in flight.
+          const snap = sidebarOrganization.captureTabIdentitySnapshot(tab);
+          if (code === "IDENTITY_MISMATCH" && snap?.generation === 1 && !tab.closing && tabs.get(tab.id) === tab) {
+            await discardTab(tab).catch(() => {});
+          }
+          throw Object.assign(
+            makeHttpError(409, "Conversation ownership changed while opening. Refresh the sidebar and try again."),
+            { code, sessionActionData: { code } },
+          );
+        }
+      }
+    } else if (resolvedOrgMode === "new") {
+      if (!verifiedSaved) await sidebarOrganization.reconcileTabIdentity(tab).catch(() => {});
+      await sidebarOrganization.recordNewLiveTab(tab, { preserveUndecided: false });
+    } else if (verifiedRestoreTarget) {
+      const liveOwner = verifyLiveResumeOwner(verifiedRestoreTarget);
+      const rpcIdNow = tabSessionId(tab);
+      const rpcKeyNow = tabSessionPathKey(tab);
+      const actMatches = !restoreActivation
+        || !liveOwner.activation
+        || (
+          liveOwner.activation.workspaceId === restoreActivation.workspaceId
+          && liveOwner.activation.activationGeneration === restoreActivation.activationGeneration
+        );
+      if (
+        liveOwner.status !== "match"
+        || liveOwner.tab !== tab
+        || liveOwner.needsReconcile
+        || (liveOwner.generation !== null && liveOwner.generation !== undefined && liveOwner.generation !== 1)
+        || !actMatches
+        || rpcIdNow !== verifiedRestoreTarget.sessionId
+        || rpcKeyNow !== verifiedRestoreTarget.pathKey
+      ) {
+        await discardFreshTabIfOwned(tab).catch(() => {});
+        throw makeWorkspaceHttpError(
+          409,
+          liveOwner.code === "STALE_ACTIVATION" || !actMatches ? "STALE_ACTIVATION" : "SESSION_IDENTITY_MISMATCH",
+          liveOwner.message || "Opened thread did not match the saved conversation identity.",
+        );
+      }
     }
   }
   if (sessionFile && !options.noSession) {
@@ -7331,6 +7971,10 @@ async function hydrateManagedTabs(snapshot) {
         cwd: descriptor.cwd,
         snapshot: managed,
       });
+      const restoredConversationKey = normalizedRestoreString(metadata?.conversationKey, 512);
+      const restoredGeneration = Number.isSafeInteger(metadata?.conversationGeneration) && metadata.conversationGeneration >= 1
+        ? metadata.conversationGeneration
+        : 1;
       const tab = createTabRecord({
         id: descriptor.id,
         index: tabIndex,
@@ -7344,6 +7988,11 @@ async function hydrateManagedTabs(snapshot) {
         gitWorkspace: metadata?.gitWorkspace || null,
         prompt: normalizeTabPromptDescriptor(metadata?.prompt),
         rpc,
+        organizationIdentityOptions: {
+          restoredConversationKey,
+          restoredGeneration,
+          preserveUndecided: true,
+        },
       });
       restoreFeatureSystemPromptDetection(tab, metadata?.featureSystemPromptDetected === true);
       attachRpcToTab(tab, rpc);
@@ -7386,6 +8035,7 @@ function tabMeta(tab) {
     tab.historyFile = sessionFile;
     tab.historyPath = sessionHistory && sessionFile ? canonicalSessionPath(sessionFile) : undefined;
   }
+  const promotedFromToken = sidebarOrganization?.promotedFromTokenForTab?.(tab) || null;
   return {
     id: tab.id,
     index: tab.index,
@@ -7395,6 +8045,8 @@ function tabMeta(tab) {
     ...(tab.historyPath && tab.historyPath !== sessionFile && { historyPath: tab.historyPath }),
     ...(tabSessionId(tab) && { sessionId: tabSessionId(tab) }),
     ...(tabHasSavedSession(tab, sessionFile) !== undefined && { hasSavedSession: tabHasSavedSession(tab, sessionFile) }),
+    ...(sidebarOrganization ? { organizationTarget: sidebarOrganization.targetForTab(tab) } : {}),
+    ...(promotedFromToken ? { organizationPromotedFromToken: promotedFromToken } : {}),
     actionToken: tabActionToken(tab),
     canForkReply: options.agent === "pi" && !options.noSession,
     cwd: tab.cwd,
@@ -7502,6 +8154,11 @@ function bumpHistoryVersion(reason) {
   historyVersion += 1;
   broadcastServerEvent({ type: "webui_session_history_changed", historyVersion, reason });
   return historyVersion;
+}
+
+/** Server-internal hidden path keys for filtering future organization reads. */
+function currentHistoryHiddenPathKeys() {
+  return sessionHistory ? sessionHistory.hiddenPathKeys() : new Set();
 }
 
 /** Error whose `data` fields are reported at the top level of the JSON error body. */
@@ -8063,157 +8720,8 @@ async function restorableTabsForRestart() {
   return mergeRestorableTabDescriptors(liveDescriptors);
 }
 
-function workspaceLoadWarning(savedTabId, code, message) {
-  return { savedTabId, code, message };
-}
-
-async function workspaceLoadDescriptor(descriptor, warnings) {
-  const next = { ...descriptor };
-  const identity = await resolveNoProjectWorkspace(agentDir, next);
-  if (identity.workspaceKind === "no-project") {
-    Object.assign(next, identity);
-    if (next.sessionFile && !(await stat(next.sessionFile).catch(() => null))?.isFile()) {
-      throw makeHttpError(400, "No Project saved session file is unavailable");
-    }
-    return next;
-  }
-  if (next.sessionFile) {
-    const sessionInfo = await stat(next.sessionFile).catch(() => null);
-    if (!sessionInfo?.isFile()) {
-      delete next.sessionFile;
-      warnings.push(workspaceLoadWarning(descriptor.id, "missing_session_file", "The saved session file is unavailable; opened a fresh session instead."));
-    }
-  }
-  try {
-    next.cwd = await resolveCwd(next.cwd, options.cwd);
-  } catch {
-    next.cwd = options.cwd;
-    warnings.push(workspaceLoadWarning(descriptor.id, "missing_cwd", "The saved working directory is unavailable; opened in the default directory instead."));
-  }
-  return next;
-}
-
-function workspaceReplacementIntent(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body) || body.replaceOpenTabs !== true) {
-    throw makeHttpError(400, "Replacing open tabs requires replaceOpenTabs: true and one save or discard decision");
-  }
-  const hasDiscard = Object.hasOwn(body, "discardCurrent");
-  const hasSave = Object.hasOwn(body, "saveCurrent");
-  if (hasDiscard === hasSave) {
-    throw makeHttpError(400, "Choose exactly one of discardCurrent or saveCurrent when replacing open tabs");
-  }
-  if (hasDiscard) {
-    if (body.discardCurrent !== true) throw makeHttpError(400, "discardCurrent must be true when replacing open tabs");
-    return { discardCurrent: true };
-  }
-  if (!body.saveCurrent || typeof body.saveCurrent !== "object" || Array.isArray(body.saveCurrent)) {
-    throw makeHttpError(400, "saveCurrent must be an object when replacing open tabs");
-  }
-  return { saveCurrent: body.saveCurrent };
-}
-
-function openTabsUnchanged(tabIds) {
-  return tabs.size === tabIds.length && tabIds.every((id) => tabs.has(id));
-}
-
-async function saveCurrentWorkspaceForReplacement(saveCurrent, tabIds) {
-  const descriptors = await restorableTabsForRestart();
-  const descriptorIds = new Set(descriptors.map((descriptor) => descriptor.id));
-  if (descriptors.length !== tabIds.length || tabIds.some((id) => !descriptorIds.has(id))) {
-    throw makeHttpError(400, `Only ${RESTORE_TAB_LIMIT} open threads can be saved; close some threads or choose Load without saving`);
-  }
-  try {
-    return await saveWebuiWorkspace({
-      name: saveCurrent.name,
-      groups: saveCurrent.groups,
-      activeTabId: saveCurrent.activeTabId,
-      overwrite: saveCurrent.overwrite === true,
-      tabs: descriptors,
-    });
-  } catch (error) {
-    if (error?.code === "WORKSPACE_NAME_CONFLICT") throw makeHttpError(409, error.message);
-    throw error;
-  }
-}
-
 async function loadWebuiWorkspace(id, body = {}) {
-  if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace load is already in progress");
-  // Replacing open tabs would close a terminal that a delete is stopping.
-  if (sessionPathReservations.hasMutations()) throw makeHttpError(409, "A conversation is being changed. Try again when it has finished.");
-  workspaceLoadInProgress = true;
-  try {
-    const workspace = await getWebuiWorkspace(id);
-    if (!workspace) throw makeHttpError(404, "Workspace not found");
-
-    const openTabIds = [...tabs.keys()];
-    let closedIds = [];
-    let savedCurrent;
-    if (openTabIds.length) {
-      const intent = workspaceReplacementIntent(body);
-      if (intent.saveCurrent) {
-        savedCurrent = await saveCurrentWorkspaceForReplacement(intent.saveCurrent, openTabIds);
-        broadcastServerEvent({
-          type: "webui_workspace_saved",
-          workspaceId: savedCurrent.workspace.id,
-          workspaceName: savedCurrent.workspace.name,
-          tabCount: savedCurrent.workspace.tabCount,
-          evictedIds: savedCurrent.evicted.map((workspace) => workspace.id),
-        });
-      }
-      if (!openTabsUnchanged(openTabIds)) {
-        const savedNote = savedCurrent ? "The current workspace was saved, but " : "";
-        throw makeHttpError(409, `${savedNote}open threads changed before the workspace could be replaced`);
-      }
-      closedIds = (await closeTabs(openTabIds, { allowEmpty: true })).map((tab) => tab.id);
-    }
-
-    const warnings = [];
-    const idMap = {};
-    for (const descriptor of workspace.tabs) {
-      try {
-        const preflighted = await workspaceLoadDescriptor(descriptor, warnings);
-        const tab = preflighted.sessionFile
-          ? await openSessionOnce(preflighted.sessionFile, async () => {
-            // Recheck inside the reservation: Pi would recreate a file deleted since preflight.
-            if ((await stat(preflighted.sessionFile).catch(() => null))?.isFile()) return createTab(preflighted);
-            if (preflighted.workspaceKind === "no-project") throw makeHttpError(400, "No Project saved session file is unavailable");
-            warnings.push(workspaceLoadWarning(descriptor.id, "missing_session_file", "The saved session file is unavailable; opened a fresh session instead."));
-            const { sessionFile: _missing, ...fresh } = preflighted;
-            return createTab(fresh);
-          })
-          : await createTab(preflighted);
-        idMap[descriptor.id] = tab.id;
-      } catch (error) {
-        warnings.push(workspaceLoadWarning(descriptor.id, "tab_create_failed", `Could not restore this thread: ${sanitizeError(error)}`));
-      }
-    }
-    const groups = workspace.groups.map((group) => ({
-      title: group.title,
-      tabIds: group.tabIds.map((tabId) => idMap[tabId]).filter(Boolean),
-    })).filter((group) => group.tabIds.length);
-    const activeTabId = workspace.activeTabId ? idMap[workspace.activeTabId] || null : null;
-    const data = {
-      tabs: listTabs(),
-      idMap,
-      groups,
-      activeTabId,
-      warnings,
-      closedIds,
-      ...(savedCurrent ? { savedCurrent } : {}),
-    };
-    broadcastServerEvent({
-      type: "webui_workspace_loaded",
-      workspaceId: workspace.id,
-      workspaceName: workspace.name,
-      tabCount: data.tabs.length,
-      warningCount: warnings.length,
-      closedIds,
-      ...(savedCurrent ? { savedCurrentId: savedCurrent.workspace.id } : {}),
-    });
-    return data;
-  } finally {
-    workspaceLoadInProgress = false;
-  }
+  return sidebarWorkspace.loadWorkspace(id, body);
 }
 
 async function spawnRestartServer(restorableTabs, supervisorCursor, updateRestart = null) {
@@ -8741,19 +9249,18 @@ function exactUpdatePathInside(root, candidate) {
 // these must find the file again; a never-saved conversation needs none.
 const savedClosedRestorableTabs = new WeakSet();
 
-function rememberClosedRestorableTab(tab, state = null) {
+function rememberClosedRestorableTab(tab, state = null, { savedAtClose = false } = {}) {
   const descriptor = restorableTabDescriptor(tab, state);
-  if (!descriptor) return;
-  if (descriptor.sessionFile) {
-    void stat(descriptor.sessionFile).then((info) => {
-      if (info.isFile()) savedClosedRestorableTabs.add(descriptor);
-    }, () => {});
+  if (!descriptor) return null;
+  if (savedAtClose) {
+    savedClosedRestorableTabs.add(descriptor);
   }
   const key = restorableTabKey(descriptor);
   const existingIndex = closedRestorableTabs.findIndex((item) => restorableTabKey(item) === key);
   if (existingIndex !== -1) closedRestorableTabs.splice(existingIndex, 1);
   closedRestorableTabs.push(descriptor);
   while (closedRestorableTabs.length > RESTORE_TAB_LIMIT) closedRestorableTabs.shift();
+  return descriptor;
 }
 
 function broadcastTabEvent(tab, event) {
@@ -8845,6 +9352,8 @@ function resetAutomaticTabTitleForNewSession(tab) {
 function beginTabTransition(tab, kind) {
   if (!tab || tab.closing || !tabs.has(tab.id)) throw makeHttpError(409, `${tab?.title || "Tab"} is closing`);
   if (tab.noProjectResetInProgress) throw makeHttpError(409, "A new No Project conversation is already starting");
+  if (tab.newSessionInProgress) throw makeHttpError(409, "A new session is already starting from this thread");
+  if (tab.inPlaceReplacementInProgress) throw makeHttpError(409, `${tab.title} is replacing its session`);
   if (tabSessionBeingMutated(tab)) throw makeHttpError(409, `${tab.title} is being changed. Refresh and try again.`);
   if (tab.transitionInFlight) {
     if (tab.transitionInFlight.kind === "cwd") throw makeHttpError(409, `${tab.title} is already changing its working folder`);
@@ -8879,21 +9388,171 @@ function directStopFailureDetail(stopResult) {
   return "the previous Pi process tree did not terminate cleanly";
 }
 
-async function createNoProjectResetTab(source) {
-  if (source.noProjectResetInProgress || source.cwdChangeInProgress || source.transitionInFlight || source.closing) {
-    throw makeHttpError(409, "A No Project session change is already in progress");
+function shouldOpenSeparateNewSessionTab(tab, { parentSession } = {}) {
+  if (!tab) return false;
+  if (tab.workspaceKind === "no-project") return true;
+  if (options.agent === "omp") return false;
+  return !parentSession;
+}
+
+async function createFreshConversationTab(source) {
+  if (!optionalFeatureStartupReady) {
+    throw makeHttpError(503, "Optional feature startup audit is still checking; retry after /api/health is ready");
   }
-  source.noProjectResetInProgress = true;
+  if (shutdownInProgress) throw shutdownLaunchError();
+  if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+  if (!source || source.closing || tabs.get(source.id) !== source) {
+    throw makeHttpError(409, `${source?.title || "Tab"} is closing`);
+  }
+  const isNoProject = source.workspaceKind === "no-project";
+  if (
+    source.noProjectResetInProgress
+    || source.newSessionInProgress
+    || source.cwdChangeInProgress
+    || source.transitionInFlight
+    || source.inPlaceReplacementInProgress
+    || tabSessionBeingMutated(source)
+  ) {
+    throw makeHttpError(
+      409,
+      isNoProject
+        ? "A No Project session change is already in progress"
+        : "A new session is already starting from this thread",
+    );
+  }
+  if (isNoProject) source.noProjectResetInProgress = true;
+  source.newSessionInProgress = true;
+  const startTransitionGeneration = Number(source.transitionGeneration) || 0;
+  const startCwd = source.cwd;
+  const startWorkspaceKind = source.workspaceKind || null;
+  const startNoProjectId = source.noProjectId || null;
+  const startGitWorkspace = source.gitWorkspace ? structuredClone(source.gitWorkspace) : null;
+  const startOrgSnap = sidebarOrganization ? sidebarOrganization.captureTabIdentitySnapshot(source) : null;
+  const startActivation = sidebarOrganization ? sidebarOrganization.getCurrentActivation() : null;
+  let capturedSessionId = tabSessionId(source);
+  let capturedSessionKey = tabSessionPathKey(source);
+
+  const assertTransitionStillValid = (phase = "prepare") => {
+    if (shutdownInProgress) throw shutdownLaunchError();
+    if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+    if (startActivation && sidebarOrganization) {
+      const nowActivation = sidebarOrganization.getCurrentActivation();
+      if (
+        nowActivation.workspaceId !== startActivation.workspaceId
+        || nowActivation.activationGeneration !== startActivation.activationGeneration
+      ) {
+        throw makeWorkspaceHttpError(409, "STALE_ACTIVATION", "Workspace activation changed before the new thread could launch.");
+      }
+    }
+    if (
+      source.closing
+      || tabs.get(source.id) !== source
+      || (Number(source.transitionGeneration) || 0) !== startTransitionGeneration
+    ) {
+      throw makeHttpError(409, `${source.title || "Thread"} changed or closed before the new thread could start.`);
+    }
+    if (
+      source.cwd !== startCwd
+      || (source.workspaceKind || null) !== startWorkspaceKind
+      || (source.noProjectId || null) !== startNoProjectId
+      || source.cwdChangeInProgress
+      || source.transitionInFlight
+      || source.inPlaceReplacementInProgress
+      || tabSessionBeingMutated(source)
+    ) {
+      throw makeHttpError(409, `${source.title || "Thread"} changed before the new thread could start.`);
+    }
+    if (startOrgSnap && sidebarOrganization) {
+      const nowSnap = sidebarOrganization.captureTabIdentitySnapshot(source);
+      if (!nowSnap || nowSnap.generation !== startOrgSnap.generation) {
+        throw makeHttpError(409, `${source.title || "Thread"} identity changed before the new thread could start.`);
+      }
+    }
+    if (capturedSessionId && tabSessionId(source) && tabSessionId(source) !== capturedSessionId) {
+      throw makeHttpError(409, `${source.title || "Thread"} session changed before the new thread could start.`);
+    }
+    if (capturedSessionKey && tabSessionPathKey(source) && tabSessionPathKey(source) !== capturedSessionKey) {
+      throw makeHttpError(409, `${source.title || "Thread"} session changed before the new thread could start.`);
+    }
+    if (phase === "spawn") {
+      enforceNaturalConversationCommandAllowed(source, { type: "new_session" });
+      if (source.compactionQueueDraining || compactionQueueForTab(source).length) {
+        throw makeHttpError(409, "Wait for queued compaction work before starting a new conversation");
+      }
+      if (
+        source.lastState?.isStreaming
+        || source.lastState?.isCompacting
+        || (source.activity?.runStarted === true && source.activity?.isWorking === true)
+      ) {
+        throw makeHttpError(
+          409,
+          `Wait for the current agent run or compaction to finish before ${isNoProject ? "starting a new No Project conversation" : "starting a new conversation"}.`,
+        );
+      }
+    }
+  };
+
+  let createdTab = null;
   try {
     enforceNaturalConversationCommandAllowed(source, { type: "new_session" });
-    await requireIdleForSessionAction(source, "starting a new No Project conversation");
-    if (source.compactionQueueDraining || compactionQueueForTab(source).length) throw makeHttpError(409, "Wait for queued compaction work before starting a new conversation");
-    await resolveNoProjectWorkspace(agentDir, source);
-    const next = await createTab({ freshNoProject: true });
-    return { nextTabId: next.id, tab: tabMeta(next), tabs: listTabs(), sourceTab: tabMeta(source) };
+    if (source.compactionQueueDraining || compactionQueueForTab(source).length) {
+      throw makeHttpError(409, "Wait for queued compaction work before starting a new conversation");
+    }
+    await requireIdleForSessionAction(
+      source,
+      isNoProject ? "starting a new No Project conversation" : "starting a new conversation",
+    );
+    assertTransitionStillValid("after-idle");
+    if (!capturedSessionId) capturedSessionId = tabSessionId(source);
+    if (!capturedSessionKey) capturedSessionKey = tabSessionPathKey(source);
+    if (source.compactionQueueDraining || compactionQueueForTab(source).length) {
+      throw makeHttpError(409, "Wait for queued compaction work before starting a new conversation");
+    }
+    if (isNoProject) {
+      await resolveNoProjectWorkspace(agentDir, source);
+      assertTransitionStillValid("after-resolve");
+    }
+    const next = await createTab({
+      ...(isNoProject
+        ? { freshNoProject: true }
+        : {
+            cwd: startCwd,
+            gitWorkspace: startGitWorkspace,
+          }),
+      freshSession: true,
+      organizationMode: "new",
+      strictPrime: true,
+      beforeLaunch: ({ phase }) => {
+        assertTransitionStillValid(phase);
+      },
+    });
+    createdTab = next;
+    assertTransitionStillValid("after-launch");
+    return {
+      nextTabId: next.id,
+      tab: tabMeta(next),
+      tabs: listTabs(),
+      sourceTab: tabMeta(source),
+      ...(sessionHistory ? { historyBoot: bootIdentity } : {}),
+      ...(sidebarOrganization ? { organization: sidebarOrganization.publicContext() } : {}),
+    };
+  } catch (error) {
+    if (createdTab && tabs.get(createdTab.id) === createdTab) {
+      if (!(shutdownInProgress && shutdownPreservesSessions)) {
+        await discardTab(createdTab).catch((cleanupError) => {
+          console.warn(`failed to clean up aborted new-session tab: ${sanitizeError(cleanupError)}`);
+        });
+      }
+    }
+    throw error;
   } finally {
-    source.noProjectResetInProgress = false;
+    if (isNoProject) source.noProjectResetInProgress = false;
+    source.newSessionInProgress = false;
   }
+}
+
+async function createNoProjectResetTab(source) {
+  return createFreshConversationTab(source);
 }
 
 function responseWithTab(response, tab) {
@@ -8953,21 +9612,23 @@ async function performTabCwdUpdate(tab, cwd) {
 
     let rpc;
     if (oldRpc instanceof SupervisorPiRpcProcess) {
+      if (shutdownInProgress) throw shutdownLaunchError();
       let snapshot;
       try {
-        snapshot = await oldRpc.replace({
+        snapshot = await trackInFlightChildSpawn(oldRpc.replace({
           child: supervisedChild(piCommand, nextCwd),
           metadata: supervisedTabMetadata(tab, { cwd: nextCwd, prompt: launch.prompt, workspaceKind: identity.workspaceKind || null, noProjectId: identity.noProjectId || null }),
           displayCommand: piCommand.displayCommand,
-        });
+        }));
       } catch (error) {
         const detail = sanitizeError(error);
         broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
         throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
       }
-      if (!activeTransition.isCurrent()) {
+      if (!activeTransition.isCurrent() || shutdownInProgress) {
         oldRpc.dispose();
-        await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        if (!shutdownPreservesSessions) await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        if (shutdownInProgress) throw shutdownLaunchError();
         throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
       }
       clearTransientTabState();
@@ -8988,13 +9649,14 @@ async function performTabCwdUpdate(tab, cwd) {
       if (!activeTransition.isCurrent()) {
         throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
       }
+      if (shutdownInProgress) throw shutdownLaunchError();
       clearTransientTabState();
       tab.rpcUnsubscribe?.();
       tab.rpcUnsubscribe = undefined;
       rpc = new PiRpcProcess({ ...piCommand, cwd: nextCwd, env: piRpcEnvironment() });
       attachRpcToTab(tab, rpc);
       try {
-        await rpc.start();
+        await trackInFlightChildSpawn(rpc.start());
       } catch (error) {
         tab.rpcUnsubscribe?.();
         tab.rpcUnsubscribe = undefined;
@@ -9002,10 +9664,11 @@ async function performTabCwdUpdate(tab, cwd) {
         broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
         throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
       }
-      if (!activeTransition.isCurrent()) {
+      if (!activeTransition.isCurrent() || shutdownInProgress) {
         tab.rpcUnsubscribe?.();
         tab.rpcUnsubscribe = undefined;
-        await rpc.stop().catch(() => {});
+        if (!shutdownPreservesSessions) await rpc.stop().catch(() => {});
+        if (shutdownInProgress) throw shutdownLaunchError();
         throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
       }
     }
@@ -9088,15 +9751,17 @@ async function restartTabRpc(tab, reason = "reload", restart = null) {
       // or rejected replace never permanently detaches live event delivery.
       if (restart) await writeNativeRestartMarker(restart, tab.id, metadata, child);
       if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+      if (shutdownInProgress) throw shutdownLaunchError();
       const reloadingEvent = { type: "webui_tab_reloading", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, reason, sessionFile: state.data?.sessionFile };
       broadcastTabEvent(tab, reloadingEvent);
-      const snapshot = await oldRpc.replace({
+      const snapshot = await trackInFlightChildSpawn(oldRpc.replace({
         child, metadata, restart,
         displayCommand: piCommand.displayCommand,
-      });
-      if (!transition.isCurrent()) {
+      }));
+      if (!transition.isCurrent() || shutdownInProgress) {
         oldRpc.dispose();
-        await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        if (!shutdownPreservesSessions) await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        if (shutdownInProgress) throw shutdownLaunchError();
         throw makeHttpError(409, `${tab.title} was closed during reload`);
       }
       clearTransientTabState();
@@ -9122,22 +9787,24 @@ async function restartTabRpc(tab, reason = "reload", restart = null) {
         throw makeHttpError(502, `Could not stop existing Pi process for ${tab.title} before reload: ${detail}`);
       }
       if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+      if (shutdownInProgress) throw shutdownLaunchError();
       clearTransientTabState();
       tab.rpcUnsubscribe?.();
       tab.rpcUnsubscribe = undefined;
       rpc = new PiRpcProcess({ ...piCommand, cwd: tab.cwd, env: piRpcEnvironment() });
       attachRpcToTab(tab, rpc);
       try {
-        await rpc.start();
+        await trackInFlightChildSpawn(rpc.start());
       } catch (error) {
         tab.rpcUnsubscribe?.();
         tab.rpcUnsubscribe = undefined;
         throw error;
       }
-      if (!transition.isCurrent()) {
+      if (!transition.isCurrent() || shutdownInProgress) {
         tab.rpcUnsubscribe?.();
         tab.rpcUnsubscribe = undefined;
-        await rpc.stop().catch(() => {});
+        if (!shutdownPreservesSessions) await rpc.stop().catch(() => {});
+        if (shutdownInProgress) throw shutdownLaunchError();
         throw makeHttpError(409, `${tab.title} was closed during reload`);
       }
     }
@@ -10395,7 +11062,7 @@ async function writeForkedSessionFromEntries({ entries, targetLeafId, cwd, paren
 
   await mkdir(path.dirname(sessionFile), { recursive: true });
   await writeFile(sessionFile, `${outputEntries.map((entry) => JSON.stringify(entry)).join("\n")}\n`, { flag: "wx" });
-  return sessionFile;
+  return { sessionFile, sessionId: header.id };
 }
 
 function findAssistantForkEntry(entries, leafId, timestamp) {
@@ -10447,13 +11114,13 @@ async function createForkedSessionFile(tab, { entryId, afterAssistant }) {
   }
 
   const text = afterAssistant ? "" : extractSessionTextContent(selectedEntry.message.content).trim();
-  const sessionFile = await writeForkedSessionFromEntries({
+  const { sessionFile, sessionId } = await writeForkedSessionFromEntries({
     entries,
     targetLeafId: afterAssistant ? selectedEntry.id : selectedEntry.parentId || null,
     cwd: tab.cwd,
     parentSession,
   });
-  return { sessionFile, text, parentSession, targetEntryId: selectedEntry.id };
+  return { sessionFile, sessionId, text, parentSession, targetEntryId: selectedEntry.id };
 }
 
 function sessionTreeEntryLabel(entry) {
@@ -10535,6 +11202,10 @@ async function requireIdleForSessionAction(tab, actionLabel) {
 
 async function runForkCommand(tab, target) {
   const fork = await createForkedSessionFile(tab, target);
+  if (sessionHistory) {
+    sessionHistory.invalidate(fork.sessionFile ? [fork.sessionFile] : []);
+    bumpHistoryVersion("saved");
+  }
   const title = uniqueTabTitle(generatedTabTitleFromPrompt(fork.text) || `${tab.title || "Session"} fork`, null);
   const forkTab = await createTab({
     title,
@@ -10545,6 +11216,8 @@ async function runForkCommand(tab, target) {
     noProjectId: tab.noProjectId,
     sessionFile: fork.sessionFile,
     gitWorkspace: tab.gitWorkspace,
+    verifiedSaved: fork.sessionFile && fork.sessionId ? { path: fork.sessionFile, sessionId: fork.sessionId } : null,
+    organizationMode: "new",
   });
   const forkTabMeta = tabMeta(forkTab);
   return rpcSuccess("fork", {
@@ -10561,17 +11234,69 @@ async function runForkCommand(tab, target) {
 
 async function runCloneCommand(tab) {
   if (options.agent === "omp") throw makeHttpError(501, "OMP session cloning is unavailable in this Web UI version. Use OMP native branching instead.");
-  await requireIdleForSessionAction(tab, "cloning the session");
-  invalidateTabMessagesCache(tab);
-  const response = await tab.rpc.send({ type: "clone" });
-  if (response.success === false) return response;
-  const state = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
-  if (state.ok) rememberTabState(tab, state.data);
-  return rpcSuccess("clone", {
-    message: response.data?.cancelled ? "Clone cancelled." : "Cloned the current session.",
-    result: response.data,
-    tab: tabMeta(tab),
-  });
+  if (
+    !tab
+    || tab.closing
+    || tabs.get(tab.id) !== tab
+    || tab.transitionInFlight
+    || tab.cwdChangeInProgress
+    || tab.noProjectResetInProgress
+    || tab.newSessionInProgress
+    || tab.inPlaceReplacementInProgress
+    || tabSessionBeingMutated(tab)
+  ) {
+    throw makeHttpError(409, `${tab?.title || "Thread"} is changing. Try again when it has finished.`);
+  }
+  tab.inPlaceReplacementInProgress = true;
+  try {
+    await requireIdleForSessionAction(tab, "cloning the session");
+    invalidateTabMessagesCache(tab);
+    const previousFile = tabRestorableSessionFile(tab);
+    const replacement = sidebarOrganization?.beginInPlaceReplacement(tab) || null;
+    let response;
+    try {
+      response = await tab.rpc.send({ type: "clone" });
+    } catch (error) {
+      sidebarOrganization?.abortInPlaceReplacement(tab);
+      throw error;
+    }
+    if (response.success === false) {
+      sidebarOrganization?.abortInPlaceReplacement(tab);
+      return response;
+    }
+    if (response.data?.cancelled) {
+      await sidebarOrganization?.completeInPlaceReplacement(tab, replacement, { cancelled: true });
+      return rpcSuccess("clone", {
+        message: "Clone cancelled.",
+        result: response.data,
+        tab: tabMeta(tab),
+      });
+    }
+    const state = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
+    if (state.ok) {
+      resetTabSavedSessionProbe(tab);
+      rememberTabState(tab, state.data);
+    } else {
+      forgetTabState(tab);
+    }
+    if (sessionHistory) {
+      sessionHistory.invalidate([previousFile, tabRestorableSessionFile(tab)]);
+    }
+    await sidebarOrganization?.completeInPlaceReplacement(tab, replacement, {
+      cancelled: false,
+      followUpStateOk: state.ok,
+    });
+    if (sessionHistory) {
+      bumpHistoryVersion("saved");
+    }
+    return rpcSuccess("clone", {
+      message: "Cloned the current session.",
+      result: response.data,
+      tab: tabMeta(tab),
+    });
+  } finally {
+    tab.inPlaceReplacementInProgress = false;
+  }
 }
 
 /**
@@ -10583,68 +11308,63 @@ function openSessionOnce(sessionFile, launch, { requireFile = false } = {}) {
   return sessionHistory ? sessionHistory.openOnce(sessionFile, launch, { requireFile }) : launch();
 }
 
-async function resumeSessionInNewTab(sourceTab, sessionPath, { includeSnapshot = false } = {}) {
+async function resumeSessionInNewTab(sourceTab, sessionPath, { sessionId, includeSnapshot = false } = {}) {
   requirePersistentSessions();
   const targetPath = resolveTabPath(sourceTab, sessionPath);
   if (!targetPath) throw makeHttpError(400, "sessionPath is required");
   if (!targetPath.endsWith(".jsonl")) throw makeHttpError(400, "sessionPath must point to a .jsonl session file");
   requireAllowedSessionPath(targetPath);
-  const targetStats = await stat(targetPath).catch(() => null);
-  if (!targetStats?.isFile()) throw makeHttpError(404, `Session file not found: ${targetPath}`);
-  let snapshotMessages = null;
-  const resumedTab = await openSessionOnce(targetPath, async () => {
-    let sessionName;
-    let sessionCwd;
-    let resolvedSessionFile = targetPath;
-    if (options.agent === "omp") {
-      const info = (await sendWebuiHelperCommand(sourceTab, "sessions-list", { scope: "all", sessionDir: configuredSessionDir() })).sessions.find((info) => path.resolve(info.path) === targetPath);
+
+  if (options.agent === "omp" || !sessionHistory) {
+    const targetStats = await stat(targetPath).catch(() => null);
+    if (!targetStats?.isFile()) throw makeHttpError(404, `Session file not found: ${targetPath}`);
+    const resumedTab = await openSessionOnce(targetPath, async () => {
+      const info = (await sendWebuiHelperCommand(sourceTab, "sessions-list", { scope: "all", sessionDir: configuredSessionDir() })).sessions.find((item) => path.resolve(item.path) === targetPath);
       if (!info) throw makeHttpError(404, "OMP session is not in the native session catalog");
-      sessionName = info.name;
-      sessionCwd = info.cwd;
-      resolvedSessionFile = info.path;
-    } else {
-      const file = await open(targetPath, "r");
-      let header = null;
-      const snapshotMeta = {};
-      try {
-        const prefix = Buffer.allocUnsafe(Math.min(64 * 1024, targetStats.size));
-        const { bytesRead } = await file.read(prefix, 0, prefix.length, 0);
-        try { header = JSON.parse(prefix.toString("utf8", 0, bytesRead).split("\n", 1)[0]); }
-        catch { header = null; }
-        if (header?.type === "session" && typeof header.id === "string" && header.id && typeof header.cwd === "string" && path.isAbsolute(header.cwd)) {
-          sessionCwd = header.cwd;
-          if (includeSnapshot) {
-            snapshotMessages = await readSavedSessionSnapshot(file, { path: targetPath, id: header.id, cwd: header.cwd }, piCodingAgentSdk, { meta: snapshotMeta }).catch(() => null);
-          }
-        }
-      } finally {
-        await file.close();
-      }
-      if (!sessionCwd) {
-        const manager = SessionManager.open(targetPath, configuredSessionDir());
-        sessionName = manager.getSessionName();
-        sessionCwd = manager.getCwd();
-        resolvedSessionFile = manager.getSessionFile();
-      } else {
-        sessionName = snapshotMeta.sessionName;
-      }
-    }
-    return createTab({
-      deferPrime: Boolean(snapshotMessages?.length),
-      title: sessionName ? uniqueTabTitle(sessionName, null) : undefined,
-      titleSource: sessionName ? "explicit" : undefined,
-      conversationStarted: true,
-      cwd: sessionCwd,
-      sessionFile: resolvedSessionFile,
+      return createTab({
+        deferPrime: false,
+        title: info.name ? uniqueTabTitle(info.name, null) : undefined,
+        titleSource: info.name ? "explicit" : undefined,
+        conversationStarted: true,
+        cwd: info.cwd,
+        sessionFile: info.path,
+        organizationMode: "resume",
+      });
+    }, { requireFile: true });
+    return rpcSuccess("switch_session", {
+      message: "Opened the selected session.",
+      result: { cancelled: false, sessionFile: targetPath },
+      tab: tabMeta(resumedTab),
+      tabs: listTabs(),
+      sourceTab: tabMeta(sourceTab),
     });
-  }, { requireFile: true });
-  const initialSnapshot = includeSnapshot && snapshotMessages?.length && resumedTab.startupPrime
-    ? buildInitialSnapshotPayload(resumedTab, snapshotMessages)
+  }
+
+  const resumed = await sessionHistory.resumeSaved({
+    sessionPath: targetPath,
+    sessionId,
+    requireCatalog: false,
+    source: "picker",
+    prepareSnapshot: includeSnapshot
+      ? async (file, entry) => {
+          const snapshotMeta = {};
+          const messages = await readSavedSessionSnapshot(file, entry, piCodingAgentSdk, { meta: snapshotMeta }).catch(() => null);
+          return { messages, sessionName: snapshotMeta.sessionName };
+        }
+      : undefined,
+  });
+  const resumedTab = resumed.tab;
+  const resumedTabMeta = assertVerifiedResumeResponseTab(resumedTab, resumed.verifiedSaved, {
+    expectedGeneration: resumed.ownerGeneration,
+    expectedActivation: resumed.ownerActivation,
+  });
+  const initialSnapshot = includeSnapshot && resumed.launched && resumed.snapshotMessages?.length
+    ? buildInitialSnapshotPayload(resumedTab, resumed.snapshotMessages)
     : null;
   return rpcSuccess("switch_session", {
     message: "Opened the selected session.",
-    result: { cancelled: false, sessionFile: targetPath },
-    tab: tabMeta(resumedTab),
+    result: { cancelled: false, sessionFile: resumed.verifiedSaved?.path || targetPath },
+    tab: resumedTabMeta,
     tabs: listTabs(),
     sourceTab: tabMeta(sourceTab),
     ...(initialSnapshot ? { initialSnapshot } : {}),
@@ -10677,7 +11397,7 @@ async function renameSessionData(tab, body) {
   let result;
   try {
     result = await renameSessionMetadata(sessionPath, body.name, configuredSessionDir(), { allowedDirs: allowedSessionDirs() });
-    sessionHistory?.invalidate([sessionPath]);
+    sessionHistory?.invalidate([sessionPath, result?.sessionPath]);
   } finally {
     release();
   }
@@ -10700,8 +11420,21 @@ async function renameSessionData(tab, body) {
 async function deleteSessionData(tab, body) {
   requirePersistentSessions();
   requireStartupRestoreFinished();
+  if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+  if (body.metadataRetryId !== undefined && body.metadataRetryId !== null) {
+    if (body.sessionPath !== undefined || body.path !== undefined) {
+      throw makeHttpError(400, "metadataRetryId cannot be combined with sessionPath");
+    }
+    const retried = await sidebarLifecycle.retryMetadata(String(body.metadataRetryId), {
+      allowedKinds: ["delete_retirement"],
+    });
+    return {
+      message: "Retired deleted session organization metadata.",
+      ...retried,
+    };
+  }
   const loading = () => makeHttpError(409, "A workspace is loading. Try again when it has finished.");
-  if (workspaceLoadInProgress) throw loading();
+  if (isWorkspaceSwitchInProgress()) throw loading();
   const state = await currentSessionState(tab).catch(() => tab.lastState || {});
   const validation = validateSessionDelete(resolveTabPath(tab, body.sessionPath || body.path), {
     openSessionFiles: collectOpenSessionFiles([...tabs.values()]),
@@ -10721,7 +11454,8 @@ async function deleteSessionData(tab, body) {
   // Synchronous, so callers can run it with no await before the step it guards.
   const confirmStillAllowed = () => {
     requireStartupRestoreFinished();
-    if (workspaceLoadInProgress) throw loading();
+    if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+    if (isWorkspaceSwitchInProgress()) throw loading();
     if (tabs.get(tab.id) !== tab || tab.closing) throw makeHttpError(409, "The tab that asked for this deletion closed. Refresh and try again.");
     ensureNaturalConversationRouteAllowed(tab, "session deletion is blocked");
     // The raw-path check above misses aliases (case, short names, links).
@@ -10732,27 +11466,63 @@ async function deleteSessionData(tab, body) {
   confirmStillAllowed();
   const release = sessionPathReservations.reserveMutation([key]);
   let deleted;
+  let deletedConfirmed = false;
+  let verifiedDeletedIdentity = null;
   try {
     await refreshUnknownSessionOwners();
     confirmStillAllowed();
+    let inspectedRevision = null;
+    try {
+      const inspected = await inspectSessionFile(validation.sessionPath, { roots: allowedSessionDirs() });
+      verifiedDeletedIdentity = {
+        path: inspected.canonicalPath || validation.sessionPath,
+        sessionId: inspected.header.id,
+      };
+      inspectedRevision = inspected.revision;
+    } catch (inspectError) {
+      // Allow legacy deletion of a non-session/malformed .jsonl file without retiring an identity,
+      // while still refusing missing, symlink, out-of-root, or mid-read changed files before unlink.
+      if (inspectError?.code !== "changed" || !/header/i.test(inspectError?.message || "")) {
+        throw inspectError;
+      }
+    }
+    const confirmBeforeRemove = () => {
+      confirmStillAllowed();
+      if (inspectedRevision && !sessionFileMatchesRevisionSync(validation.sessionPath, inspectedRevision)) {
+        throw makeHttpError(409, "Session file changed before it could be removed.");
+      }
+    };
     deleted = await deleteSessionFile(validation.sessionPath, {
       allowedDirs: allowedSessionDirs(),
       trash: sessionTrashCommand(),
-      confirm: confirmStillAllowed,
+      confirm: confirmBeforeRemove,
     }).catch((error) => {
       if (error?.code === "symlink") throw makeHttpError(403, error.message);
       throw error;
     });
+    deletedConfirmed = true;
     sessionPathReservations.markDeleted(key);
     forgetClosedRestorableSession(key);
   } finally {
-    sessionHistory?.invalidate([validation.sessionPath]);
+    if (deletedConfirmed) {
+      sessionHistory?.invalidate([verifiedDeletedIdentity?.path, validation.sessionPath], { deleted: true });
+    } else {
+      sessionHistory?.invalidate([validation.sessionPath]);
+    }
     release();
   }
+  const retirement = sidebarOrganization && verifiedDeletedIdentity
+    ? await sidebarLifecycle.retireDeletedIdentity(verifiedDeletedIdentity)
+    : null;
   if (sessionHistory) bumpHistoryVersion("deleted");
   return {
     message: deleted.method === "trash" ? "Session moved to trash." : "Session deleted.",
     ...deleted,
+    ...(sidebarOrganization ? { organization: retirement?.organization || sidebarOrganization.publicContext() } : {}),
+    ...(retirement?.metadataFailed ? {
+      organizationMetadataPartial: true,
+      organizationMetadataError: retirement.error,
+    } : {}),
   };
 }
 
@@ -10936,6 +11706,7 @@ async function handleNativeSlashCommand(tab, body, req) {
 
   switch (parsed.name) {
     case "reload": {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const reloaded = await restartTabRpc(tab, "slash-command");
       return respondNative("reload", {
         status: "succeeded",
@@ -10945,12 +11716,17 @@ async function handleNativeSlashCommand(tab, body, req) {
       });
     }
     case "new": {
-      if (tab.workspaceKind === "no-project") {
-        if (parsed.args) throw makeHttpError(400, "Use /new without arguments to start a No Project conversation");
-        const created = await createNoProjectResetTab(tab);
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+      if (shouldOpenSeparateNewSessionTab(tab)) {
+        if (tab.workspaceKind === "no-project" && parsed.args) {
+          throw makeHttpError(400, "Use /new without arguments to start a No Project conversation");
+        }
+        const created = await createFreshConversationTab(tab);
         return respondNative("new", {
           status: "succeeded",
-          message: "Started a new No Project conversation in a new thread.",
+          message: tab.workspaceKind === "no-project"
+            ? "Started a new No Project conversation in a new thread."
+            : "Started a new session in a new thread.",
           ...created,
           refresh: ["tabs", "state"],
         });
@@ -10991,6 +11767,11 @@ async function handleNativeSlashCommand(tab, body, req) {
       const response = await tab.rpc.send({ type: "set_session_name", name: parsed.args });
       if (response.success === false) return response;
       renameTab(tab, parsed.args, { source: "explicit" });
+      if (sessionHistory) {
+        const file = tabRestorableSessionFile(tab);
+        sessionHistory.invalidate(file ? [file] : []);
+        bumpHistoryVersion("renamed");
+      }
       return respondNative("name", {
         status: "succeeded",
         message: `Session and thread name set to: ${tab.title}`,
@@ -11033,6 +11814,7 @@ async function handleNativeSlashCommand(tab, body, req) {
       });
     }
     case "clone": {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const response = await runCloneCommand(tab);
       if (response.success === false) return response;
       return respondNative("clone", {
@@ -11054,7 +11836,13 @@ async function handleNativeSlashCommand(tab, body, req) {
  * every await, so a caller can recheck ownership and activity with no gap.
  * Throwing from either keeps the tab.
  */
-async function closeTab(id, { allowLast = false, prepareStop = null, beforeStop = null } = {}) {
+async function closeTab(id, {
+  allowLast = false,
+  prepareStop = null,
+  beforeStop = null,
+  reason = "close",
+  verifiedSavedOverride = null,
+} = {}) {
   const tab = tabs.get(id);
   if (!tab) throw makeHttpError(404, `Unknown Pi tab: ${id}`);
   if (tab.closing) throw makeHttpError(409, `${tab.title} is already closing`);
@@ -11070,11 +11858,16 @@ async function closeTab(id, { allowLast = false, prepareStop = null, beforeStop 
   const closeToken = invalidateTabTransitionsForClose(tab);
 
   let restorableState = null;
+  let preStopIdentity = null;
+  let preStopOrganization = null;
+  let preStopSessionFile;
+  let preStopSessionId = null;
   try {
     if (!options.noSession) {
       const stateResult = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
       if (stateResult.ok) restorableState = stateResult.data;
     }
+    const preStopContext = await sidebarLifecycle.capturePreStopTabContext(tab);
     // A delete or rename may have reserved this conversation while get_state ran.
     if (tabSessionBeingMutated(tab)) throw makeHttpError(409, `${tab.title} is being changed. Refresh and try again.`);
     if (prepareStop) {
@@ -11082,6 +11875,45 @@ async function closeTab(id, { allowLast = false, prepareStop = null, beforeStop 
       if (tabSessionBeingMutated(tab)) throw makeHttpError(409, `${tab.title} is being changed. Refresh and try again.`);
     }
     beforeStop?.(restorableState);
+    // Capture live identity snapshot synchronously right before stopping RPC
+    // and before clearTab(tab) removes it.
+    preStopIdentity = sidebarOrganization
+      ? sidebarOrganization.captureTabIdentitySnapshot(tab)
+      : preStopContext.identity;
+    if (sidebarOrganization && reason === "workspace_switch") {
+      const ctx = sidebarOrganization.publicContext();
+      const act = preStopIdentity?.tabActivation || preStopIdentity?.activation || null;
+      if (ctx && (!act || (
+        act.boot === ctx.boot
+        && act.catalogId === ctx.catalogId
+        && act.workspaceId === ctx.workspaceId
+        && act.activationGeneration === ctx.activationGeneration
+      ))) {
+        preStopOrganization = ctx;
+      } else if (act?.boot && act?.catalogId && act?.workspaceId && Number.isSafeInteger(act.activationGeneration) && act.activationGeneration >= 1) {
+        preStopOrganization = {
+          boot: act.boot,
+          catalogId: act.catalogId,
+          workspaceId: act.workspaceId,
+          initialWorkspaceId: ctx?.initialWorkspaceId || act.workspaceId,
+          activationGeneration: act.activationGeneration,
+          revision: 0,
+          status: ctx?.readOnly ? "degraded" : "ready",
+          readOnly: Boolean(ctx?.readOnly),
+          errorCode: ctx?.readOnly ? (ctx.errorCode || null) : null,
+          sourceNamedWorkspaceId: null,
+          sourceNamedRevisionId: null,
+          loadedRevisionId: null,
+          loadedOriginActivationGeneration: null,
+        };
+      }
+    }
+    preStopSessionFile = (!options.noSession && (sessionFileFromState(restorableState) || tabRestorableSessionFile(tab))) || undefined;
+    preStopSessionId = (!options.noSession && (
+      (typeof restorableState?.sessionId === "string" && restorableState.sessionId.trim())
+      || tabSessionId(tab)
+      || preStopIdentity?.saved?.sessionId
+    )) || null;
     tab.rpcUnsubscribe?.();
     tab.rpcUnsubscribe = undefined;
     // The direct transport reports an unconfirmed stop without throwing.
@@ -11103,11 +11935,58 @@ async function closeTab(id, { allowLast = false, prepareStop = null, beforeStop 
 
   // Undo, watchers, clients, queued commands and runners are retired only
   // after the stop is confirmed, so a failed stop leaves the tab intact.
-  tab.closedSessionFile = (!options.noSession && (restorableState?.sessionFile || tabRestorableSessionFile(tab))) || undefined;
-  rememberClosedRestorableTab(tab, restorableState);
+  tab.closedSessionFile = preStopSessionFile;
+  const nonSettling = sidebarLifecycle.isNonSettlingCloseReason(reason);
+  // Await exact saved-at-close identity verification BEFORE issuing Undo.
+  const savedCheck = nonSettling
+    ? { savedAtClose: false, verifiedSaved: null, closedSessionPath: null }
+    : await sidebarLifecycle.verifySavedAtClose({
+        sessionFile: preStopSessionFile,
+        sessionId: preStopSessionId,
+        preStopIdentity,
+        verifiedSavedOverride,
+      });
+
+  let descriptor = null;
+  if (!nonSettling) {
+    descriptor = rememberClosedRestorableTab(tab, restorableState, { savedAtClose: savedCheck.savedAtClose });
+    if (descriptor) {
+      sidebarLifecycle.registerClosedDescriptor(descriptor, {
+        savedAtClose: savedCheck.savedAtClose,
+        verifiedSaved: savedCheck.verifiedSaved,
+        preStopIdentity,
+        reason,
+      });
+    }
+  }
+  const activity = preStopIdentity?.activity || currentTabOrganizationActivity(tab);
+  tab.closedLifecycle = {
+    tabId: tab.id,
+    reason,
+    descriptor,
+    savedAtClose: savedCheck.savedAtClose,
+    verifiedSaved: savedCheck.verifiedSaved,
+    closedSessionPath: savedCheck.closedSessionPath,
+    preStopIdentity,
+    preStopSessionFile: preStopSessionFile || null,
+    preStopSessionId: preStopSessionId || null,
+    mark: {
+      boot: bootIdentity,
+      serial: Number.isSafeInteger(activity?.completionSerial) && activity.completionSerial >= 0 ? activity.completionSerial : 0,
+      at: Number.isSafeInteger(activity?.activityAt) && activity.activityAt > 0 ? activity.activityAt : null,
+    },
+  };
+
   gitLiveWatcher.unsubscribe(tab.id);
   workspaceFilesLiveWatcher.unsubscribe(tab.id);
-  const closingEvent = { type: "webui_tab_closing", tabId: tab.id, tabTitle: tab.title };
+  const closingEvent = {
+    type: "webui_tab_closing",
+    tabId: tab.id,
+    tabTitle: tab.title,
+    ...(reason ? { reason } : {}),
+    ...(reason === "workspace_switch" && bootIdentity ? { boot: bootIdentity } : {}),
+    ...(preStopOrganization ? { organization: preStopOrganization } : {}),
+  };
   recordEvent(closingEvent);
   for (const client of [...tab.sseClients]) {
     sendSseToClient(client, closingEvent);
@@ -11117,12 +11996,14 @@ async function closeTab(id, { allowLast = false, prepareStop = null, beforeStop 
   rejectTabBashQueue(tab, new Error("Pi tab closed; queued bash commands were cancelled"));
   stopAppRunnerForTab(tab, "tab closed", { force: true });
   tab.rpc.dispose?.();
+  sidebarOrganization?.clearTab(tab);
   tabs.delete(id);
   return tab;
 }
 
 async function discardTab(tab) {
-  if (!tab || !tabs.has(tab.id)) return;
+  if (!tab || tabs.get(tab.id) !== tab) return;
+  tab.closing = true;
   invalidateTabTransitionsForClose(tab);
   gitLiveWatcher.unsubscribe(tab.id);
   workspaceFilesLiveWatcher.unsubscribe(tab.id);
@@ -11137,8 +12018,17 @@ async function discardTab(tab) {
   } finally {
     tab.rpc.dispose?.();
     invalidateTabMessagesCache(tab);
-    tabs.delete(tab.id);
+    sidebarOrganization?.clearTab(tab);
+    if (tabs.get(tab.id) === tab) tabs.delete(tab.id);
   }
+}
+
+async function discardFreshTabIfOwned(tab) {
+  if (!tab || tab.closing || tabs.get(tab.id) !== tab) return false;
+  const snap = sidebarOrganization?.captureTabIdentitySnapshot?.(tab);
+  if (snap && snap.generation !== 1) return false;
+  await discardTab(tab);
+  return true;
 }
 
 function recoveryText(value, field, maxChars) {
@@ -11195,7 +12085,7 @@ async function openPlanRecovery(body = {}) {
   }
 }
 
-async function closeTabs(ids, { allowEmpty = false } = {}) {
+async function closeTabs(ids, { allowEmpty = false, reason = "close" } = {}) {
   const uniqueIds = [...new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || "").trim()).filter(Boolean))];
   const targetTabs = uniqueIds.map((id) => tabs.get(id)).filter(Boolean);
   if (!targetTabs.length) return [];
@@ -11207,7 +12097,7 @@ async function closeTabs(ids, { allowEmpty = false } = {}) {
   const closed = [];
   for (const tab of targetTabs) {
     if (!tabs.has(tab.id)) continue;
-    closed.push(await closeTab(tab.id, { allowLast: allowEmpty }));
+    closed.push(await closeTab(tab.id, { allowLast: allowEmpty, reason }));
   }
   return closed;
 }
@@ -11354,7 +12244,7 @@ async function verifiedClosedSessionPath(tab) {
  * stale or failed tab is kept and listed in `failed`. Tabs without a token
  * close as before.
  */
-async function closeTabsReport(ids, { allowEmpty = false, actionTokens = null } = {}) {
+async function closeTabsReport(ids, { allowEmpty = false, actionTokens = null, reason = "close" } = {}) {
   const uniqueIds = [...new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || "").trim()).filter(Boolean))];
   const failed = [];
   const eligible = [];
@@ -11383,30 +12273,64 @@ async function closeTabsReport(ids, { allowEmpty = false, actionTokens = null } 
         }
       };
       try {
-        closed.push(await closeTab(tab.id, { allowLast: allowEmpty, beforeStop }));
+        closed.push(await closeTab(tab.id, { allowLast: allowEmpty, beforeStop, reason }));
       } catch (error) {
         failed.push({ id: tab.id, message: error?.statusCode && error.statusCode < 500 ? formatCliError(error) : sanitizeError(error) });
       }
     }
   }
-  const closedSessions = await Promise.all(closed.map(async (tab) => ({ id: tab.id, sessionPath: await verifiedClosedSessionPath(tab) })));
+  const closedSessions = await Promise.all(closed.map(async (tab) => ({
+    id: tab.id,
+    sessionPath: tab.closedLifecycle?.closedSessionPath !== undefined
+      ? tab.closedLifecycle.closedSessionPath
+      : await verifiedClosedSessionPath(tab),
+  })));
   return { closed, closedSessions, failed };
 }
 
 async function closeTabsRequestData(body = {}) {
+  if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+  if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+  if (body.metadataRetryId !== undefined && body.metadataRetryId !== null) {
+    const requestedIds = body.ids || body.tabIds || [];
+    if (Array.isArray(requestedIds) && requestedIds.length > 0) {
+      throw makeHttpError(400, "metadataRetryId cannot be combined with tab ids");
+    }
+    const retried = await sidebarLifecycle.retryMetadata(String(body.metadataRetryId), {
+      allowedKinds: ["close_settlement"],
+    });
+    return {
+      ...retried,
+      closedIds: [],
+      closedSessions: [],
+      failed: [],
+      tabs: listTabs(),
+      activeTabId: firstTab()?.id || null,
+      historyVersion,
+    };
+  }
   const rawTokens = body.actionTokens;
   if (rawTokens !== undefined && (!rawTokens || typeof rawTokens !== "object" || Array.isArray(rawTokens))) {
     throw makeHttpError(400, "actionTokens must be an object keyed by tab id");
   }
-  const report = await closeTabsReport(body.ids || body.tabIds || [], { allowEmpty: body.allowEmpty === true, actionTokens: rawTokens || null });
-  if (report.closed.length && sessionHistory) {
-    // Pi may write while it shuts down. Invalidate before announcing the close,
-    // so a scan that overlapped the stop repeats instead of reporting the old file.
-    sessionHistory.invalidate([
-      ...report.closedSessions.map((item) => item.sessionPath),
-      ...report.closed.map((tab) => tab.closedSessionFile),
-    ]);
-    bumpHistoryVersion("closed");
+  const rawIds = body.ids || body.tabIds || [];
+  const uniqueCount = new Set((Array.isArray(rawIds) ? rawIds : []).map((id) => String(id || "").trim()).filter(Boolean)).size;
+  const reason = sidebarLifecycle.normalizeClientCloseReason(body.reason, uniqueCount);
+  const report = await closeTabsReport(rawIds, { allowEmpty: body.allowEmpty === true, actionTokens: rawTokens || null, reason });
+  let settlement = null;
+  if (report.closed.length) {
+    if (sessionHistory) {
+      // Pi may write while it shuts down. Invalidate before announcing the close,
+      // so a scan that overlapped the stop repeats instead of reporting the old file.
+      sessionHistory.invalidate([
+        ...report.closedSessions.map((item) => item.sessionPath),
+        ...report.closed.map((tab) => tab.closedSessionFile),
+      ]);
+    }
+    settlement = await sidebarLifecycle.settleClosedTabs(report.closed, { reason });
+    if (sessionHistory) {
+      bumpHistoryVersion("closed");
+    }
   }
   const data = {
     closedIds: report.closed.map((tab) => tab.id),
@@ -11415,6 +12339,11 @@ async function closeTabsRequestData(body = {}) {
     tabs: listTabs(),
     activeTabId: firstTab()?.id || null,
     historyVersion,
+    ...(sidebarOrganization ? { organization: settlement?.organization || sidebarOrganization.publicContext() } : {}),
+    ...(settlement?.metadataFailed ? {
+      organizationMetadataPartial: true,
+      organizationMetadataError: settlement.error,
+    } : {}),
   };
   if (!report.closed.length && report.failed.length) {
     const first = report.failed[0];
@@ -11434,6 +12363,21 @@ async function closeTabsRequestData(body = {}) {
  * open; failures after it keep the file and report the closed tab.
  */
 async function deleteSavedSessionRequestData(body) {
+  if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+  if (body.metadataRetryId !== undefined && body.metadataRetryId !== null) {
+    if (hasSessionTargetFields(body)) {
+      throw makeHttpError(400, "metadataRetryId cannot be combined with session target fields.");
+    }
+    const retried = await sidebarLifecycle.retryMetadata(String(body.metadataRetryId), {
+      allowedKinds: ["delete_retirement", "close_settlement"],
+    });
+    return {
+      ...retried,
+      tabs: listTabs(),
+      activeTabId: firstTab()?.id || null,
+      historyVersion,
+    };
+  }
   if (body.confirmed !== true) throw makeHttpError(409, "Session delete requires explicit confirmation (confirmed: true).");
   const sessionPath = sessionActionText(body.sessionPath, "sessionPath");
   const sessionId = sessionActionText(body.sessionId, "sessionId", 512);
@@ -11444,7 +12388,7 @@ async function deleteSavedSessionRequestData(body) {
   if (!live && body.actionToken !== undefined && body.actionToken !== null) {
     throw makeHttpError(400, "actionToken requires tabId");
   }
-  if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace is loading. Try again when it has finished.");
+  if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
   const entry = await findSavedSessionEntry(sessionPath);
   if (!entry || entry.id !== sessionId) throw makeHttpError(409, "Refresh the sidebar before deleting this session.");
   const requested = await lstat(normalizeSessionFilePath(sessionPath)).catch(() => null);
@@ -11459,12 +12403,12 @@ async function deleteSavedSessionRequestData(body) {
   // Synchronous: callers run it with no await between the check and the
   // irreversible step it guards (the stop, or the removal of a closed file).
   const confirmNoOwner = () => {
-    if (workspaceLoadInProgress) throw changed("A workspace is loading. Try again when it has finished.");
+    if (isWorkspaceSwitchInProgress()) throw changed("A workspace is loading. Try again when it has finished.");
     // Never upgrade a stale history request into stopping a terminal.
     if (liveSessionOwners(key).length) throw changed("This conversation is open in a terminal. Refresh the sidebar and confirm again.");
   };
   const confirmLiveOwner = (state, { stopping = false } = {}) => {
-    if (workspaceLoadInProgress) throw changed("A workspace is loading. Try again when it has finished.");
+    if (isWorkspaceSwitchInProgress()) throw changed("A workspace is loading. Try again when it has finished.");
     if (!liveTab || tabs.get(tabId) !== liveTab) throw changed("This terminal is no longer open. Refresh the sidebar and confirm again.");
     // Natural Conversation Mode may start while the stop is prepared; it blocks
     // the deletion like every other mutating route, and nothing is stopped.
@@ -11483,7 +12427,7 @@ async function deleteSavedSessionRequestData(body) {
     // While stopping, closing and the close transition belong to this delete.
     const ownClose = stopping && liveTab.transitionInFlight?.kind === "close";
     if ((!stopping && liveTab.closing) || (liveTab.transitionInFlight && !ownClose) ||
-        liveTab.cwdChangeInProgress || liveTab.noProjectResetInProgress) {
+        liveTab.cwdChangeInProgress || liveTab.noProjectResetInProgress || liveTab.newSessionInProgress || liveTab.inPlaceReplacementInProgress) {
       throw changed(`${liveTab.title} is changing. Try again when it has finished.`);
     }
     // Pi's own last word before the stop: a switch to another conversation
@@ -11497,21 +12441,29 @@ async function deleteSavedSessionRequestData(body) {
       }
     }
   };
-  const failureData = (code, version = historyVersion) => ({
+  const failureData = (code, version = historyVersion, extra = {}) => ({
     code,
     closedIds: [...closedIds],
     closedSessions: [...closedSessions],
     tabs: listTabs(),
     activeTabId: firstTab()?.id || null,
     historyVersion: version,
+    ...(sidebarOrganization ? { organization: sidebarOrganization.publicContext() } : {}),
+    ...extra,
   });
+  let stoppedLiveTab = null;
+  let verifiedDeletedIdentity = null;
   try {
     if (live) liveTab = tabs.get(tabId) || null;
     // Reserved and checked in one tick, so a workspace load cannot start between them.
     if (live) confirmLiveOwner(null); else confirmNoOwner();
     await refreshUnknownSessionOwners();
     if (live) confirmLiveOwner(null); else confirmNoOwner();
-    await inspectSavedSessionEntry(entry, revision);
+    const inspected = await inspectSavedSessionEntry(entry, revision);
+    verifiedDeletedIdentity = {
+      path: inspected.canonicalPath || entry.path,
+      sessionId: inspected.header.id,
+    };
 
     if (liveTab) {
       liveTab.sessionMutationOwner = true;
@@ -11535,7 +12487,13 @@ async function deleteSavedSessionRequestData(body) {
         if (!sessionFileMatchesRevisionSync(entry.path, revision)) throw revisionChanged({ statusCode: 409 });
       };
       try {
-        await closeTab(liveTab.id, { allowLast: true, prepareStop, beforeStop });
+        stoppedLiveTab = await closeTab(liveTab.id, {
+          allowLast: true,
+          prepareStop,
+          beforeStop,
+          reason: "delete_stop_fallback",
+          verifiedSavedOverride: verifiedDeletedIdentity,
+        });
       } catch (error) {
         liveTab.sessionMutationOwner = false;
         if (error?.deleteConflict) {
@@ -11563,10 +12521,21 @@ async function deleteSavedSessionRequestData(body) {
       });
     } catch (error) {
       sessionHistory.invalidate([entry.path]);
+      let fallbackExtra = {};
+      if (stoppedLiveTab) {
+        const settlement = await sidebarLifecycle.settleClosedTabs([stoppedLiveTab], { reason: "delete_stop_fallback" });
+        fallbackExtra = {
+          ...(sidebarOrganization ? { organization: settlement.organization } : {}),
+          ...(settlement.metadataFailed ? {
+            organizationMetadataPartial: true,
+            organizationMetadataError: settlement.error,
+          } : {}),
+        };
+      }
       const reason = sessionRemovalReason(error);
       const version = bumpHistoryVersion(liveTab ? "closed" : "delete_failed");
       if (liveTab) {
-        throw sessionActionFailure(sessionRemovalStatus(error), `The terminal was closed, but the conversation was not deleted: ${reason}. It is still in saved history.`, failureData("delete_failed_after_stop", version));
+        throw sessionActionFailure(sessionRemovalStatus(error), `The terminal was closed, but the conversation was not deleted: ${reason}. It is still in saved history.`, failureData("delete_failed_after_stop", version, fallbackExtra));
       }
       if (error?.deleteConflict) throw sessionActionFailure(409, `The conversation was not deleted: ${error.message}`, failureData("changed", version));
       throw sessionActionFailure(sessionRemovalStatus(error), `The conversation was not deleted: ${reason}.`, failureData("delete_failed", version));
@@ -11574,7 +12543,8 @@ async function deleteSavedSessionRequestData(body) {
 
     sessionPathReservations.markDeleted(key);
     forgetClosedRestorableSession(key);
-    sessionHistory.invalidate([entry.path]);
+    sessionHistory.invalidate([verifiedDeletedIdentity.path, entry.path], { deleted: true });
+    const retirement = await sidebarLifecycle.retireDeletedIdentity(verifiedDeletedIdentity);
     const version = bumpHistoryVersion("deleted");
     return {
       message: removed.method === "trash" ? "Session moved to trash." : "Session deleted.",
@@ -11586,6 +12556,11 @@ async function deleteSavedSessionRequestData(body) {
       tabs: listTabs(),
       activeTabId: firstTab()?.id || null,
       historyVersion: version,
+      ...(sidebarOrganization ? { organization: retirement.organization } : {}),
+      ...(retirement.metadataFailed ? {
+        organizationMetadataPartial: true,
+        organizationMetadataError: retirement.error,
+      } : {}),
     };
   } finally {
     if (liveTab) liveTab.sessionMutationOwner = false;
@@ -11609,7 +12584,7 @@ async function renameSessionTargetData(body) {
     if (tabSessionBeingMutated(tab)) {
       throw makeHttpError(409, "This conversation is being changed. Refresh and try again.");
     }
-    if (tab.transitionInFlight || tab.cwdChangeInProgress || tab.noProjectResetInProgress) {
+    if (tab.transitionInFlight || tab.cwdChangeInProgress || tab.noProjectResetInProgress || tab.newSessionInProgress || tab.inPlaceReplacementInProgress) {
       throw makeHttpError(409, `${tab.title} is changing. Try again when it has finished.`);
     }
     // Pi appends the new name to the file. Holding the path keeps a delete,
@@ -11621,7 +12596,7 @@ async function renameSessionTargetData(body) {
       if (!tabs.has(tab.id)) throw makeHttpError(409, "This thread closed while it was renamed. Refresh and try again.");
       renameTab(tab, name, { source: "explicit" });
       const file = tabRestorableSessionFile(tab);
-      if (file) sessionHistory.invalidate([file]);
+      sessionHistory.invalidate(file ? [file] : []);
     } finally {
       release();
     }
@@ -11632,7 +12607,7 @@ async function renameSessionTargetData(body) {
   const key = sessionPathKey(entry.path);
   const release = sessionPathReservations.reserveMutation([key]);
   try {
-    if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace is loading. Try again when it has finished.");
+    if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
     await refreshUnknownSessionOwners();
     if (liveSessionOwners(key).length) {
       throw makeHttpError(409, "This conversation is open in a terminal. Refresh the sidebar and rename it there.");
@@ -11916,7 +12891,7 @@ async function createInitialTabs() {
   // verified update fence is still held. Ordinary tab creation resumes after
   // the successor has proved startup and released that fence.
   if (process.env.PI_WEBUI_NATIVE_RESTART_TRANSACTION) return [];
-  if (!restoreTabs.length) return options.cwdExplicit ? [await createTab()] : [];
+  if (!restoreTabs.length) return options.cwdExplicit ? [await createTab({ organizationMode: "startup" })] : [];
 
   return restoreStartupTabs();
 }
@@ -11938,8 +12913,8 @@ async function restoreStartupTabs() {
   for (const descriptor of restoreTabs) {
     try {
       const tab = descriptor.sessionFile
-        ? await openSessionOnce(descriptor.sessionFile, () => createTab(descriptor), { requireFile: savedAtStart.get(descriptor) })
-        : await createTab(descriptor);
+        ? await openSessionOnce(descriptor.sessionFile, () => createTab({ ...descriptor, organizationMode: "startup" }), { requireFile: savedAtStart.get(descriptor) })
+        : await createTab({ ...descriptor, organizationMode: "startup" });
       // Concurrent open deduplication may hand back a tab that is already listed.
       if (!created.includes(tab)) created.push(tab);
     } catch (error) {
@@ -11947,7 +12922,7 @@ async function restoreStartupTabs() {
     }
   }
 
-  return created.length || restoreTabs.some((tab) => tab.workspaceKind === "no-project") ? created : options.cwdExplicit ? [await createTab()] : [];
+  return created.length || restoreTabs.some((tab) => tab.workspaceKind === "no-project") ? created : options.cwdExplicit ? [await createTab({ organizationMode: "startup" })] : [];
 }
 
 const serverStartedAt = new Date().toISOString();
@@ -12883,14 +13858,70 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/tabs" && req.method === "GET") {
-      // Do not serve empty or partial tab catalogs during startup restoration,
-      // or reconnecting browsers will retire live tabs' drafts and prompt history.
+      // Do not serve empty or partial tab catalogs during startup restoration
+      // or workspace switches, so reconnecting browsers never observe partial state.
       if (!startupProbeReady) throw makeHttpError(503, "Startup and tab restoration have not completed.");
+      const { tabs: tabList, workspaceLayout } = await sidebarWorkspace.readConsistentTabsSnapshot(listTabsWithReconciledActivity);
       sendJson(res, 200, { ok: true, data: {
-        tabs: await listTabsWithReconciledActivity(),
+        tabs: tabList,
         historyBoot: sessionHistory ? bootIdentity : null,
         historyVersion,
+        ...(sidebarOrganization ? {
+          organization: sidebarOrganization.publicContext(),
+          automaticDraft: sidebarOrganization.automaticDraftSummary(),
+          workspaceLayout,
+        } : {}),
       } });
+      return;
+    }
+
+    if (url.pathname === "/api/session-organization" && (req.method === "GET" || req.method === "PUT")) {
+      if (!startupProbeReady) {
+        sendJson(res, 503, {
+          ok: false,
+          error: "Startup and tab restoration have not completed.",
+          code: "STARTUP_INCOMPLETE",
+        }, ORGANIZATION_RESPONSE_HEADERS);
+        return;
+      }
+      if (!sidebarOrganizationHttp) {
+        sendJson(res, 501, {
+          ok: false,
+          error: "Shared sidebar organization requires persistent Pi sessions.",
+          code: "ORGANIZATION_UNSUPPORTED",
+        }, ORGANIZATION_RESPONSE_HEADERS);
+        return;
+      }
+      if (req.method === "GET") {
+        const outcome = await sidebarOrganizationHttp.handleGet(url);
+        sendJson(res, outcome.statusCode, outcome.payload, outcome.headers);
+        return;
+      }
+      const contentType = String(req.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
+      if (contentType !== "application/json") {
+        sendJson(res, 415, {
+          ok: false,
+          error: "Sidebar organization updates require Content-Type: application/json.",
+          code: "UNSUPPORTED_MEDIA_TYPE",
+        }, ORGANIZATION_RESPONSE_HEADERS);
+        return;
+      }
+      let raw;
+      try {
+        raw = await readRawBody(req, { limitBytes: ORGANIZATION_MAX_BATCH_BYTES });
+      } catch (error) {
+        const isTooLarge = error?.statusCode === 413;
+        sendJson(res, isTooLarge ? 413 : 400, {
+          ok: false,
+          error: isTooLarge
+            ? "Organization batch exceeds the allowed size limit."
+            : "Invalid organization request body.",
+          code: isTooLarge ? "BATCH_LIMIT_EXCEEDED" : "INVALID_REQUEST",
+        }, ORGANIZATION_RESPONSE_HEADERS);
+        return;
+      }
+      const outcome = await sidebarOrganizationHttp.handlePut(req, raw.text, raw.bytes);
+      sendJson(res, outcome.statusCode, outcome.payload, outcome.headers);
       return;
     }
 
@@ -12898,24 +13929,40 @@ const server = createServer(async (req, res) => {
       if (!startupProbeReady) throw makeHttpError(503, "Tab restoration has not completed.");
       if (!sessionHistory) throw makeHttpError(400, "Saved thread history requires persistent Pi sessions.");
       if (req.method === "GET") {
+        if (isWorkspaceSwitchInProgress()) throw workspaceSwitchReadUnavailableError();
         const version = historyVersion;
-        const sessions = await sessionHistory.list();
+        const catalog = await sessionHistory.listCatalog();
         sendJson(res, 200, { ok: true, data: {
-          sessions,
+          sessions: catalog.sessions,
+          complete: catalog.complete,
           historyBoot: bootIdentity,
           historyVersion: version,
           canDelete: isLocalRequest(req),
         } }, { "cache-control": "private, no-store" });
       } else {
+        if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+        if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
         const body = await readJsonBody(req);
-        let messages;
-        const tab = await sessionHistory.open(body, body?.includeSnapshot === true ? async (file, entry) => {
-          messages = await readSavedSessionSnapshot(file, entry, piCodingAgentSdk).catch(() => null);
-          return Boolean(messages?.length);
-        } : undefined);
-        const data = { tab: tabMeta(tab) };
-        if (messages?.length && tab.startupPrime) {
-          const initialSnapshot = buildInitialSnapshotPayload(tab, messages);
+        const includeSnapshot = body?.includeSnapshot === true;
+        const resumed = await sessionHistory.resumeSaved({
+          sessionPath: body?.sessionPath,
+          sessionId: body?.sessionId,
+          requireCatalog: true,
+          source: "sidebar",
+          prepareSnapshot: includeSnapshot
+            ? async (file, entry) => {
+                const messages = await readSavedSessionSnapshot(file, entry, piCodingAgentSdk).catch(() => null);
+                return { messages };
+              }
+            : undefined,
+        });
+        const resumedTabMeta = assertVerifiedResumeResponseTab(resumed.tab, resumed.verifiedSaved, {
+          expectedGeneration: resumed.ownerGeneration,
+          expectedActivation: resumed.ownerActivation,
+        });
+        const data = { tab: resumedTabMeta };
+        if (includeSnapshot && resumed.launched && resumed.snapshotMessages?.length) {
+          const initialSnapshot = buildInitialSnapshotPayload(resumed.tab, resumed.snapshotMessages);
           if (initialSnapshot) data.initialSnapshot = initialSnapshot;
         }
         sendJson(res, 200, { ok: true, data }, { "cache-control": "private, no-store" });
@@ -12975,53 +14022,26 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/workspaces" && req.method === "GET") {
-      sendJson(res, 200, { ok: true, data: { workspaces: await listWebuiWorkspaces() } });
+      sendJson(res, 200, { ok: true, data: await sidebarWorkspace.listWorkspaces() }, WORKSPACE_RESPONSE_HEADERS);
       return;
     }
 
     if (url.pathname === "/api/workspaces" && req.method === "POST") {
-      if (!tabs.size) throw makeHttpError(400, "A workspace requires at least one open thread");
       const body = await readJsonBody(req);
-      const descriptors = await restorableTabsForRestart();
-      if (!descriptors.length) throw makeHttpError(400, "A workspace requires at least one open thread");
-      let data;
-      try {
-        data = await saveWebuiWorkspace({
-          name: body.name,
-          groups: body.groups,
-          activeTabId: body.activeTabId,
-          overwrite: body.overwrite === true,
-          tabs: descriptors,
-        });
-      } catch (error) {
-        if (error?.code === "WORKSPACE_NAME_CONFLICT") throw makeHttpError(409, error.message);
-        throw error;
-      }
-      broadcastServerEvent({
-        type: "webui_workspace_saved",
-        workspaceId: data.workspace.id,
-        workspaceName: data.workspace.name,
-        tabCount: data.workspace.tabCount,
-        evictedIds: data.evicted.map((workspace) => workspace.id),
-      });
-      sendJson(res, 201, { ok: true, data });
+      sendJson(res, 201, { ok: true, data: await sidebarWorkspace.saveWorkspace(body) }, WORKSPACE_RESPONSE_HEADERS);
       return;
     }
 
     const workspaceLoadRoute = /^\/api\/workspaces\/([^/]+)\/load$/.exec(url.pathname);
     if (workspaceLoadRoute && req.method === "POST") {
       const body = await readJsonBody(req);
-      sendJson(res, 200, { ok: true, data: await loadWebuiWorkspace(decodeURIComponent(workspaceLoadRoute[1]), body) });
+      sendJson(res, 200, { ok: true, data: await loadWebuiWorkspace(decodeURIComponent(workspaceLoadRoute[1]), body) }, WORKSPACE_RESPONSE_HEADERS);
       return;
     }
 
     if (url.pathname.startsWith("/api/workspaces/") && req.method === "DELETE") {
       const id = decodeURIComponent(url.pathname.slice("/api/workspaces/".length));
-      if (!id || id.includes("/")) throw makeHttpError(404, "Workspace not found");
-      const data = await deleteWebuiWorkspace(id);
-      if (!data) throw makeHttpError(404, "Workspace not found");
-      broadcastServerEvent({ type: "webui_workspace_deleted", workspaceId: data.deletedId });
-      sendJson(res, 200, { ok: true, data });
+      sendJson(res, 200, { ok: true, data: await sidebarWorkspace.deleteWorkspace(id) }, WORKSPACE_RESPONSE_HEADERS);
       return;
     }
 
@@ -13084,6 +14104,8 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/api/tabs" && req.method === "POST") {
       if (!optionalFeatureStartupReady) throw makeHttpError(503, "Optional feature startup audit is still checking; retry after /api/health is ready");
+      if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
       const freshNoProject = validateNoProjectCreateIntent(body);
       if (!freshNoProject && body.cwd) {
@@ -13127,32 +14149,47 @@ const server = createServer(async (req, res) => {
     // Reopen a recently closed tab (same cwd, title, and persisted session) — the server-side
     // record is used so clients cannot point Pi at arbitrary session files.
     if (url.pathname === "/api/tabs/reopen" && req.method === "POST") {
+      if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
       const wanted = String(body.id || "").trim();
       const index = closedRestorableTabs.findIndex((item) => item.id === wanted);
       if (!wanted || index === -1) throw makeHttpError(404, "That closed thread can no longer be reopened");
       const descriptor = closedRestorableTabs[index];
-      // An Undo of a never-saved conversation legitimately has no file yet; a
-      // file that existed at close or when Undo was requested must still
-      // exist inside the reservation, or Pi would recreate it empty.
-      const savedAtRequest = savedClosedRestorableTabs.has(descriptor) ||
-        Boolean(descriptor.sessionFile && (await stat(descriptor.sessionFile).catch(() => null))?.isFile());
-      const tab = await openSessionOnce(descriptor.sessionFile, () => createTab({
-        title: descriptor.titleSource === "explicit" || descriptor.titleSource === "auto" ? descriptor.title : undefined,
-        titleSource: descriptor.titleSource,
-        conversationStarted: descriptor.conversationStarted,
-        cwd: descriptor.cwd,
-        workspaceKind: descriptor.workspaceKind,
-        noProjectId: descriptor.noProjectId,
-        sessionFile: descriptor.sessionFile,
-      }), { requireFile: savedAtRequest });
-      const position = closedRestorableTabs.indexOf(descriptor);
-      if (position !== -1) closedRestorableTabs.splice(position, 1);
-      sendJson(res, 201, { ok: true, data: { tab: tabMeta(tab), tabs: listTabs() } });
+      const reopened = await sidebarLifecycle.reopenClosedTab({
+        descriptor,
+        body,
+        savedClosedFallback: savedClosedRestorableTabs.has(descriptor),
+        removeDescriptor: () => {
+          const position = closedRestorableTabs.indexOf(descriptor);
+          if (position !== -1) closedRestorableTabs.splice(position, 1);
+        },
+      });
+      if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+      if (!reopened.tab || reopened.tab.closing || tabs.get(reopened.tab.id) !== reopened.tab) {
+        throw Object.assign(
+          makeHttpError(409, "Conversation ownership changed before response could be sent. Refresh the sidebar and try again."),
+          { code: "STALE_IDENTITY", sessionActionData: { code: "STALE_IDENTITY" } },
+        );
+      }
+      sendJson(res, 201, {
+        ok: true,
+        data: {
+          tab: tabMeta(reopened.tab),
+          tabs: listTabs(),
+          ...(reopened.organization ? {
+            organization: reopened.organization,
+            organizationRecord: reopened.organizationRecord,
+          } : {}),
+          ...(reopened.organizationMetadataPartial ? { organizationMetadataPartial: true } : {}),
+        },
+      });
       return;
     }
 
     if (url.pathname.startsWith("/api/tabs/") && req.method === "PATCH") {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const id = decodeURIComponent(url.pathname.slice("/api/tabs/".length));
       const body = await readJsonBody(req);
       const { tab, changed } = await updateTabCwd(id, body.cwd);
@@ -13161,13 +14198,37 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname.startsWith("/api/tabs/") && req.method === "DELETE") {
+      if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const id = decodeURIComponent(url.pathname.slice("/api/tabs/".length));
-      await closeTab(id);
-      sendJson(res, 200, { ok: true, data: { tabs: listTabs(), activeTabId: firstTab()?.id || null } });
+      const closedTab = await closeTab(id, { reason: "direct_delete" });
+      if (sessionHistory) {
+        const closedPath = closedTab.closedLifecycle?.closedSessionPath !== undefined
+          ? closedTab.closedLifecycle.closedSessionPath
+          : await verifiedClosedSessionPath(closedTab);
+        sessionHistory.invalidate([closedPath, closedTab.closedSessionFile]);
+      }
+      const settlement = await sidebarLifecycle.settleClosedTabs([closedTab], { reason: "direct_delete" });
+      if (sessionHistory) {
+        bumpHistoryVersion("closed");
+      }
+      sendJson(res, 200, {
+        ok: true,
+        data: {
+          tabs: listTabs(),
+          activeTabId: firstTab()?.id || null,
+          ...(sidebarOrganization ? { organization: settlement.organization } : {}),
+          ...(settlement.metadataFailed ? {
+            organizationMetadataPartial: true,
+            organizationMetadataError: settlement.error,
+          } : {}),
+        },
+      });
       return;
     }
 
     if (url.pathname === "/api/events" && req.method === "GET") {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchReadUnavailableError();
       const tab = getRequestedTab(req, url);
       const resolvedDefault = resolvedOutputModeDefault();
       const negotiated = negotiateOutputMode({
@@ -13252,6 +14313,11 @@ const server = createServer(async (req, res) => {
         tabActivity: tabActivitySnapshot(tab),
         pendingExtensionUiRequestCount: pendingExtensionUiRequests(tab).length,
         activeRun: publicAppRunnerState(tab.appRunner),
+        ...(sessionHistory ? { historyBoot: bootIdentity, historyVersion } : {}),
+        ...(sidebarOrganization ? {
+          organization: sidebarOrganization.publicContext(),
+          automaticDraft: sidebarOrganization.automaticDraftSummary(),
+        } : {}),
         ...rpcSupervisorBrowserState(),
       };
       // Coalesce `: connected` and `webui_connected` in one write inside cork/uncork
@@ -13551,7 +14617,9 @@ const server = createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "app runner actions are blocked");
-      sendJson(res, 200, { ok: true, data: await startAppRunner(tab, String(body.runnerId || body.id || "")) });
+      const runnerData = await startAppRunner(tab, String(body.runnerId || body.id || ""));
+      void sidebarOrganization?.noteTabActivityEvent(tab, { reason: "app_runner_start" }).catch(() => {});
+      sendJson(res, 200, { ok: true, data: runnerData });
       return;
     }
 
@@ -13560,7 +14628,9 @@ const server = createServer(async (req, res) => {
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "app runner actions are blocked");
       const text = Object.prototype.hasOwnProperty.call(body, "text") ? body.text : body.input;
-      sendJson(res, 200, { ok: true, data: sendAppRunnerInput(tab, text, { appendNewline: body.newline !== false, closeStdin: body.closeStdin === true || body.close === true }) });
+      const inputData = sendAppRunnerInput(tab, text, { appendNewline: body.newline !== false, closeStdin: body.closeStdin === true || body.close === true });
+      void sidebarOrganization?.noteTabActivityEvent(tab, { reason: "app_runner_input" }).catch(() => {});
+      sendJson(res, 200, { ok: true, data: inputData });
       return;
     }
 
@@ -13837,6 +14907,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/fork" && req.method === "POST") {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "session fork actions are blocked");
@@ -13846,6 +14917,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/clone" && req.method === "POST") {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "session clone actions are blocked");
@@ -13855,10 +14927,15 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/switch-session" && req.method === "POST") {
+      if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "session switching is blocked");
-      const response = await resumeSessionInNewTab(tab, body.sessionPath || body.path, { includeSnapshot: body?.includeSnapshot === true });
+      const response = await resumeSessionInNewTab(tab, body.sessionPath || body.path, {
+        sessionId: body?.sessionId,
+        includeSnapshot: body?.includeSnapshot === true,
+      });
       sendJson(res, response.success === false ? 400 : 200, response);
       return;
     }
@@ -14188,6 +15265,13 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/api/prompt" && req.method === "POST") {
       const body = await readJsonBody(req, { limitBytes: requestBodyLimitForPath(url.pathname) });
+      if (
+        isWorkspaceSwitchInProgress()
+        && typeof body?.message === "string"
+        && /^\/(?:new|clone|reload)(?:\s|$)/.test(body.message.trim())
+      ) {
+        throw workspaceSwitchConflictError();
+      }
       const tab = getRequestedTab(req, url, body);
       const result = await deduplicateBrowserPromptRequest(tab, body, () => handlePromptRequest(tab, body, req));
       sendJson(res, result.status, result.payload);
@@ -14501,14 +15585,38 @@ const server = createServer(async (req, res) => {
       const body = await readJsonBody(req, { limitBytes: requestBodyLimitForPath(url.pathname) });
       const command = commandFromPost(url.pathname, body);
       if (command) {
+        if (
+          isWorkspaceSwitchInProgress()
+          && (
+            command.type === "new_session"
+            || (command.type === "prompt" && /^\/new(?:\s|$)/.test(command.message.trim()))
+          )
+        ) {
+          throw workspaceSwitchConflictError();
+        }
         const tab = getRequestedTab(req, url, body);
         enforceNaturalConversationCommandAllowed(tab, command);
-        invalidateTabMessagesCache(tab);
-        if (command.type === "new_session" && tab.workspaceKind === "no-project") {
-          const created = await createNoProjectResetTab(tab);
+        if (command.type === "new_session" && shouldOpenSeparateNewSessionTab(tab, command)) {
+          const created = await createFreshConversationTab(tab);
           sendJson(res, 200, responseWithTab(rpcSuccess("new_session", created), tab));
           return;
         }
+        if (
+          command.type === "new_session"
+          && (
+            tab.closing
+            || tabs.get(tab.id) !== tab
+            || tab.transitionInFlight
+            || tab.cwdChangeInProgress
+            || tab.noProjectResetInProgress
+            || tab.newSessionInProgress
+            || tab.inPlaceReplacementInProgress
+            || tabSessionBeingMutated(tab)
+          )
+        ) {
+          throw makeHttpError(409, `${tab.title || "Thread"} is changing. Try again when it has finished.`);
+        }
+        invalidateTabMessagesCache(tab);
         if (command.type === "abort" || options.agent === "omp" && command.type === "new_session") await cancelPendingExtensionUiRequests(tab);
         const queuedForCompaction = maybeQueueCommandDuringCompaction(tab, command);
         if (queuedForCompaction) {
@@ -14522,40 +15630,71 @@ const server = createServer(async (req, res) => {
         }
         const startsVisibleWork = commandStartsVisibleWork(command);
         const wasWorkingBeforeSend = tab.activity?.isWorking === true;
+        const replacement = command.type === "new_session" && sidebarOrganization
+          ? sidebarOrganization.beginInPlaceReplacement(tab)
+          : null;
+        if (command.type === "new_session") tab.inPlaceReplacementInProgress = true;
         if (startsVisibleWork) {
           maybeNameTabForConversation(tab, command);
           markTabWorking(tab);
         }
         let response;
         try {
-          response = command.type === "set_thinking_level"
-            ? await setThinkingLevelForTab(tab, command.level)
-            : command.type === "bash"
-              ? await sendQueuedBashCommand(tab, command)
-              : await tab.rpc.send(command);
-        } catch (error) {
-          if (startsVisibleWork && !wasWorkingBeforeSend && !tab.activity?.runStarted && isDefinitePreSendRpcError(error)) {
-            markTabIdle(tab);
+          try {
+            response = command.type === "set_thinking_level"
+              ? await setThinkingLevelForTab(tab, command.level)
+              : command.type === "bash"
+                ? await sendQueuedBashCommand(tab, command)
+                : await tab.rpc.send(command);
+          } catch (error) {
+            if (replacement) sidebarOrganization.abortInPlaceReplacement(tab);
+            if (startsVisibleWork && !wasWorkingBeforeSend && !tab.activity?.runStarted && isDefinitePreSendRpcError(error)) {
+              markTabIdle(tab);
+            }
+            throw error;
           }
-          throw error;
-        }
-        if (command.type === "bash" && response.success !== false) {
-          const trustWarning = remoteShellTrustWarning(req, networkStatus().open);
-          if (trustWarning) response = { ...response, warnings: [trustWarning] };
-        }
-        if (response.success === false && startsVisibleWork) markTabIdle(tab);
-        if (response.success !== false && command.type === "new_session") {
-          tab.conversationStarted = false;
-          resetAutomaticTabTitleForNewSession(tab);
-          forgetTabState(tab);
-          rememberTabState(tab, response.data);
-          clearPendingExtensionUiRequests(tab);
-          clearExtensionStatuses(tab);
-          clearExtensionWidgets(tab);
-          clearWebuiSubagents(tab);
-          resetNaturalConversationMode(tab);
-          resetCodexFastMode(tab);
-          await applyWebuiDefaultsToNewTab(tab);
+          if (command.type === "bash" && response.success !== false) {
+            const trustWarning = remoteShellTrustWarning(req, networkStatus().open);
+            if (trustWarning) response = { ...response, warnings: [trustWarning] };
+          }
+          if (response.success === false) {
+            if (replacement) sidebarOrganization.abortInPlaceReplacement(tab);
+            if (startsVisibleWork) markTabIdle(tab);
+          }
+          if (response.success !== false && command.type === "new_session") {
+            if (response.data?.cancelled === true) {
+              if (replacement) await sidebarOrganization.completeInPlaceReplacement(tab, replacement, { cancelled: true });
+            } else {
+              tab.conversationStarted = false;
+              resetAutomaticTabTitleForNewSession(tab);
+              forgetTabState(tab);
+              rememberTabState(tab, response.data);
+              clearPendingExtensionUiRequests(tab);
+              clearExtensionStatuses(tab);
+              clearExtensionWidgets(tab);
+              clearWebuiSubagents(tab);
+              resetNaturalConversationMode(tab);
+              resetCodexFastMode(tab);
+              await applyWebuiDefaultsToNewTab(tab);
+              if (replacement) {
+                const followUpState = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
+                if (followUpState.ok) rememberTabState(tab, followUpState.data);
+                else resetTabSavedSessionProbe(tab);
+                if (sessionHistory) {
+                  sessionHistory.invalidate([replacement.previousFile, tabRestorableSessionFile(tab)]);
+                }
+                await sidebarOrganization.completeInPlaceReplacement(tab, replacement, {
+                  cancelled: false,
+                  followUpStateOk: followUpState.ok,
+                });
+                if (sessionHistory && replacement.previousFile) {
+                  bumpHistoryVersion("saved");
+                }
+              }
+            }
+          }
+        } finally {
+          if (command.type === "new_session") tab.inPlaceReplacementInProgress = false;
         }
         sendJson(res, response.success === false ? 400 : 200, responseWithTab(response, tab));
         return;
@@ -14586,8 +15725,43 @@ function sweepWebuiTempArtifacts() {
 }
 
 let shutdownInProgress = false;
+let shutdownPreservesSessions = false;
+const inFlightChildSpawns = new Set();
 let nativeAdmissionPollStop = null;
 let nativeUpdateJobPollStop = null;
+
+function shutdownLaunchError() {
+  const error = makeHttpError(503, "Pi Web UI is shutting down.");
+  error.code = "STORE_SHUTTING_DOWN";
+  error.sessionActionData = { code: "STORE_SHUTTING_DOWN" };
+  return error;
+}
+
+function trackInFlightChildSpawn(promise) {
+  const tracked = Promise.resolve(promise);
+  inFlightChildSpawns.add(tracked);
+  tracked.finally(() => {
+    inFlightChildSpawns.delete(tracked);
+  }).catch(() => {});
+  return tracked;
+}
+
+async function drainInFlightChildSpawns(budgetMs) {
+  const pending = [...inFlightChildSpawns];
+  if (pending.length === 0 || !Number.isFinite(budgetMs) || budgetMs <= 0) return;
+  let timer = null;
+  try {
+    await Promise.race([
+      Promise.allSettled(pending),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, budgetMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
 
 function startNonOverlappingAsyncLoop(task, intervalMs) {
   let stopped = false;
@@ -14621,6 +15795,10 @@ tempArtifactSweepTimer.unref?.();
 
 await listenWithRetry(server, { port: options.port, host: currentHost, attempts: 40, initialDelayMs: 250 });
 prewarmCriticalStaticAssets();
+if (sessionHistory) {
+  // Best-effort background warmup after rollout; never delays startup readiness.
+  void sessionHistory.warm().catch(() => {});
+}
 
 const urlHost = formatUrlHost(currentHost);
 console.log(`Pi Web UI: http://${urlHost}:${options.port}/`);
@@ -14683,6 +15861,15 @@ rpcSupervisorSnapshot = rpcSupervisor?.snapshot || null;
 installRpcSupervisorEventDispatch(rpcSupervisorSnapshot);
 const initialTabs = await createInitialTabs();
 await finishRpcSupervisorStartup(initialTabs);
+if (sidebarOrganization) {
+  await sidebarOrganization.reconcileStartupTabs(initialTabs, {
+    restoredFromSupervisor: Boolean(rpcSupervisorSnapshot?.tabs?.length),
+    probeTabState: async (tab) => {
+      const state = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS).catch(() => null);
+      if (state?.ok) rememberTabState(tab, state.data);
+    },
+  });
+}
 const restartTransaction = process.env.PI_WEBUI_NATIVE_RESTART_TRANSACTION;
 const restartToken = process.env.PI_WEBUI_NATIVE_RESTART_TOKEN;
 delete process.env.PI_WEBUI_NATIVE_RESTART_TRANSACTION;
@@ -14707,7 +15894,7 @@ if (restartTransaction || restartToken) {
   }
   await releaseEffectLocks(job.lock, { completionVerified: true });
   await persistSharedJob(stateRoot, { ...job, phase: job.outcome || "success", successorBootIdentity: bootIdentity });
-  if (!initialTabs.length && options.cwdExplicit) await createTab();
+  if (!initialTabs.length && options.cwdExplicit) await createTab({ organizationMode: "startup" });
 }
 if (webuiStartupEnvelope) webuiStartupReadiness = await rpcSupervisor.request("startup_ready");
 startupProbeReady = true;
@@ -14730,7 +15917,20 @@ if (restoreTabs.length) console.log(`Restored Web UI tabs: ${initialTabs.length}
 async function shutdown(signal, { preserveSessions = false, exitCode = 0 } = {}) {
   if (shutdownInProgress) return;
   shutdownInProgress = true;
+  shutdownPreservesSessions = Boolean(preserveSessions);
   sseAdmissionGeneration += 1;
+  const rawDeadline = Number.parseInt(process.env.PI_WEBUI_SHUTDOWN_DEADLINE_MS || "", 10);
+  const shutdownHardDeadlineMs = Number.isFinite(rawDeadline) && rawDeadline >= 500 && rawDeadline <= 15_000
+    ? rawDeadline
+    : DEFAULT_SHUTDOWN_HARD_DEADLINE_MS;
+  // Synchronously refuse new organization writes and begin draining accepted
+  // writes before any await, while keeping an explicit hard exit budget.
+  const lifecycleShutdown = sidebarLifecycle.beginShutdownSequence({
+    hardDeadlineMs: Math.max(400, shutdownHardDeadlineMs - 300),
+  });
+  const forceExit = setTimeout(() => process.exit(exitCode), shutdownHardDeadlineMs);
+  forceExit.unref?.();
+
   clearInterval(tempArtifactSweepTimer);
   nativeAdmissionPollStop?.();
   nativeAdmissionPollStop = null;
@@ -14744,30 +15944,50 @@ async function shutdown(signal, { preserveSessions = false, exitCode = 0 } = {})
     stopAppRunnerForTab(tab, "server shutdown", { force: true });
   }
 
-  const forceExit = setTimeout(() => process.exit(exitCode), 4000);
-  forceExit.unref?.();
+  // Drain any already-started child spawns (new launches are rejected before
+  // spawn), capture live RPC identities while RPC is reachable, and drain
+  // accepted organization writes before stopping children or detaching.
+  await lifecycleShutdown.beforeChildStop({
+    drainInFlightLaunches: (budgetMs) => drainInFlightChildSpawns(budgetMs),
+  }).catch(() => {});
+
+  // Stop children (SIGINT) or detach supervisor (SIGTERM) within a bounded
+  // phase budget that preserves the post-stop promotion/cache reserve.
   try {
-    if (rpcSupervisor) {
-      if (preserveSessions) await detachRpcSupervisor();
-      else {
-        try {
-          if (rpcSupervisor.isConnected()) await rpcSupervisor.shutdown();
-        } finally {
-          rpcSupervisor.close();
-          rpcSupervisor = null;
+    const stopOutcome = await lifecycleShutdown.runChildStop(async (stopBudgetMs) => {
+      if (rpcSupervisor) {
+        if (preserveSessions) {
+          await detachRpcSupervisor();
+        } else if (rpcSupervisor.isConnected()) {
+          await rpcSupervisor.shutdown();
         }
+      } else {
+        const graceMs = Math.max(50, Math.floor(stopBudgetMs * 0.5));
+        const killTimeoutMs = Math.max(50, Math.min(stopBudgetMs - graceMs, Math.floor(stopBudgetMs * 0.45)));
+        await Promise.all([...tabs.values()].map((tab) => (
+          Promise.resolve(tab.rpc.stop({ graceMs, killTimeoutMs })).catch(() => {})
+        )));
       }
-    } else {
-      await Promise.all([...tabs.values()].map((tab) => Promise.resolve(tab.rpc.stop()).catch(() => {})));
-    }
+    });
+    if (stopOutcome?.error) throw stopOutcome.error;
   } catch (error) {
     if (isBenignRpcShutdownError(error)) console.log("Web UI RPC supervisor already disconnected; continuing shutdown.");
     else console.error("Web UI RPC shutdown failed:", sanitizeError(error));
+  } finally {
+    if (rpcSupervisor && !preserveSessions) {
+      rpcSupervisor.close();
+      rpcSupervisor = null;
+    }
   }
 
+  // Verify exit-flushed files against captured identity, flush final promotions
+  // via store.beginShutdown, and flush history cache within remaining deadline.
+  await lifecycleShutdown.afterChildStop().catch(() => {});
+
+  const serverCloseTimeoutMs = Math.min(NETWORK_REBIND_FORCE_CLOSE_MS, Math.max(200, lifecycleShutdown.remainingMs()));
   const forceCloseTimer = setTimeout(() => {
     server.closeAllConnections?.();
-  }, NETWORK_REBIND_FORCE_CLOSE_MS);
+  }, serverCloseTimeoutMs);
   forceCloseTimer.unref?.();
   await new Promise((resolve) => {
     if (!server.listening) {

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 // version skew between GET /api/tabs and GET /api/tabs/history is exercised in
 // the wiring and not only in the comparison helper.
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-const required = ['newerHistoryVersion', 'refreshSavedSessions', 'renderSavedSessions', 'refreshTabs', 'closeVisibilityNote'];
+const required = ['newerHistoryVersion', 'refreshSavedSessions', 'renderSavedSessions', 'refreshTabs', 'closeVisibilityNote', 'handleSessionHistoryChanged', 'handleSessionHistoryStreamGreeting'];
 // Helpers that refreshSavedSessions may delegate to; absent in older versions.
 const optional = ['loadSavedSessions', 'latestHistoryRead'];
 const functions = [...required, ...optional].map(name => {
@@ -17,17 +17,43 @@ const functions = [...required, ...optional].map(name => {
   return source.slice(start, source.indexOf('\n}', start) + 2);
 }).join('\n');
 
-function fixture() {
+function fixture({ shared = false } = {}) {
   const context = vm.createContext({ assert, setTimeout });
   vm.runInContext(`
-let tabs = [], activeTabId = null, tabsRefreshSerial = 0, savedWorkspacesLoaded = true, savedWorkspacesError = '';
+let tabs = [], activeTabId = null, tabsRefreshSerial = 0, tabsAuthoritativeApplyCount = 0;
+let savedWorkspacesLoaded = true, savedWorkspacesError = '', startupViewReady = false;
 let historyBoot = null, historyRequest = 0, historyStatus = 'initial', savedSessions = [], savedCanDelete = null;
-let historyVersion = null, savedHistoryVersion = null, previousLiveFiles = new Set(), draftConversations = { activeId: null };
+let historyVersion = null, savedHistoryVersion = null, previousLiveFiles = new Set();
+const draftConversations = { activeId: null, ensureBlank() { this.activeId = 'draft-1'; } };
 let pendingHistoryRead = null;
+// Explicit legacy/shared boundary controls for the extracted VM fixture.
+let workspaceOrganizationContext = null;
+let automaticWorkspaceDraft = null;
+let activeWorkspaceSwitchState = null;
+let serverBootIdentity = '';
+let serverRestartInProgress = false;
+let observedExternalBootDuringStartup = false;
+let activeStartupTabsRequest = null;
+const retiredServerBootIdentities = new Set();
+const orgAdoptions = [];
+let nextOrgAdoptionAccepted = true;
+const isWorkspaceOrganizationSupported = () => ${shared ? 'Boolean(workspaceOrganizationContext)' : 'false'};
+const isSidebarOrganizationShared = () => isWorkspaceOrganizationSupported();
+const adoptWorkspaceOrganizationContext = (org, opts) => {
+  orgAdoptions.push({ org, opts });
+  if (!nextOrgAdoptionAccepted) return { accepted: false, transition: 'rejected', previousContext: workspaceOrganizationContext, currentContext: workspaceOrganizationContext };
+  const previousContext = workspaceOrganizationContext;
+  workspaceOrganizationContext = org ? { ...org } : null;
+  return { accepted: true, transition: previousContext ? 'same' : 'initial', previousContext, currentContext: workspaceOrganizationContext };
+};
+const reconcileLiveTabIdentityPromotions = () => {};
+const restoreScopedComposerDraftsForTabs = () => {};
+const handleSavedSessionsCatalogLoaded = () => {};
+const noteServerBootIdentity = (boot) => { if (boot && !retiredServerBootIdentities.has(boot)) serverBootIdentity = boot; return false; };
 const visibleSavedSessions = () => savedSessions;
 const HISTORY_PAGE_SIZE = 50; let historyLimit = HISTORY_PAGE_SIZE;
 const remoteTitleSupport = { rename: null, suggest: null }, deletedSessionPaths = new Set();
-const server = { boot: 'b1', version: 0 }, historyReads = [], pendingHistory = [], events = [];
+const server = { boot: 'b1', version: 0, organization: null }, historyReads = [], pendingHistory = [], events = [];
 let holdHistory = false;
 const noop = () => {};
 const syncTabMetadata = noop, syncBlockedTabNotificationsFromTabs = noop, syncAgentDoneNotificationsFromTabs = noop;
@@ -46,7 +72,16 @@ function historyResponse(snapshot) {
   return { data: { sessions, historyBoot: snapshot.boot, historyVersion: snapshot.version, canDelete: true } };
 }
 async function api(path) {
-  if (path === '/api/tabs') return { data: { tabs, historyBoot: server.boot, historyVersion: server.version } };
+  if (path === '/api/tabs') {
+    return {
+      data: {
+        tabs,
+        historyBoot: server.boot,
+        historyVersion: server.version,
+        ...(server.organization ? { organization: { ...server.organization } } : {}),
+      },
+    };
+  }
   assert.equal(path, '/api/tabs/history');
   historyReads.push(server.version);
   const snapshot = { ...server };
@@ -229,4 +264,46 @@ test('a close reports a failed history read, but not one that is still loading',
   assert.doesNotMatch(run(context, `closeVisibilityNote(${ref})`), /could not be refreshed/);
   run(context, "historyStatus = 'failed'");
   assert.match(run(context, `closeVisibilityNote(${ref})`), /could not be refreshed/);
+});
+
+test('shared organization revision changes adopt context without refreshing saved history', async () => {
+  const context = fixture({ shared: true });
+  run(context, "server.organization = { boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 1 }");
+  await boot(context);
+  run(context, 'historyReads.length = 0');
+
+  // Organization revision advances on the server, historyVersion does not change.
+  run(context, "server.organization = { ...server.organization, revision: 4 }");
+  await run(context, 'refreshTabs()');
+  await settleAll(context);
+  assert.equal(run(context, 'workspaceOrganizationContext.revision'), 4);
+  assert.deepEqual([...run(context, 'historyReads')], [], 'org-only revision changes must not refetch saved history');
+
+  // A rejected stale organization snapshot is ignored without advancing historyVersion.
+  run(context, 'nextOrgAdoptionAccepted = false; server.version = 9; server.organization = { ...server.organization, revision: 1 }');
+  await run(context, 'refreshTabs()');
+  await settleAll(context);
+  assert.equal(run(context, 'historyVersion'), 0, 'rejected org snapshot must not advance historyVersion');
+  assert.deepEqual([...run(context, 'historyReads')], []);
+});
+
+test('stream greeting and history events ignore stale boots and reload once for newer versions', async () => {
+  const context = fixture({ shared: true });
+  run(context, "server.organization = { boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 1 }");
+  await boot(context);
+  run(context, "historyReads.length = 0; retiredServerBootIdentities.add('b0')");
+
+  // Retired boot or mismatched boot events are ignored.
+  run(context, "handleSessionHistoryStreamGreeting({ historyBoot: 'b0', historyVersion: 99 })");
+  run(context, "handleSessionHistoryChanged({ historyBoot: 'b0', historyVersion: 99 })");
+  await settleAll(context);
+  assert.equal(run(context, 'historyVersion'), 0);
+  assert.deepEqual([...run(context, 'historyReads')], []);
+
+  // Matching boot greeting with a newer historyVersion triggers one history refresh even without a tab poll.
+  run(context, "server.version = 3; handleSessionHistoryStreamGreeting({ historyBoot: 'b1', historyVersion: 3 })");
+  await settleAll(context);
+  assert.equal(run(context, 'historyVersion'), 3);
+  assert.equal(run(context, 'savedHistoryVersion'), 3);
+  assert.deepEqual([...run(context, 'historyReads')], [3]);
 });

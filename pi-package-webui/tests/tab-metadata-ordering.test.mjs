@@ -21,13 +21,27 @@ function memoryStorage() {
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)), removeItem: key => values.delete(key) };
 }
 
-function fixture() {
+function fixture({ shared = false } = {}) {
   const sessionOrganization = createSessionOrganization({ storage: memoryStorage() });
   const context = vm.createContext({ assert, AbortController, closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines, sessionOrganization });
   vm.runInContext(`
 let tabs=[{id:'a',title:'A',running:true,activity:{isWorking:false}},{id:'b',title:'B',running:true,activity:{isWorking:false}}];
-let activeTabId='a',tabsRefreshSerial=0,historyBoot=null,historyRequest=0,historyStatus='initial',savedSessions=[],historyLimit=0;
-let historyVersion=null,savedHistoryVersion=null,savedWorkspacesLoaded=true,savedWorkspacesError='',closeUndo=null;
+let activeTabId='a',tabsRefreshSerial=0,tabsAuthoritativeApplyCount=0,historyBoot=null,historyRequest=0,historyStatus='initial',savedSessions=[],historyLimit=0;
+let historyVersion=null,savedHistoryVersion=null,savedWorkspacesLoaded=true,savedWorkspacesError='',closeUndo=null,startupViewReady=false;
+// Explicit legacy/shared boundary controls for the extracted VM fixture.
+let workspaceOrganizationContext=null,automaticWorkspaceDraft=null,serverBootIdentity='',serverRestartInProgress=false;
+const retiredServerBootIdentities=new Set();
+let nextOrgAdoptionAccepted=true;
+const isWorkspaceOrganizationSupported=()=>${shared ? 'Boolean(workspaceOrganizationContext)' : 'false'};
+const isSidebarOrganizationShared=()=>isWorkspaceOrganizationSupported();
+const adoptWorkspaceOrganizationContext=(org)=>{
+  if (!nextOrgAdoptionAccepted) return {accepted:false,transition:'rejected',previousContext:workspaceOrganizationContext,currentContext:workspaceOrganizationContext};
+  const previousContext=workspaceOrganizationContext;
+  workspaceOrganizationContext=org?{...org}:null;
+  return {accepted:true,transition:previousContext?'same':'initial',previousContext,currentContext:workspaceOrganizationContext};
+};
+const reconcileLiveTabIdentityPromotions=()=>{},restoreScopedComposerDraftsForTabs=()=>{},handleSavedSessionsCatalogLoaded=()=>{};
+const noteServerBootIdentity=(boot)=>{if(boot&&!retiredServerBootIdentities.has(boot))serverBootIdentity=boot;return false;};
 const HISTORY_PAGE_SIZE=50, seeded=[], calls=[], confirms=[], requests=[], foregroundCloses=[];
 let confirmAnswer=true, closeResponse=null;
 const record=(name)=>(...args)=>calls.push([name,...args]);
@@ -46,7 +60,7 @@ const activityForTab=tab=>tab.activity||{},tabIndicator=tab=>({state:tab.pending
 const tabPendingBlockerCount=tab=>tab.pending?1:0,tabAppRunnerRunningRun=tab=>tab.runner?{}:null,workflowRunningCountForTab=id=>tabs.find(tab=>tab.id===id)?.workflow?1:0;
 const threadDisplayTitle=title=>title||'',usesSessionShelves=()=>false,sessionShelfRecord=()=>({completionSerial:0}),sessionActivityAt=()=>null;
 const confirmQueue=[],appConfirm=async options=>{confirms.push(options);const next=confirmQueue.shift();return next?next(options):confirmAnswer;};
-const draftConversations={activeId:null,create:()=>'draft-1',select(id){this.activeId=id;}};
+const draftConversations={activeId:null,create:()=>'draft-1',select(id){this.activeId=id;},ensureBlank(){if(!this.activeId)this.activeId='draft-1';return this.activeId;}};
 const setActiveTabId=(id)=>{activeTabId=id;calls.push(['active',id]);return {tabId:id};};
 const initialTabId=()=>null,restoreStoredTabId=()=>null,resetActiveTabUi=noop,restoreActiveDraft=noop,focusPromptInput=record('focus'),connectEvents=noop,refreshDraftContext=async()=>{},refreshAll=async()=>{},isCurrentTabContext=()=>true,markTabOutputSeen=noop,activeTabContext=()=>({tabId:activeTabId});
 const tabsSnapshotSignature=JSON.stringify,tabsRenderSnapshotSignature=JSON.stringify;
@@ -129,7 +143,8 @@ test('a failed close request still answers stale polls with fresh tabs and clear
     const closing=closeTerminalTabs(['b']);
     await Promise.resolve();
     assert.deepEqual(requests.map(item=>item.marked),[['b']],'the marker covers the close request');
-    while (!polls.length) await Promise.resolve();
+    for (let i=0;i<50&&!polls.length;i++) await Promise.resolve();
+    assert.ok(polls.length>0,'failed close must trigger a refreshTabs poll');
     polls[0]({data:{tabs:[{id:'a',title:'A'},{id:'b',title:'B'}]}});
     await closing;
     assert.deepEqual([...closingTerminalTabIds],[],'the marker is cleared after a failed close');
@@ -255,5 +270,24 @@ test('only persisted sessions seed the first complete catalog for each boot', as
       if (!complete) assert.equal(seeded.length,0);
     }
     assert.deepEqual(seeded,[[['b'],'one'],[['b'],'two']]);
+  })()`);
+});
+
+test('stale retired boot or rejected shared organization responses never overwrite live tabs', async () => {
+  await fixture({ shared: true })(`(async()=>{
+    retiredServerBootIdentities.add('boot-old');
+    const applyBefore=tabsAuthoritativeApplyCount;
+    const retired=refreshTabs();
+    polls.shift()({data:{historyBoot:'boot-old',tabs:[{id:'stale',title:'Stale'}],organization:{boot:'boot-old',catalogId:'c1',workspaceId:'w1',activationGeneration:1,revision:1}}});
+    await retired;
+    assert.deepEqual(tabs.map(tab=>tab.id),['a','b'],'retired boot snapshot must be ignored');
+    assert.equal(tabsAuthoritativeApplyCount,applyBefore);
+
+    nextOrgAdoptionAccepted=false;
+    const rejected=refreshTabs();
+    polls.shift()({data:{historyBoot:'boot-new',tabs:[{id:'wrong-ws',title:'Wrong'}],organization:{boot:'boot-new',catalogId:'c1',workspaceId:'w-stale',activationGeneration:1,revision:1}}});
+    await rejected;
+    assert.deepEqual(tabs.map(tab=>tab.id),['a','b'],'rejected organization scope must not overwrite tabs');
+    assert.equal(tabsAuthoritativeApplyCount,applyBefore);
   })()`);
 });

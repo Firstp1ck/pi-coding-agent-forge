@@ -72,9 +72,12 @@ test.afterAll(async () => {
 });
 
 test("keeps Git-ignored browse and search rows visible, muted, and interactive", async ({ page }) => {
+  await page.route("**/api/update-status*", (route) => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(baseURL);
+  await expect(page.locator("#promptInput")).toBeEditable();
   await page.locator("#sidePanelSectionToggleFiles").click();
+  await expect(page.locator("#sidePanelSectionFiles")).toBeVisible();
 
   const ignoredFile = page.locator('.file-tree-node.git-ignored > .file-tree-item[data-path="ignored-note.txt"]');
   const ignoredDirectory = page.locator('.file-tree-node.git-ignored > .file-tree-item[data-path="ignored-output"]');

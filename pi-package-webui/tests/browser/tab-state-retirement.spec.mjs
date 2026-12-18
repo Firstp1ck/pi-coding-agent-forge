@@ -172,6 +172,24 @@ test("reopened thread with reused tab ID receives zero stale queue, history, dra
     });
   });
 
+  // Reopen a genuinely different conversation that reuses tabA's bare tab ID
+  // (distinct createdAt, session identity, and transient organization token).
+  const reopenedCreatedAt = new Date(Date.parse(tabA.createdAt || new Date().toISOString()) + 60_000).toISOString();
+  const reopenedOrganizationTarget = tabA.organizationTarget?.kind === "transient"
+    ? {
+        ...tabA.organizationTarget,
+        token: `${tabA.organizationTarget.token}-reused-id`,
+        createdAt: reopenedCreatedAt,
+        generation: 1,
+      }
+    : (tabA.organizationTarget?.kind === "saved"
+        ? {
+            kind: "saved",
+            path: `${tabA.organizationTarget.path}.reused.jsonl`,
+            sessionId: `${tabA.organizationTarget.sessionId}-reused-id`,
+          }
+        : null);
+
   await page.route("**/api/tabs*", async (route) => {
     if (route.request().method() !== "GET" || tabAPhase !== "reopened") return route.continue();
     const response = await route.fetch();
@@ -179,7 +197,16 @@ test("reopened thread with reused tab ID receives zero stale queue, history, dra
     const currentTabs = Array.isArray(payload.data?.tabs) ? payload.data.tabs : [];
     const withReopenedTabA = currentTabs.some((item) => item.id === tabA.id)
       ? currentTabs
-      : [...currentTabs, { ...tabA, running: true, activity: { status: "idle", isWorking: false, runStarted: false, completionSerial: 0 } }];
+      : [...currentTabs, {
+          ...tabA,
+          createdAt: reopenedCreatedAt,
+          sessionId: null,
+          sessionFile: null,
+          hasSavedSession: false,
+          organizationTarget: reopenedOrganizationTarget,
+          running: true,
+          activity: { status: "idle", isWorking: false, runStarted: false, completionSerial: 0 },
+        }];
     await route.fulfill({ response, json: { ...payload, data: { ...payload.data, tabs: withReopenedTabA } } });
   });
 
