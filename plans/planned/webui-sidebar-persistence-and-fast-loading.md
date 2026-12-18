@@ -204,6 +204,14 @@ Update [the related checklist](webui-session-sidebar.md) where verified. Preserv
 
 Run focused Node and Playwright checks during development, package and repository checks before delivery, dependency checks, local links and `git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/**'`. Independently review persistence, migration, authorization and recovery. Archive the plan only after verification, keep links valid, open and link the PR, review its final diff and leave it unmerged.
 
+### 13. Repair the complete browser suite
+
+The maintainer requires the entire Chromium suite to pass before opening the PR, including failures reproduced on main. Start with the 65 unresolved cases recorded below. Keep unrelated repairs in separate commits. Reproduce each failure, check the intended behavior against the user interface and documented contract, and distinguish product defects from outdated fixtures. Retain meaningful assertions and existing coverage, including keyboard access, narrow layouts, draft ownership and the limits on streaming work.
+
+- Verify update receipts and reconnects, model selection and effort controls, and long or interrupted streams.
+- Check composer controls, project files and activity, Settings, responsive layouts, accessibility and offline recovery.
+- Run the affected tests after merging each group of fixes. Run the complete package browser suite on the integrated candidate without retries, with the existing opt-in performance case enabled. Verify any newly failing cases and repeat the full browser check until green. Record the results and remaining repository checks before delivery.
+
 ## Problems
 
 The package check passed 314 of 328 test files on the first complete run. The Git fixture inherited an author override from the test command. Removing that override restored its expected author. Several checks assumed earlier UI or server contracts. The history tests also caught a missed notification when a saved file disappeared and returned. The server now verifies the file and session ID before notifying clients. A delayed missing-file result can no longer trigger a second notification after verification. All 328 files have passing results across the full run and targeted reruns.
