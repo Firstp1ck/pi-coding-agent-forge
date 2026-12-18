@@ -61,6 +61,13 @@ tool observations. Do not tell it the intended finding. Useful cases include:
   successful recheck, the parent must start a fresh reviewer.
 - Two failures share a symptom. Test independent verification after the first
   fix, failed rechecks, unavailable finders and exhaustion of the repair limit.
+- A picker loses its selection on return. Reopening it requires a click, a
+  continuous scroll, a click to select and a click to confirm. Check that
+  the repair agent records four actions before editing. With selection
+  restored, the original finder should verify one confirmation click, compare
+  like outcomes and explain why auto-confirming would remove a user choice.
+  Repeat with a failure before confirmation and check that the report makes
+  no savings claim from the incomplete attempt.
 - Start with an existing workflow file and run two rounds in one package of a
   monorepo. Verify exactly three sections in order — Workflows found,
   Workflows tested and Potential workflows. Check that a FAIL changes to

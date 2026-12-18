@@ -148,8 +148,16 @@ only sessions/tabs you own as required by the runtime, preserving user sessions.
 The main agent runs the [repair and review loop](references/workflows.md#repair-and-review-loop).
 Set finite limits for the whole run, fresh rounds and repair attempts up front.
 For each FAIL, spawn a different agent to independently verify and fix it.
-Resume the exact GUI agent that found it to review the change and repeat the
-failed journey. Once the round's findings have dispositions, the main agent
+Before editing, the repair agent [counts the user's actions](references/workflows.md#count-actions-and-assess-alternatives)
+and checks whether a shorter route fits the existing design and architecture.
+Reduce unnecessary clicks and other effort where compatible.
+
+Resume the exact GUI agent that found the failure. Have it repeat the journey,
+recount the actions and judge the fit and usability of the fix against the
+best alternative it can identify. Record the comparison and rationale in
+the report.
+
+Once the round's findings have dispositions, the main agent
 must spawn a fresh GUI reviewer to look for further failures, even if every
 fix passed. A successful recheck alone never ends the loop. Stop on a complete
 fresh round with no FAIL, a binding limit or a blocker. An initial clean round

@@ -76,7 +76,17 @@ identified in the report; the agent does not silently make that substitution.
 
 A FAIL starts a focused repair in the authorized checkout. The main agent
 assigns a different agent to verify the problem independently before editing.
+The repair agent first records the actions to the point of failure. It looks
+for a shorter route that fits the app's design and architecture and preserves
+accessibility, user choices, confirmations and recovery.
+
 The original finder then reviews the change and repeats the affected journey.
+They count the actions again and assess which approach is easiest to use and
+why. The report separates clicks, taps, scrolls, drags, text entries and
+keyboard actions. It compares totals for equivalent routes and lists retries
+or workarounds separately. A blocked attempt only gives a count to failure.
+When safe evidence is missing, the count stays unknown.
+
 The main agent starts a fresh GUI reviewer to look for more failures, even
 when every fix passed. It stops after a complete clean round or when a stated
 time, round or repair limit or a blocker prevents further work.

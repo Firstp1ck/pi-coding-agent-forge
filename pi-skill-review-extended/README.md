@@ -22,12 +22,15 @@ In Pi, invoke it directly with `/skill:review-extended` followed by your target 
 For findings only, add “review only, no fixes” to your request.
 For an inventory only, ask “Find every GUI workflow you can in this project and update the shared file without running the app.”
 
+To focus on effort, try “Check whether I can resume an interrupted receipt with fewer clicks while keeping the final confirmation.”
+
 ## What you'll get
 
 - A link to your project's shared workflow file, normally `docs/gui-workflows.md`, listing workflows found, tested routes with their evaluations, and ideas for future tests.
 - Interruption results showing the available exits, return paths, and verified save/resume behavior.
 - Reproducible findings with screenshots, expected and actual results, limits, and cleanup or leftovers.
 - A separate agent verifies and fixes each failure. The original finder checks the fix, then the main agent starts a fresh GUI review for further problems.
+- For each repair, a comparison of clicks, scrolls, drags and other actions, including whether a simpler route fits the existing design.
 
 ## Keep in mind
 

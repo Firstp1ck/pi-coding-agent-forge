@@ -113,6 +113,18 @@ Keep each original FAIL in its round’s ledger. Add one row per repair attempt.
 | Finding and round | Original finder | Repair agent and independent verification | Change and checks | Same finder’s GUI recheck and evidence | Remaining issue |
 | --- | --- | --- | --- | --- | --- |
 
+For each attempt, include a short [action comparison](workflows.md#count-actions-and-assess-alternatives)
+here. Keep these details outside the three-section project catalog.
+
+| Route and input method | Start → actual endpoint | Ordered actions | Count by type and total |
+| --- | --- | --- | --- |
+| Before / after / alternative | Identify any stop at failure | Mark retries or workarounds | Observed, reconstructed or unknown |
+
+Give the change in clicks and total actions only for comparable outcomes.
+Include the repair agent's decision and the original finder's independent
+usability judgment, best alternative and reason for keeping or changing the
+route. Distinguish demonstrated savings from proposals.
+
 Identify the fresh reviewer, candidate and result of each subsequent round.
 Record the stop reason and any outstanding failures or missing rechecks. Mark
 a finding resolved only after its original finder verifies the correction.

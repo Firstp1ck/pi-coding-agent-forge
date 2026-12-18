@@ -165,6 +165,45 @@ backends/faults and unavailable checks. A partial handoff includes pending work
 and owned sessions/processes. The parent must inspect the evidence, keep coverage
 gaps explicit, show representative images and report using the report template.
 
+## Count actions and assess alternatives
+
+Before editing, the repair agent traces the specific failed workflow during
+independent verification. Record the starting state, goal, input method,
+ordered actions and actual endpoint. Count clicks, taps, scroll gestures,
+drags, text entries, key presses or shortcuts and other deliberate actions
+by type and in total. Count each click in a double-click, each chord once
+and each continuous gesture or text entry once. Exclude fixture setup, test
+instrumentation, waiting and observation. Keep retries and workarounds visible
+separately.
+
+If the attempt stops early, label the count “to failure”. Use the same
+checkpoint for comparison. Never treat a failed attempt as a cheaper success.
+When repeating it is unsafe, use the original evidence and mark missing counts
+unknown. Never invent inputs or repeat a harmful action for a measurement.
+
+Look for unnecessary steps, including reopening panels, reselecting work or
+scrolling back. Check existing shortcuts and automatic state restoration first.
+Compare like starting states, inputs and outcomes. Count any work moved to
+another screen. A keyboard shortcut is a separate route for a pointer user.
+Fewer actions alone do not prove faster completion.
+
+Prefer the shortest clear route that preserves the user's goal, discoverability,
+accessibility, necessary choices, confirmations and recovery. Apply a supported
+reduction within the authorized fix when it fits the existing UI patterns and
+architecture. Otherwise explain the trade-off and keep broader redesigns out
+of the repair. A correct fix can leave the action count unchanged.
+
+On recheck, the original finder independently recounts the same route and
+tries the best plausible alternative when safe. Answer these questions.
+
+- Is this the best fit for the task and the existing design and architecture?
+- Is it the most user-friendly way to complete the task, including recovery?
+- Is there a better way? Name the alternative, the effort saved or added and
+  the reason to adopt or reject it. Say when no better route is evident.
+
+Report new friction with evidence. Route a demonstrated regression through
+the repair loop. Keep optional improvements separate from failures.
+
 ## Repair and review loop
 
 The main agent owns delegation and the list of findings across rounds. Children
@@ -174,9 +213,9 @@ for rechecks and at least one fresh round after repairs. Apply the limits across
 rounds, including when a previous defect recurs.
 
 1. **Record the FAIL.** Keep the finding ID, original finder identity, revision,
-   fixture, starting state, steps, independent expectation, observed result and
-   captures. Finish safe independent checks on that revision. Release the GUI
-   and preserve the finder for follow-up. Group duplicate symptoms of the same
+   fixture, starting state, actual input sequence, independent expectation,
+   observed result and captures. Finish safe independent checks on that revision.
+   Release the GUI and preserve the finder for follow-up. Group duplicate symptoms of the same
    defect. Never route a preference, uncertain expectation, blocked probe or
    driver failure to a fixer as a product defect.
 2. **Independently verify, then fix.** For each distinct FAIL, the main agent
@@ -185,15 +224,18 @@ rounds, including when a previous defect recurs.
    agent writes at a time. Before editing, it reproduces the failure on the
    current baseline in its own disposable session or a focused regression test.
    For an unsafe repeat, independently verify with safe evidence. If inconclusive,
-   return the gap without editing. Otherwise make the smallest scoped correction,
-   add regression coverage where practical and rerun the relevant checks. Return
-   before/after evidence, changed files, tested revision and cleanup. Release
-   the session and write ownership.
+   return the gap without editing. Before changing code, count actions and
+   assess alternatives as described above.
+   Make the smallest scoped correction, add regression coverage where practical
+   and rerun the relevant checks. Return before/after evidence, action counts,
+   alternatives, changed files, tested revision and cleanup. Release the session
+   and write ownership.
 3. **Return to the finder.** The main agent checks the handoff and resumes the
    exact agent that reported this FAIL. The finder reviews the diff read-only,
    confirms the patched build is loaded, repeats the original GUI steps under
    matching conditions and checks the nearby recovery path. Reopen saved state
-   where relevant and inspect new screenshots. Record PASS, FAIL or BLOCKED
+   where relevant and inspect new screenshots. Complete the independent recount
+   and usability assessment above before recording PASS, FAIL or BLOCKED
    with evidence. A fixer's checks cannot substitute for this review. If the
    same defect remains, send that evidence to another repair agent within the
    limit and return to the same finder. Track new failures separately.
