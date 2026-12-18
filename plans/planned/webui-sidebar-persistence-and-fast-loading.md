@@ -208,13 +208,16 @@ Run focused Node and Playwright checks during development, package and repositor
 
 The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. Integrated checks exposed these remaining cases.
 
-- Sending a prompt can cause Pi to save the conversation for the first time. If the sender types the same text again while waiting for the reply, the second copy can disappear. Check both a direct save and a workspace switch that captures the text before the reply.
-- A failed local write can succeed on retry after another pane switches workspaces. Loading the automatic draft then shows the older text. Check edits, additions and explicit clears from the original activation both before and after the other pane returns to the named workspace. Keep the named revision and the newer pane's edits intact.
 - Before the first tab list arrives, the phone and desktop composers accept text that disappears when the workspace loads. Prevent input until the browser knows which thread or draft owns it. Check startup failure and Retry, zero tabs and later reconnects.
-- Reopening Summary during generation and then replacing the conversation can leave the new conversation stuck on “Generating”. Verify that the earlier request clears its own progress indicator and leaves newer results intact.
+- Searching for one member of a phone group can leave the menu acting on every member, including hidden threads. Limit Open, Pin, Settle and Close to the displayed results. Selecting a subagent should also leave Sessions and show its output in Chat.
+- The mobile static check stops at the old startup call. Comparing all assertions against the baseline identified thirteen mismatches, six of them also present on the baseline. Check the underlying behavior and preserve each assertion's purpose.
 
 Focused checks confirmed these corrections.
 
+- Typing the same prompt again during the first send creates a separate draft version. A fresh page recovers the second copy after the conversation receives its saved identity, including when a workspace switch captures the text before the reply.
+- Retrying a failed local write now updates the automatic draft from the original workspace activation. All twelve cases passed for edits, additions, composer text, deletion, discard and clear, both before and after another pane returned to the named workspace.
+- Reopening Summary during generation and replacing the conversation clears the earlier progress indicator. The old reply leaves newer results intact. All 39 focused checks and three Chromium cases passed.
+- Chromium verified Classic and mobile-v2 phone controls, workspace switching, send recovery and separate threads in eleven combined cases. A corrupt sidebar file produced a read-only warning on both phone and desktop. Resume remained available and the server left the file unchanged.
 - When one pane sends and another edits before the reply, a fresh page restores the newer text. Chromium covered ordinary sends, `/new`, the first send from a standalone draft, manual mobile Retry and a follow-up in the sending pane.
 - Viewing a saved draft and returning to a live thread leaves the automatic revision intact. All four workspace browser scenarios passed, including the control with edits.
 - A malformed working folder in one cached session no longer hides adjacent history. Cold and warm results matched the earlier scanner. Fresh-process warm medians were 19.65 ms for 2,000 synthetic files and 23.55 ms for the read-only profile, with zero file rescans.
