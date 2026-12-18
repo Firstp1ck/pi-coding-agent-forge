@@ -5542,6 +5542,8 @@ function isMeaningfulConnectedFocus(node) {
     && node !== document.documentElement;
 }
 
+let restoringScopedControlContinuity = false;
+
 function captureScopedControlContinuity(root, contextKey, targetKeyFor) {
   const source = document.activeElement;
   if (!(source instanceof HTMLElement) || !root?.contains(source)) return null;
@@ -5567,10 +5569,16 @@ function restoreScopedControlContinuity(root, contextKey, snapshot, targetForKey
     ? snapshot.source
     : targetForKey?.(snapshot.targetKey);
   if (!(target instanceof HTMLElement) || !root?.contains(target) || target.disabled) return;
+  restoringScopedControlContinuity = true;
   try {
     target.focus({ preventScroll: true });
   } catch {
     target.focus();
+  } finally {
+    restoringScopedControlContinuity = false;
+  }
+  if (typeof noteRedrawnPromptTabSwitchFocus === "function") {
+    noteRedrawnPromptTabSwitchFocus(root, snapshot.source, target, snapshot.targetKey);
   }
   if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
     const length = target.value.length;
@@ -20616,6 +20624,8 @@ function restoreActiveDraft() {
 }
 
 let pendingPromptInputFocusFrame = null;
+let pendingPromptInputSwitchFocus = null;
+let pendingPromptInputFocusinCleanup = null;
 
 function hasDistinctInteractiveFocus(scheduledActiveElement = null, excludedElement = null) {
   const current = document.activeElement;
@@ -20627,17 +20637,100 @@ function hasDistinctInteractiveFocus(scheduledActiveElement = null, excludedElem
   return true;
 }
 
+function clearPendingPromptInputFocusTracking() {
+  if (pendingPromptInputFocusinCleanup) {
+    pendingPromptInputFocusinCleanup();
+    pendingPromptInputFocusinCleanup = null;
+  }
+  pendingPromptInputSwitchFocus = null;
+}
+
+function selectedTabSwitchControlKey(tabId = activeTabId, draftId = draftConversations?.activeId || null) {
+  if (activeSubagentTerminalId) return "";
+  if (tabId) return `terminal-tab:${tabId}:switch`;
+  if (draftId) return `client-${draftId}:switch`;
+  return "";
+}
+
+function tabSwitchControlSurfaceRoot(node) {
+  if (!(node instanceof HTMLElement)) return null;
+  if (elements.tabBar?.contains?.(node)) return elements.tabBar;
+  const mobileList = typeof mobileShellElement === "function" ? mobileShellElement("mobileSessionsList") : null;
+  if (mobileList?.contains?.(node)) return mobileList;
+  return null;
+}
+
+function captureSelectedTabSwitchFocus(node, tabId = activeTabId, draftId = draftConversations?.activeId || null) {
+  if (!(node instanceof HTMLElement) || !node.isConnected) return null;
+  if (!node.classList?.contains?.("terminal-tab-button")) return null;
+  const expectedKey = selectedTabSwitchControlKey(tabId, draftId);
+  if (!expectedKey || !expectedKey.endsWith(":switch")) return null;
+  const key = typeof terminalTabControlKey === "function" ? terminalTabControlKey(node) : "";
+  if (!key || key !== expectedKey) return null;
+  const surfaceRoot = tabSwitchControlSurfaceRoot(node);
+  if (!surfaceRoot) return null;
+  const mobileShellActive = typeof isMobileShellV2Active === "function" ? Boolean(isMobileShellV2Active()) : false;
+  const focusedShellActive = Boolean(focusedShell?.active);
+  const focusedDestination = focusedShellActive ? (focusedShellState?.destination || "") : "";
+  return {
+    node,
+    restoredNode: null,
+    invalidated: false,
+    key,
+    surfaceRoot,
+    mobileShellActive,
+    focusedShellActive,
+    focusedDestination,
+  };
+}
+
+function noteRedrawnPromptTabSwitchFocus(root, previousNode, nextNode, targetKey) {
+  const pending = pendingPromptInputSwitchFocus;
+  if (!pending || pending.invalidated || pending.surfaceRoot !== root || pending.key !== targetKey) return;
+  const expectedPrevious = pending.restoredNode || pending.node;
+  if (previousNode !== expectedPrevious || nextNode === previousNode) return;
+  if (document.activeElement !== nextNode) return;
+  pending.restoredNode = nextNode;
+}
+
+function isRedrawnSelectedTabSwitchFocus(scheduledSwitchFocus, current = document.activeElement) {
+  if (!scheduledSwitchFocus || scheduledSwitchFocus.invalidated) return false;
+  if (!(current instanceof HTMLElement) || !current.isConnected) return false;
+  if (current === scheduledSwitchFocus.node || scheduledSwitchFocus.node.isConnected) return false;
+  if (scheduledSwitchFocus.restoredNode !== current) return false;
+  if (!current.classList?.contains?.("terminal-tab-button")) return false;
+  if (current.closest?.("[hidden], [inert]")) return false;
+  const mobileShellActive = typeof isMobileShellV2Active === "function" ? Boolean(isMobileShellV2Active()) : false;
+  const focusedShellActive = Boolean(focusedShell?.active);
+  const focusedDestination = focusedShellActive ? (focusedShellState?.destination || "") : "";
+  if (
+    mobileShellActive !== scheduledSwitchFocus.mobileShellActive
+    || focusedShellActive !== scheduledSwitchFocus.focusedShellActive
+    || focusedDestination !== scheduledSwitchFocus.focusedDestination
+  ) return false;
+  const surfaceRoot = tabSwitchControlSurfaceRoot(current);
+  if (!surfaceRoot || surfaceRoot !== scheduledSwitchFocus.surfaceRoot) return false;
+  const currentKey = typeof terminalTabControlKey === "function" ? terminalTabControlKey(current) : "";
+  const expectedKey = selectedTabSwitchControlKey(activeTabId, draftConversations?.activeId || null);
+  return Boolean(currentKey)
+    && currentKey.endsWith(":switch")
+    && currentKey === scheduledSwitchFocus.key
+    && currentKey === expectedKey;
+}
+
 function focusPromptInput({ defer = false } = {}) {
   if (pendingPromptInputFocusFrame !== null) {
     cancelAnimationFrame(pendingPromptInputFocusFrame);
     pendingPromptInputFocusFrame = null;
   }
+  clearPendingPromptInputFocusTracking();
   const scheduledActiveElement = document.activeElement;
   const scheduledTabId = activeTabId;
   const scheduledTabGeneration = activeTabGeneration;
   const scheduledDraftId = draftConversations.activeId;
   const scheduledDraftRevision = draftNavigationRevision;
   const scheduledMobileNavSerial = mobileNavigationSerial;
+  const scheduledSwitchFocus = defer ? captureSelectedTabSwitchFocus(scheduledActiveElement, scheduledTabId, scheduledDraftId) : null;
   const focus = () => {
     if (
       (typeof isComposerInputOwned === "function" && !isComposerInputOwned())
@@ -20645,6 +20738,7 @@ function focusPromptInput({ defer = false } = {}) {
       || isAbortLongPressActive()
       || !elements.promptInput
       || elements.promptInput.disabled
+      || elements.promptInput.closest?.("[hidden], [inert]")
       || (elements.serverOfflinePanel && !elements.serverOfflinePanel.hidden)
       || elements.dialog.open
       || elements.issueWizardDialog?.open
@@ -20672,7 +20766,10 @@ function focusPromptInput({ defer = false } = {}) {
         || draftConversations.activeId !== scheduledDraftId
         || draftNavigationRevision !== scheduledDraftRevision
         || mobileNavigationSerial !== scheduledMobileNavSerial
-        || hasDistinctInteractiveFocus(scheduledActiveElement, elements.promptInput)
+        || (
+          hasDistinctInteractiveFocus(scheduledActiveElement, elements.promptInput)
+          && !isRedrawnSelectedTabSwitchFocus(scheduledSwitchFocus)
+        )
       ) return;
     }
     try {
@@ -20684,8 +20781,22 @@ function focusPromptInput({ defer = false } = {}) {
     setTimeout(updateVisualViewportVars, 0);
   };
   if (defer) {
+    if (scheduledSwitchFocus) {
+      pendingPromptInputSwitchFocus = scheduledSwitchFocus;
+      if (typeof document.addEventListener === "function") {
+        const onFocusIn = (event) => {
+          if (restoringScopedControlContinuity) return;
+          if (event?.target === elements.promptInput) return;
+          scheduledSwitchFocus.invalidated = true;
+          clearPendingPromptInputFocusTracking();
+        };
+        document.addEventListener("focusin", onFocusIn, true);
+        pendingPromptInputFocusinCleanup = () => document.removeEventListener("focusin", onFocusIn, true);
+      }
+    }
     pendingPromptInputFocusFrame = requestAnimationFrame(() => {
       pendingPromptInputFocusFrame = null;
+      clearPendingPromptInputFocusTracking();
       focus();
     });
   } else {
