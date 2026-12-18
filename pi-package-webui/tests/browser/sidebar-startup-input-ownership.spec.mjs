@@ -27,6 +27,7 @@ async function expectComposerLocked(page) {
   await expect(page.locator("#attachButton")).toBeDisabled();
   await expect(page.locator("#attachmentInput")).toBeDisabled();
   await expect(page.locator("#sendButton")).toBeDisabled();
+  await expect(page.locator("#newTabButton")).toBeDisabled();
 }
 
 async function expectComposerOwned(page) {
@@ -35,6 +36,7 @@ async function expectComposerOwned(page) {
   await expect(page.locator("#attachButton")).toBeEnabled();
   await expect(page.locator("#attachmentInput")).toBeEnabled();
   await expect(page.locator("#sendButton")).toBeEnabled();
+  await expect(page.locator("#newTabButton")).toBeEnabled();
 }
 
 test("held initial GET /api/tabs blocks unowned text and attachments, restores ?tab= draft and autofocus, and preserves edits across later reconnect", async ({ browser }) => {
@@ -358,8 +360,103 @@ test("zero-tab startup blocks unowned input through held fetch and 500 failure, 
       await expectComposerOwned(page);
       await expect(page.locator("#promptInput")).toHaveValue(draftText);
       expect((await apiJson(server.desktopOrigin, "/api/tabs")).tabs).toEqual([]);
+
+      // First enabled click on New thread after zero-tab startup opens the dialog and restores focus on Escape.
+      await page.locator("#newTabButton").click();
+      await expect(page.locator("#newThreadDialog")).toBeVisible();
+      await expect(page.locator('#newThreadList [role="option"]').first()).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#newThreadDialog")).toBeHidden();
+      await expect(page.locator("#newTabButton")).toBeFocused();
     } finally {
       releaseFirstTabs?.();
+      await page.close();
+      await context.close();
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test("New thread stays disabled before app.js binds its listener and startup owns input, then opens on the first enabled click", async ({ browser }) => {
+  const server = await createDisposableWorkspaceServer({ sessionCount: 4 });
+  try {
+    await server.start({ includeCwd: true });
+
+    const context = await browser.newContext({
+      viewport: DESKTOP_VIEWPORT,
+      serviceWorkers: "block",
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return;
+      localStorage.setItem("pi-webui-shell-preferences-v1", JSON.stringify({
+        v: 1,
+        desktopLayout: "focused",
+        overviewOpen: true,
+      }));
+    });
+    await seedFocusedDesktopLayout(page);
+
+    let sawAppJs = null;
+    let releaseAppJs = null;
+    const appJsSeen = new Promise((resolve) => { sawAppJs = resolve; });
+    const appJsGate = new Promise((resolve) => { releaseAppJs = resolve; });
+
+    let sawInitialTabs = null;
+    let releaseInitialTabs = null;
+    const initialTabsSeen = new Promise((resolve) => { sawInitialTabs = resolve; });
+    const initialTabsGate = new Promise((resolve) => { releaseInitialTabs = resolve; });
+    let tabsGets = 0;
+
+    await page.route("**/app.js*", async (route) => {
+      sawAppJs?.();
+      sawAppJs = null;
+      await appJsGate;
+      await route.continue().catch(() => {});
+    });
+    await page.route("**/api/tabs", async (route) => {
+      if (route.request().method() !== "GET") {
+        await route.continue();
+        return;
+      }
+      tabsGets += 1;
+      if (tabsGets === 1) {
+        sawInitialTabs?.();
+        sawInitialTabs = null;
+        await initialTabsGate;
+      }
+      await route.continue().catch(() => {});
+    });
+
+    try {
+      const gotoPromise = page.goto(server.desktopOrigin, { waitUntil: "domcontentloaded" });
+      await appJsSeen;
+      await gotoPromise;
+
+      // Before app.js loads and binds listeners, New thread is disabled in HTML.
+      await expectComposerLocked(page);
+
+      // Release app.js while initial /api/tabs is still held: listener is bound, but New thread stays disabled until ownership resolves.
+      releaseAppJs();
+      await initialTabsSeen;
+      await expectComposerLocked(page);
+
+      // Initiate the click while still gated; Playwright waits for enabled state rather than losing the click,
+      // and the very first enabled click opens the New thread palette.
+      const firstClick = page.locator("#newTabButton").click();
+      releaseInitialTabs();
+      await firstClick;
+
+      await expect(page.locator("#newThreadDialog")).toBeVisible();
+      await expect(page.locator('#newThreadList [role="option"]').first()).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#newThreadDialog")).toBeHidden();
+      await expect(page.locator("#newTabButton")).toBeFocused();
+      await expectComposerOwned(page);
+    } finally {
+      releaseAppJs?.();
+      releaseInitialTabs?.();
       await page.close();
       await context.close();
     }

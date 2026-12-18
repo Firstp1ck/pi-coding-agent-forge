@@ -1949,6 +1949,8 @@ const initialUrlParams = new URLSearchParams(window.location.search);
 const embeddedSplitMode = initialUrlParams.get("embed") === "split";
 const reloadView = readReloadView();
 let startupViewReady = false;
+let newTabButtonListenerBound = false;
+let newTabCreationInFlightCount = 0;
 const forceClassicShell = initialUrlParams.get("shell") === "classic";
 // A split is a desktop pane even when its own viewport is phone-sized.
 // The host's mounted shell also respects Classic recovery and rollout defaults.
@@ -7519,6 +7521,11 @@ function syncComposerInputOwnership() {
   if (elements.attachmentInput) elements.attachmentInput.disabled = !owned;
   if (elements.sendButton) elements.sendButton.disabled = !owned;
   if (elements.btwButton) elements.btwButton.disabled = !owned;
+  if (elements.newTabButton) {
+    const listenerBound = typeof newTabButtonListenerBound === "boolean" ? newTabButtonListenerBound : true;
+    const creating = typeof newTabCreationInFlightCount === "number" && newTabCreationInFlightCount > 0;
+    elements.newTabButton.disabled = !(owned && listenerBound && !creating);
+  }
   if (elements.composer?.dataset) {
     elements.composer.dataset.startupOwnership = owned ? "ready" : "pending";
   }
@@ -25242,6 +25249,7 @@ async function createTerminalTab(cwd, { triggerButton = elements.newTabButton, c
   }
   const disabledButtons = new Set([elements.newTabButton, triggerButton].filter(Boolean));
   for (const button of disabledButtons) button.disabled = true;
+  newTabCreationInFlightCount += 1;
   try {
     const response = await api("/api/tabs", { method: "POST", body: workspaceKind === "no-project" ? { workspaceKind } : { cwd: resolvedCwd }, scoped: false });
     const tab = response.data?.tab;
@@ -25261,7 +25269,12 @@ async function createTerminalTab(cwd, { triggerButton = elements.newTabButton, c
   } catch (error) {
     addEvent(error.message, "error");
   } finally {
-    for (const button of disabledButtons) button.disabled = false;
+    newTabCreationInFlightCount = Math.max(0, newTabCreationInFlightCount - 1);
+    for (const button of disabledButtons) {
+      if (button === elements.newTabButton) continue;
+      button.disabled = false;
+    }
+    if (typeof syncComposerInputOwnership === "function") syncComposerInputOwnership();
   }
 }
 
@@ -56929,6 +56942,7 @@ elements.tabBar?.addEventListener("keydown", (event) => {
   tabsInStrip[next]?.focus({ preventScroll: false });
 });
 elements.newTabButton.addEventListener("click", () => openNewThreadPalette({ returnFocus: elements.newTabButton }));
+newTabButtonListenerBound = true;
 elements.newThreadDialog?.querySelector("form")?.addEventListener("submit", (event) => event.preventDefault());
 elements.newThreadDialog?.addEventListener("cancel", (event) => {
   event.preventDefault();
