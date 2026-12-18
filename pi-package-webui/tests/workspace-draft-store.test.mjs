@@ -3036,3 +3036,310 @@ test("§7b composer promotion preserves pending cleared ownership for identical 
     assert.equal(reloaded, "peer newer edit");
   }
 });
+
+test("§7b failed A1 write retry synchronizes originating automatic revision across B2 and named A3 without clobbering named, newer peer edits, or stale no-ops", () => {
+  const kinds = ["edit", "add", "composer", "delete", "discard", "clearComposer"];
+
+  for (const variant of ["beforeReturn", "afterNamedA3", "staleMergedA3"]) {
+    for (const kind of kinds) {
+      let clock = 500_000;
+      const mem = memoryStorage();
+      const create = (instanceId) =>
+        createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId });
+      const online = create("online");
+      const offline = create("offline");
+      const tab = savedTab("t1", "/proj/s1.jsonl", "sess-1");
+      const tabs = [tab];
+      const org = (ws, act, rev) => makeOrg({
+        workspaceId: ws,
+        initialWorkspaceId: "ws-a",
+        activationGeneration: act,
+        revision: act + 1,
+        sourceNamedWorkspaceId: rev ? "ws-a" : null,
+        sourceNamedRevisionId: rev,
+        loadedRevisionId: rev,
+      });
+      const org1 = org("ws-a", 1, "named");
+      const org2 = org("ws-b", 2, null);
+      const org3 = org("ws-a", 3, "named");
+      const initial = { activeId: "draft:a1", records: [{ id: "draft:a1", revision: 1, updatedAt: clock, text: "named base" }] };
+
+      online.adoptContext(makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a" }), { tabs });
+      online.saveStandaloneDrafts(initial);
+      online.setComposerTextForTab(tab, "base composer");
+      online.snapshotNamedRevision("named", {
+        tabs,
+        composerEntries: [["t1", "base composer"]],
+        draftSnapshot: initial,
+        sourceNamedWorkspaceId: "ws-a",
+      });
+      online.adoptContext(org1, { tabs });
+      offline.adoptContext(org1, { tabs });
+
+      const performOfflineAction = () => {
+        const draft = { id: kind === "add" ? "draft:new" : "draft:a1", revision: 2, updatedAt: (clock += 10), text: "retry edit" };
+        if (kind === "composer" || kind === "clearComposer") {
+          return offline.setComposerTextForTab(tab, kind === "composer" ? "retry composer" : "");
+        }
+        if (kind === "discard") {
+          return offline.markDraftDisposed("draft:a1", { reason: "discarded", revision: 1 });
+        }
+        if (kind === "delete") {
+          return offline.saveStandaloneDrafts({ activeId: null, records: [] }, { deletedIds: ["draft:a1"] }).ok;
+        }
+        return offline.saveStandaloneDrafts({ activeId: draft.id, records: kind === "add" ? [...initial.records, draft] : [draft] }).ok;
+      };
+
+      if (variant === "staleMergedA3") {
+        // Peer switches A1 -> B2 -> A3 BEFORE offline pane even makes its late edit/clear.
+        online.adoptContext(org2, {
+          tabs: [],
+          previousTabs: tabs,
+          previousComposerEntries: [["t1", "base composer"]],
+          previousDraftSnapshot: initial,
+          savedAutomaticDraft: true,
+          automaticDraft: {
+            slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+            revisionId: "auto",
+            originWorkspaceId: "ws-a",
+            originActivationGeneration: 1,
+          },
+        });
+        online.setComposerTextForTab(savedTab("t-b", "/proj/b.jsonl", "sess-b"), "B2 separate composer");
+        online.adoptContext(org3, { tabs });
+        online.setComposerTextForTab(tab, "A3 separate composer");
+        online.saveStandaloneDrafts({ activeId: "draft:a1", records: [{ id: "draft:a1", revision: 2, updatedAt: (clock += 10), text: "A3 separate draft" }] });
+        assert.ok(offline.mergeExternalStorageChange());
+        mem.blockWrite(true);
+        assert.equal(performOfflineAction(), false);
+        mem.blockWrite(false);
+        assert.equal(offline.persist(), true);
+      } else {
+        mem.blockWrite(true);
+        assert.equal(performOfflineAction(), false);
+        mem.blockWrite(false);
+
+        online.adoptContext(org2, {
+          tabs: [],
+          previousTabs: tabs,
+          previousComposerEntries: [["t1", "base composer"]],
+          previousDraftSnapshot: initial,
+          savedAutomaticDraft: true,
+          automaticDraft: {
+            slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+            revisionId: "auto",
+            originWorkspaceId: "ws-a",
+            originActivationGeneration: 1,
+          },
+        });
+        online.setComposerTextForTab(savedTab("t-b", "/proj/b.jsonl", "sess-b"), "B2 separate composer");
+        if (variant === "afterNamedA3") {
+          online.adoptContext(org3, { tabs });
+          online.setComposerTextForTab(tab, "A3 separate composer");
+          online.saveStandaloneDrafts({ activeId: "draft:a1", records: [{ id: "draft:a1", revision: 2, updatedAt: (clock += 10), text: "A3 separate draft" }] });
+        }
+        assert.equal(offline.persist(), true);
+      }
+
+      // 1. Current workspace (B2 or A3) stays completely isolated from retried A1 deltas.
+      if (variant === "beforeReturn") {
+        const b2Check = create("b2-check").adoptContext(org2, { tabs: [savedTab("t-b", "/proj/b.jsonl", "sess-b")] });
+        assert.equal(b2Check.composerByTabId.get("t-b"), "B2 separate composer", `${variant}/${kind}: B2 preserved`);
+      } else {
+        const a3Check = create("a3-check").adoptContext(org3, { tabs });
+        assert.equal(a3Check.composerByTabId.get("t1"), "A3 separate composer", `${variant}/${kind}: A3 composer preserved`);
+        assert.equal(a3Check.restoredDrafts.records[0]?.text, "A3 separate draft", `${variant}/${kind}: A3 draft preserved`);
+      }
+
+      // 2. Named revision remains intact (only global discard tombstone retires draft:a1 rev 1).
+      const namedReload = create("named-reload").adoptContext(
+        makeOrg({
+          workspaceId: "ws-a",
+          initialWorkspaceId: "ws-a",
+          activationGeneration: 4,
+          revision: 6,
+          sourceNamedWorkspaceId: "ws-a",
+          sourceNamedRevisionId: "named",
+          loadedRevisionId: "named",
+        }),
+        { tabs },
+      );
+      assert.equal(namedReload.composerByTabId.get("t1"), "base composer", `${variant}/${kind}: named composer untouched`);
+      if (kind === "discard") {
+        assert.deepEqual(namedReload.restoredDrafts.records, [], `${variant}/${kind}: global discard retires rev 1`);
+      } else {
+        assert.deepEqual(namedReload.restoredDrafts.records.map(r => r.text), ["named base"], `${variant}/${kind}: named draft untouched`);
+      }
+
+      // 3. Fresh automatic A1 reload reflects every retried delta including edits before capturedAt and explicit clears.
+      const autoReload = create("auto-reload").adoptContext(
+        makeOrg({
+          workspaceId: "ws-a",
+          initialWorkspaceId: "ws-a",
+          activationGeneration: 5,
+          revision: 7,
+          loadedRevisionId: "auto",
+          loadedOriginActivationGeneration: 1,
+        }),
+        { tabs },
+      );
+      const autoTexts = autoReload.restoredDrafts.records.map(r => r.text);
+      const autoComposer = autoReload.composerByTabId.get("t1") || "";
+      if (kind === "edit") {
+        assert.deepEqual(autoTexts, ["retry edit"], `${variant}/${kind}`);
+        assert.equal(autoComposer, "base composer", `${variant}/${kind}`);
+      } else if (kind === "add") {
+        assert.deepEqual([...autoTexts].sort(), ["named base", "retry edit"], `${variant}/${kind}`);
+        assert.equal(autoComposer, "base composer", `${variant}/${kind}`);
+      } else if (kind === "composer") {
+        assert.deepEqual(autoTexts, ["named base"], `${variant}/${kind}`);
+        assert.equal(autoComposer, "retry composer", `${variant}/${kind}`);
+      } else if (kind === "delete" || kind === "discard") {
+        assert.deepEqual(autoTexts, [], `${variant}/${kind}`);
+        assert.equal(autoComposer, "base composer", `${variant}/${kind}`);
+      } else if (kind === "clearComposer") {
+        assert.deepEqual(autoTexts, ["named base"], `${variant}/${kind}`);
+        assert.equal(autoComposer, "", `${variant}/${kind}`);
+      }
+    }
+  }
+
+  // 4. Newer peer edits, disposed versions, cross-boot/catalog/workspace isolation, and stale no-op controls.
+  {
+    let clock = 600_000;
+    const mem = memoryStorage();
+    const create = (instanceId) =>
+      createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId });
+    const online = create("guard-online");
+    const offline = create("guard-offline");
+    const noopPane = create("guard-noop");
+    const tab = savedTab("t1", "/proj/g1.jsonl", "sess-g1");
+    const tabs = [tab];
+    const org1 = makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+    const org2 = makeOrg({ workspaceId: "ws-b", initialWorkspaceId: "ws-a", activationGeneration: 2, revision: 2 });
+    const baseDraft = { id: "draft:g1", revision: 1, updatedAt: clock, text: "base g1" };
+    const baseSnap = { activeId: "draft:g1", records: [baseDraft] };
+
+    online.adoptContext(org1, { tabs });
+    online.saveStandaloneDrafts(baseSnap);
+    online.setComposerTextForTab(tab, "base g1 composer");
+    offline.adoptContext(org1, { tabs });
+    noopPane.adoptContext(org1, { tabs });
+
+    // Offline pane fails an older edit AND an older composer clear at earlier clock ticks.
+    mem.blockWrite(true);
+    const olderDraft = { id: "draft:g1", revision: 2, updatedAt: (clock += 10), text: "offline older draft" };
+    assert.equal(offline.saveStandaloneDrafts({ activeId: "draft:g1", records: [olderDraft] }).ok, false);
+    assert.equal(offline.setComposerTextForTab(tab, ""), false);
+    mem.blockWrite(false);
+
+    // Online peer writes NEWER edits to both draft:g1 and composer, then captures automatic A1 on switch to B2.
+    const newerDraft = { id: "draft:g1", revision: 3, updatedAt: (clock += 20), text: "peer newer draft" };
+    assert.equal(online.saveStandaloneDrafts({ activeId: "draft:g1", records: [newerDraft] }).ok, true);
+    assert.equal(online.setComposerTextForTab(tab, "peer newer composer"), true);
+    online.adoptContext(org2, {
+      tabs: [],
+      previousTabs: tabs,
+      previousComposerEntries: [["t1", "peer newer composer"]],
+      previousDraftSnapshot: { activeId: "draft:g1", records: [newerDraft] },
+      savedAutomaticDraft: true,
+      automaticDraft: {
+        slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+        revisionId: "auto-guard",
+        originWorkspaceId: "ws-a",
+        originActivationGeneration: 1,
+      },
+    });
+
+    // Offline older retry persists, and stale noopPane flushes unchanged old snapshot/composer.
+    assert.equal(offline.persist(), true);
+    assert.equal(noopPane.saveStandaloneDrafts(baseSnap, { markDirty: false, deletedIds: [] }).ok, true);
+    noopPane.captureWorkingCopy({ tabs, composerEntries: [["t1", "base g1 composer"]], draftSnapshot: baseSnap, markDirty: false });
+
+    // Different boot (boot-2) with same workspaceId + activationGeneration 1 must NOT alter boot-1 automatic revision.
+    const otherBoot = create("other-boot");
+    otherBoot.adoptContext(makeOrg({ boot: "boot-2", workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 }), { tabs });
+    otherBoot.setComposerTextForTab(tab, "boot-2 unrelated composer");
+    otherBoot.saveStandaloneDrafts({ activeId: "draft:g1", records: [{ id: "draft:g1", revision: 9, updatedAt: (clock += 50), text: "boot-2 unrelated draft" }] });
+
+    const autoCheck = create("guard-reload").adoptContext(
+      makeOrg({
+        boot: "boot-1",
+        workspaceId: "ws-a",
+        initialWorkspaceId: "ws-a",
+        activationGeneration: 3,
+        revision: 4,
+        loadedRevisionId: "auto-guard",
+        loadedOriginActivationGeneration: 1,
+      }),
+      { tabs },
+    );
+    assert.deepEqual(autoCheck.restoredDrafts.records.map(r => r.text), ["peer newer draft"], "newer peer draft must survive older retry, stale no-op, and other boot");
+    assert.equal(autoCheck.composerByTabId.get("t1"), "peer newer composer", "newer peer composer must survive older clear retry, stale no-op, and other boot");
+  }
+
+  // 5. Failed edit on A1 followed by merge seeing A3 and then explicit delete/clear before persist() must NOT resurrect the earlier failed edit.
+  {
+    let clock = 700_000;
+    const mem = memoryStorage();
+    const create = (instanceId) =>
+      createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId });
+    const online = create("seq-online");
+    const offline = create("seq-offline");
+    const tab = savedTab("t1", "/proj/seq.jsonl", "sess-seq");
+    const tabs = [tab];
+    const org1 = makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+    const org2 = makeOrg({ workspaceId: "ws-b", initialWorkspaceId: "ws-a", activationGeneration: 2, revision: 2 });
+    const org3 = makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 3, revision: 3 });
+    const baseSnap = { activeId: "draft:seq1", records: [{ id: "draft:seq1", revision: 1, updatedAt: clock, text: "seq base" }] };
+
+    online.adoptContext(org1, { tabs });
+    online.saveStandaloneDrafts(baseSnap);
+    online.setComposerTextForTab(tab, "seq base composer");
+    offline.adoptContext(org1, { tabs });
+
+    // Offline fails an edit on A1.
+    mem.blockWrite(true);
+    assert.equal(offline.saveStandaloneDrafts({
+      activeId: "draft:seq1",
+      records: [{ id: "draft:seq1", revision: 2, updatedAt: (clock += 10), text: "seq temp edit" }],
+    }).ok, false);
+    assert.equal(offline.setComposerTextForTab(tab, "seq temp composer"), false);
+    mem.blockWrite(false);
+
+    // Online leaves A1 -> B2 (automatic) -> A3.
+    online.adoptContext(org2, {
+      tabs: [],
+      previousTabs: tabs,
+      previousComposerEntries: [["t1", "seq base composer"]],
+      previousDraftSnapshot: baseSnap,
+      savedAutomaticDraft: true,
+      automaticDraft: {
+        slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+        revisionId: "auto-seq",
+        originWorkspaceId: "ws-a",
+        originActivationGeneration: 1,
+      },
+    });
+    online.adoptContext(org3, { tabs });
+
+    // Offline observes A3 via storage merge, then explicitly deletes the draft and clears the composer before persisting.
+    assert.ok(offline.mergeExternalStorageChange());
+    assert.equal(offline.saveStandaloneDrafts({ activeId: null, records: [] }, { deletedIds: ["draft:seq1"] }).ok, true);
+    assert.equal(offline.setComposerTextForTab(tab, ""), true);
+
+    const reloaded = create("seq-reload").adoptContext(
+      makeOrg({
+        workspaceId: "ws-a",
+        initialWorkspaceId: "ws-a",
+        activationGeneration: 4,
+        revision: 4,
+        loadedRevisionId: "auto-seq",
+        loadedOriginActivationGeneration: 1,
+      }),
+      { tabs },
+    );
+    assert.deepEqual(reloaded.restoredDrafts.records, [], "later explicit delete on stale A1 must supersede earlier failed edit");
+    assert.equal(reloaded.composerByTabId.get("t1") || "", "", "later explicit clear on stale A1 must supersede earlier failed edit");
+  }
+});

@@ -1312,3 +1312,112 @@ test("evicted intermediate baseline never copies newer working copy edits and ne
     assert.equal(pane2.getComposerTextForTab(tab2), "");
   }
 });
+
+test("retried failed write forks only its originating coalesced recovery and automatic revision without mutating sibling activations", () => {
+  let clock = 1_100_000;
+  const mem = memoryStorage();
+  const createStore = (instanceId) =>
+    createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId });
+
+  const online = createStore("coal-online");
+  const offline = createStore("coal-offline");
+  const tab = savedTab("t1", "/proj/coal.jsonl", "sess-coal");
+  const tabs = [tab];
+  const orgNamed = (ws, act) => makeOrg({
+    workspaceId: ws,
+    initialWorkspaceId: "ws-a",
+    activationGeneration: act,
+    revision: act,
+    sourceNamedWorkspaceId: ws === "ws-a" ? "ws-a" : null,
+    sourceNamedRevisionId: ws === "ws-a" ? "rev-named-a" : null,
+    loadedRevisionId: ws === "ws-a" ? "rev-named-a" : null,
+  });
+
+  const baseDraft = { id: "draft:coal", revision: 1, updatedAt: clock, text: "shared base draft" };
+  const baseSnap = { activeId: "draft:coal", records: [baseDraft] };
+
+  online.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1 }), { tabs });
+  online.saveStandaloneDrafts(baseSnap);
+  online.setComposerTextForTab(tab, "shared base composer");
+  online.snapshotNamedRevision("rev-named-a", {
+    tabs,
+    composerEntries: [["t1", "shared base composer"]],
+    draftSnapshot: baseSnap,
+    sourceNamedWorkspaceId: "ws-a",
+  });
+  online.adoptContext(orgNamed("ws-a", 1), { tabs });
+  offline.adoptContext(orgNamed("ws-a", 1), { tabs });
+
+  // Offline pane fails a composer clear and a draft edit on activation 1.
+  mem.blockWrite(true);
+  assert.equal(offline.saveStandaloneDrafts({
+    activeId: "draft:coal",
+    records: [{ id: "draft:coal", revision: 2, updatedAt: (clock += 10), text: "act1 retried draft" }],
+  }).ok, false);
+  assert.equal(offline.setComposerTextForTab(tab, ""), false);
+  mem.blockWrite(false);
+
+  // Online pane leaves A1 -> B2 (automatic rev-auto-a1), returns to named A3, and leaves A3 -> B4 (automatic rev-auto-a3),
+  // coalescing identical outgoing recoveries for A1 and A3 into one deduplicated entry.
+  online.adoptContext(orgNamed("ws-b", 2), {
+    tabs: [],
+    previousTabs: tabs,
+    previousComposerEntries: [["t1", "shared base composer"]],
+    previousDraftSnapshot: baseSnap,
+    savedAutomaticDraft: true,
+    automaticDraft: {
+      slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+      revisionId: "rev-auto-a1",
+      originWorkspaceId: "ws-a",
+      originActivationGeneration: 1,
+    },
+  });
+  online.adoptContext(orgNamed("ws-a", 3), { tabs });
+  online.adoptContext(orgNamed("ws-b", 4), {
+    tabs: [],
+    previousTabs: tabs,
+    previousComposerEntries: [["t1", "shared base composer"]],
+    previousDraftSnapshot: baseSnap,
+    savedAutomaticDraft: true,
+    automaticDraft: {
+      slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+      revisionId: "rev-auto-a3",
+      originWorkspaceId: "ws-a",
+      originActivationGeneration: 3,
+    },
+  });
+
+  // Verify A1 and A3 were coalesced before retry.
+  const preDoc = JSON.parse(mem.map.get(WORKSPACE_DRAFT_STORAGE_KEY));
+  const preRecoveries = Object.values(preDoc.catalogs["cat-1"].outgoingRecoveries);
+  assert.equal(preRecoveries.length, 1, "identical A1 and A3 outgoing recoveries should coalesce before retry");
+
+  // Retry offline A1 persist: must update ONLY A1's recovery and rev-auto-a1, leaving sibling A3 and rev-auto-a3 untouched!
+  assert.equal(offline.persist(), true);
+
+  const reloadA1 = createStore("reload-a1").adoptContext(
+    makeOrg({
+      workspaceId: "ws-a",
+      activationGeneration: 5,
+      revision: 5,
+      loadedRevisionId: "rev-auto-a1",
+      loadedOriginActivationGeneration: 1,
+    }),
+    { tabs },
+  );
+  assert.deepEqual(reloadA1.restoredDrafts.records.map(r => r.text), ["act1 retried draft"]);
+  assert.equal(reloadA1.composerByTabId.get("t1") || "", "");
+
+  const reloadA3 = createStore("reload-a3").adoptContext(
+    makeOrg({
+      workspaceId: "ws-a",
+      activationGeneration: 6,
+      revision: 6,
+      loadedRevisionId: "rev-auto-a3",
+      loadedOriginActivationGeneration: 3,
+    }),
+    { tabs },
+  );
+  assert.deepEqual(reloadA3.restoredDrafts.records.map(r => r.text), ["shared base draft"], "coalesced sibling A3 draft must stay untouched");
+  assert.equal(reloadA3.composerByTabId.get("t1"), "shared base composer", "coalesced sibling A3 composer must stay untouched");
+});
