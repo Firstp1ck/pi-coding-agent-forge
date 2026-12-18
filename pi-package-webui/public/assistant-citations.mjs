@@ -86,6 +86,10 @@ export function installAssistantCitations({ chat, input, getTab, offsetOf, point
   let caret = null;
   let draftCaret = null;
 
+  function setHidden(el, value) {
+    if (el.hidden !== value) el.hidden = value;
+  }
+
   function clearHighlight() {
     clearTimeout(highlightTimer);
     highlighted?.classList.remove("citation-source");
@@ -102,7 +106,9 @@ export function installAssistantCitations({ chat, input, getTab, offsetOf, point
 
   function dismiss() {
     selected = editing = null;
-    popup.hidden = cite.hidden = preview.hidden = true;
+    setHidden(popup, true);
+    setHidden(cite, true);
+    setHidden(preview, true);
     field.value = "";
     clearHighlight();
   }
@@ -110,26 +116,39 @@ export function installAssistantCitations({ chat, input, getTab, offsetOf, point
   function capture() {
     if (!popup.hidden || dragging) return;
     selected = null;
-    cite.hidden = true;
     const selection = window.getSelection();
-    if (!getTab() || selection.rangeCount !== 1 || selection.isCollapsed) return;
+    if (!getTab() || selection.rangeCount !== 1 || selection.isCollapsed) {
+      setHidden(cite, true);
+      return;
+    }
     const range = selection.getRangeAt(0);
     const source = range.startContainer.parentElement?.closest(".message.assistant[data-message-index]:not(.streaming)");
     const body = source?.querySelector(".message-body");
-    if (!body || !chat.contains(body) || !body.contains(range.startContainer) || !body.contains(range.endContainer)) return;
+    if (!body || !chat.contains(body) || !body.contains(range.startContainer) || !body.contains(range.endContainer)) {
+      setHidden(cite, true);
+      return;
+    }
     const text = selection.toString();
     const start = offsetOf(body, range.startContainer, range.startOffset);
     const end = offsetOf(body, range.endContainer, range.endOffset);
-    if (start === null || end === null || end <= start || !text.trim()) return;
+    if (start === null || end === null || end <= start || !text.trim()) {
+      setHidden(cite, true);
+      return;
+    }
     const rects = range.getClientRects();
     const rect = rects[rects.length - 1];
     const bounds = chat.getBoundingClientRect();
-    if (!rect?.width || rect.bottom < bounds.top || rect.top > bounds.bottom) return;
+    if (!rect?.width || rect.bottom < bounds.top || rect.top > bounds.bottom) {
+      setHidden(cite, true);
+      return;
+    }
     const quote = { text, comment: "", message: Number(source.dataset.messageIndex), start, end };
     selected = { source, range: range.cloneRange(), rect, quote, tab: getTab() };
-    cite.disabled = text.length > MAX_QUOTE;
-    cite.textContent = cite.disabled ? "Shorten selection" : "❞  Cite";
-    cite.hidden = false;
+    const disabled = text.length > MAX_QUOTE;
+    if (cite.disabled !== disabled) cite.disabled = disabled;
+    const label = disabled ? "Shorten selection" : "❞  Cite";
+    if (cite.textContent !== label) cite.textContent = label;
+    setHidden(cite, false);
     positionBeside(cite, rect);
   }
 
@@ -190,7 +209,7 @@ export function installAssistantCitations({ chat, input, getTab, offsetOf, point
     } else {
       preview.append("Source unavailable · ", mark);
     }
-    preview.hidden = false;
+    setHidden(preview, false);
     positionBeside(preview, anchor.getBoundingClientRect(), { above: true });
   }
 
@@ -204,13 +223,13 @@ export function installAssistantCitations({ chat, input, getTab, offsetOf, point
     link.addEventListener("click", () => {
       const hit = resolve(quote);
       if (!hit) return showPreview(link, quote);
-      preview.hidden = true;
+      setHidden(preview, true);
       hit.source.scrollIntoView({ block: "center" });
       highlight(hit.source, hit.range);
       highlightTimer = setTimeout(clearHighlight, 3000);
     });
     for (const event of ["mouseenter", "focus"]) link.addEventListener(event, () => showPreview(link, quote));
-    for (const event of ["mouseleave", "blur"]) link.addEventListener(event, () => { preview.hidden = true; });
+    for (const event of ["mouseleave", "blur"]) link.addEventListener(event, () => { setHidden(preview, true); });
     wrapper.append(link);
     if (editable) {
       const edit = button(quote.comment ? "Edit citation comment" : "Add comment to citation", "✎", "citation-edit");
@@ -270,12 +289,13 @@ export function installAssistantCitations({ chat, input, getTab, offsetOf, point
 
   function openComment(wrapper, selectionRect) {
     selected = null;
-    cite.hidden = preview.hidden = true;
+    setHidden(cite, true);
+    setHidden(preview, true);
     editing = wrapper;
     field.value = wrapper.quote.comment;
     saveComment.disabled = true;
     field.maxLength = MAX_QUOTE;
-    popup.hidden = false;
+    setHidden(popup, false);
     positionBeside(popup, selectionRect || wrapper.getBoundingClientRect(), { above: !selectionRect });
     field.focus({ preventScroll: true });
   }
@@ -343,7 +363,7 @@ export function installAssistantCitations({ chat, input, getTab, offsetOf, point
   document.addEventListener("pointerdown", event => {
     if (editing && !popup.contains(event.target)) finishComment(true, false);
     if (event.target === cite) return;
-    cite.hidden = true;
+    setHidden(cite, true);
     dragging = chat.contains(event.target);
   }, true);
   document.addEventListener("pointerup", () => {
@@ -371,9 +391,10 @@ export function installAssistantCitations({ chat, input, getTab, offsetOf, point
       cite.focus({ preventScroll: true });
     }
   }, true);
-  chat.addEventListener("scroll", () => { cite.hidden = true; });
+  chat.addEventListener("scroll", () => { setHidden(cite, true); });
   window.addEventListener("resize", () => {
-    cite.hidden = preview.hidden = true;
+    setHidden(cite, true);
+    setHidden(preview, true);
     if (editing) positionBeside(popup, editing.getBoundingClientRect());
   });
   editor.addEventListener("input", commit);
@@ -392,7 +413,7 @@ export function installAssistantCitations({ chat, input, getTab, offsetOf, point
     event.preventDefault();
     adjacent.remove();
     if (!editor.textContent.trim()) editor.replaceChildren();
-    preview.hidden = true;
+    setHidden(preview, true);
     commit();
   });
   editor.addEventListener("keydown", event => {
