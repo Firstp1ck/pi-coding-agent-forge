@@ -7,6 +7,61 @@ import { navigateFocused } from './focused-navigation-fixture.mjs';
 test.use({ video: 'off', serviceWorkers: 'block', reducedMotion: 'reduce' });
 test.setTimeout(60_000);
 
+test('source search keeps the matching line visible in stacked and wide file viewers', async ({ page, ownership }, info) => {
+  const content = '# Trail guide\n\nDistance: 5 km\n';
+  await writeFile(join(ownership.tabs[0].cwd, 'README.md'), content);
+  await page.setViewportSize({ width: 1152, height: 800 });
+  await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
+  await page.goto(`${ownership.baseURL}/?tab=${encodeURIComponent(ownership.tabs[0].id)}`);
+  await expect(page.locator('#chat')).toContainText('fake answer');
+  await navigateFocused(page, 'Project');
+  await page.getByRole('combobox', { name: 'Project section', exact: true }).selectOption({ label: 'Files' });
+  await page.locator('#fileTreeRoot [role="treeitem"][data-path="README.md"]').click();
+  await page.locator('#fileViewerSourceModeButton').click();
+  const editor = page.locator('#fileViewerEditor');
+  await expect(editor).toHaveValue(content);
+  await editor.focus();
+  await page.keyboard.press('Control+F');
+  await page.locator('#fileViewerSearchInput').fill('Distance');
+  await expect(page.locator('#fileViewerSearchCount')).toHaveText('1/1');
+  const mark = page.locator('#fileViewerSearchOverlay .current');
+  for (const [width, height] of [[1152, 800], [1152, 720], [1280, 800], [1920, 800]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator('#fileViewerSearchInput').press('Enter');
+    await expect(mark).toHaveText('Distance');
+    await page.screenshot({ path: info.outputPath(`search-${width}-${height}.png`) });
+    if (width === 1152 && height === 720) await page.screenshot({
+      path: info.outputPath('search-1152-720-highlighted.png'),
+      style: '#fileViewerEditor, #fileViewerSearchBar { outline: 2px solid #ffb454 !important; outline-offset: -2px; }',
+    });
+    expect(await mark.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const editor = document.querySelector('#fileViewerEditor');
+      const bounds = editor.getBoundingClientRect();
+      return rect.top >= bounds.top && rect.bottom <= bounds.bottom
+        && document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === editor;
+    }), `${width}x${height}: matching line is visible and unobscured`).toBe(true);
+    expect((await editor.boundingBox()).height, 'usable editor height').toBeGreaterThanOrEqual(100);
+    expect(await editor.evaluate(node => node.value.slice(node.selectionStart, node.selectionEnd))).toBe('Distance');
+    await expect(page.locator('#fileSelectionBar')).toBeHidden();
+  }
+  await page.locator('#fileViewerSearchInput').press('Escape');
+  await editor.focus();
+  await editor.press('Control+Home');
+  await editor.press('Control+Shift+ArrowRight');
+  await expect(page.locator('#fileSelectionBar')).toBeVisible();
+  await page.locator('#fileSelectionCommentInput').fill('Check this trail title');
+  await editor.focus();
+  await page.keyboard.press('Control+F');
+  await expect(page.locator('#fileSelectionBar')).toBeHidden();
+  await page.locator('#fileViewerSearchInput').press('Escape');
+  await editor.press('Control+Home');
+  await editor.press('Control+Shift+ArrowRight');
+  await expect(page.locator('#fileSelectionCommentInput')).toHaveValue('Check this trail title');
+  await page.locator('#fileSelectionSendButton').click();
+  await expect(page.locator('#chat')).toContainText('Check this trail title');
+});
+
 test('file viewer preserves a legible composer and separate More and Send targets while resizing', async ({ page, ownership }, info) => {
   const content = '# Review project\n\nDisposable file for responsive composer coverage.\n';
   await writeFile(join(ownership.tabs[0].cwd, 'README.md'), content);

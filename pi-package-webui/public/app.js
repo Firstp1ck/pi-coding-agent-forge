@@ -19498,6 +19498,7 @@ function openFileViewerSearch() {
     elements.fileViewerSearchInput.value = selectedText;
   }
   elements.fileViewerSearchBar.hidden = false;
+  clearFileViewerSelection();
   fileViewerSearchIndex = -1;
   runFileViewerSearch({ navigate: !!fileViewerSearchQueryText() });
   elements.fileViewerSearchInput?.focus({ preventScroll: true });
@@ -19632,6 +19633,11 @@ function fileSelectionContext(text, start, end, radius = FILE_VIEWER_CONTEXT_RAD
 
 function updateFileViewerSelectionFromEditor() {
   if (!projectFiles.viewer) return;
+  // Search navigation selects a match for copying, without requesting a comment.
+  if (document.activeElement === elements.fileViewerSearchInput) {
+    clearFileViewerSelection();
+    return;
+  }
   const selected = selectedTextFromEditor();
   if (!selected || !selected.text.trim()) {
     clearFileViewerSelection();
