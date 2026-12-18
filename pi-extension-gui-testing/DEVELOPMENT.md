@@ -6,7 +6,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Status
 
-The package is a scaffold. `index.ts` registers nothing yet.
+The package is a scaffold. `index.ts` registers nothing yet. `package.json` omits `pi.skills` and the `skills` entry in `files` until W4 ships the bundled skill under `skills/gui-testing/`; restore both entries as part of W4.
 
 ## Design
 

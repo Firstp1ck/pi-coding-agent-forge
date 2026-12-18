@@ -13,7 +13,7 @@
   },
   "git-guided-workflow": {
     "source": "pi-extension-git-guided-workflow",
-    "sha256": "d46aa6923522efb3bcf38b0caa639f58746c9ba77621c7d06fc37bd709a7a53b"
+    "sha256": "3805aed4b8c641253f9499338ea247ed52edeca33e880d8ea3fe866a02fbab53"
   },
   "grill-me": {
     "source": "pi-extension-grill-me",
