@@ -487,6 +487,102 @@ test('compact rows keep one line with inline settlement and move Split and Summa
   await page.locator('#nativeCommandActions').getByRole('button', { name: 'Cancel', exact: true }).click();
 });
 
+// Gate the newly resumed tab's real GET /api/messages so phone Resume checks
+// deterministically verify the provisional saved JSONL transcript before
+// fake-pi's distinct authoritative live messages replace it.
+async function resumePhoneSavedSession(page, ownership, { trigger, hiddenAfterNavigation }) {
+  const existingTabIds = new Set((await ownership.api('/api/tabs')).tabs.map(tab => tab.id));
+  const messagesGate = Promise.withResolvers();
+  const gatedMessagesRequests = [];
+  let unrouting = false;
+  const messagesRoute = async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const reqTabId = url.searchParams.get('tab');
+    if (req.method() === 'GET' && url.pathname === '/api/messages' && reqTabId && !existingTabIds.has(reqTabId)) {
+      gatedMessagesRequests.push(url);
+      await messagesGate.promise;
+    }
+    try {
+      await route.continue();
+    } catch (error) {
+      if (!unrouting) throw error;
+    }
+  };
+  await page.route('**/api/messages**', messagesRoute);
+
+  const chat = page.locator('#chat');
+  let resumedTabId = '';
+  let authoritativeMessagesDone;
+  try {
+    try {
+      const historyResponsePromise = page.waitForResponse(
+        resp => resp.request().method() === 'POST' && new URL(resp.url()).pathname === '/api/tabs/history',
+        { timeout: 15_000 },
+      );
+      const [historyResponse] = await Promise.all([historyResponsePromise, trigger.click()]);
+      expect(historyResponse.ok()).toBe(true);
+      const historyPayload = await historyResponse.json();
+      resumedTabId = historyPayload?.data?.tab?.id || '';
+      const snapshotDigest = historyPayload?.data?.initialSnapshot?.digest || '';
+      expect(resumedTabId).toBeTruthy();
+      expect(existingTabIds.has(resumedTabId)).toBe(false);
+      expect(historyPayload?.data?.tab?.organizationTarget).toMatchObject({
+        kind: 'saved',
+        path: ownership.sessionPath,
+        sessionId: 'ownership-resume',
+      });
+      expect(snapshotDigest).toBeTruthy();
+
+      await expect(hiddenAfterNavigation).toBeHidden();
+      await expect.poll(() => gatedMessagesRequests.length, { timeout: 15_000 }).toBeGreaterThan(0);
+      expect(gatedMessagesRequests.every(url => url.searchParams.get('tab') === resumedTabId)).toBe(true);
+      expect(gatedMessagesRequests[0].searchParams.get('snapshotDigest')).toBe(snapshotDigest);
+      expect(gatedMessagesRequests[0].searchParams.has('since')).toBe(false);
+
+      await expect(chat).toContainText('Ownership resume target', { timeout: 15_000 });
+      await expect(chat).not.toContainText('fake answer');
+      await expect(chat).not.toContainText('fake follow-up');
+      await expect(chat).toHaveAttribute('aria-busy', 'true');
+      await expect(page.locator(`#tabBar [data-tab-id="${resumedTabId}"] [role="tab"][aria-selected="true"]`)).toHaveCount(1);
+      await expect(page.locator('#tabBar [role="tab"][aria-selected="true"]')).toHaveCount(1);
+      await expect.poll(() => page.evaluate(() => localStorage.getItem('pi-webui-active-tab'))).toBe(resumedTabId);
+
+      authoritativeMessagesDone = page.waitForResponse(
+        resp => {
+          if (resp.request().method() !== 'GET') return false;
+          const url = new URL(resp.url());
+          return url.pathname === '/api/messages' && url.searchParams.get('tab') === resumedTabId;
+        },
+        { timeout: 15_000 },
+      );
+    } finally {
+      messagesGate.resolve();
+    }
+
+    const authoritativeResponse = await authoritativeMessagesDone;
+    expect(authoritativeResponse.ok()).toBe(true);
+    const authoritativePayload = await authoritativeResponse.json();
+    expect(authoritativePayload?.success).toBe(true);
+    expect(authoritativePayload?.data?.unchanged).not.toBe(true);
+    expect(Array.isArray(authoritativePayload?.data?.messages)).toBe(true);
+    expect(authoritativePayload.data.messages.length).toBeGreaterThanOrEqual(3);
+
+    await expect(chat).toContainText('fake answer', { timeout: 15_000 });
+    await expect(chat).toContainText('fake follow-up');
+    await expect(chat).not.toContainText('Ownership resume target');
+    await expect(chat).toHaveAttribute('aria-busy', 'false');
+    await expect(hiddenAfterNavigation).toBeHidden();
+    await expect(page.locator(`#tabBar [data-tab-id="${resumedTabId}"] [role="tab"][aria-selected="true"]`)).toHaveCount(1);
+    await expect(page.locator('#tabBar [role="tab"][aria-selected="true"]')).toHaveCount(1);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('pi-webui-active-tab'))).toBe(resumedTabId);
+  } finally {
+    unrouting = true;
+    messagesGate.resolve();
+    await page.unroute('**/api/messages**', messagesRoute);
+  }
+}
+
 test('phone Classic shelves support zero tabs, metadata-only saved Unsettle/Settle, title Resume, Pin/Unpin, drafts, groups, and busy/degraded/conflict retry UI', async ({ page, ownership }, info) => {
   test.setTimeout(60_000);
   const [first, second] = ownership.tabs;
@@ -632,10 +728,11 @@ test('phone Classic shelves support zero tabs, metadata-only saved Unsettle/Sett
   await page.getByRole('menu').getByRole('menuitem', { name: 'Pin', exact: true }).click();
   await expect(draftRow.locator('.terminal-tab-pin-marker')).toBeVisible();
 
-  // Title Resume on saved row opens the thread with includeSnapshot:true and paints transcript.
-  await savedRow.locator('[data-saved-session]').click();
-  await expect(page.locator('#terminalTabsDrawerContent')).toBeHidden();
-  await expect(page.locator('#chat')).toContainText('Ownership resume target', { timeout: 15_000 });
+  // Title Resume on saved row opens the thread with includeSnapshot:true, paints provisional text before live, and replaces it after release.
+  await resumePhoneSavedSession(page, ownership, {
+    trigger: savedRow.locator('[data-saved-session]'),
+    hiddenAfterNavigation: page.locator('#terminalTabsDrawerContent'),
+  });
   expect(historyPosts).toHaveLength(1);
   expect(historyPosts[0]).toMatchObject({ sessionPath: ownership.sessionPath, includeSnapshot: true });
 
@@ -771,11 +868,12 @@ test('phone mobile-v2 Sessions route supports saved shelves, independent expansi
   }
   await page.screenshot({ path: info.outputPath('phone-v2-sessions-shelves.png') });
 
-  // Title Resume on saved row navigates from Sessions to Chat and paints the saved transcript.
+  // Title Resume on saved row navigates from Sessions to Chat, paints provisional text before live, and replaces it after release.
   await v2Header('settled').click();
-  await v2SavedRow.locator('[data-saved-session]').click();
-  await expect(page.locator('#mobileSessionsRoute')).toBeHidden();
-  await expect(page.locator('#chat')).toContainText('Ownership resume target', { timeout: 15_000 });
+  await resumePhoneSavedSession(page, ownership, {
+    trigger: v2SavedRow.locator('[data-saved-session]'),
+    hiddenAfterNavigation: page.locator('#mobileSessionsRoute'),
+  });
   expect(historyPosts).toHaveLength(1);
   expect(historyPosts[0]).toMatchObject({ sessionPath: ownership.sessionPath, includeSnapshot: true });
 });
