@@ -2,8 +2,48 @@ import { expect } from '@playwright/test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from './empty-startup-fixture.mjs';
 
-const storageKey = 'pi-webui-draft-conversations-v1';
+const workspaceDraftStorageKey = 'pi-webui-workspace-drafts-v1';
+const legacyDraftStorageKey = 'pi-webui-draft-conversations-v1';
 test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
+
+async function readScopedWorkspaceDrafts(page, fixture) {
+  const { organization } = await fixture.api('/api/tabs');
+  expect(organization?.catalogId, 'scoped organization catalogId').toBeTruthy();
+  expect(organization?.workspaceId, 'scoped organization workspaceId').toBeTruthy();
+  const raw = await page.evaluate(key => localStorage.getItem(key), workspaceDraftStorageKey);
+  const legacyRaw = await page.evaluate(key => localStorage.getItem(key), legacyDraftStorageKey);
+  expect(raw, 'scoped workspace draft storage').not.toBeNull();
+  const doc = JSON.parse(raw);
+  expect(doc.version).toBe(2);
+  const catalog = doc.catalogs?.[organization.catalogId];
+  expect(catalog, `catalog ${organization.catalogId}`).toBeTruthy();
+  const workingCopy = catalog.workingCopies?.[organization.workspaceId];
+  expect(workingCopy, `working copy ${organization.workspaceId}`).toBeTruthy();
+  const draftVersions = catalog.draftVersions || {};
+  const records = (workingCopy.draftRefs || []).map(refId => {
+    expect(draftVersions[refId], `draftVersions[${refId}]`).toBeTruthy();
+    return draftVersions[refId];
+  });
+  return { raw, legacyRaw, doc, organization, catalog, workingCopy, draftVersions, records };
+}
+
+async function stripOrganizationSupport(page) {
+  await page.route(/\/api\/(tabs|workspaces)(\?|$)/, async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    if (json?.data && typeof json.data === 'object') {
+      delete json.data.organization;
+      delete json.data.automaticDraft;
+      if (Array.isArray(json.data.tabs)) {
+        for (const tab of json.data.tabs) delete tab.organizationTarget;
+      }
+      if (json.data.tab && typeof json.data.tab === 'object') {
+        delete json.data.tab.organizationTarget;
+      }
+    }
+    await route.fulfill({ response, json });
+  });
+}
 
 async function ready(page, fixture) {
   await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
@@ -162,18 +202,38 @@ test('saved draft promotes once to its real No Project session and disappears fr
   const text = '  Promote this saved draft\nwith its full text λ \n';
   await page.locator('#promptInput').fill(text);
   await page.locator('.focused-brand').click();
+  const draftRow = page.locator('[data-draft-id]');
+  await expect(draftRow).toHaveCount(1);
+  const draftId = await draftRow.getAttribute('data-draft-id');
+  expect(draftId).toMatch(/^draft:/);
   await page.getByRole('tab', { name: /^Draft: Promote this/ }).click();
+  const before = await readScopedWorkspaceDrafts(page, emptyStartup);
+  expect(before.legacyRaw).toBeNull();
+  expect(before.workingCopy.draftRefs).toHaveLength(1);
+  expect(before.records).toEqual([expect.objectContaining({ id: draftId, text })]);
+  expect(before.records[0].cwd).toBeUndefined();
+  expect(Object.keys(before.draftVersions)).toEqual(before.workingCopy.draftRefs);
   const tab = await promote(page, emptyStartup, text);
   expect(tab.workspaceKind).toBe('no-project');
   await expect(page.locator('[data-draft-id]')).toHaveCount(0);
   await expect(page.locator(`#tabBar [data-tab-id="${tab.id}"] .terminal-tab-button`)).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#promptInput')).toHaveValue('');
-  expect(JSON.parse(await page.evaluate(key => localStorage.getItem(key), storageKey)).records).toEqual([]);
+  const after = await readScopedWorkspaceDrafts(page, emptyStartup);
+  expect(after.legacyRaw).toBeNull();
+  expect(after.workingCopy.draftRefs).toEqual([]);
+  expect(after.records).toEqual([]);
+  expect(Object.keys(after.draftVersions)).toEqual([]);
+  expect(after.catalog.disposedDrafts?.[draftId]).toEqual(expect.objectContaining({ reason: 'sent' }));
+  expect(after.raw).not.toContain('Promote this saved draft');
   expect(requests.filter(item => item.path === '/api/tabs' && item.method === 'POST').map(item => JSON.parse(item.body))).toEqual([{ workspaceKind: 'no-project' }]);
   expect(requests.filter(item => item.path === '/api/prompt').map(item => item.tab)).toEqual([tab.id]);
   expect(JSON.parse(requests.find(item => item.path === '/api/prompt').body).message).toBe(text);
   expect(requests.filter(item => item.tab?.startsWith('draft:'))).toEqual([]);
   await capture(page, info, 'first-prompt-promotion');
+  await page.reload();
+  await expect(page.locator(`#tabBar [data-tab-id="${tab.id}"] .terminal-tab-button`)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-draft-id]')).toHaveCount(0);
+  await expect(page.locator('#promptInput')).toHaveValue('');
 });
 
 test('Home and + Thread leave existing sessions intact while selecting fresh blank client state', async ({ page, emptyStartup }) => {
@@ -199,7 +259,8 @@ test('Home and + Thread leave existing sessions intact while selecting fresh bla
 });
 
 for (const mode of ['denied', 'failed writes', 'malformed', 'future']) test(`draft storage ${mode} is exposed and memory edits remain reopenable`, async ({ page, emptyStartup }) => {
-  await page.addInitScript(({ mode, storageKey }) => {
+  const seededRaw = mode === 'malformed' ? '{invalid' : JSON.stringify({ version: 9, catalogs: {} });
+  await page.addInitScript(({ mode, storageKey, seededRaw }) => {
     if (mode === 'denied') {
       Object.defineProperty(window, 'localStorage', { get() { throw new Error('Storage disabled for this browser'); } });
     } else if (mode === 'failed writes') {
@@ -209,9 +270,9 @@ for (const mode of ['denied', 'failed writes', 'malformed', 'future']) test(`dra
         return original.call(this, key, value);
       };
     } else {
-      localStorage.setItem(storageKey, mode === 'malformed' ? '{invalid' : JSON.stringify({ version: 9, records: [], activeId: null }));
+      localStorage.setItem(storageKey, seededRaw);
     }
-  }, { mode, storageKey });
+  }, { mode, storageKey: workspaceDraftStorageKey, seededRaw });
   if (mode === 'denied') {
     await page.goto(emptyStartup.baseURL);
     // Without storage the browser cannot remember a layout answer, so the
@@ -233,14 +294,72 @@ for (const mode of ['denied', 'failed writes', 'malformed', 'future']) test(`dra
     // The focused brand is absent in the classic fallback layout.
     await openNoProjectMenu(page);
   } else await page.locator('.focused-brand').click();
-  await expect(page.locator('#draftStorageStatus')).toContainText(/Browser drafts could not be (?:saved|loaded)/);
+  const expectedStatus = mode === 'failed writes'
+    ? /Workspace drafts could not be saved\. Draft quota exceeded/
+    : /Workspace drafts could not be loaded\./;
+  await expect(page.locator('#draftStorageStatus')).toContainText(expectedStatus);
+  await expect(page.locator('#draftStorageStatus .draft-storage-recovery-text')).toHaveValue(new RegExp(text));
   await page.getByRole('tab', { name: `Draft: ${text}`, exact: true }).click();
   await expect(page.locator('#promptInput')).toHaveValue(text);
   expect((await emptyStartup.api('/api/tabs')).tabs).toEqual([]);
-  if (mode === 'malformed' || mode === 'future') {
-    const raw = await page.evaluate(key => localStorage.getItem(key), storageKey);
-    expect(raw).toBe(mode === 'malformed' ? '{invalid' : JSON.stringify({ version: 9, records: [], activeId: null }));
+  if (mode === 'failed writes') {
+    expect(await page.evaluate(key => localStorage.getItem(key), workspaceDraftStorageKey)).toBeNull();
+  } else if (mode === 'malformed' || mode === 'future') {
+    const raw = await page.evaluate(key => localStorage.getItem(key), workspaceDraftStorageKey);
+    expect(raw).toBe(seededRaw);
+    expect(await page.evaluate(key => localStorage.getItem(key), legacyDraftStorageKey)).toBeNull();
   }
+});
+
+test('unsupported organization context retains legacy v1 draft storage promotion and unreadable fallback', async ({ page, emptyStartup }) => {
+  await stripOrganizationSupport(page);
+  await ready(page, emptyStartup);
+  const text = 'Legacy v1 promotion draft';
+  await page.locator('#promptInput').fill(text);
+  await page.locator('.focused-brand').click();
+  await page.getByRole('tab', { name: `Draft: ${text}`, exact: true }).click();
+  const before = JSON.parse(await page.evaluate(key => localStorage.getItem(key), legacyDraftStorageKey));
+  expect(before.version).toBe(1);
+  expect(before.records).toEqual([expect.objectContaining({ text })]);
+  expect(await page.evaluate(key => localStorage.getItem(key), workspaceDraftStorageKey)).toBeNull();
+  const tab = await promote(page, emptyStartup, text);
+  expect(tab.workspaceKind).toBe('no-project');
+  await expect(page.locator('[data-draft-id]')).toHaveCount(0);
+  expect(JSON.parse(await page.evaluate(key => localStorage.getItem(key), legacyDraftStorageKey)).records).toEqual([]);
+  expect(await page.evaluate(key => localStorage.getItem(key), workspaceDraftStorageKey)).toBeNull();
+});
+
+for (const mode of ['failed writes', 'malformed', 'future']) test(`unsupported organization context exposes legacy v1 ${mode} storage and keeps memory edits`, async ({ page, emptyStartup }) => {
+  const seededRaw = mode === 'malformed' ? '{invalid' : JSON.stringify({ version: 9, records: [], activeId: null });
+  await stripOrganizationSupport(page);
+  await page.addInitScript(({ mode, storageKey, seededRaw }) => {
+    if (mode === 'failed writes') {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === storageKey) throw new Error('Draft quota exceeded');
+        return original.call(this, key, value);
+      };
+    } else {
+      localStorage.setItem(storageKey, seededRaw);
+    }
+  }, { mode, storageKey: legacyDraftStorageKey, seededRaw });
+  await ready(page, emptyStartup);
+  const text = `Keep legacy ${mode} draft`;
+  await page.locator('#promptInput').fill(text);
+  await page.locator('.focused-brand').click();
+  const expectedStatus = mode === 'failed writes'
+    ? /Browser drafts could not be saved\. Draft quota exceeded/
+    : /Browser drafts could not be loaded\./;
+  await expect(page.locator('#draftStorageStatus')).toContainText(expectedStatus);
+  await page.getByRole('tab', { name: `Draft: ${text}`, exact: true }).click();
+  await expect(page.locator('#promptInput')).toHaveValue(text);
+  expect((await emptyStartup.api('/api/tabs')).tabs).toEqual([]);
+  if (mode === 'failed writes') {
+    expect(await page.evaluate(key => localStorage.getItem(key), legacyDraftStorageKey)).toBeNull();
+  } else {
+    expect(await page.evaluate(key => localStorage.getItem(key), legacyDraftStorageKey)).toBe(seededRaw);
+  }
+  expect(await page.evaluate(key => localStorage.getItem(key), workspaceDraftStorageKey)).toBeNull();
 });
 
 for (const navigation of ['selected', 'another blank']) test(`failed first dispatch retains captured and newer text after ${navigation}, retry reuses its real session`, async ({ page, emptyStartup }) => {
