@@ -33,6 +33,8 @@ function createHarness() {
   const rafQueue = new Map();
   let nextRafId = 1;
   const promptFocusCalls = [];
+  const promptFocusSuppressed = [];
+  const mobileInputScrollSyncCalls = [];
 
   class FakeClassList {
     constructor(classes = []) {
@@ -263,10 +265,15 @@ function createHarness() {
     citations: {
       focus() {
         promptFocusCalls.push(true);
+        promptFocusSuppressed.push(Boolean(vm.runInContext("suppressDeferredMobileFocusScroll", context)));
         promptInput.focus();
       },
     },
-    syncMobileChatToBottomForInput() {},
+    syncMobileChatToBottomForInput() {
+      mobileInputScrollSyncCalls.push({
+        suppressed: Boolean(vm.runInContext("suppressDeferredMobileFocusScroll", context)),
+      });
+    },
     updateVisualViewportVars() {},
     isComposerInputOwned: () => state.composerOwned,
     isAbortLongPressActive: () => state.abortLongPressActive,
@@ -284,6 +291,8 @@ let activeTabGeneration = 2;
 let activeSubagentTerminalId = null;
 let draftNavigationRevision = 1;
 let mobileNavigationSerial = 1;
+let autoFollowChat = true;
+let suppressDeferredMobileFocusScroll = false;
 let restoringScopedControlContinuity = false;
 let pendingPromptInputFocusFrame = null;
 let pendingPromptInputSwitchFocus = null;
@@ -390,6 +399,8 @@ ${extracted}
     fileTreeSearchInput,
     state,
     promptFocusCalls,
+    promptFocusSuppressed,
+    mobileInputScrollSyncCalls,
     focusinListeners,
     setOpenModalDialog: (node) => { openModalDialog = node; },
     makeTabRow,
@@ -717,5 +728,125 @@ test("deferred prompt focus still yields to Stop holds, mobile Project Files sea
     h.flushAnimationFrames();
     assert.equal(h.promptFocusCalls.length, 0, `${label} must block deferred prompt focus`);
     assert.equal(h.document.activeElement, redrawn.switchButton);
+  }
+});
+
+test("deferred prompt focus preserves paused mobile scroll versus normal following without leaking suppression", () => {
+  // 1. Normal following (autoFollowChat = true) focuses composer after redraw and runs mobile input scroll sync unsuppressed.
+  {
+    const h = createHarness();
+    const initial = h.makeTabRow(h.tabBar, "t2");
+    initial.switchButton.focus();
+
+    let focusinSuppressed = null;
+    h.document.addEventListener("focusin", (event) => {
+      if (event.target === h.promptInput) {
+        focusinSuppressed = h.run("suppressDeferredMobileFocusScroll");
+      }
+    });
+
+    h.run("focusPromptInput({ defer: true })");
+    h.redrawSurface(h.tabBar, (root) => h.makeTabRow(root, "t2"));
+    h.flushAnimationFrames();
+
+    assert.equal(h.document.activeElement, h.promptInput, "composer receives deferred focus while following");
+    assert.deepEqual(h.promptFocusSuppressed, [false], "mobile scroll sync is not suppressed while auto-following");
+    assert.equal(focusinSuppressed, false, "promptInput focusin observes unsuppressed mobile scroll state while following");
+    assert.deepEqual(h.mobileInputScrollSyncCalls, [{ suppressed: false }], "mobile input scroll sync runs when following");
+    assert.equal(h.run("suppressDeferredMobileFocusScroll"), false);
+  }
+
+  // 2. Paused reader (autoFollowChat = false) still focuses composer after redraw while suppressing mobile scroll sync cleanly.
+  for (const pauseTiming of ["before-schedule", "before-raf"]) {
+    const h = createHarness();
+    const initial = h.makeTabRow(h.tabBar, "t2");
+    initial.switchButton.focus();
+
+    let focusinSuppressed = null;
+    h.document.addEventListener("focusin", (event) => {
+      if (event.target === h.promptInput) {
+        focusinSuppressed = h.run("suppressDeferredMobileFocusScroll");
+      }
+    });
+
+    if (pauseTiming === "before-schedule") h.run("autoFollowChat = false;");
+    h.run("focusPromptInput({ defer: true })");
+    h.redrawSurface(h.tabBar, (root) => h.makeTabRow(root, "t2"));
+    if (pauseTiming === "before-raf") h.run("autoFollowChat = false;");
+    h.flushAnimationFrames();
+
+    assert.equal(h.document.activeElement, h.promptInput, `composer still focuses when paused (${pauseTiming})`);
+    assert.deepEqual(h.promptFocusSuppressed, [true], `citations.focus observes active suppression when paused (${pauseTiming})`);
+    assert.equal(focusinSuppressed, true, `promptInput focusin observes active suppression when paused (${pauseTiming})`);
+    assert.equal(h.mobileInputScrollSyncCalls.length, 0, `paused deferred focus skips mobile scroll sync (${pauseTiming})`);
+    assert.equal(h.run("suppressDeferredMobileFocusScroll"), false, `suppression resets after frame (${pauseTiming})`);
+  }
+
+  // 3. Suppression does not leak to subsequent synchronous or following deferred focus calls.
+  {
+    const h = createHarness();
+    const initial = h.makeTabRow(h.tabBar, "t2");
+    initial.switchButton.focus();
+
+    h.run("autoFollowChat = false; focusPromptInput({ defer: true });");
+    h.redrawSurface(h.tabBar, (root) => h.makeTabRow(root, "t2"));
+    h.flushAnimationFrames();
+    assert.equal(h.mobileInputScrollSyncCalls.length, 0);
+    assert.equal(h.run("suppressDeferredMobileFocusScroll"), false);
+
+    // Explicit synchronous focus still syncs even while autoFollowChat is false.
+    h.document.activeElement = h.document.body;
+    h.run("focusPromptInput({ defer: false })");
+    assert.equal(h.document.activeElement, h.promptInput);
+    assert.deepEqual(h.promptFocusSuppressed, [true, false]);
+    assert.deepEqual(h.mobileInputScrollSyncCalls, [{ suppressed: false }]);
+    assert.equal(h.run("suppressDeferredMobileFocusScroll"), false);
+
+    // Subsequent deferred focus after resuming auto-follow runs unsuppressed.
+    const row = h.redrawSurface(h.tabBar, (root) => h.makeTabRow(root, "t2"));
+    row.switchButton.focus();
+    h.run("autoFollowChat = true; focusPromptInput({ defer: true });");
+    h.redrawSurface(h.tabBar, (root) => h.makeTabRow(root, "t2"));
+    h.flushAnimationFrames();
+    assert.equal(h.document.activeElement, h.promptInput);
+    assert.deepEqual(h.promptFocusSuppressed, [true, false, false]);
+    assert.deepEqual(h.mobileInputScrollSyncCalls, [{ suppressed: false }, { suppressed: false }]);
+    assert.equal(h.run("suppressDeferredMobileFocusScroll"), false);
+  }
+
+  // 4. Fallback promptInput.focus() and thrown focus errors still restore suppressDeferredMobileFocusScroll.
+  {
+    const h = createHarness();
+    const initial = h.makeTabRow(h.tabBar, "t2");
+    initial.switchButton.focus();
+
+    let fallbackFocusinSuppressed = null;
+    h.document.addEventListener("focusin", (event) => {
+      if (event.target === h.promptInput) {
+        fallbackFocusinSuppressed = h.run("suppressDeferredMobileFocusScroll");
+      }
+    });
+    h.run('citations.focus = () => { throw new Error("citations unavailable"); };');
+    h.run("autoFollowChat = false; focusPromptInput({ defer: true });");
+    h.redrawSurface(h.tabBar, (root) => h.makeTabRow(root, "t2"));
+    h.flushAnimationFrames();
+
+    assert.equal(h.document.activeElement, h.promptInput, "fallback focus still lands on composer");
+    assert.equal(fallbackFocusinSuppressed, true, "fallback focus still runs under paused scroll suppression");
+    assert.equal(h.mobileInputScrollSyncCalls.length, 0);
+    assert.equal(h.run("suppressDeferredMobileFocusScroll"), false, "suppression does not leak after fallback focus");
+  }
+  {
+    const h = createHarness();
+    const initial = h.makeTabRow(h.tabBar, "t2");
+    initial.switchButton.focus();
+    h.run('citations.focus = () => { throw new Error("citations failed"); };');
+    h.promptInput.focus = () => { throw new Error("prompt focus failed"); };
+
+    h.run("autoFollowChat = false; focusPromptInput({ defer: true });");
+    h.redrawSurface(h.tabBar, (root) => h.makeTabRow(root, "t2"));
+    assert.throws(() => h.flushAnimationFrames(), /prompt focus failed/);
+    assert.equal(h.mobileInputScrollSyncCalls.length, 0);
+    assert.equal(h.run("suppressDeferredMobileFocusScroll"), false, "suppression does not leak when focus throws");
   }
 });
