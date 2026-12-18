@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { expect, newReturningContext, test } from "./returning-browser-fixture.mjs";
+import { expect, newReturningContext as baseNewReturningContext, test } from "./returning-browser-fixture.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const serverScript = join(root, "bin", "pi-webui.mjs");
 const fakePi = join(root, "tests", "fixtures", "fake-pi.mjs");
+const isWindows = process.platform === "win32";
 const layoutKeys = {
   sideOrder: "pi-webui-side-panel-section-order-v1",
   sideCollapsed: "pi-webui-side-panel-collapsed",
@@ -31,10 +32,31 @@ const scopedModels = [
 
 async function freePort() {
   const server = createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
   const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
+  await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   return port;
+}
+
+function killWindowsTree(pid) {
+  return new Promise((resolve) => {
+    execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: 10_000 }, () => resolve());
+  });
+}
+
+async function waitWithTimeout(promise, ms) {
+  let timer;
+  try {
+    await Promise.race([
+      promise,
+      new Promise((resolve) => { timer = setTimeout(resolve, ms); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 let child;
@@ -43,9 +65,22 @@ let port;
 let tempRoot;
 let settingsFile;
 let output = "";
+let openContexts = [];
+
+async function newReturningContext(browser, options) {
+  const context = await baseNewReturningContext(browser, options);
+  openContexts.push(context);
+  context.once("close", () => {
+    openContexts = openContexts.filter((entry) => entry !== context);
+  });
+  return context;
+}
 
 async function startServer() {
-  child = spawn(process.execPath, [serverScript, "--cwd", tempRoot, "--host", "127.0.0.1", "--port", String(port), "--pi", fakePi], {
+  let spawnError;
+  const startedChild = spawn(process.execPath, [serverScript, "--cwd", tempRoot, "--host", "127.0.0.1", "--port", String(port), "--pi", fakePi], {
+    detached: !isWindows,
+    windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
@@ -54,44 +89,57 @@ async function startServer() {
       PI_WEBUI_SETTINGS_FILE: settingsFile,
     },
   });
-  child.stdout.on("data", (chunk) => { output += String(chunk); });
-  child.stderr.on("data", (chunk) => { output += String(chunk); });
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (child.exitCode !== null) break;
-    try {
-      const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) });
-      if (response.ok) return;
-    } catch {
-      // Wait for the real server and fake Pi fixture to start.
-    }
-    await delay(100);
-  }
-  throw new Error(`Pi Web UI did not start:\n${output}`);
-}
-
-async function stopServer() {
-  const stoppingChild = child;
-  if (!stoppingChild || stoppingChild.exitCode !== null) return;
-  const exited = new Promise((resolve) => stoppingChild.once("exit", resolve));
-  stoppingChild.kill("SIGTERM");
-  await Promise.race([
-    exited,
-    delay(5_000).then(() => {
-      if (stoppingChild.exitCode === null) stoppingChild.kill("SIGKILL");
-      return exited;
-    }),
-  ]);
-}
-
-async function ensureServerRunning() {
+  child = startedChild;
+  startedChild.on("error", (error) => { spawnError = error; });
+  startedChild.stdout.on("data", (chunk) => { output = (output + String(chunk)).slice(-32_000); });
+  startedChild.stderr.on("data", (chunk) => { output = (output + String(chunk)).slice(-32_000); });
   try {
-    const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(1_000) });
-    if (response.ok) return;
-  } catch {
-    // Restart the isolated fixture server below.
+    for (let attempt = 0; attempt < 100 && startedChild.exitCode === null && !spawnError; attempt += 1) {
+      try {
+        const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) });
+        if (response.ok) return;
+      } catch {
+        // Wait for the real server and fake Pi fixture to start.
+      }
+      await delay(100);
+    }
+    throw new Error(`Pi Web UI did not start:\n${spawnError?.message || output}`);
+  } catch (error) {
+    await stopServer(startedChild);
+    throw error;
   }
-  await stopServer();
-  await startServer();
+}
+
+async function stopServer(targetChild = child) {
+  const stoppingChild = targetChild;
+  if (!stoppingChild) return;
+  if (stoppingChild === child) child = undefined;
+  if (!stoppingChild.pid) return;
+  const exited = stoppingChild.exitCode !== null || stoppingChild.signalCode !== null
+    ? Promise.resolve()
+    : new Promise((resolve) => stoppingChild.once("exit", resolve));
+  if (isWindows) {
+    await killWindowsTree(stoppingChild.pid);
+    await waitWithTimeout(exited, 5_000);
+    return;
+  }
+  const signalGroup = (signal) => {
+    try {
+      process.kill(-stoppingChild.pid, signal);
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  };
+  try {
+    if (stoppingChild.exitCode === null && stoppingChild.signalCode === null) {
+      signalGroup("SIGTERM");
+      await waitWithTimeout(exited, 5_000);
+    }
+  } finally {
+    // Fake-Pi descendants may outlive the HTTP server's exit event.
+    signalGroup("SIGKILL");
+    await waitWithTimeout(exited, 1_000);
+  }
 }
 
 async function serverApi(pathname, { method = "GET", body } = {}) {
@@ -255,7 +303,9 @@ async function assertRestoredLayout(page, expected, { expectCustomGroup = null }
   return { width: deterministicComposerWidth, projectedOptionsColumn };
 }
 
-test.beforeAll(async () => {
+test.beforeEach(async () => {
+  output = "";
+  openContexts = [];
   port = await freePort();
   tempRoot = await mkdtemp(join(tmpdir(), "pi-webui-persistent-layout-browser-"));
   settingsFile = join(tempRoot, "settings.json");
@@ -265,13 +315,26 @@ test.beforeAll(async () => {
   await startServer();
 });
 
-test.beforeEach(async () => {
-  await ensureServerRunning();
-});
-
-test.afterAll(async () => {
-  await stopServer();
-  await rm(tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+test.afterEach(async () => {
+  // Close any remaining contexts before stopping this test's isolated server
+  // so debounced layout writes never cross into another test's settings file.
+  const remainingContexts = openContexts.splice(0);
+  const dirToRemove = tempRoot;
+  tempRoot = undefined;
+  settingsFile = undefined;
+  baseURL = undefined;
+  port = undefined;
+  try {
+    await Promise.allSettled(remainingContexts.map((context) => context.close().catch(() => {})));
+  } finally {
+    try {
+      await stopServer();
+    } finally {
+      if (dirToRemove) {
+        await rm(dirToRemove, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+      }
+    }
+  }
 });
 
 test("collapsed tracked skill tags expand upward and keep hidden tags selectable", async ({ browser }) => {
