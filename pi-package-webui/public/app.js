@@ -12614,7 +12614,14 @@ async function refreshUpdateStatus({ force = false, notify = true } = {}) {
       if (!confirmedId || incoming?.transactionId === confirmedId) observedNativeJobs[target] = incoming;
     }
   }
-  if (latestUpdateStatus?.nativeJobs && !latestUpdateStatus.nativeJobDiscoveryError) nativeJobPollError = "";
+  // Keep a launch-verification error visible until authoritative status or
+  // transaction inspection confirms what happened to an uncertain apply.
+  const hasUnconfirmedLaunch = COMPONENT_UPDATE_TARGETS.some(
+    (target) => uncertainApplyJobs[target] && observedNativeJobs[target]?.phase === "launching",
+  );
+  if (!hasUnconfirmedLaunch) {
+    if (latestUpdateStatus?.nativeJobs && !latestUpdateStatus.nativeJobDiscoveryError) nativeJobPollError = "";
+  }
   if (latestUpdateStatus?.pi?.activeRuntimeVersion && latestUpdateStatus.pi.activeRuntimeVersion !== "unknown") setPiVersion(latestUpdateStatus.pi.activeRuntimeVersion);
   if (notify || (elements.updateNotification && !elements.updateNotification.hidden)) {
     renderUpdateNotification(latestUpdateStatus);
@@ -12898,10 +12905,12 @@ function syncComponentUpdatePolling() {
             } else if (uncertainApplyJobs[target] && observedNativeJobs[target]?.phase !== "planned" &&
                 observedNativeJobs[target]?.phase !== "launching") uncertainApplyJobs[target] = null;
           }
+          renderComponentUpdateIndicators();
           renderComponentUpdateDialogs();
           syncComponentUpdatePolling();
         } catch (error) {
           nativeJobPollError = error.message || String(error);
+          renderComponentUpdateIndicators();
           renderComponentUpdateDialogs();
           syncComponentUpdatePolling();
         }
