@@ -264,6 +264,7 @@ function createSharedSendPane({
   // Extract optional helper functions added for send ownership if present in app.js.
   for (const optionalName of [
     'captureConversationComposerSubmission',
+    'doesConversationComposerOwnSubmission',
     'noteConversationComposerClearedForSend',
     'restoreConversationComposerAfterSendFailure',
     'syncSurvivingStandaloneDraftsAfterSend',
@@ -923,5 +924,164 @@ test('mobile /new retry routes through followFreshConversationResponse, preserve
     assert.equal(mobile.run(`elements.promptInput.value`), 'workspace b draft', 'must not clear new workspace input');
     assert.deepEqual(Array.from(mobile.run(`tabs.map(t => t.id)`)), ['tab-ws-b'], 'must not overwrite new workspace tabs with stale payload');
     assert.equal(mobile.run(`mobileFailedSend`), null, 'succeeded request must still clear recovery');
+  }
+});
+
+test('mobile /new retry requires submitted version ownership before clearing active or background drafts while preserving controls', async () => {
+  const baseOrg = {
+    boot: 'boot-1', catalogId: 'cat-1', workspaceId: 'ws-a', initialWorkspaceId: 'ws-a',
+    activationGeneration: 1, revision: 1, status: 'ready', readOnly: false, errorCode: null,
+    sourceNamedWorkspaceId: null, sourceNamedRevisionId: null, loadedRevisionId: null, loadedOriginActivationGeneration: null,
+  };
+  const tabA = { id: 'tab-a', organizationTarget: { kind: 'saved', path: '/proj/session-a.jsonl', sessionId: 'sess-a' } };
+  const tabB = { id: 'tab-b', organizationTarget: { kind: 'saved', path: '/proj/session-b.jsonl', sessionId: 'sess-b' } };
+  const tabNew = { id: 'tab-new', organizationTarget: { kind: 'transient', token: 'tok-new' } };
+
+  // 1. Background retype of /new as newer version during held retry must survive when returning to source tab and on reload.
+  {
+    const memMap = new Map();
+    const clockRef = { now: 200_000 };
+    const mobile = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA, tabB], activeTabId: 'tab-a', instanceId: 'm-bg-retype', mobile: true, clockRef, realFollow: true });
+    mobile.run(`
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-a', '/new');
+      persistMobileContinuityState();
+    `);
+    const first = mobile.run(`sendPrompt('prompt')`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) === 0; i++) await Promise.resolve();
+    mobile.run(`network[0].reject(Object.assign(new Error('offline'), { backendOffline: true }))`);
+    await first;
+    assert.equal(mobile.run(`mobileFailedSend?.submission?.version`), 1);
+
+    const retry = mobile.run(`retryMobileFailedSend()`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) < 2; i++) await Promise.resolve();
+
+    // Edit to different text and persist (v2), then retype /new and persist (v3), then switch to tab-b.
+    mobile.run(`
+      elements.promptInput.value = 'different intermediate draft';
+      composerStore.setDraft('tab-a', 'different intermediate draft');
+      persistMobileContinuityState();
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-a', '/new');
+      persistMobileContinuityState();
+    `);
+    await mobile.run(`switchTab('tab-b')`);
+    assert.equal(mobile.run(`activeTabId`), 'tab-b');
+
+    mobile.run(`network[1].resolve({ data: { nextTabId: 'tab-new', tab: ${JSON.stringify(tabNew)}, sourceTab: ${JSON.stringify(tabA)}, tabs: [${JSON.stringify(tabA)}, ${JSON.stringify(tabB)}, ${JSON.stringify(tabNew)}], historyBoot: 'boot-1', organization: ${JSON.stringify(baseOrg)} } })`);
+    await retry;
+
+    assert.equal(mobile.run(`activeTabId`), 'tab-b', 'background retry must not steal tab selection');
+    assert.equal(mobile.run(`composerStore.getDraft('tab-a')`), '/new', 'newer retyped /new version must not be cleared in background');
+    await mobile.run(`switchTab('tab-a')`);
+    assert.equal(mobile.run(`elements.promptInput.value`), '/new', 'returning to source tab must still show newer /new draft');
+    const fresh = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA, tabB, tabNew], activeTabId: 'tab-a', instanceId: 'm-bg-retype-fresh', clockRef });
+    assert.equal(fresh.run(`elements.promptInput.value`), '/new', 'newer /new version must survive reload');
+  }
+
+  // 2. Active retype of same text as newer version during held retry (both normal prompt and /new) must stay intact.
+  for (const kind of ['normal', 'new']) {
+    const memMap = new Map();
+    const clockRef = { now: 210_000 };
+    const text = kind === 'new' ? '/new' : 'repeat active prompt';
+    const mobile = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA], activeTabId: 'tab-a', instanceId: `m-act-${kind}`, mobile: true, clockRef, realFollow: true });
+    mobile.run(`
+      elements.promptInput.value = ${JSON.stringify(text)};
+      composerStore.setDraft('tab-a', ${JSON.stringify(text)});
+      persistMobileContinuityState();
+    `);
+    const first = mobile.run(`sendPrompt('prompt')`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) === 0; i++) await Promise.resolve();
+    mobile.run(`network[0].reject(Object.assign(new Error('offline'), { backendOffline: true }))`);
+    await first;
+
+    const retry = mobile.run(`retryMobileFailedSend()`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) < 2; i++) await Promise.resolve();
+
+    mobile.run(`
+      elements.promptInput.value = 'intermediate active edit';
+      composerStore.setDraft('tab-a', 'intermediate active edit');
+      persistMobileContinuityState();
+      elements.promptInput.value = ${JSON.stringify(text)};
+      composerStore.setDraft('tab-a', ${JSON.stringify(text)});
+      persistMobileContinuityState();
+    `);
+    mobile.run(kind === 'new'
+      ? `network[1].resolve({ data: { nextTabId: 'tab-new', tab: ${JSON.stringify(tabNew)}, sourceTab: ${JSON.stringify(tabA)}, tabs: [${JSON.stringify(tabA)}, ${JSON.stringify(tabNew)}], historyBoot: 'boot-1', organization: ${JSON.stringify(baseOrg)} } })`
+      : `network[1].resolve({ data: {} })`);
+    await retry;
+
+    if (kind === 'new') {
+      assert.equal(mobile.run(`activeTabId`), 'tab-new');
+      assert.equal(mobile.run(`composerStore.getDraft('tab-a')`), '/new', 'active /new retype must stay saved on source tab');
+      await mobile.run(`switchTab('tab-a')`);
+      assert.equal(mobile.run(`elements.promptInput.value`), '/new');
+    } else {
+      assert.equal(mobile.run(`elements.promptInput.value`), text, 'active retyped prompt must not be cleared');
+      assert.equal(mobile.run(`composerStore.getDraft('tab-a')`), text);
+    }
+    const fresh = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA, tabNew], activeTabId: 'tab-a', instanceId: `m-act-fresh-${kind}`, clockRef });
+    assert.equal(fresh.run(`elements.promptInput.value`), text, `newer active ${kind} version must survive reload`);
+  }
+
+  // 3. Reloaded pane displaying peer's newer same-text version must not clear it when retrying older submission.
+  {
+    const memMap = new Map();
+    const clockRef = { now: 220_000 };
+    const sender = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA], activeTabId: 'tab-a', instanceId: 'm-peer-1', mobile: true, clockRef, realFollow: true });
+    sender.run(`
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-a', '/new');
+      persistMobileContinuityState();
+    `);
+    const first = sender.run(`sendPrompt('prompt')`);
+    for (let i = 0; i < 6 && sender.run(`network.length`) === 0; i++) await Promise.resolve();
+    sender.run(`network[0].reject(Object.assign(new Error('offline'), { backendOffline: true }))`);
+    await first;
+    const savedFailed = sender.run(`readMobileContinuityState().failedSend`);
+    assert.equal(savedFailed?.submission?.version, 1);
+
+    const peer = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA], activeTabId: 'tab-a', instanceId: 'm-peer-2', clockRef });
+    peer.run(`
+      elements.promptInput.value = 'peer intermediate';
+      composerStore.setDraft('tab-a', 'peer intermediate');
+      persistDesktopDrafts();
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-a', '/new');
+      persistDesktopDrafts();
+    `);
+
+    const reloaded = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA], activeTabId: 'tab-a', instanceId: 'm-peer-reload', mobile: true, clockRef, realFollow: true });
+    assert.equal(reloaded.run(`elements.promptInput.value`), '/new');
+    reloaded.run(`mobileFailedSend = { ...${JSON.stringify(savedFailed)}, retrying: false };`);
+    const retry = reloaded.run(`retryMobileFailedSend()`);
+    for (let i = 0; i < 6 && reloaded.run(`network.length`) === 0; i++) await Promise.resolve();
+    reloaded.run(`network[0].resolve({ data: { nextTabId: 'tab-new', tab: ${JSON.stringify(tabNew)}, sourceTab: ${JSON.stringify(tabA)}, tabs: [${JSON.stringify(tabA)}, ${JSON.stringify(tabNew)}], historyBoot: 'boot-1', organization: ${JSON.stringify(baseOrg)} } })`);
+    await retry;
+
+    assert.equal(reloaded.run(`composerStore.getDraft('tab-a')`), '/new', 'peer newer /new version must not be cleared');
+    const fresh = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabA, tabNew], activeTabId: 'tab-a', instanceId: 'm-peer-fresh', clockRef });
+    assert.equal(fresh.run(`elements.promptInput.value`), '/new');
+  }
+
+  // 4. Positive control: no-lineage fallback still clears unchanged source draft (active and background) when no tracked version exists.
+  for (const mode of ['active', 'background']) {
+    const memMap = new Map();
+    const clockRef = { now: 230_000 };
+    const tabUnresolved = { id: 'tab-u' };
+    const mobile = createSharedSendPane({ memMap, org: baseOrg, tabs: [tabUnresolved, tabB], activeTabId: 'tab-u', instanceId: `m-nolin-${mode}`, mobile: true, clockRef, realFollow: true });
+    mobile.run(`
+      elements.promptInput.value = '/new';
+      composerStore.setDraft('tab-u', '/new');
+      mobileFailedSend = { kind: 'prompt', tabId: 'tab-u', inputMessage: '/new', body: { message: '/new', requestId: 'req-nolin' }, retrying: false };
+    `);
+    const retry = mobile.run(`retryMobileFailedSend()`);
+    for (let i = 0; i < 6 && mobile.run(`network.length`) === 0; i++) await Promise.resolve();
+    if (mode === 'background') {
+      await mobile.run(`switchTab('tab-b')`);
+    }
+    mobile.run(`network[0].resolve({ data: { nextTabId: 'tab-new', tab: ${JSON.stringify(tabNew)}, sourceTab: ${JSON.stringify(tabUnresolved)}, tabs: [${JSON.stringify(tabUnresolved)}, ${JSON.stringify(tabB)}, ${JSON.stringify(tabNew)}], historyBoot: 'boot-1', organization: ${JSON.stringify(baseOrg)} } })`);
+    await retry;
+    assert.equal(mobile.run(`composerStore.getDraft('tab-u')`), '', `no-lineage unchanged ${mode} source must still clear`);
   }
 });

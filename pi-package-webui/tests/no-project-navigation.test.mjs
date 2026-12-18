@@ -335,3 +335,133 @@ test('real handleSessionOrganizationContextDrift performs one authoritative refr
   assert.deepEqual(calls, ['refresh']);
   assert.equal(context.activeTabId, 'source');
 });
+
+test('followFreshConversationResponse avoids redundant late focus and preserves transcript search focus opened during awaited switchTab', async () => {
+  const focusHelperStart = source.indexOf('function hasDistinctInteractiveFocus(');
+  assert.ok(focusHelperStart >= 0);
+  const realHasDistinctInteractiveFocus = source.slice(focusHelperStart, source.indexOf('\n}', focusHelperStart) + 2);
+
+  class FakeElement {
+    constructor(id) {
+      this.id = id;
+      this.isConnected = true;
+      this.hidden = false;
+    }
+    closest() { return null; }
+    focus() { this.ownerDocument.activeElement = this; }
+  }
+
+  function runFocusCase({ startDestination = 'conversation', startInspector = null, openSearchDuringRefresh = true } = {}) {
+    const body = new FakeElement('body');
+    const retryButton = new FakeElement('mobileFailedSendRetryButton');
+    const promptInput = new FakeElement('promptInput');
+    const chatSearchInput = new FakeElement('chatSearchInput');
+    const doc = { body, documentElement: new FakeElement('html'), activeElement: retryButton };
+    for (const el of [body, retryButton, promptInput, chatSearchInput, doc.documentElement]) {
+      el.ownerDocument = doc;
+    }
+    const calls = [];
+    let releaseRefresh;
+    const refreshGate = new Promise((resolve) => { releaseRefresh = resolve; });
+
+    const context = {
+      HTMLElement: FakeElement,
+      document: doc,
+      elements: { promptInput, citationEditor: null },
+      tabs: [{ id: 'source' }],
+      activeTabId: 'source',
+      serverBootIdentity: 'boot-1',
+      historyBoot: 'boot-1',
+      draftNavigationRevision: 0,
+      mobileNavigationSerial: 0,
+      pendingPromptInputFocusFrame: null,
+      focusedShell: { active: true },
+      focusedShellState: { destination: startDestination, inspector: startInspector },
+      isBrowserBootRetired: () => false,
+      isWorkspaceOrganizationSupported: () => false,
+      isSidebarOrganizationShared: () => false,
+      syncResponseTabs(response) {
+        context.tabs = response.data?.tabs || [];
+        calls.push('metadata');
+      },
+      async refreshTabs() {},
+      isCurrentTabContext: () => context.activeTabId === 'source',
+      async switchTab(id) {
+        calls.push(['switch', id]);
+        context.activeTabId = id;
+        // Real switchTab schedules deferred prompt focus BEFORE awaiting refreshAll.
+        context.focusPromptInput({ defer: true, fromSwitchTab: true });
+        await refreshGate;
+      },
+      navigateFocusedShell(destination, inspector = null) {
+        calls.push(['navigate', destination, inspector]);
+        context.focusedShellState = { destination, inspector };
+      },
+      focusPromptInput(opts = {}) {
+        calls.push(opts.fromSwitchTab ? 'switch-focus' : 'late-focus');
+        if (context.focusedShellState.destination === 'conversation') {
+          promptInput.focus();
+        }
+      },
+    };
+    vm.createContext(context);
+    vm.runInContext(`${realHasDistinctInteractiveFocus}\n${follow}\nthis.follow = followFreshConversationResponse;`, context);
+
+    const pending = context.follow({
+      data: {
+        nextTabId: 'next',
+        tabs: [{ id: 'source' }, { id: 'next' }],
+      },
+    }, {});
+
+    return {
+      context,
+      calls,
+      doc,
+      promptInput,
+      chatSearchInput,
+      async finish() {
+        for (let i = 0; i < 4 && context.activeTabId !== 'next'; i++) await Promise.resolve();
+        assert.equal(context.activeTabId, 'next');
+        if (openSearchDuringRefresh) {
+          chatSearchInput.focus();
+        }
+        releaseRefresh();
+        await pending;
+      },
+    };
+  }
+
+  // 1. Conversation view + Ctrl+F opened during held refreshAll: focus stays in search, no redundant late focus.
+  {
+    const run = runFocusCase({ startDestination: 'conversation', openSearchDuringRefresh: true });
+    await run.finish();
+    assert.equal(run.doc.activeElement, run.chatSearchInput, 'focus must remain in transcript search after refreshAll finishes');
+    assert.equal(run.calls.includes('late-focus'), false, 'must not issue redundant late focusPromptInput after switchTab');
+  }
+
+  // 2. Positive control (conversation view, no Ctrl+F): switchTab focus lands on promptInput without redundant late focus.
+  {
+    const run = runFocusCase({ startDestination: 'conversation', openSearchDuringRefresh: false });
+    await run.finish();
+    assert.equal(run.doc.activeElement, run.promptInput, 'ordinary /new must still focus promptInput');
+    assert.equal(run.calls.includes('late-focus'), false, 'must not redundantly re-focus already-focused composer');
+  }
+
+  // 3. Starting from Home with Ctrl+F during refreshAll: reveals conversation but does NOT steal focus from search.
+  {
+    const run = runFocusCase({ startDestination: 'home', openSearchDuringRefresh: true });
+    await run.finish();
+    assert.equal(run.doc.activeElement, run.chatSearchInput, 'shell reveal must not steal focus from transcript search');
+    assert.equal(run.calls.includes('late-focus'), false);
+  }
+
+  // 4. Positive control: starting from Home without moving focus reveals conversation AND focuses promptInput.
+  {
+    const run = runFocusCase({ startDestination: 'home', openSearchDuringRefresh: false });
+    await run.finish();
+    assert.equal(run.context.focusedShellState.destination, 'conversation');
+    assert.equal(run.doc.activeElement, run.promptInput, 'revealing conversation from Home must focus promptInput');
+    assert.equal(run.calls.includes('late-focus'), true);
+  }
+});

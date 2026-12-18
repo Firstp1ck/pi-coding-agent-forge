@@ -7889,14 +7889,24 @@ function setLocalDraftPinOrder(draftId, pinOrder) {
   return result.ok !== false;
 }
 
-function captureConversationComposerSubmission(tabOrId, { text = undefined } = {}) {
+function captureConversationComposerSubmission(tabOrId, { text = undefined, requireMatchingText = false } = {}) {
   if (!isWorkspaceOrganizationSupported()) return null;
   const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
   if (!tab || typeof workspaceDraftStore.captureComposerSubmission !== "function") return null;
   const excludedSettled = currentExcludedSettledTabIds();
   const pinned = currentPinnedTabIds();
   const isExcludedSettled = Boolean(tab.id && excludedSettled.has(tab.id) && !pinned.has(tab.id));
-  return workspaceDraftStore.captureComposerSubmission(tab, { text, isExcludedSettled });
+  return workspaceDraftStore.captureComposerSubmission(tab, { text, isExcludedSettled, requireMatchingText });
+}
+
+function doesConversationComposerOwnSubmission(tabOrId, submission = null) {
+  if (!isWorkspaceOrganizationSupported()) return true;
+  if (typeof workspaceDraftStore.ownsDisplayedComposerSubmission !== "function") return true;
+  const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
+  const excludedSettled = currentExcludedSettledTabIds();
+  const pinned = currentPinnedTabIds();
+  const isExcludedSettled = Boolean(tab?.id && excludedSettled.has(tab.id) && !pinned.has(tab.id));
+  return workspaceDraftStore.ownsDisplayedComposerSubmission(tab || null, submission, { isExcludedSettled });
 }
 
 function noteConversationComposerClearedForSend(tabOrId, submission = null) {
@@ -20034,10 +20044,38 @@ async function followFreshConversationResponse(
     || typeof mobileNavigationSerial !== "number"
     || mobileNavigationSerial === reqMobileNavSerial;
   if (draftStillCurrent && mobileNavStillCurrent && isCurrentTabContext(sourceContext) && tabs.some(tab => tab.id === nextTabId)) {
+    const focusBeforeSwitch = typeof document !== "undefined" ? document.activeElement : null;
+    const shellBeforeSwitch = typeof focusedShellState === "object" && focusedShellState
+      ? { destination: focusedShellState.destination, inspector: focusedShellState.inspector }
+      : null;
     await switchTab(nextTabId);
     if (activeTabId === nextTabId) {
-      navigateFocusedShell("conversation", null);
-      focusPromptInput({ defer: true });
+      const mobileNavAfterStillCurrent = reqMobileNavSerial === null
+        || typeof mobileNavigationSerial !== "number"
+        || mobileNavigationSerial === reqMobileNavSerial;
+      const shellStillMatchesBeforeSwitch = !shellBeforeSwitch
+        || (focusedShellState?.destination === shellBeforeSwitch.destination
+          && focusedShellState?.inspector === shellBeforeSwitch.inspector);
+      if (mobileNavAfterStillCurrent && shellStillMatchesBeforeSwitch) {
+        const needsShellReveal = !shellBeforeSwitch
+          || shellBeforeSwitch.destination !== "conversation"
+          || shellBeforeSwitch.inspector !== null;
+        if (needsShellReveal) {
+          navigateFocusedShell("conversation", null);
+        }
+        const composerFocusTarget = typeof elements !== "undefined" && elements?.citationEditor && !elements.citationEditor.hidden
+          ? elements.citationEditor
+          : (typeof elements !== "undefined" ? elements?.promptInput || null : null);
+        const alreadyFocusedComposer = Boolean(
+          typeof document !== "undefined" && composerFocusTarget && document.activeElement === composerFocusTarget
+        );
+        const userMovedFocus = typeof hasDistinctInteractiveFocus === "function"
+          && hasDistinctInteractiveFocus(focusBeforeSwitch, composerFocusTarget);
+        const hasPendingComposerFocus = typeof pendingPromptInputFocusFrame !== "undefined" && pendingPromptInputFocusFrame !== null;
+        if (needsShellReveal && !alreadyFocusedComposer && !userMovedFocus && !hasPendingComposerFocus) {
+          focusPromptInput({ defer: true });
+        }
+      }
     }
   }
   return true;
@@ -55702,7 +55740,7 @@ async function retryMobileFailedSend() {
   const hasTrackedSubmission = Boolean(pending.submission?.lineageId);
   const retrySubmission = hasTrackedSubmission
     ? pending.submission
-    : captureConversationComposerSubmission(pending.tabId, { text: pending.inputMessage });
+    : captureConversationComposerSubmission(pending.tabId, { text: pending.inputMessage, requireMatchingText: true });
   const ownedFallbackSubmission = !hasTrackedSubmission && Boolean(retrySubmission);
   pending.retrying = true;
   renderMobileFailedSendRecovery();
@@ -55748,14 +55786,17 @@ async function retryMobileFailedSend() {
   }
   const inputMatchesPending = (value) => String(value || "").trim() === String(pending.inputMessage || "").trim();
   const promptMatchesOwner = typeof promptInputMatchesCurrentOwner !== "function" || promptInputMatchesCurrentOwner();
+  const pendingOwnsComposer = typeof doesConversationComposerOwnSubmission === "function"
+    ? doesConversationComposerOwnSubmission(pending.tabId, retrySubmission)
+    : true;
   if (pending.tabId === activeTabId && promptMatchesOwner) {
-    if (inputMatchesPending(elements.promptInput.value)) {
+    if (pendingOwnsComposer && inputMatchesPending(elements.promptInput.value)) {
       elements.promptInput.value = "";
       composerStore.setDraft(pending.tabId, "");
       resizePromptInput();
       noteConversationComposerClearedForSend(pending.tabId, retrySubmission);
     }
-  } else if (pending.tabId !== activeTabId && inputMatchesPending(composerStore.getDraft(pending.tabId))) {
+  } else if (pending.tabId !== activeTabId && pendingOwnsComposer && inputMatchesPending(composerStore.getDraft(pending.tabId))) {
     composerStore.setDraft(pending.tabId, "");
     noteConversationComposerClearedForSend(pending.tabId, retrySubmission);
   }

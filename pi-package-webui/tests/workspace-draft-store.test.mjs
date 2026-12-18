@@ -3428,3 +3428,65 @@ test("same-context refresh and background close revision adoption do not promote
   assert.equal(namedOutcome.accepted, true);
   assert.equal(ui.draftConversations.get(blankId2).saved, true);
 });
+
+test("ownsDisplayedComposerSubmission checks version ownership without side effects and guards requireMatchingText fallback", () => {
+  let clock = 500_000;
+  const mem = memoryStorage();
+  const orgA1 = makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  const tab1 = savedTab("t1", "/work/s1.jsonl", "sess-1");
+
+  const sender = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "own-1" });
+  sender.adoptContext(orgA1, { tabs: [tab1] });
+  sender.setComposerTextForTab(tab1, "/new");
+
+  const sub1 = sender.captureComposerSubmission(tab1, { text: "/new" });
+  assert.equal(sub1.version, 1);
+  sender.noteComposerClearedForSend(tab1, sub1);
+  sender.restoreComposerAfterSendFailure(tab1, sub1, "/new");
+
+  // Unchanged displayed v1 matches sub1 without side effects.
+  assert.equal(sender.ownsDisplayedComposerSubmission(tab1, sub1), true);
+
+  // Editing to intermediate text (v2) then retyping /new (v3) breaks ownership for sub1.
+  sender.setComposerTextForTab(tab1, "different intermediate");
+  assert.equal(sender.ownsDisplayedComposerSubmission(tab1, sub1), false);
+  sender.setComposerTextForTab(tab1, "/new");
+  assert.equal(sender.ownsDisplayedComposerSubmission(tab1, sub1), false);
+
+  // Confirm read-only check did not leak pending submission tracking on v3:
+  // re-writing identical "/new" must stay at v3, not bump to v4.
+  sender.setComposerTextForTab(tab1, "/new");
+  const parsedDoc = JSON.parse(mem.storage.getItem(WORKSPACE_DRAFT_STORAGE_KEY));
+  const v3Entry = Object.values(parsedDoc.catalogs["cat-1"].composerVersions).find((entry) => entry.text === "/new");
+  assert.equal(v3Entry?.version, 3, "read-only ownership checks must not mark v3 pending or bump version");
+
+  // requireMatchingText fallback refuses to steal a mismatched displayed version or unseen peer entry.
+  const noMatchSub = sender.captureComposerSubmission(tab1, { text: "unrelated prompt", requireMatchingText: true });
+  assert.equal(noMatchSub.lineageId, null);
+  assert.equal(noMatchSub.version, 0);
+  // No-lineage submission must NOT claim ownership when tab1 holds a tracked composer version.
+  assert.equal(sender.ownsDisplayedComposerSubmission(tab1, noMatchSub), false);
+
+  // Positive control: unresolved tab with no tracked version allows no-lineage fallback cleanup.
+  const unresolvedTab = { id: "t-unresolved" };
+  assert.equal(sender.ownsDisplayedComposerSubmission(unresolvedTab, null), true);
+
+  // Scope mismatch rejects ownership even if lineage/version match.
+  assert.equal(
+    sender.ownsDisplayedComposerSubmission(tab1, { ...sub1, version: 3, activationGeneration: 2 }),
+    false,
+  );
+
+  // Peer version preservation: a second pane that has not displayed a peer's newer stored entry
+  // must not steal it via requireMatchingText or clear it via no-lineage fallback.
+  const peerMem = memoryStorage();
+  const peerA = createWorkspaceDraftStore({ storage: () => peerMem.storage, now: () => (clock += 10), instanceId: "own-peer-a" });
+  const peerB = createWorkspaceDraftStore({ storage: () => peerMem.storage, now: () => (clock += 10), instanceId: "own-peer-b" });
+  peerA.adoptContext(orgA1, { tabs: [tab1] });
+  peerB.adoptContext(orgA1, { tabs: [tab1] });
+  peerA.setComposerTextForTab(tab1, "/new");
+  peerB.mergeExternalStorageChange();
+  const peerFallback = peerB.captureComposerSubmission(tab1, { text: "/new", requireMatchingText: true });
+  assert.equal(peerFallback.lineageId, null, "requireMatchingText must not capture undisplayed peer storage entry");
+  assert.equal(peerB.ownsDisplayedComposerSubmission(tab1, peerFallback), false, "no-lineage fallback must not clear undisposed peer version");
+});
