@@ -1351,6 +1351,7 @@ let sessionSummaryOverlayOwner = null;
 let sessionSummaryOverlayFocusReturn = null;
 let sessionSummaryOverlayFocusReturnKey = "";
 let sessionSummaryOverlayCloseSerial = 0;
+let sessionSummaryOverlayRenderLoading = false;
 let sessionSummaryOpenRequestSerial = 0;
 let pendingSessionSummaryLaunch = null;
 let pendingSessionSummaryGenerationContext = null;
@@ -47390,17 +47391,22 @@ function normalizeSessionSummaryClientState(value, previous = null, { resetProje
   };
 }
 
+function isStaleSessionSummaryPlaceholder(tabId, cached = sessionSummaryByTab.get(tabId)) {
+  if (!tabId || !cached) return false;
+  const pending = sessionSummaryGenerationByTab.get(tabId);
+  return Boolean(
+    pending
+    && !isSessionSummaryPendingTargetCurrent(pending)
+    && sessionSummaryGenerationMetaByTarget.get(pending)?.generatingState === cached,
+  );
+}
+
 function sessionSummaryStateForTab(tabId = activeTabId) {
   if (!tabId) return null;
   const cached = sessionSummaryByTab.get(tabId);
   const pending = sessionSummaryGenerationByTab.get(tabId);
   const pendingCurrent = Boolean(pending && isSessionSummaryPendingTargetCurrent(pending));
-  const stalePendingPlaceholder = Boolean(
-    cached
-    && pending
-    && !pendingCurrent
-    && sessionSummaryGenerationMetaByTarget.get(pending)?.generatingState === cached,
-  );
+  const stalePendingPlaceholder = isStaleSessionSummaryPlaceholder(tabId, cached);
   if (cached && !stalePendingPlaceholder) return pendingCurrent ? { ...cached, status: "generating" } : cached;
   const metadata = tabs.find((tab) => tab.id === tabId)?.sessionSummary;
   const normalized = normalizeSessionSummaryClientState(metadata);
@@ -47734,8 +47740,8 @@ function renderSessionSummaryOverlay() {
   const state = sessionSummaryStateForTab(sessionSummaryOverlayTabId);
   elements.sessionSummaryOverlayTitle.textContent = state?.title || "Session summary";
   elements.sessionSummaryOverlayMeta.textContent = `${threadDisplayTitle(tab?.title) || "Pi thread"}${state?.durable === false ? " · in-memory session" : ""}`;
-  const generating = state?.status === "generating";
-  const failed = state?.status === "failure";
+  const generating = sessionSummaryOverlayRenderLoading || state?.status === "generating";
+  const failed = !generating && state?.status === "failure";
   elements.sessionSummaryOverlayStatus.textContent = generating
     ? "Generating with the configured background model…"
     : failed
@@ -47762,25 +47768,23 @@ function openSessionSummaryOverlay(tabId, { loading = false, focusReturnKey = ""
   sessionSummaryOverlayFocusReturnKey = focusReturnKey || terminalTabControlKey(sessionSummaryOverlayFocusReturn);
   sessionSummaryOverlayTabId = tabId;
   sessionSummaryOverlayOwner = resolvedOwner;
-  if (loading) {
-    const previous = sessionSummaryStateForTab(tabId);
-    sessionSummaryByTab.set(tabId, normalizeSessionSummaryClientState({
-      version: SESSION_SUMMARY_PROTOCOL_VERSION,
-      status: "generating",
-      configured: true,
-      enabled: previous?.enabled === true,
-      durable: previous?.durable === true,
-      updatedAt: new Date().toISOString(),
-    }, previous));
-  }
   elements.sessionSummaryOverlay.hidden = false;
-  renderSessionSummaryOverlay();
+  // Let requestSessionSummaryGeneration own the single speculative cache entry so
+  // reopening during an in-flight refresh never orphans a second placeholder.
+  sessionSummaryOverlayRenderLoading = Boolean(loading);
+  try {
+    renderSessionSummaryOverlay();
+  } finally {
+    sessionSummaryOverlayRenderLoading = false;
+  }
 }
 
 function updateSessionSummaryForTab(tabId, value, { resetProjection = false } = {}) {
   if (!tabId) return null;
-  const previous = sessionSummaryByTab.get(tabId);
-  const normalized = normalizeSessionSummaryClientState(value, previous, { resetProjection });
+  const cached = sessionSummaryByTab.get(tabId);
+  const stalePlaceholder = isStaleSessionSummaryPlaceholder(tabId, cached);
+  const previous = stalePlaceholder ? null : cached;
+  const normalized = normalizeSessionSummaryClientState(value, previous, { resetProjection: resetProjection || stalePlaceholder });
   if (!normalized) return null;
   if (previous && tabsSnapshotSignature(previous) === tabsSnapshotSignature(normalized)) return previous;
   sessionSummaryByTab.set(tabId, normalized);
@@ -47810,9 +47814,15 @@ async function requestSessionSummaryGeneration(tabId, { refresh = false } = {}) 
     ? isSessionSummaryPendingTargetCurrent(pending)
     : Boolean(pending && isAliveProjectTarget(pending));
   if (pending && pendingAlive) return;
+  if (pending && !pendingAlive && typeof sessionSummaryGenerationMetaByTarget !== "undefined") {
+    const staleGeneratingState = sessionSummaryGenerationMetaByTarget.get(pending)?.generatingState;
+    if (staleGeneratingState && sessionSummaryByTab.get(tabId) === staleGeneratingState) {
+      sessionSummaryByTab.delete(tabId);
+    }
+  }
   const previous = sessionSummaryStateForTab(tabId);
   sessionSummaryGenerationByTab.set(tabId, target);
-  if (typeof sessionSummaryGenerationMetaByTarget !== "undefined" && (tabIdentity || workspaceScope)) {
+  if (typeof sessionSummaryGenerationMetaByTarget !== "undefined") {
     sessionSummaryGenerationMetaByTarget.set(target, { tabIdentity, workspaceScope });
   }
   const generatingState = updateSessionSummaryForTab(tabId, {
@@ -47823,7 +47833,7 @@ async function requestSessionSummaryGeneration(tabId, { refresh = false } = {}) 
     durable: previous?.durable === true,
     updatedAt: new Date().toISOString(),
   });
-  if (typeof sessionSummaryGenerationMetaByTarget !== "undefined" && (tabIdentity || workspaceScope)) {
+  if (typeof sessionSummaryGenerationMetaByTarget !== "undefined") {
     sessionSummaryGenerationMetaByTarget.set(target, { tabIdentity, workspaceScope, generatingState });
   }
   try {
