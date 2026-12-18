@@ -38,10 +38,13 @@ specify a file, or use the project's existing convention. For a new catalog the
 default is `docs/gui-workflows.md` inside the app or package being reviewed.
 The same file travels with the project across checkouts and reviewers.
 
-After each round and recheck the main agent updates the relevant workflow IDs.
-Each entry explains how to repeat the task and verify its outcome. Dated
-results distinguish tested builds, recovery attempts, failures, fixes and
-fresh reviews. The report links the file. Review-only runs and targets without
+The file has exactly three sections. **Workflows found** lists confirmed
+goals. **Workflows tested** gives each tested route one evaluation — `PASS`,
+`FAIL` or `FIXED`. A failure stays open until the original finder verifies
+the fix. **Potential workflows** lists untested ideas.
+
+The main agent updates the same rows after each round and recheck. The report
+links the file and keeps the detailed history. Review-only runs and targets without
 write access get a proposed Markdown update in the report. You can explicitly
 request documentation without code changes.
 

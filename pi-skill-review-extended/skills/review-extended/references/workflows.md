@@ -23,33 +23,26 @@ workflow catalog. Otherwise use `docs/gui-workflows.md` relative to the app
 or package root, including in a monorepo. Keep app-specific records out of the
 installed skill. Leave requirements documents alone.
 
-Before selecting passes, read the file if present. Give a fresh reviewer the
-relevant goals, prerequisites and expected outcomes without prior verdicts.
-Let the reviewer choose new variations. Keep reusable steps separate from
-dated results so a previous PASS never counts as current execution.
+The main agent reads the file before planning. Give fresh reviewers goals and
+expected outcomes without earlier verdicts. A past result never proves a new run.
 
-The main agent alone creates or updates the file in the authorized checkout.
-After each round and recheck, when the writer has released the tree, merge the
-evidence into the latest copy. Reuse stable IDs for the same goal, add genuinely
-new variations and preserve unrelated entries, user edits and prior failures.
-Use the following fields for each workflow.
+Keep the file minimal. Use an optional title and exactly these three sections
+in order, with no subsections or run history.
 
-| Field | What to collect |
-| --- | --- |
-| ID and goal | A stable label and a user outcome, such as "Receive stock and verify the new quantity". |
-| Source and importance | User example, requirement, usage guide or inference; frequency and consequence when known. |
-| Entry and prerequisites | Role, starting screen, synthetic fixture and required initial state. |
-| Ordinary route | The main visible actions a person takes, allowing legitimate alternative routes. |
-| Completion | Independently expected output or saved state and how to reopen or verify it. |
-| Interruptions | Where someone plausibly makes a mistake, leaves, cancels or loses progress. |
-| Exit and return | Expected safe exit, restart/reentry points, and any stated draft/save/resume behavior. |
+1. `## Workflows found` — List confirmed user goals in one line each.
+2. `## Workflows tested` — Use a two-column table, **Workflow** and
+   **Evaluation**, with one short row per distinct tested route. Use only
+   `PASS` for a verified success, `FAIL` for an unresolved failure and `FIXED`
+   for a failure corrected and verified by its original finder. Keep `FIXED`
+   on later clean repeats. A recurrence reopens the row as `FAIL`.
+3. `## Potential workflows` — List plausible untested scenarios without
+   ratings. Move each into the appropriate sections as evidence arrives.
 
-Keep a compact history keyed by date, build or revision, round and pass ID.
-Record the environment, actual deviation, observed endpoint and independent
-check, with PASS, FAIL, BLOCKED or NOT RUN for each planned pass. Separate
-automated checks from GUI journeys. Link fixes and original-finder rechecks
-to their FAIL and identify the fresh round separately. Update a matching
-entry on repeated handoff. Never label an unexecuted route as tested.
+After each round or recheck, the main agent updates matching rows in place
+once the writer releases the tree. Preserve unrelated entries and user edits.
+Consolidate equivalent repeats. Keep blocked or unrun attempts, detailed
+steps, dates, evidence and repair history in the review report. If a section
+has no entries, write “None yet.” Never invent a result to fill the table.
 
 Use synthetic examples and portable project links. Omit machine paths, private
 data, credentials and raw logs. Verify the saved file against the evidence and

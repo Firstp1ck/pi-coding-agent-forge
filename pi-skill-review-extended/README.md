@@ -22,7 +22,7 @@ For findings only, add “review only, no fixes” to your request.
 
 ## What you'll get
 
-- A link to your project's shared workflow file, normally `docs/gui-workflows.md`, with the tested steps and results for each repeat.
+- A link to your project's shared workflow file, normally `docs/gui-workflows.md`, listing workflows found, tested routes with their evaluations, and ideas for future tests.
 - Interruption results showing the available exits, return paths, and verified save/resume behavior.
 - Reproducible findings with screenshots, expected and actual results, limits, and cleanup or leftovers.
 - A separate agent verifies and fixes each failure. The original finder checks the fix, then the main agent starts a fresh GUI review for further problems.

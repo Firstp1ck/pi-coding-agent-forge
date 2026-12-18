@@ -62,9 +62,11 @@ tool observations. Do not tell it the intended finding. Useful cases include:
 - Two failures share a symptom. Test independent verification after the first
   fix, failed rechecks, unavailable finders and exhaustion of the repair limit.
 - Start with an existing workflow file and run two rounds in one package of a
-  monorepo. Check that the parent reuses IDs, preserves other entries and the
-  first failure, and records the recheck and fresh round separately. Repeat
-  the same handoff and check for duplicates.
+  monorepo. Verify exactly three sections in order — Workflows found,
+  Workflows tested and Potential workflows. Check that a FAIL changes to
+  FIXED only after the original finder confirms the repair. A clean round
+  must preserve FIXED without adding another row. Keep the history in the
+  report and leave untested ideas unrated.
 - On a new target, verify the report links the saved `docs/gui-workflows.md`.
   On a read-only target or an explicit review-only request, verify the checkout
   stays unchanged and the report contains the proposed Markdown.

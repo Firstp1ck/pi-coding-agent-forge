@@ -29,8 +29,9 @@ For change reviews, separate pre-existing weaknesses from introduced findings.
 ## Collected workflows
 
 Link the [shared workflow file](workflows.md#shared-workflow-file) and identify
-the workflow IDs added, reused or changed. If it could not be saved, include
-the proposed Markdown and the reason. Summarize goals, starting conditions,
+the workflows added or updated. Keep the detailed pass ledger and repair
+history in this report. If the file could not be saved, include its proposed
+three sections and the reason. Summarize goals, starting conditions,
 ordinary routes, interruptions and expected outcomes. Separate selected
 workflows from those collected but not run. Record any missing user context.
 

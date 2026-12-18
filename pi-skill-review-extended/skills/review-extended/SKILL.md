@@ -146,8 +146,10 @@ fresh round with no FAIL, a binding limit or a blocker. An initial clean round
 also ends the review. In review-only mode, report after exploration.
 
 After each round and fix review, the main agent updates the
-[shared workflow file](references/workflows.md#shared-workflow-file) with the
-tested routes and verified results. Link it in the final report. Review-only
+[shared workflow file](references/workflows.md#shared-workflow-file). Keep only
+three sections in order — **Workflows found**, **Workflows tested** and
+**Potential workflows**. Rate each tested route `PASS`, `FAIL` or `FIXED`.
+Keep detailed history in the report and link the file there. Review-only
 mode leaves the checkout unchanged unless the user requests documentation.
 If writing is unavailable or excluded, include the proposed Markdown and the
 reason in the report.
