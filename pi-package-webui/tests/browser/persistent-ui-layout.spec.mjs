@@ -340,6 +340,10 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
 
   const initialTabs = await serverApi("/api/tabs");
   const firstTabId = initialTabs.data.tabs[0].id;
+  const initialOrg = initialTabs.data.organization;
+  const expectedActivationKey = initialOrg
+    ? `${initialOrg.boot}\u0000${initialOrg.catalogId}\u0000${initialOrg.workspaceId || ""}\u0000${initialOrg.activationGeneration}`
+    : null;
   const created = await serverApi("/api/tabs", {
     method: "POST",
     body: { title: "Other cwd", cwd: join(tempRoot, "other-cwd") },
@@ -453,6 +457,13 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
   const expectedLocal = await localLayout(page);
   expect(expectedLocal.composerGrid?.positions?.options).toBeGreaterThan(0);
   expect(expectedLocal.terminalGroups?.groups?.[0]?.tabIds).toEqual([firstTabId, secondTabId]);
+  if (expectedActivationKey) {
+    expect(expectedLocal.terminalGroups?.activationKey).toBe(expectedActivationKey);
+  }
+  const expectedServerCustomGroups = {
+    version: expectedLocal.terminalGroups.version,
+    groups: expectedLocal.terminalGroups.groups,
+  };
   const optionsColumn = String((expectedLocal.composerGrid.positions.options % expectedLocal.composerGrid.columns) + 1);
   const expected = {
     ...expectedLocal,
@@ -475,14 +486,36 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
     sidePanel: { sectionLayout: { order: expected.sideOrder } },
     composerActions: { order: expected.composerOrder, grid: expected.composerGrid },
     footerScopedModelOrder: expected.footerOrder,
-    terminalTabs: { layout: "left", customGroups: expected.terminalGroups, sidebarWidth: expected.terminalSidebarWidth },
+    terminalTabs: { layout: "left", customGroups: expectedServerCustomGroups, sidebarWidth: expected.terminalSidebarWidth },
     fileViewerWidth: expected.fileViewerWidth,
   });
+  const syncedServerLayout = (await serverApi("/api/interface-preferences")).data.layout;
+  assert.equal(
+    Object.hasOwn(syncedServerLayout.terminalTabs?.customGroups || {}, "activationKey"),
+    false,
+    "server generic layout must keep browser activationKey provenance private",
+  );
   await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.preferences.sidePanelWidth).toBe(expected.sidePanelWidth);
 
+  let reloadEchoLayoutPuts = 0;
+  let trackReloadEchoPuts = true;
+  await page.route("**/api/interface-preferences", async (route) => {
+    if (trackReloadEchoPuts && route.request().method() === "PUT" && route.request().postDataJSON()?.layout) {
+      reloadEchoLayoutPuts += 1;
+    }
+    await route.continue();
+  });
   await page.evaluate(() => localStorage.clear());
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  const reloadPrefsDone = page.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const reloadTabsDone = page.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
   await page.reload();
+  await Promise.all([reloadPrefsDone, reloadTabsDone]);
+  await expect(page.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups)).toEqual(expectedServerCustomGroups);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(reloadEchoLayoutPuts).toBe(0);
+  trackReloadEchoPuts = false;
   const deterministicComposer = await assertRestoredLayout(page, expected, { expectCustomGroup: true });
 
   await page.setViewportSize({ width: 700, height: 900 });
@@ -506,6 +539,8 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
   assert.deepEqual(settingsOnDisk.uiLayout.sidePanel.sectionLayout.order, expected.sideOrder, "the private settings file should contain the browser-committed Control Deck order");
   assert.equal("sectionHeights" in settingsOnDisk.uiLayout.sidePanel, false, "removed Control Deck section heights must not be persisted");
   assert.deepEqual(settingsOnDisk.uiLayout.composerActions.grid, expected.composerGrid, "the private settings file should contain the exact sparse composer grid");
+  assert.deepEqual(settingsOnDisk.uiLayout.terminalTabs.customGroups, expectedServerCustomGroups, "the private settings file should store generic custom groups without activationKey");
+  assert.equal(Object.hasOwn(settingsOnDisk.uiLayout.terminalTabs.customGroups || {}, "activationKey"), false, "activationKey must stay out of settings.json");
   assert.equal(settingsOnDisk.uiLayout.terminalTabs.sidebarWidth, expected.terminalSidebarWidth, "the private settings file should contain the browser-committed terminal rail width");
   assert.equal(settingsOnDisk.uiLayout.fileViewerWidth, expected.fileViewerWidth, "the private settings file should contain the browser-committed file-viewer width");
 
@@ -516,7 +551,7 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
   await installScopedModelFixture(freshPage);
   await freshPage.goto(baseURL);
   await assertRestoredLayout(freshPage, expected, { expectCustomGroup: false });
-  await expect.poll(() => freshPage.evaluate((key) => localStorage.getItem(key), layoutKeys.terminalGroups)).not.toBeNull();
+  await expect.poll(() => freshPage.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups)).toEqual(expectedServerCustomGroups);
   await freshContext.close();
 });
 
@@ -1010,4 +1045,237 @@ test("a delayed GET cannot regress the revision acknowledged by a newer PUT", as
   await expect.poll(() => capturedExpectedRevision).toBe(revisionBeforeCollapse);
   await expect.poll(async () => (await serverApi("/api/interface-preferences")).data.layout.sidePanel.collapsedPanels.right).toBe(true);
   await context.close();
+});
+
+test("custom group activation provenance stays private and prevents resurrection across workspace switch and restart without echo writes", async ({ browser }) => {
+  test.setTimeout(90_000);
+
+  const activationKeyFor = (org) => `${org.boot}\u0000${org.catalogId}\u0000${org.workspaceId || ""}\u0000${org.activationGeneration}`;
+  const putServerCustomGroups = async (customGroups) => {
+    const current = await serverApi("/api/interface-preferences");
+    await serverApi("/api/interface-preferences", {
+      method: "PUT",
+      body: {
+        expectedLayoutRevision: current.data.layoutRevision,
+        layout: { version: 3, terminalTabs: { customGroups } },
+      },
+    });
+  };
+
+  let tabsSnap = await serverApi("/api/tabs");
+  assert.ok(tabsSnap.data.organization, "scoped server should advertise workspace organization context");
+  while (tabsSnap.data.tabs.length < 2) {
+    await serverApi("/api/tabs", {
+      method: "POST",
+      body: { title: `Group Tab ${tabsSnap.data.tabs.length + 1}`, cwd: join(tempRoot, "other-cwd") },
+    });
+    tabsSnap = await serverApi("/api/tabs");
+  }
+  const [alphaTab1, alphaTab2] = tabsSnap.data.tabs;
+  const alphaOrg = tabsSnap.data.organization;
+  const alphaActivationKey = activationKeyFor(alphaOrg);
+
+  const alphaSave = await serverApi("/api/workspaces", {
+    method: "POST",
+    body: {
+      name: "Layout Alpha",
+      overwrite: true,
+      boot: alphaOrg.boot,
+      catalogId: alphaOrg.catalogId,
+      workspaceId: alphaOrg.workspaceId,
+      activationGeneration: alphaOrg.activationGeneration,
+      groups: [{ title: "Alpha Group", tabIds: [alphaTab1.id, alphaTab2.id] }],
+      activeTabId: alphaTab1.id,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+    },
+  });
+  const alphaWorkspaceId = alphaSave.data.workspace.id;
+  const alphaRevisionId = alphaSave.data.workspace.revisionId;
+
+  const betaSave = await serverApi("/api/workspaces", {
+    method: "POST",
+    body: {
+      name: "Layout Beta",
+      overwrite: true,
+      boot: alphaOrg.boot,
+      catalogId: alphaOrg.catalogId,
+      workspaceId: alphaOrg.workspaceId,
+      activationGeneration: alphaOrg.activationGeneration,
+      groups: [],
+      activeTabId: alphaTab1.id,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+    },
+  });
+  const betaWorkspaceId = betaSave.data.workspace.id;
+  const betaRevisionId = betaSave.data.workspace.revisionId;
+
+  const beforeBetaLoad = await serverApi("/api/tabs");
+  const beforeBetaOrg = beforeBetaLoad.data.organization;
+  const betaLoaded = await serverApi(`/api/workspaces/${encodeURIComponent(betaWorkspaceId)}/load`, {
+    method: "POST",
+    body: {
+      boot: beforeBetaOrg.boot,
+      catalogId: beforeBetaOrg.catalogId,
+      workspaceId: beforeBetaOrg.workspaceId,
+      activationGeneration: beforeBetaOrg.activationGeneration,
+      groups: [],
+      activeTabId: beforeBetaLoad.data.tabs[0]?.id || null,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: beforeBetaLoad.data.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+      targetRevisionId: betaRevisionId,
+    },
+  });
+  const betaOrg = betaLoaded.data.organization;
+  const betaActivationKey = activationKeyFor(betaOrg);
+  assert.notEqual(betaActivationKey, alphaActivationKey);
+  const betaTabs = (await serverApi("/api/tabs")).data.tabs;
+  assert.ok(betaTabs.length >= 2, "Layout Beta should restore both ungrouped tabs");
+
+  // Even if server generic layout contains a custom group targeting Beta's live
+  // tab IDs, Beta's authoritative workspaceLayout (groups: []) must prevent
+  // resurrection on initial load, online reconcile, and reload with zero echo PUTs.
+  await putServerCustomGroups({
+    version: 1,
+    groups: [{ id: "stale-generic-group", title: "Stale Generic", tabIds: [betaTabs[0].id, betaTabs[1].id] }],
+  });
+
+  const betaContext = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  const betaPage = await betaContext.newPage();
+  let betaLayoutPuts = 0;
+  await betaPage.route("**/api/interface-preferences", async (route) => {
+    if (route.request().method() === "PUT" && route.request().postDataJSON()?.layout) betaLayoutPuts += 1;
+    await route.continue();
+  });
+  const betaPrefsLoaded = betaPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const betaTabsLoaded = betaPage.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await betaPage.goto(baseURL);
+  await Promise.all([betaPrefsLoaded, betaTabsLoaded]);
+  await expect(betaPage.locator(`[data-tab-id="${betaTabs[0].id}"]`).first()).toBeVisible();
+  await expect(betaPage.locator(".terminal-tab-custom-group")).toHaveCount(0);
+  await expect.poll(() => betaPage.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups)).toEqual({
+    version: 1,
+    groups: [],
+    activationKey: betaActivationKey,
+  });
+
+  const reconcilePrefsDone = betaPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  await betaPage.evaluate(() => window.dispatchEvent(new Event("online")));
+  await reconcilePrefsDone;
+  await expect(betaPage.locator(".terminal-tab-custom-group")).toHaveCount(0);
+
+  const betaReloadPrefs = betaPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const betaReloadTabs = betaPage.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await betaPage.reload();
+  await Promise.all([betaReloadPrefs, betaReloadTabs]);
+  await expect(betaPage.locator(`[data-tab-id="${betaTabs[0].id}"]`).first()).toBeVisible();
+  await expect(betaPage.locator(".terminal-tab-custom-group")).toHaveCount(0);
+  expect(await betaPage.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(betaLayoutPuts).toBe(0);
+  await betaContext.close();
+
+  // Switching back to Alpha restores Alpha's authoritative saved group under a
+  // fresh activationKey without echoing to generic /api/interface-preferences.
+  const beforeAlphaLoad = await serverApi("/api/tabs");
+  const beforeAlphaOrg = beforeAlphaLoad.data.organization;
+  const alphaLoaded = await serverApi(`/api/workspaces/${encodeURIComponent(alphaWorkspaceId)}/load`, {
+    method: "POST",
+    body: {
+      boot: beforeAlphaOrg.boot,
+      catalogId: beforeAlphaOrg.catalogId,
+      workspaceId: beforeAlphaOrg.workspaceId,
+      activationGeneration: beforeAlphaOrg.activationGeneration,
+      groups: [],
+      activeTabId: beforeAlphaLoad.data.tabs[0]?.id || null,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: beforeAlphaLoad.data.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+      targetRevisionId: alphaRevisionId,
+    },
+  });
+  const alphaReturnOrg = alphaLoaded.data.organization;
+  const alphaReturnActivationKey = activationKeyFor(alphaReturnOrg);
+  assert.notEqual(alphaReturnActivationKey, betaActivationKey);
+  assert.notEqual(alphaReturnActivationKey, alphaActivationKey);
+  await putServerCustomGroups(null);
+
+  const alphaContext = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  const alphaPage = await alphaContext.newPage();
+  let alphaLayoutPuts = 0;
+  await alphaPage.route("**/api/interface-preferences", async (route) => {
+    if (route.request().method() === "PUT" && route.request().postDataJSON()?.layout) alphaLayoutPuts += 1;
+    await route.continue();
+  });
+  const alphaPrefsLoaded = alphaPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const alphaTabsLoaded = alphaPage.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await alphaPage.goto(baseURL);
+  await Promise.all([alphaPrefsLoaded, alphaTabsLoaded]);
+  await expect(alphaPage.locator(".terminal-tab-custom-group")).toHaveCount(1);
+  const storedAlphaGroups = await alphaPage.evaluate((key) => JSON.parse(localStorage.getItem(key) || "null"), layoutKeys.terminalGroups);
+  expect(storedAlphaGroups?.activationKey).toBe(alphaReturnActivationKey);
+  expect(storedAlphaGroups?.groups).toHaveLength(1);
+  expect(await alphaPage.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(alphaLayoutPuts).toBe(0);
+  const serverPrefsAfterAlpha = (await serverApi("/api/interface-preferences")).data.layout;
+  assert.equal(serverPrefsAfterAlpha.terminalTabs?.customGroups ?? null, null, "passive workspace group restoration must not echo to generic layout");
+  await alphaContext.close();
+
+  // After a full process restart, a returning browser holding a stale-boot
+  // activationKey must not resurrect those groups onto the new boot's live tabs
+  // and must not echo them to the server.
+  await stopServer();
+  await startServer();
+  await putServerCustomGroups(null);
+  let restartedTabs = await serverApi("/api/tabs");
+  const restartedOrg = restartedTabs.data.organization;
+  assert.notEqual(restartedOrg.boot, alphaReturnOrg.boot);
+  while (restartedTabs.data.tabs.length < 2) {
+    await serverApi("/api/tabs", {
+      method: "POST",
+      body: { title: `Restart Tab ${restartedTabs.data.tabs.length + 1}`, cwd: join(tempRoot, "other-cwd") },
+    });
+    restartedTabs = await serverApi("/api/tabs");
+  }
+  const [restartTab1, restartTab2] = restartedTabs.data.tabs;
+
+  const restartContext = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  await restartContext.addInitScript(({ storageKey, staleActivationKey, tabIds }) => {
+    localStorage.setItem(storageKey, JSON.stringify({
+      version: 1,
+      groups: [{ id: "stale-boot-group", title: "Stale Boot Group", tabIds }],
+      activationKey: staleActivationKey,
+    }));
+  }, {
+    storageKey: layoutKeys.terminalGroups,
+    staleActivationKey: alphaReturnActivationKey,
+    tabIds: [restartTab1.id, restartTab2.id],
+  });
+  const restartPage = await restartContext.newPage();
+  let restartLayoutPuts = 0;
+  await restartPage.route("**/api/interface-preferences", async (route) => {
+    if (route.request().method() === "PUT" && route.request().postDataJSON()?.layout) restartLayoutPuts += 1;
+    await route.continue();
+  });
+  const restartPrefsLoaded = restartPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  const restartTabsLoaded = restartPage.waitForResponse((response) => response.url().includes("/api/tabs") && !response.url().includes("/api/tabs/") && response.request().method() === "GET");
+  await restartPage.goto(baseURL);
+  await Promise.all([restartPrefsLoaded, restartTabsLoaded]);
+  await expect(restartPage.locator(`[data-tab-id="${restartTab1.id}"]`).first()).toBeVisible();
+  await expect(restartPage.locator(".terminal-tab-custom-group")).toHaveCount(0);
+
+  const restartReconcileDone = restartPage.waitForResponse((response) => response.url().includes("/api/interface-preferences") && response.request().method() === "GET");
+  await restartPage.evaluate(() => window.dispatchEvent(new Event("online")));
+  await restartReconcileDone;
+  await expect(restartPage.locator(".terminal-tab-custom-group")).toHaveCount(0);
+  expect(await restartPage.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("pi-webui-ui-layout-pending-v4:")))).toEqual([]);
+  expect(restartLayoutPuts).toBe(0);
+  const serverPrefsAfterRestart = (await serverApi("/api/interface-preferences")).data.layout;
+  assert.equal(serverPrefsAfterRestart.terminalTabs?.customGroups ?? null, null, "stale-boot local customGroups must not migrate to server generic layout");
+  await restartContext.close();
 });
