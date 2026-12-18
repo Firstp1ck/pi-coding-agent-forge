@@ -62,6 +62,7 @@ test.afterAll(async () => {
 async function openControls(page) {
   await page.route("**/api/update-status*", (route) => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
   await page.goto(baseURL);
+  await expect(page.locator("body")).toHaveClass(/control-deck-(right|left|both|overlay)/);
   await page.locator("#updateNotification").evaluate((notification) => { notification.hidden = true; notification.classList.remove("show"); });
   const sidePanel = page.locator("#sidePanel");
   if (!(await sidePanel.isVisible())) await page.locator("#sidePanelExpandButton").click();
