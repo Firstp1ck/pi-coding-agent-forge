@@ -40,6 +40,8 @@ function memoryStorage(initial = {}) {
   return {
     map,
     storage: {
+      get length() { return map.size; },
+      key(index) { return [...map.keys()][index] ?? null; },
       getItem(key) { return map.has(key) ? map.get(key) : null; },
       setItem(key, value) { map.set(String(key), String(value)); },
       removeItem(key) { map.delete(String(key)); },
@@ -810,6 +812,180 @@ test("workspaceLayout: handles old servers without organization, missing layout,
   assert.ok(uiEmpty.draftConversations.activeId, "empty workspace switch should ensure a blank draft");
 });
 
+test("workspaceLayout: missing or non-array groups does not throw, distinguishes missing from authoritative [], and retains activeTabId", async () => {
+  const orgA1 = makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  const orgB2 = makeOrg({ workspaceId: "ws-b", initialWorkspaceId: "ws-a", activationGeneration: 2, revision: 2 });
+  const orgC3 = makeOrg({ workspaceId: "ws-c", initialWorkspaceId: "ws-a", activationGeneration: 3, revision: 3 });
+
+  // 1. Initial adoption with omitted groups and non-array groups must not throw,
+  // must retain workspaceLayout.activeTabId, and must NOT clear existing local groups.
+  for (const [label, layoutGroupsProp] of [
+    ["omitted groups", {}],
+    ["null groups", { groups: null }],
+    ["non-array groups", { groups: "invalid" }],
+  ]) {
+    const mem = memoryStorage({
+      "pi-webui-terminal-custom-groups-v1": JSON.stringify({
+        version: 1,
+        groups: [{ id: "local-g1", title: "Local Group", tabIds: ["a1", "a2"] }],
+      }),
+    });
+    const ui = createWorkspaceHarness({
+      mem,
+      apiHandler: async () => ({
+        ok: true,
+        data: {
+          tabs: [liveTab("a1"), liveTab("a2")],
+          organization: orgA1,
+          workspaceLayout: {
+            workspaceId: "ws-a",
+            activationGeneration: 1,
+            ...layoutGroupsProp,
+            idMap: {},
+            activeTabId: "a2",
+          },
+          complete: true,
+          startupReady: true,
+        },
+      }),
+    });
+    ui.restoreTerminalCustomGroups();
+    await ui.refreshTabs({ selectStored: true });
+    assert.equal(ui.activeTabId, "a2", `${label}: initial adoption must retain workspaceLayout.activeTabId`);
+    assert.deepEqual(
+      groupSnapshot(ui),
+      [{ title: "Local Group", tabIds: ["a1", "a2"] }],
+      `${label}: missing/non-array groups must not erase existing local groups`,
+    );
+    assert.equal(
+      ui.hasHandledWorkspaceGroupActivation(orgA1),
+      false,
+      `${label}: missing/non-array groups must not mark workspace group activation handled`,
+    );
+  }
+
+  // 2. Missed-event switch with missing/non-array groups must not throw and must
+  // still apply activeTabId, whereas authoritative groups: [] clears prior groups
+  // and marks group activation handled while retaining activeTabId.
+  let switchPayload = {
+    tabs: [liveTab("a1"), liveTab("a2")],
+    organization: orgA1,
+    workspaceLayout: {
+      workspaceId: "ws-a",
+      activationGeneration: 1,
+      groups: [{ title: "Alpha Group", tabIds: ["a1", "a2"] }],
+      idMap: {},
+      activeTabId: "a1",
+    },
+    complete: true,
+    startupReady: true,
+  };
+  const uiSwitch = createWorkspaceHarness({
+    apiHandler: async () => ({ ok: true, data: structuredClone(switchPayload) }),
+  });
+  await uiSwitch.refreshTabs({ selectStored: true });
+  assert.deepEqual(groupSnapshot(uiSwitch), [{ title: "Alpha Group", tabIds: ["a1", "a2"] }]);
+
+  switchPayload = {
+    tabs: [liveTab("b1"), liveTab("b2")],
+    organization: orgB2,
+    workspaceLayout: {
+      workspaceId: "ws-b",
+      activationGeneration: 2,
+      groups: null,
+      idMap: {},
+      activeTabId: "b2",
+    },
+    complete: true,
+    startupReady: true,
+  };
+  await uiSwitch.refreshTabs();
+  assert.equal(uiSwitch.activeTabId, "b2", "switch with missing/null groups must still apply activeTabId");
+  assert.equal(uiSwitch.hasHandledWorkspaceGroupActivation(orgB2), false, "missing/null groups on switch must not mark group activation handled");
+
+  // Authoritative groups: [] on switch to C3 clears groups and marks activation handled.
+  uiSwitch.createTerminalCustomGroup(["b1", "b2"]);
+  switchPayload = {
+    tabs: [liveTab("c1"), liveTab("c2")],
+    organization: orgC3,
+    workspaceLayout: {
+      workspaceId: "ws-c",
+      activationGeneration: 3,
+      groups: [],
+      idMap: {},
+      activeTabId: "c2",
+    },
+    complete: true,
+    startupReady: true,
+  };
+  await uiSwitch.refreshTabs();
+  assert.equal(uiSwitch.activeTabId, "c2", "authoritative [] switch must retain activeTabId");
+  assert.deepEqual(groupSnapshot(uiSwitch), [], "authoritative [] switch must install empty groups");
+  assert.equal(uiSwitch.hasHandledWorkspaceGroupActivation(orgC3), true, "authoritative [] switch must mark group activation handled");
+
+  // 3. Initial adoption of authoritative [] (activationGeneration > 1) vs untouched initial default [].
+  const memAuth = memoryStorage({
+    "pi-webui-terminal-custom-groups-v1": JSON.stringify({
+      version: 1,
+      groups: [{ id: "stale-g", title: "Stale Generic", tabIds: ["b1", "b2"] }],
+    }),
+  });
+  const uiAuthEmpty = createWorkspaceHarness({
+    mem: memAuth,
+    apiHandler: async () => ({
+      ok: true,
+      data: {
+        tabs: [liveTab("b1"), liveTab("b2")],
+        organization: orgB2,
+        workspaceLayout: {
+          workspaceId: "ws-b",
+          activationGeneration: 2,
+          groups: [],
+          idMap: {},
+          activeTabId: "b2",
+        },
+        complete: true,
+        startupReady: true,
+      },
+    }),
+  });
+  uiAuthEmpty.restoreTerminalCustomGroups();
+  await uiAuthEmpty.refreshTabs({ selectStored: true });
+  assert.equal(uiAuthEmpty.activeTabId, "b2", "initial adoption of authoritative [] must retain activeTabId");
+  assert.deepEqual(groupSnapshot(uiAuthEmpty), [], "initial adoption of authoritative [] must clear stale generic groups");
+  assert.equal(uiAuthEmpty.hasHandledWorkspaceGroupActivation(orgB2), true);
+
+  const memUntouched = memoryStorage({
+    "pi-webui-terminal-custom-groups-v1": JSON.stringify({
+      version: 1,
+      groups: [{ id: "generic-g", title: "Generic Initial", tabIds: ["a1", "a2"] }],
+    }),
+  });
+  const uiUntouched = createWorkspaceHarness({
+    mem: memUntouched,
+    apiHandler: async () => ({
+      ok: true,
+      data: {
+        tabs: [liveTab("a1"), liveTab("a2")],
+        organization: orgA1,
+        workspaceLayout: {
+          workspaceId: "ws-a",
+          activationGeneration: 1,
+          groups: [],
+          idMap: {},
+          activeTabId: "a2",
+        },
+        complete: true,
+        startupReady: true,
+      },
+    }),
+  });
+  uiUntouched.restoreTerminalCustomGroups();
+  await uiUntouched.refreshTabs({ selectStored: true });
+  assert.equal(uiUntouched.activeTabId, "a2", "untouched initial default [] must still retain activeTabId");
+  assert.deepEqual(groupSnapshot(uiUntouched), [{ title: "Generic Initial", tabIds: ["a1", "a2"] }], "untouched initial default [] must preserve generic local groups");
+});
+
 // ===========================================================================
 // 2a. loadWebuiWorkspace confirmation & scope drift guards
 // ===========================================================================
@@ -1136,4 +1312,507 @@ test("saveWebuiWorkspace: unchanged normal save, duplicate overwrite, and legacy
   await uiLegacy.saveWebuiWorkspace();
   assert.equal(legacyPosts.length, 1);
   assert.deepEqual(legacyPosts[0], { name: "Legacy WS", groups: [], activeTabId: "leg-1" });
+});
+
+// ===========================================================================
+// 3. Durable customGroups pending journal provenance & isolation
+// ===========================================================================
+
+function createDurableJournalHarness({
+  mem = memoryStorage(),
+  apiHandler,
+  now = () => 1000,
+} = {}) {
+  const ui = createWorkspaceHarness({ mem, apiHandler, now });
+  const durableSigs = [
+    "function isWorkspaceLayoutCustomGroupsAuthoritative(",
+    "function normalizeDurableCustomGroupsProvenance(",
+    "function durableCustomGroupsProvenanceKey(",
+    "function currentDurableCustomGroupsProvenance(",
+    "function durableCustomGroupsProvenanceMatchesCurrent(",
+    "function sanitizeDurableCustomGroupsPayload(",
+    "function hasPendingDeferredCustomGroupsJournal(",
+    "function shouldDeferOrSkipCustomGroupsAutoMigration(",
+    "function pruneForeignPendingCustomGroupsState(",
+    "function reconcileDeferredPendingCustomGroupsJournal(",
+    "function readDurableLayoutCache(",
+    "function writeDurableLayoutCache(",
+    "function durableLayoutIdList(",
+    "function durableLayoutStoredIdList(",
+    "function collectDurableTerminalTabsLayout(",
+    "function collectDurableUiLayoutField(",
+    "function durableUiLayoutSubFields(",
+    "function durableUiLayoutValuePresent(",
+    "function durableUiLayoutSubfieldValuePresent(",
+    "function durableUiLayoutEntryPatch(",
+    "function durableUiLayoutPendingMutationRecords(",
+    "function writeDurableUiLayoutPendingMutation(",
+    "function removeDurableUiLayoutPendingMutation(",
+    "function clearAcknowledgedDurableUiLayoutPendingMutations(",
+    "function restoreDurableUiLayoutPendingJournal(",
+    "function applyDurableTerminalTabsLayout(",
+    "function applyDurableUiLayoutField(",
+    "function durableUiLayoutInteractionActive(",
+    "function durableUiLayoutGeneration(",
+    "function warnDurableUiLayoutOnce(",
+    "function scheduleDurableUiLayoutSave(",
+    "function markDurableUiLayoutDirty(",
+    "function applyDurableUiLayoutSnapshot(",
+    "async function refreshDurableUiLayoutFromServer(",
+    "async function flushDurableUiLayoutSave(",
+  ];
+
+  const extraState = `
+    const UI_LAYOUT_SCHEMA_VERSION = 3;
+    const UI_LAYOUT_ENDPOINT = "/api/interface-preferences";
+    const UI_LAYOUT_SAVE_DEBOUNCE_MS = 0;
+    const UI_LAYOUT_MAX_CONFLICT_RETRIES = 1;
+    const UI_LAYOUT_FIELDS = ["sidePanel", "composerActions", "controlVisibility", "footerScopedModelOrder", "terminalTabs", "fileViewerWidth"];
+    const UI_LAYOUT_SIDE_PANEL_FIELDS = ["placement", "sectionLayout", "collapsedSectionIds", "hiddenSectionIds", "collapsedPanels", "panelWidths"];
+    const UI_LAYOUT_COMPOSER_FIELDS = ["order", "grid"];
+    const UI_LAYOUT_TERMINAL_FIELDS = ["layout", "customGroups", "sidebarWidth"];
+    const UI_LAYOUT_PENDING_STORAGE_PREFIX = "pi-webui-ui-layout-pending-v4:";
+    const UI_LAYOUT_LEGACY_PENDING_STORAGE_PREFIX = "pi-webui-ui-layout-pending-v3:";
+    const UI_LAYOUT_PENDING_WRITER_ID = "vm-writer";
+    const UI_LAYOUT_ID_MAX_LENGTH = 256;
+    const UI_LAYOUT_TITLE_MAX_LENGTH = 160;
+    const UI_LAYOUT_LIST_MAX_ITEMS = 128;
+    const UI_LAYOUT_GROUP_MAX_COUNT = 32;
+    const UI_LAYOUT_CONTROL_CHARACTERS = /[\\u0000-\\u001f\\u007f]/;
+    const TERMINAL_TABS_LAYOUT_STORAGE_KEY = "pi-webui-terminal-tabs-layout";
+    const TERMINAL_TABS_SIDEBAR_WIDTH_STORAGE_KEY = "pi-webui-terminal-tabs-sidebar-width";
+    const FOOTER_SCOPED_MODEL_ORDER_STORAGE_KEY = "pi-webui-footer-scoped-model-order-v1";
+    const CONTROL_VISIBILITY_HIDDEN_IDS_STORAGE_KEY = "pi-webui-control-visibility-hidden-ids-v1";
+    const TERMINAL_TABS_SIDEBAR_WIDTH_MIN_PX = 180;
+    const TERMINAL_TABS_LAYOUTS = new Set(["top", "left"]);
+    let durableLayoutPendingMutationSerial = 0;
+    let durableLayoutRevision = null;
+    const durableLayoutGenerations = new Map();
+    const durableLayoutDirtyFields = new Map();
+    let durableLayoutSaveTimer = null;
+    let durableLayoutSaveInFlight = false;
+    let durableLayoutConflictAttempts = 0;
+    let durableLayoutWarned = false;
+    let durableLayoutReadEpoch = 0;
+    let durableLayoutAppliedReadEpoch = 0;
+    let durableLayoutWriteFenceReadEpoch = 0;
+    let restoringDurableLayoutPendingJournal = false;
+    let restoringDurableCustomGroupsActivationKey = "";
+    let deferredGenericTerminalCustomGroups = null;
+    let deferredAutoMigrateTerminalCustomGroups = false;
+    const deferredPendingCustomGroupsJournals = new Map();
+    let deferredCustomGroupsReservedGeneration = 0;
+    let appliedTerminalLayout = null;
+    let appliedTerminalSidebarWidth = null;
+    let appliedSidePanelPatches = [];
+    let sidePanelSectionPointerDrag = null;
+    let sidePanelResizeState = null;
+    let composerActionPointerDrag = null;
+    let footerScopedModelPointerDrag = null;
+    let terminalTabDragId = null;
+    let terminalTabsResizeState = null;
+    let fileViewerResizeState = null;
+    function setTerminalTabsLayout(value) { appliedTerminalLayout = value; }
+    function readStoredTerminalTabsSidebarWidth() {
+      const raw = Number(localStorage.getItem(TERMINAL_TABS_SIDEBAR_WIDTH_STORAGE_KEY) || "");
+      return Number.isFinite(raw) && raw >= TERMINAL_TABS_SIDEBAR_WIDTH_MIN_PX ? raw : null;
+    }
+    function restoreTerminalTabsSidebarWidthPreference() {
+      appliedTerminalSidebarWidth = readStoredTerminalTabsSidebarWidth();
+    }
+    function collectDurableSidePanelLayout() {
+      return { placement: null, sectionLayout: null, collapsedSectionIds: null, hiddenSectionIds: null, collapsedPanels: null, panelWidths: null };
+    }
+    function collectDurableComposerActionsLayout() { return null; }
+    function readStoredControlVisibilityHiddenIds() { return null; }
+    function collectDurableFileViewerWidth() { return null; }
+    function applyDurableSidePanelLayout(value) { appliedSidePanelPatches.push(value); }
+    function applyDurableComposerActionsLayout() {}
+    function applyDurableControlVisibility() {}
+    function applyDurableFooterScopedModelOrder() {}
+    function applyDurableFileViewerWidth() {}
+  `;
+
+  ui.startupViewReady = false;
+  ui.scheduledSaves = 0;
+  const extracted = durableSigs.map((sig) => extractAppFunction(APP_JS_SOURCE, sig));
+  vm.runInContext(
+    `${extraState}\n\n${extracted.join("\n\n")}\n\n`
+      + `scheduleDurableUiLayoutSave = () => { scheduledSaves += 1; };\n`
+      + `function finishInitializeCustomGroups() {\n`
+      + `  const installedForCurrentActivation = Boolean(workspaceOrganizationContext && lastInstalledWorkspaceLayoutGroupKey && lastInstalledWorkspaceLayoutGroupKey === workspaceActivationKey(workspaceOrganizationContext));\n`
+      + `  if (!installedForCurrentActivation) {\n`
+      + `    if (deferredGenericTerminalCustomGroups) {\n`
+      + `      const pendingGenericGroups = deferredGenericTerminalCustomGroups;\n`
+      + `      deferredGenericTerminalCustomGroups = null;\n`
+      + `      const customGroupsDirty = durableLayoutDirtyFields.get("terminalTabs")?.subfields?.has("customGroups") === true;\n`
+      + `      if (!customGroupsDirty && !isWorkspaceLayoutCustomGroupsAuthoritative()) {\n`
+      + `        applyDurableTerminalTabsLayout({ customGroups: pendingGenericGroups });\n`
+      + `      } else {\n`
+      + `        restoreTerminalCustomGroups();\n`
+      + `      }\n`
+      + `    } else {\n`
+      + `      restoreTerminalCustomGroups();\n`
+      + `    }\n`
+      + `    if (deferredAutoMigrateTerminalCustomGroups) {\n`
+      + `      deferredAutoMigrateTerminalCustomGroups = false;\n`
+      + `      const customGroupsDirty = durableLayoutDirtyFields.get("terminalTabs")?.subfields?.has("customGroups") === true;\n`
+      + `      if (!customGroupsDirty && !isWorkspaceLayoutCustomGroupsAuthoritative()) {\n`
+      + `        const localCustomGroups = collectDurableTerminalTabsLayout()?.customGroups;\n`
+      + `        if (durableUiLayoutValuePresent(localCustomGroups)) markDurableUiLayoutDirty("terminalTabs", "customGroups");\n`
+      + `      }\n`
+      + `    }\n`
+      + `  } else {\n`
+      + `    deferredGenericTerminalCustomGroups = null;\n`
+      + `    deferredAutoMigrateTerminalCustomGroups = false;\n`
+      + `  }\n`
+      + `  syncTerminalCustomGroupsWithTabs(tabs, { persist: false });\n`
+      + `  startupViewReady = true;\n`
+      + `}\n`
+      + `function journalEntries() {\n`
+      + `  return structuredClone(durableUiLayoutPendingMutationRecords());\n`
+      + `}\n`
+      + `function dirtyTerminalSubfields() {\n`
+      + `  return structuredClone([...(durableLayoutDirtyFields.get("terminalTabs")?.subfields || [])]);\n`
+      + `}\n`
+      + `function getAppliedTerminalLayout() { return appliedTerminalLayout; }\n`
+      + `function getAppliedTerminalSidebarWidth() { return appliedTerminalSidebarWidth; }\n`
+      + `function getAppliedSidePanelPatches() { return appliedSidePanelPatches; }\n`,
+    ui,
+  );
+  return ui;
+}
+
+test("durable customGroups journal: provenance prevents A->B, A1->B2->A3, boot change, and unscoped stale journals from erasing or overwriting foreign layouts while preserving sibling mutations", async () => {
+  const orgA1 = makeOrg({ boot: "boot-1", workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  const orgB2 = makeOrg({ boot: "boot-1", workspaceId: "ws-b", initialWorkspaceId: "ws-a", activationGeneration: 2, revision: 2 });
+  const orgA3 = makeOrg({ boot: "boot-1", workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 3, revision: 3 });
+  const orgBoot2 = makeOrg({ boot: "boot-2", workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  const actKey = (org) => `${org.boot}\u0000${org.catalogId}\u0000${org.workspaceId}\u0000${org.activationGeneration}`;
+
+  // Scenario 1: Failed group write on A1 + sibling layout write -> switch to B2 (with saved group) -> keep PUT blocked -> reload on B2.
+  const mem1 = memoryStorage();
+  let allowPuts = false;
+  let serverPrefs = { version: 3, controlVisibility: { hiddenIds: null }, terminalTabs: { layout: "top", customGroups: null, sidebarWidth: null } };
+  let prefsRev = "rev-1";
+  const sentPutBodies = [];
+  let activeTabsResponse = {
+    tabs: [liveTab("a1"), liveTab("a2")],
+    organization: orgA1,
+    workspaceLayout: { workspaceId: "ws-a", activationGeneration: 1, groups: [], idMap: {}, activeTabId: "a1" },
+    complete: true,
+    startupReady: true,
+  };
+  const makeApi = () => async (url, options = {}) => {
+    if (url === "/api/tabs") return { ok: true, data: structuredClone(activeTabsResponse) };
+    if (url === "/api/interface-preferences" && (options.method || "GET") === "GET") {
+      return { ok: true, data: { layoutRevision: prefsRev, layout: structuredClone(serverPrefs) } };
+    }
+    if (url === "/api/interface-preferences" && options.method === "PUT") {
+      if (!allowPuts) throw new Error("blocked");
+      sentPutBodies.push(structuredClone(options.body));
+      if (options.body.layout?.terminalTabs?.layout !== undefined) serverPrefs.terminalTabs.layout = options.body.layout.terminalTabs.layout;
+      if (options.body.layout?.terminalTabs?.customGroups !== undefined) serverPrefs.terminalTabs.customGroups = options.body.layout.terminalTabs.customGroups;
+      prefsRev = `rev-${sentPutBodies.length + 1}`;
+      return { ok: true, data: { layoutRevision: prefsRev } };
+    }
+    throw new Error(`Unexpected api call: ${options.method || "GET"} ${url}`);
+  };
+
+  // Boot on A1, edit customGroups AND sibling terminalTabs.layout while PUTs are blocked.
+  const uiA = createDurableJournalHarness({ mem: mem1, apiHandler: makeApi() });
+  uiA.restoreDurableUiLayoutPendingJournal();
+  await uiA.refreshDurableUiLayoutFromServer();
+  await uiA.refreshTabs({ selectStored: true });
+  uiA.finishInitializeCustomGroups();
+  uiA.createTerminalCustomGroup(["a1", "a2"]);
+  mem1.storage.setItem("pi-webui-terminal-tabs-layout", "left");
+  uiA.markDurableUiLayoutDirty("terminalTabs", "layout");
+  await uiA.flushDurableUiLayoutSave();
+
+  const pendingOnA = uiA.journalEntries();
+  const customJournalA = pendingOnA.find((r) => r.field === "terminalTabs" && r.subfield === "customGroups");
+  assert.ok(customJournalA, "failed group edit on A1 must write pending journal");
+  assert.deepEqual(customJournalA.provenance, { scope: "workspace", activationKey: actKey(orgA1) });
+
+  // Simulate another tab / passive installation storing B2's activationKey and saved group while A1's journal remains in storage!
+  mem1.storage.setItem("pi-webui-terminal-custom-groups-v1", JSON.stringify({
+    version: 1,
+    groups: [{ id: "b-saved", title: "Beta Saved", tabIds: ["b1", "b2"] }],
+    activationKey: actKey(orgB2),
+  }));
+  activeTabsResponse = {
+    tabs: [liveTab("b1"), liveTab("b2")],
+    organization: orgB2,
+    workspaceLayout: {
+      workspaceId: "ws-b",
+      activationGeneration: 2,
+      groups: [{ title: "Beta Saved", tabIds: ["b1", "b2"] }],
+      idMap: {},
+      activeTabId: "b1",
+    },
+    complete: true,
+    startupReady: true,
+  };
+
+  // Reload on B2 with PUTs still blocked: GET prefs resolves BEFORE GET tabs!
+  const uiBReload = createDurableJournalHarness({ mem: mem1, apiHandler: makeApi() });
+  uiBReload.restoreDurableUiLayoutPendingJournal();
+  assert.deepEqual(uiBReload.dirtyTerminalSubfields(), ["layout"], "pre-tabs restore must defer customGroups while immediately restoring sibling layout");
+  assert.equal(uiBReload.getAppliedTerminalLayout(), "left");
+  await uiBReload.refreshDurableUiLayoutFromServer();
+  await uiBReload.refreshTabs({ selectStored: true });
+  uiBReload.finishInitializeCustomGroups();
+
+  assert.deepEqual(groupSnapshot(uiBReload), [{ title: "Beta Saved", tabIds: ["b1", "b2"] }], "B2 saved group must survive reload");
+  const storedB = JSON.parse(mem1.storage.getItem("pi-webui-terminal-custom-groups-v1"));
+  assert.equal(storedB.activationKey, actKey(orgB2));
+  assert.equal(storedB.groups[0].title, "Beta Saved");
+
+  // Unblock PUTs and flush: sibling layout="left" syncs, A1 customGroups is NOT submitted, no keys on wire.
+  allowPuts = true;
+  await uiBReload.flushDurableUiLayoutSave();
+  assert.equal(sentPutBodies.length, 1);
+  assert.equal(sentPutBodies[0].layout.terminalTabs.layout, "left");
+  assert.equal(Object.hasOwn(sentPutBodies[0].layout.terminalTabs, "customGroups"), false, "A1 customGroups must never be submitted as B2");
+  assert.equal(serverPrefs.terminalTabs.customGroups, null);
+  assert.equal(uiBReload.journalEntries().length, 0);
+
+  // Scenario 2: Stale journals WITHOUT provenance (v4 and v3), A1->B2->A3, and boot-1->boot-2 must all be rejected.
+  for (const [label, targetOrg, targetTabs, targetGroups, seededRecord] of [
+    [
+      "stale v4 without provenance on B2",
+      orgB2,
+      [liveTab("b1"), liveTab("b2")],
+      [{ title: "Beta Saved", tabIds: ["b1", "b2"] }],
+      { key: "pi-webui-ui-layout-pending-v4:old:1:1", value: { version: 4, field: "terminalTabs", subfield: "customGroups", value: { version: 1, groups: [{ id: "g-old", title: "Old A", tabIds: ["a1", "a2"] }] }, updatedAt: 5000 } },
+    ],
+    [
+      "stale v3 without provenance on B2",
+      orgB2,
+      [liveTab("b1"), liveTab("b2")],
+      [{ title: "Beta Saved", tabIds: ["b1", "b2"] }],
+      { key: "pi-webui-ui-layout-pending-v3:old:1:1", value: { version: 3, field: "terminalTabs", subfield: "customGroups", value: { version: 1, groups: [{ id: "g-v3", title: "Old v3", tabIds: ["a1", "a2"] }] }, updatedAt: 5000 } },
+    ],
+    [
+      "A1 -> B2 -> A3 same workspaceId older activationGeneration",
+      orgA3,
+      [liveTab("a3_1"), liveTab("a3_2")],
+      [{ title: "Alpha Return", tabIds: ["a3_1", "a3_2"] }],
+      { key: "pi-webui-ui-layout-pending-v4:a1:1:1", value: { version: 4, field: "terminalTabs", subfield: "customGroups", value: { version: 1, groups: [{ id: "g-a1", title: "Stale A1", tabIds: ["a1", "a2"] }] }, provenance: { scope: "workspace", activationKey: actKey(orgA1) }, updatedAt: 5000 } },
+    ],
+    [
+      "boot-1 -> boot-2 restart",
+      orgBoot2,
+      [liveTab("r1"), liveTab("r2")],
+      [{ title: "Boot2 Group", tabIds: ["r1", "r2"] }],
+      { key: "pi-webui-ui-layout-pending-v4:b1:1:1", value: { version: 4, field: "terminalTabs", subfield: "customGroups", value: { version: 1, groups: [{ id: "g-b1", title: "Stale Boot1", tabIds: ["a1", "a2"] }] }, provenance: { scope: "workspace", activationKey: actKey(orgA1) }, updatedAt: 5000 } },
+    ],
+  ]) {
+    const memCase = memoryStorage({
+      "pi-webui-terminal-custom-groups-v1": JSON.stringify({
+        version: 1,
+        groups: targetGroups.map((g, i) => ({ id: `tgt-${i}`, ...g })),
+        activationKey: actKey(targetOrg),
+      }),
+      [seededRecord.key]: JSON.stringify(seededRecord.value),
+      "pi-webui-ui-layout-pending-v4:sib:1:2": JSON.stringify({
+        version: 4,
+        field: "terminalTabs",
+        subfield: "sidebarWidth",
+        value: 260,
+        updatedAt: 5001,
+      }),
+    });
+    const puts = [];
+    const uiCase = createDurableJournalHarness({
+      mem: memCase,
+      apiHandler: async (url, options = {}) => {
+        if (url === "/api/tabs") {
+          return {
+            ok: true,
+            data: {
+              tabs: targetTabs,
+              organization: targetOrg,
+              workspaceLayout: {
+                workspaceId: targetOrg.workspaceId,
+                activationGeneration: targetOrg.activationGeneration,
+                groups: targetGroups,
+                idMap: {},
+                activeTabId: targetTabs[0].id,
+              },
+              complete: true,
+              startupReady: true,
+            },
+          };
+        }
+        if (url === "/api/interface-preferences" && (options.method || "GET") === "GET") {
+          return { ok: true, data: { layoutRevision: "rev-case", layout: { version: 3, controlVisibility: { hiddenIds: null }, terminalTabs: { layout: "top", customGroups: null, sidebarWidth: 220 } } } };
+        }
+        if (url === "/api/interface-preferences" && options.method === "PUT") {
+          puts.push(structuredClone(options.body));
+          return { ok: true, data: { layoutRevision: "rev-case-2" } };
+        }
+        throw new Error(`Unexpected api call: ${url}`);
+      },
+    });
+    uiCase.restoreDurableUiLayoutPendingJournal();
+    await uiCase.refreshDurableUiLayoutFromServer();
+    await uiCase.refreshTabs({ selectStored: true });
+    uiCase.finishInitializeCustomGroups();
+    assert.deepEqual(groupSnapshot(uiCase), targetGroups, `${label}: target workspace group must stay intact`);
+    await uiCase.flushDurableUiLayoutSave();
+    assert.equal(puts.length, 1, `${label}: sibling sidebarWidth must still sync`);
+    assert.equal(puts[0].layout.terminalTabs.sidebarWidth, 260);
+    assert.equal(Object.hasOwn(puts[0].layout.terminalTabs, "customGroups"), false, `${label}: stale customGroups must not be submitted`);
+    assert.equal(uiCase.journalEntries().length, 0, `${label}: stale customGroups journal must be cleaned up`);
+  }
+});
+
+test("durable customGroups journal: protects same-context reload retry (both GET orders), sibling adoption, wire privacy, and legacy mode", async () => {
+  const orgB2 = makeOrg({ boot: "boot-1", workspaceId: "ws-b", initialWorkspaceId: "ws-a", activationGeneration: 2, revision: 2 });
+  const actB2 = `${orgB2.boot}\u0000${orgB2.catalogId}\u0000${orgB2.workspaceId}\u0000${orgB2.activationGeneration}`;
+
+  // Test BOTH startup GET orderings for legitimate same-context retry on B2:
+  // Order 1: GET /api/interface-preferences resolves BEFORE GET /api/tabs.
+  // Order 2: GET /api/tabs resolves BEFORE GET /api/interface-preferences (also verifies non-dirty sibling layout is adopted!).
+  for (const prefsFirst of [true, false]) {
+    const mem = memoryStorage({
+      "pi-webui-terminal-custom-groups-v1": JSON.stringify({
+        version: 1,
+        groups: [{ id: "g-b-edited", title: "Beta Pending Edit", tabIds: ["b1", "b2"] }],
+        activationKey: actB2,
+      }),
+      "pi-webui-ui-layout-pending-v4:b2:1:1": JSON.stringify({
+        version: 4,
+        field: "terminalTabs",
+        subfield: "customGroups",
+        value: { version: 1, groups: [{ id: "g-b-edited", title: "Beta Pending Edit", tabIds: ["b1", "b2"] }] },
+        provenance: { scope: "workspace", activationKey: actB2 },
+        updatedAt: 2000,
+      }),
+    });
+    const puts = [];
+    const ui = createDurableJournalHarness({
+      mem,
+      apiHandler: async (url, options = {}) => {
+        if (url === "/api/tabs") {
+          return {
+            ok: true,
+            data: {
+              tabs: [liveTab("b1"), liveTab("b2")],
+              organization: orgB2,
+              workspaceLayout: {
+                workspaceId: "ws-b",
+                activationGeneration: 2,
+                groups: [{ title: "Older Workspace B", tabIds: ["b1", "b2"] }],
+                idMap: {},
+                activeTabId: "b1",
+              },
+              complete: true,
+              startupReady: true,
+            },
+          };
+        }
+        if (url === "/api/interface-preferences" && (options.method || "GET") === "GET") {
+          return {
+            ok: true,
+            data: {
+              layoutRevision: "rev-1",
+              layout: {
+                version: 3,
+                controlVisibility: { hiddenIds: null },
+                terminalTabs: {
+                  layout: "left",
+                  customGroups: { version: 1, groups: [{ id: "stale-srv", title: "Stale Server", tabIds: ["b1", "b2"] }] },
+                  sidebarWidth: 240,
+                },
+              },
+            },
+          };
+        }
+        if (url === "/api/interface-preferences" && options.method === "PUT") {
+          puts.push(structuredClone(options.body));
+          return { ok: true, data: { layoutRevision: "rev-2" } };
+        }
+        throw new Error(`Unexpected api call: ${url}`);
+      },
+    });
+
+    ui.restoreDurableUiLayoutPendingJournal();
+    if (prefsFirst) {
+      await ui.refreshDurableUiLayoutFromServer();
+      await ui.refreshTabs({ selectStored: true });
+    } else {
+      // Simulate startup GET /api/interface-preferences capturing generations BEFORE GET /api/tabs resolves.
+      const startupPrefsPromise = ui.refreshDurableUiLayoutFromServer();
+      await ui.refreshTabs({ selectStored: true });
+      await startupPrefsPromise;
+    }
+    ui.finishInitializeCustomGroups();
+
+    assert.deepEqual(groupSnapshot(ui), [{ title: "Beta Pending Edit", tabIds: ["b1", "b2"] }], `prefsFirst=${prefsFirst}: same-context pending edit must survive reload and stale server GET`);
+    assert.equal(ui.getAppliedTerminalLayout(), "left", `prefsFirst=${prefsFirst}: non-dirty sibling layout must still be adopted from server`);
+    assert.equal(ui.getAppliedTerminalSidebarWidth(), 240, `prefsFirst=${prefsFirst}: non-dirty sibling sidebarWidth must still be adopted from server`);
+    await ui.flushDurableUiLayoutSave();
+    assert.equal(puts.length, 1, `prefsFirst=${prefsFirst}: same-context pending edit must flush to server`);
+    assert.deepEqual(puts[0].layout.terminalTabs.customGroups, {
+      version: 1,
+      groups: [{ id: "g-b-edited", title: "Beta Pending Edit", tabIds: ["b1", "b2"] }],
+    });
+    assert.equal(JSON.stringify(puts[0]).includes("activationKey"), false, "activationKey must stay off the wire");
+    assert.equal(JSON.stringify(puts[0]).includes("provenance"), false, "provenance must stay off the wire");
+    assert.equal(ui.journalEntries().length, 0, "acknowledged same-context journal must be cleared");
+  }
+
+  // Legacy mode (no organization): legacy and unscoped journals replay and sync,
+  // while foreign workspace-scoped journals are discarded and never leak into legacy mode.
+  const memLegacy = memoryStorage({
+    "pi-webui-ui-layout-pending-v4:leg:1:1": JSON.stringify({
+      version: 4,
+      field: "terminalTabs",
+      subfield: "customGroups",
+      value: { version: 1, groups: [{ id: "g-leg", title: "Legacy Group", tabIds: ["l1", "l2"] }] },
+      updatedAt: 1000,
+    }),
+    "pi-webui-ui-layout-pending-v4:scoped:1:2": JSON.stringify({
+      version: 4,
+      field: "terminalTabs",
+      subfield: "customGroups",
+      value: { version: 1, groups: [{ id: "g-ws", title: "Scoped Foreign", tabIds: ["l1", "l2"] }] },
+      provenance: { scope: "workspace", activationKey: actB2 },
+      updatedAt: 9999,
+    }),
+  });
+  const legacyPuts = [];
+  const uiLegacy = createDurableJournalHarness({
+    mem: memLegacy,
+    apiHandler: async (url, options = {}) => {
+      if (url === "/api/tabs") {
+        return { ok: true, data: { tabs: [liveTab("l1", { organizationTarget: undefined }), liveTab("l2", { organizationTarget: undefined })], complete: true, startupReady: true } };
+      }
+      if (url === "/api/interface-preferences" && (options.method || "GET") === "GET") {
+        return { ok: true, data: { layoutRevision: "rev-leg-1", layout: { version: 3, controlVisibility: { hiddenIds: null }, terminalTabs: { layout: "top", customGroups: { version: 1, groups: [] }, sidebarWidth: null } } } };
+      }
+      if (url === "/api/interface-preferences" && options.method === "PUT") {
+        legacyPuts.push(structuredClone(options.body));
+        return { ok: true, data: { layoutRevision: "rev-leg-2" } };
+      }
+      throw new Error(`Unexpected legacy api call: ${url}`);
+    },
+  });
+  uiLegacy.restoreDurableUiLayoutPendingJournal();
+  await uiLegacy.refreshDurableUiLayoutFromServer();
+  await uiLegacy.refreshTabs({ selectStored: true });
+  uiLegacy.finishInitializeCustomGroups();
+  assert.deepEqual(groupSnapshot(uiLegacy), [{ title: "Legacy Group", tabIds: ["l1", "l2"] }], "legacy mode must replay unscoped/legacy pending customGroups and ignore scoped workspace journals");
+  await uiLegacy.flushDurableUiLayoutSave();
+  assert.equal(legacyPuts.length, 1);
+  assert.deepEqual(legacyPuts[0].layout.terminalTabs.customGroups, {
+    version: 1,
+    groups: [{ id: "g-leg", title: "Legacy Group", tabIds: ["l1", "l2"] }],
+  });
+  assert.equal(JSON.stringify(legacyPuts[0]).includes("activationKey"), false);
+  assert.equal(JSON.stringify(legacyPuts[0]).includes("provenance"), false);
+  assert.equal(uiLegacy.journalEntries().length, 0);
 });
