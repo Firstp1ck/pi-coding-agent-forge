@@ -62,8 +62,16 @@ test.afterAll(async () => {
 
 test("desktop model search retains focus while agent output streams", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/update-status*", (route) => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
+  const initialLayoutResponse = page.waitForResponse(
+    (response) => response.request().method() === "GET"
+      && new URL(response.url()).pathname === "/api/interface-preferences"
+      && response.ok(),
+  );
   await page.goto(baseURL);
-  await page.locator("#updateNotification").evaluate((node) => { node.hidden = true; node.classList.remove("show"); });
+  await initialLayoutResponse;
+  await expect(page.locator("#promptInput")).toBeEnabled();
+  await expect(page.locator("#modelSelect")).not.toBeEmpty();
 
   const sidePanel = page.locator("#sidePanel");
   if (!(await sidePanel.isVisible())) await page.locator("#sidePanelExpandButton").click();
