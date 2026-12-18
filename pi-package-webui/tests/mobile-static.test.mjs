@@ -69,6 +69,17 @@ function appFunctionSource(name, nextName) {
   assert.ok(start >= 0 && end > start, `${name} should remain a standalone frontend helper`);
   return app.slice(start, end);
 }
+
+function serverFunctionSource(name, nextName) {
+  const start = server.indexOf(`function ${name}(`);
+  const nextStarts = [
+    server.indexOf(`\nfunction ${nextName}(`, start),
+    server.indexOf(`\nasync function ${nextName}(`, start),
+  ].filter((index) => index > start);
+  const end = nextStarts.length ? Math.min(...nextStarts) : -1;
+  assert.ok(start >= 0 && end > start, `${name} should remain a standalone server helper`);
+  return server.slice(start, end);
+}
 const nativeExportPayload = await readFile(join(root, "lib", "native-export-payload.mjs"), "utf8");
 const companionDependencies = {
   "@firstpick/pi-extension-bang-command-autocomplete": "^0.2.2",
@@ -1094,7 +1105,8 @@ assert.match(server, /async function validateStartupCwd\(cwd\)/, "server should 
 assert.match(server, /--cwd does not exist:/, "server should report nonexistent startup cwd paths clearly");
 assert.match(server, /options\.cwd = await validateStartupCwd\(options\.cwd\)/, "server should fail fast for invalid startup cwd paths");
 assert.match(server, /cwdExplicit: false/, "server should track whether startup cwd was explicitly requested");
-assert.match(server, /return options\.cwdExplicit \? \[await createTab\(\)\] : \[\]/, "server should start without a session when no --cwd or restore is supplied");
+const createInitialTabsSource = serverFunctionSource("createInitialTabs", "restoreStartupTabs");
+assert.match(createInitialTabsSource, /if \(!restoreTabs\.length\) return options\.cwdExplicit \? \[await createTab\(\{ organizationMode: "startup" \}\)\] : \[\];/, "server should start without a session when no --cwd or restore is supplied");
 assert.match(server, /async function resolvedPiCliScript\(\)[\s\S]*require\.resolve\.paths\(PI_CODING_AGENT_PACKAGE\)[\s\S]*nodeModulesRoot[\s\S]*dist[\s\S]*cli\.js/, "server should resolve the bundled Pi CLI through Node resolution roots so hoisted global installs can spawn RPC tabs");
 assert.match(server, /canonicalPiRuntimeIdentity[\s\S]*bundledCli: await resolvedPiCliScript\(\)/, "standalone server should use the canonical resolver with the bundled Pi CLI before PATH pi");
 assert.match(server, /resolveCanonicalPiRuntime\([\s\S]*explicitCommand: options\.piBinExplicit \? options\.piBin : ""[\s\S]*bundledCli/, "tabs should retain their explicit or bundled Pi selection independently of updates");
@@ -1103,7 +1115,8 @@ assert.match(app, /serverActionSelect\.addEventListener\("change", updateServerA
 assert.match(app, /runServerActionButton\.addEventListener\("click"[\s\S]*runSelectedServerAction/, "Server action run button should execute the selected action");
 assert.match(app, /api\("\/api\/restart", \{ method: "POST", scoped: false \}\)/, "Restart Server action should call the unscoped restart endpoint");
 assert.match(app, /setServerActionStatus\(message, "warn"\);\n\s+setServerRestartOverlay\(true, message\)/, "Restart Server action should show reconnect progress in the side panel and loading overlay");
-assert.match(app, /const showOfflinePanel = backendOffline && !serverRestartInProgress/, "intentional restart should suppress the generic offline shell while reconnecting");
+const syncServerOfflinePanelSource = appFunctionSource("syncServerOfflinePanelVisibility", "setInitialStartupFailure");
+assert.match(syncServerOfflinePanelSource, /const showPanel = !serverRestartInProgress && \(backendOffline \|\| \(!startupReady && Boolean\(initialStartupFailure\)\)\);\n\s+if \(typeof document !== "undefined" && document\.body\?\.classList\) \{\n\s+document\.body\.classList\.toggle\("server-offline", showPanel\);/, "intentional restart should suppress the generic offline shell while reconnecting");
 assert.match(app, /api\("\/api\/shutdown", \{ method: "POST", scoped: false \}\)/, "Stop Server action should call the unscoped shutdown endpoint");
 assert.match(server, /url\.pathname === "\/api\/restart" && req\.method === "POST"/, "server should expose restart endpoint");
 assert.match(server, /PI_WEBUI_RESTORE_FILE: restore\.file/, "server restart should pass tab metadata through a private read-once restore file");
@@ -2183,7 +2196,7 @@ assert.match(app, /function thinkingFormatOpenMatch\(text\)[\s\S]*?CHANNEL_THINK
 assert.match(app, /function splitThinkingFormatText\(text, \{ streaming = false \} = \{\}\)[\s\S]*?thinkingFormatOpenMatch\(rest\)[\s\S]*?finalText: stripThinkingFormatOutputSeparator\(rest\)/, "tagged thinking output should split thinking text from final response text");
 assert.match(app, /function visibleThinkingText\(text\)[\s\S]*?trimmed === UNEXPOSED_THINKING_TEXT[\s\S]*?return "";/, "provider no-thinking placeholders should normalize to empty thinking output");
 assert.match(app, /if \(isThinkingPart\) \{[\s\S]*?visibleThinkingText\(assistantThinkingText\(part\)\)[\s\S]*?if \(thinking\) displayMessages\.push/, "assistant transcript splitting should skip empty or unexposed thinking parts");
-assert.match(app, /message\.role === "thinking"[\s\S]*?visibleThinkingText\(message\.thinking \|\| textFromContent\(message\.content\)\)[\s\S]*?if \(thinkingOutputVisible && thinkingText\) appendThinkingMarkdown\(body, thinkingText\);/, "thinking cards should suppress empty and provider no-thinking placeholder output while rendering visible reasoning as markdown");
+assert.match(createMessageBubbleSource, /\} else if \(message\.role === "thinking"\) \{\n\s+const thinkingText = visibleThinkingText\(message\.thinking \|\| textFromContent\(message\.content\)\);\n\s+if \(thinkingOutputVisible && thinkingText && !collapsibleThinking\) appendThinkingMarkdown\(body, thinkingText\);[\s\S]*?\} else if \(collapsibleThinking\) \{[\s\S]*?const thinkingText = visibleThinkingText\(message\.thinking \|\| textFromContent\(message\.content\)\);\n\s+if \(thinkingOutputVisible && thinkingText\) \{\n\s+attachLazyDetailsBody\(details, \(\) => appendThinkingMarkdown\(body, thinkingText\)\);/, "thinking cards should suppress empty and provider no-thinking placeholder output while rendering visible reasoning as markdown");
 assert.match(app, /function showStreamingThinking\(initialText = ""\)[\s\S]*?if \(initialText && !streamThinking\.textContent\) renderThinkingMarkdown\(streamThinking, initialText\);/, "live thinking should not create a visible placeholder card before content arrives");
 assert.match(app, /function setStreamingThinkingText\(text, \{ complete = false \} = \{\}\)[\s\S]*?if \(!thinking\) \{[\s\S]*?removeLiveTranscriptBubble\(streamThinkingBubble, "thinking-correction"\)/, "explicit empty thinking corrections should remove the draft card");
 assert.match(app, /function syncStreamingThinkingFromUpdate\(event, update, \{ placeholder = "", render = true \} = \{\}\)[\s\S]*?return render \? setStreamingThinkingText\(streamThinkingRawText \|\| placeholder\) : true;/, "incremental thinking sync should only report success after setting visible thinking text");
@@ -2238,7 +2251,9 @@ assert.match(app, /function appendChatMessageBubble\(bubble, \{ liveTail = false
 assert.match(app, /appendChatMessageBubble\(created\.bubble, \{ liveTail: streaming \|\| message\?\.live === true \}\)/, "streaming thinking, assistant text, and live tools should append after earlier live output");
 assert.match(app, /setChatScrollTopInstant\(Math\.min\(previousScrollTop, elements\.chat\.scrollHeight\)\)/, "paused-reader scroll restoration should bypass smooth scrolling to avoid a down-then-back animation");
 assert.match(app, /function ensureRunIndicatorBubble\(\)[\s\S]*?!runIndicatorBubble \|\| !runIndicatorText \|\| !runIndicatorMeta[\s\S]*?runIndicatorBubble\.parentElement !== elements\.runIndicatorHost[\s\S]*?elements\.runIndicatorHost\.replaceChildren\(runIndicatorBubble\)/, "active agent indicator should reuse its existing bubble in the dedicated status host");
-assert.match(app, /function tabsRenderSnapshotSignature\(tabList = \[\]\)[\s\S]*?const tabsRenderChanged = previousTabsRenderSignature !== tabsRenderSnapshotSignature\(nextTabs\);[\s\S]*?if \(tabsChanged\) \{[\s\S]*?syncTabMetadata\(tabs\);[\s\S]*?if \(tabsRenderChanged \|\| activeTabId !== previousActiveTabId \|\| selectStored\) renderTabs\(\);[\s\S]*?else syncTabPolling\(\);/, "unchanged background-tab polling should not rebuild terminal chrome or disturb the followed transcript");
+assert.match(app, /function tabsRenderSnapshotSignature\(tabList = \[\]\)/, "tab polling should compute a render-only snapshot signature");
+const refreshTabsSource = appFunctionSource("refreshTabs", "switchTab");
+assert.match(refreshTabsSource, /const tabsRenderChanged = previousTabsRenderSignature !== tabsRenderSnapshotSignature\(nextTabs\);\n\s+if \(tabsChanged\) \{\n\s+tabs = nextTabs;\n\s+syncTabMetadata\(tabs\);[\s\S]*?if \(workspaceSwitchedViaSnapshot \|\| workspaceLayoutApplied\.groupsInstalled \|\| historyChanged \|\| tabsRenderChanged \|\| activeTabId !== previousActiveTabId \|\| selectStored\) renderTabs\(\);\n\s+else syncTabPolling\(\);/, "unchanged background-tab polling should not rebuild terminal chrome or disturb the followed transcript");
 assert.match(app, /function updateSessionSummaryForTab\([\s\S]*?if \(previous && tabsSnapshotSignature\(previous\) === tabsSnapshotSignature\(normalized\)\) return previous;/, "unchanged session-summary metadata should not schedule another terminal-strip render");
 assert.match(app, /function updateStickyUserPromptButton\(\)[\s\S]*?const renderSignature = JSON\.stringify\([\s\S]*?button\.dataset\.renderSignature === renderSignature\) return;[\s\S]*?button\.replaceChildren\(\.\.\.children\);/, "focus reconciliation should preserve unchanged sticky-prompt children instead of disturbing chat scroll anchoring");
 assert.match(app, /let tabStateCache = new Map\(\);[\s\S]*?let tabStatsCache = new Map\(\);[\s\S]*?let tabWorkspaceCache = new Map\(\);[\s\S]*?function cachedStateForTabSwitch[\s\S]*?latestStats = activeTabId \? tabStatsCache\.get\(activeTabId\)[\s\S]*?latestWorkspace = activeTabId \? tabWorkspaceCache\.get\(activeTabId\)[\s\S]*?restoreComposerActionSlotLayout\(\);/, "terminal switching should restore cached run, context, workspace, and composer geometry before repainting");
@@ -2318,7 +2333,8 @@ assert.match(app, /elements\.promptInput\.addEventListener\("input", \(\) => \{[
 assert.match(app, /function updateComposerModeButtons\(\)/, "composer should relocate Steer and Follow-up based on run state");
 assert.match(app, /const target = runActive \? elements\.composerRow : elements\.composerActionsPanel/, "Steer and Follow-up should move into the bottom row only while an agent run is active");
 assert.match(app, /const before = runActive && elements\.abortButton\.parentElement === target \? elements\.abortButton : null/, "active Steer and Follow-up retain their order when Abort shares the composer host");
-assert.match(app, /button\.hidden = !runActive \|\| focusedShell\?\.active === true;\n\s+button\.disabled = !runActive;/, "Steer and Follow-up should be hidden and disabled when the agent is not running");
+const updateComposerModeButtonsSource = appFunctionSource("updateComposerModeButtons", "renderSendButtonMode");
+assert.match(updateComposerModeButtonsSource, /button\.hidden = !runActive \|\| focusedShell\?\.active === true;\n\s+button\.disabled = !owned \|\| !runActive;/, "Steer and Follow-up should be hidden and disabled when the agent is not running");
 assert.match(app, /renderBusyPromptBehaviorTag\(\);\n\s+renderSendButtonMode\(runActive\);\n\s+document\.body\.classList\.toggle\("pi-run-active", runActive \|\| abortAvailable\)/, "composer mode refresh should keep the busy prompt behavior tag and Send label current");
 assert.match(app, /const abortHoldActive = isAbortLongPressActive\(\);\n\s+if \(!abortAvailable && !abortHoldActive\) resetAbortLongPressAffordance\(\);\n\s+elements\.abortButton\.hidden = !abortAvailable && !abortHoldActive;\n\s+elements\.abortButton\.disabled = \(!abortAvailable && !abortHoldActive\) \|\| abortRequestInFlight;/, "Abort should stay visible during an active hold even if run state briefly refreshes unavailable");
 assert.match(app, /document\.body\.classList\.toggle\("pi-run-active", runActive \|\| abortAvailable\)/, "run-active or abort-available state should be reflected in CSS for mobile composer layout");
@@ -2450,12 +2466,14 @@ assert.match(app, /make\("button", "command-item"\)[\s\S]*?sendPrompt\("prompt",
 assert.match(app, /const NATIVE_SELECTOR_COMMANDS = new Set\(\["model", "settings", "summary", "summary-setup", "workflow-setup", "safety-guard-setup", "git-workflow-setup", "theme", "fork", "clone", "name", "resume", "tree", "login", "logout", "scoped-models", "tools", "skills"\]\)/, "frontend should route native slash commands, including session summary, workflow permission, safety, and Guided Git setup, into selector UIs");
 assert.match(app, /async function handleNativeSlashSelectorCommand\(message/, "frontend should intercept exact native slash commands before prompt forwarding");
 assert.match(app, /kind === "prompt" && attachments\.length === 0 && await handleNativeSlashSelectorCommand/, "prompt sending should open native selector dialogs before marking a run active");
-assert.match(app, /function openNativeModelSelector\(\)[\s\S]*?nativeCommandApi\("\/api\/models", \{ tabId: owner\.tabContext\.tabId \}\)/, "native /model selector should load models through the active tab API");
+const openNativeModelSelectorSource = appFunctionSource("openNativeModelSelector", "openNativeEffortSelector");
+assert.match(openNativeModelSelectorSource, /const response = await nativeCommandApi\("\/api\/models", draft\n\s+\? \{ tabId: null, cwd: owner\.tabContext\.cwd \|\| "" \}\n\s+: \{ tabId: owner\.tabContext\.tabId \}\);/, "native /model selector should load models through the active tab API");
 assert.match(app, /function openNativeSettingsDialog\(\)[\s\S]*?\/api\/steering-mode[\s\S]*?\/api\/follow-up-mode[\s\S]*?\/api\/auto-compaction/, "native /settings selector should expose queue and compaction controls");
 assert.match(app, /function openNativeNameDialog\(\)[\s\S]*?sendPrompt\("prompt", `\/name \$\{name\}`\)/, "native /name selector should prompt before running the slash command");
 assert.match(app, /function openNativeForkSelector\(\)[\s\S]*?\/api\/fork-messages[\s\S]*?\/api\/fork/, "native /fork selector should pair fork-point loading with the fork action");
 assert.match(app, /function openNativeResumeSelector\(scope = "current", \{ query = "" \} = \{\}\)[\s\S]*?\/api\/sessions\?scope=\$\{encodeURIComponent\(selectedScope\)\}/, "native /resume selector should list current-cwd or all sessions");
-assert.match(app, /nativeCommandApi\("\/api\/switch-session"[\s\S]*?const resumedTab = syncResponseTabs\(result\)[\s\S]*?await switchTab\(resumedTab\.id\)/, "native /resume should select the new terminal returned by the server");
+const openNativeResumeSelectorSource = appFunctionSource("openNativeResumeSelector", "nativeTreeFilterMatches");
+assert.match(openNativeResumeSelectorSource, /nativeCommandApi\("\/api\/switch-session"[\s\S]*?const resumedTab = syncResponseTabs\(result, \{\n\s+expectedScopeKey: startShared \? startScopeKey : null,\n\s+expectedBoot: reqToken\.boot \|\| null,\n\s+\}\);[\s\S]*?await switchTab\(resumedTab\.id\);/, "native /resume should select the new terminal returned by the server");
 assert.match(app, /\/api\/session-rename/, "native /resume selector should rename session metadata");
 assert.match(app, /\/api\/session-delete/, "native /resume selector should delete sessions with confirmation");
 assert.match(app, /function openNativeTreeSelector\(\)[\s\S]*?\/api\/session-tree[\s\S]*?\/api\/tree-navigate/, "native /tree selector should list tree entries and navigate through the backend helper");
@@ -2515,7 +2533,7 @@ assert.match(app, /function updateTerminalTabGroupOpenState\(\)/, "frontend shou
 assert.match(app, /const totalTabCount = tabs\.length \+ subagentTerminalViews\.size;[\s\S]*classList\.toggle\("terminal-tabs-dense", totalTabCount >= 10\)/, "frontend should include virtual subagent tabs when enabling dense tab layout");
 assert.match(app, /appendTerminalTabContent\(button, \{ title: activeTitle,[\s\S]*?count: groupTabs\.length,[^}]*\}\)/, "group buttons should show the active terminal name instead of only the cwd label");
 assert.match(app, /wrapper\.addEventListener\("pointerenter", \(event\) => \{\s+if \(event\.pointerType === "touch"\) return;\s+setOpenTerminalTabGroup\(group\.key\);/, "terminal tab groups should mark themselves open while hovered with a non-touch pointer");
-assert.match(app, /menuOpen: !!openTerminalTabGroupKey/, "attention scheduler should receive group-menu interaction state");
+assert.match(app, /const attentionScheduler = createAttentionScheduler\(\{\n\s+refresh: \(\{ signal \}\) => refreshTabs\(\{ signal \}\),\n\s+getState: \(\) => \(\{[^}]*menuOpen: Boolean\(openTerminalTabGroupKey && !usesPhoneSessionShelves\(\)\) \}\),/, "attention scheduler should receive group-menu interaction state");
 const attentionSource = await readFile(join(root, "public", "session-attention-scheduler.mjs"), "utf8");
 assert.match(attentionSource, /const MENU_DELAY = 600/, "tab polling should defer full tab refreshes while a group menu is open");
 assert.match(app, /function shouldRenderTerminalTabGroup\(group, groupCount\) \{\n\s+if \(group\.custom\) return group\.tabs\.length > 1;\n\s+return groupCount > 1 && group\.tabs\.length > 1 && Boolean\(group\.cwd\);\n\}/, "terminal tabs should always render custom groups while only collapsing multi-tab cwd groups when multiple groups are available");
@@ -2530,7 +2548,8 @@ assert.match(app, /async function activateFallbackAfterClose\(closedIds, closedA
 assert.match(app, /function closeAllTerminalTabs\(\)[\s\S]*?closeTerminalTabs\(tabs\.map\(\(tab\) => tab\.id\)/, "tab header should close all terminal tabs as a batch");
 assert.match(app, /const busy = closeWarningLines\(targetTabs\.map\(closeTargetForTab\)\);[\s\S]*?WARNING: closing stops work that is still running or waiting for you:\\n\$\{busy\.map\(/, "tab close confirmations should warn when agents are still running");
 assert.match(app, /elements\.closeAllTabsButton\.addEventListener\("click", \(\) => closeAllTerminalTabs\(\)\)/, "close-all tabs button should be wired in JS");
-assert.match(app, /const groups = tabCwdGroups\(\);[\s\S]*?for \(const group of groups\) \{\n\s+if \(shouldRenderTerminalTabGroup\(group, groups\.length\)\)[\s\S]*?renderTerminalTabGroup\(group, groups\.length\)[\s\S]*?for \(const tab of group\.tabs\) elements\.tabBar\.append\(renderTerminalTab\(tab, \{ showCwdAdd \}\)\);/, "terminal tabs should render groups with group count and ungrouped tabs when grouping is skipped");
+const renderTabsSource = appFunctionSource("renderTabs", "completeCriticalStartupRefresh");
+assert.match(renderTabsSource, /const groups = startupViewReady \? tabCwdGroups\(\) : \[\];[\s\S]*?for \(const group of groups\) \{\n\s+if \(shouldRenderTerminalTabGroup\(group, groups\.length\)\) \{\n\s+elements\.tabBar\.append\(renderTerminalTabGroup\(group, groups\.length\)\);\n\s+\} else \{[\s\S]*?for \(const tab of group\.tabs\) elements\.tabBar\.append\(renderTerminalTab\(tab, \{ showCwdAdd \}\)\);/, "terminal tabs should render groups with group count and ungrouped tabs when grouping is skipped");
 assert.match(app, /const subagentGroups = subagentTerminalViewGroups\(\)[\s\S]*renderSubagentTerminalTabGroup\(group\)[\s\S]*renderSubagentTerminalTab\(group\.views\[0\]\)/, "open subagent views should render as first-class virtual tabs, grouped by parent workspace when siblings exist");
 assert.match(technical, /Tracked subagent output[\s\S]*dedicated \*\*Subagent\*\* terminal tab[\s\S]*read-only[\s\S]*does not stop or interrupt/, "technical reference should document the selectable read-only child terminal behavior");
 assert.match(app, /let tabSeenCompletionSerials = new Map\(\)/, "frontend should track which tab completions have been seen");
@@ -2642,7 +2661,7 @@ assert.match(server, /function reconcileTabActivityFromState\(tab, state/, "serv
 assert.match(server, /pendingExtensionUiRequests\(tab\)\.length > 0[\s\S]*?markTabWorking\(tab, timestamp\)/, "server should keep tabs with pending blockers in working activity until the blocker resolves");
 assert.match(server, /case "response":[\s\S]*?event\.command === "get_state"[\s\S]*?reconcileTabActivityFromState\(tab, event\.data/, "server should reconcile tab activity when get_state responses flow through RPC events");
 assert.match(server, /async function listTabsWithReconciledActivity\(\)/, "server tab listing should reconcile stale working tabs before returning metadata");
-assert.match(server, /tabs: await listTabsWithReconciledActivity\(\)/, "GET /api/tabs should use reconciled tab activity metadata");
+assert.match(server, /if \(url\.pathname === "\/api\/tabs" && req\.method === "GET"\) \{\n(?:\s+\/\/[^\n]*\n)*\s+if \(!startupProbeReady\) throw makeHttpError\(503,[^\n]+\);\n\s+const \{ tabs: tabList, workspaceLayout \} = await sidebarWorkspace\.readConsistentTabsSnapshot\(listTabsWithReconciledActivity\);\n\s+sendJson\(res, 200, \{ ok: true, data: \{\n\s+tabs: tabList,/, "GET /api/tabs should use reconciled tab activity metadata");
 assert.match(server, /tabActivity: tabActivitySnapshot\(tab\)/, "server should expose tab activity over tab metadata and events");
 assert.match(extensionRequests, /const EXTENSION_UI_BLOCKING_METHODS = new Set\(\["select", "confirm", "input", "editor"\]\)/, "server should know which extension UI requests can block Pi runs");
 assert.match(extensionRequests, /function trackPendingExtensionUiRequest\(tab, event\)/, "server should track blocking extension UI requests per tab");
@@ -2672,12 +2691,15 @@ assert.match(server, /delete process\.env\.PI_WEBUI_RESTORE_FILE[\s\S]*delete pr
 assert.match(server, /if \(sessionFile && !options\.noSession\) piArgs\.push\("--session", sessionFile\)/, "restored tabs should resume previous session files");
 assert.doesNotMatch(server, /args\.push\("--name"/, "Web UI tab titles should not be forwarded as Pi CLI --name flags because older bundled Pi CLIs reject them");
 assert.match(server, /const closedRestorableTabs = \[\]/, "server should track recently closed tabs separately from restart restore descriptors");
-assert.match(server, /async function closeTab\(id, \{ allowLast = false \} = \{\}\)[\s\S]*?rememberClosedRestorableTab\(tab, restorableState\)/, "closing a tab should capture its session before stopping RPC for detailed closed-tab status");
+const closeTabSource = serverFunctionSource("closeTab", "discardTab");
+assert.match(closeTabSource, /function closeTab\(id, \{\n\s+allowLast = false,[\s\S]*?const stateResult = await safeRpcData\(tab, \{ type: "get_state" \}, STATUS_RPC_TIMEOUT_MS\);\n\s+if \(stateResult\.ok\) restorableState = stateResult\.data;[\s\S]*?const stopResult = await tab\.rpc\.stop\(\);[\s\S]*?descriptor = rememberClosedRestorableTab\(tab, restorableState, \{ savedAtClose: savedCheck\.savedAtClose \}\);/, "closing a tab should capture its session before stopping RPC for detailed closed-tab status");
 assert.match(server, /async function restorableTabsForRestart\(\)[\s\S]*?return mergeRestorableTabDescriptors\(liveDescriptors\)/, "server restart should restore only currently open tabs");
 assert.doesNotMatch(server, /return mergeRestorableTabDescriptors\(liveDescriptors,\s*closedRestorableTabs\)/, "server restart should not restore closed tabs");
-assert.match(server, /async function closeTabs\(ids, \{ allowEmpty = false \} = \{\}\)[\s\S]*?if \(!allowEmpty && targetTabs\.length >= tabs\.size\) \{\n\s+await createTab/, "bulk tab close should preserve replacement-tab behavior unless an explicit close-all requests the workspace-load empty state");
+const closeTabsSource = serverFunctionSource("closeTabs", "sessionTrashCommand");
+assert.match(closeTabsSource, /function closeTabs\(ids, \{ allowEmpty = false, reason = "close" \} = \{\}\)[\s\S]*?if \(!allowEmpty && targetTabs\.length >= tabs\.size\) \{\n\s+await createTab/, "bulk tab close should preserve replacement-tab behavior unless an explicit close-all requests the workspace-load empty state");
 assert.match(server, /url\.pathname === "\/api\/tabs\/close" && req\.method === "POST"[^\n]*\n[^\n]*readJsonBody\(req\);\n\s*sendJson\(res, 200, \{ ok: true, data: await closeTabsRequestData\(body\) \}\)/, "server should expose a bulk close-tabs endpoint");
-assert.match(server, /async function closeTabsRequestData\(body = \{\}\)[\s\S]*?closeTabsReport\(body\.ids \|\| body\.tabIds \|\| \[\], \{ allowEmpty: body\.allowEmpty === true[\s\S]*?closedIds: report\.closed\.map\(\(tab\) => tab\.id\)[\s\S]*?tabs: listTabs\(\),\s*activeTabId: firstTab\(\)\?\.id \|\| null/, "the bulk close-tabs endpoint should report closed IDs, the remaining tabs and the fallback tab");
+const closeTabsRequestDataSource = serverFunctionSource("closeTabsRequestData", "deleteSavedSessionRequestData");
+assert.match(closeTabsRequestDataSource, /const rawIds = body\.ids \|\| body\.tabIds \|\| \[\];[\s\S]*?const report = await closeTabsReport\(rawIds, \{ allowEmpty: body\.allowEmpty === true, actionTokens: rawTokens \|\| null, reason \}\);[\s\S]*?closedIds: report\.closed\.map\(\(tab\) => tab\.id\),[\s\S]*?tabs: listTabs\(\),\n\s+activeTabId: firstTab\(\)\?\.id \|\| null,/, "the bulk close-tabs endpoint should report closed IDs, the remaining tabs and the fallback tab");
 assert.match(server, /function rememberTabState\(tab, state\)/, "server should cache last-known tab state for restart-safe session restoration");
 assert.match(server, /sessionFile: tabRestorableSessionFile\(tab\)/, "tab metadata should expose cached session files for health/status restore descriptors");
 assert.match(server, /restorableTabs: mergeRestorableTabDescriptors\(statusTabs\)/, "status should expose only currently open tabs as restart restore descriptors");
@@ -2750,7 +2772,9 @@ assert.match(server, /url\.pathname === "\/api\/fork-messages" && req\.method ==
 assert.match(server, /url\.pathname === "\/api\/sessions" && req\.method === "GET"/, "server should expose session lists for the native /resume selector");
 assert.match(server, /url\.pathname === "\/api\/session-tree" && req\.method === "GET"/, "server should expose session-tree data for the native /tree selector");
 assert.match(server, /url\.pathname === "\/api\/switch-session" && req\.method === "POST"/, "server should expose session resume for the native /resume selector");
-assert.match(server, /async function resumeSessionInNewTab\([\s\S]*?createTab\(\{[\s\S]*?sessionFile: manager\.getSessionFile\(\)[\s\S]*?sourceTab: tabMeta\(sourceTab\)/, "session resume should create a separate terminal and preserve source-tab metadata");
+const resumeSessionInNewTabSource = serverFunctionSource("resumeSessionInNewTab", "authContext");
+assert.match(server, /const sessionHistory = options\.agent === "pi" && !options\.noSession \? createSessionHistory\(\{[\s\S]*?resume: \(entry, \{ deferPrime, verifiedSaved, sessionName, source, beforeLaunch \}\) => createTab\(\{[\s\S]*?sessionFile: entry\.path,[\s\S]*?organizationMode: "resume",/, "session history resume should create a separate terminal for the verified session file");
+assert.match(resumeSessionInNewTabSource, /createTab\(\{[\s\S]*?sessionFile: info\.path,\n\s+organizationMode: "resume",[\s\S]*?sourceTab: tabMeta\(sourceTab\),[\s\S]*?const resumed = await sessionHistory\.resumeSaved\(\{\n\s+sessionPath: targetPath,[\s\S]*?source: "picker",[\s\S]*?tab: resumedTabMeta,\n\s+tabs: listTabs\(\),\n\s+sourceTab: tabMeta\(sourceTab\),/, "session resume should create a separate terminal and preserve source-tab metadata");
 assert.match(server, /url\.pathname === "\/api\/tree-navigate" && req\.method === "POST"/, "server should expose tree navigation through the Web UI helper command");
 assert.match(server, /function configuredSessionDir\(\)/, "server should honor forwarded --session-dir for session selectors");
 assert.match(server, /SessionManager\.listAll\(sessionDir\) : await SessionManager\.list\(tab\.cwd, sessionDir\)/, "server should support current-cwd and all-session resume scopes");
@@ -2907,7 +2931,8 @@ assert.match(app, /let renderedTranscriptState = \{ epoch: "", entries: \[\] \};
 const renderAllMessagesSource = appFunctionSource("renderAllMessages", "applyNativeSlashCommandEffects");
 assert.match(renderAllMessagesSource, /prefixLength[\s\S]*?prefixKeys[\s\S]*?transcriptRenderer\.commitTranscriptMutation\(\{[\s\S]*?kind: forceRebuild \? "authoritative" : "reconcile"[\s\S]*?if \(prefixLength === 0\)[\s\S]*?resetChatOutput\(\)[\s\S]*?removeChatBubblesAfterPrefix\(/, "renderAllMessages should reuse the unchanged keyed prefix inside one coordinator transaction instead of always rebuilding");
 assert.match(app, /function removeChatBubblesAfterPrefix\(keptKeys\)[\s\S]*?child === elements\.stickyUserPromptButton \|\| liveBubbles\.has\(child\)/, "prefix removal must preserve the sticky prompt button and live bubbles such as the run indicator");
-assert.match(app, /function resetChatOutput\(\) \{\n  liveToolCards\.clear\(\);\n  renderedTranscriptState = \{ epoch: "", entries: \[\] \};/, "full chat resets must clear reconciliation state");
+const resetChatOutputSource = appFunctionSource("resetChatOutput", "findLiveTranscriptTailAnchor");
+assert.match(resetChatOutputSource, /function resetChatOutput\(\) \{\n  deferredTranscriptObserver\?\.disconnect\(\);\n  liveToolCards\.clear\(\);\n  renderedTranscriptState = \{ epoch: "", entries: \[\] \};/, "full chat resets must clear reconciliation state");
 assert.match(app, /function transcriptRenderEpoch\(\)[\s\S]*?thinkingOutputVisible/, "reconciliation epoch must include thinking visibility so toggles rebuild the transcript");
 assert.match(app, /pruneDisconnectedLiveToolCards\(\);/, "reconciliation must prune live tool card references to removed DOM nodes");
 
