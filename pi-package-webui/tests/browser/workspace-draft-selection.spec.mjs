@@ -4,8 +4,30 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from './empty-startup-fixture.mjs';
 
-const storageKey = 'pi-webui-draft-conversations-v1';
+const workspaceDraftStorageKey = 'pi-webui-workspace-drafts-v1';
+const legacyDraftStorageKey = 'pi-webui-draft-conversations-v1';
 test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
+
+async function readScopedWorkspaceDrafts(page, fixture) {
+  const { organization } = await fixture.api('/api/tabs');
+  expect(organization?.catalogId, 'scoped organization catalogId').toBeTruthy();
+  expect(organization?.workspaceId, 'scoped organization workspaceId').toBeTruthy();
+  const raw = await page.evaluate(key => localStorage.getItem(key), workspaceDraftStorageKey);
+  const legacyRaw = await page.evaluate(key => localStorage.getItem(key), legacyDraftStorageKey);
+  expect(raw, 'scoped workspace draft storage').not.toBeNull();
+  const doc = JSON.parse(raw);
+  expect(doc.version).toBe(2);
+  const catalog = doc.catalogs?.[organization.catalogId];
+  expect(catalog, `catalog ${organization.catalogId}`).toBeTruthy();
+  const workingCopy = catalog.workingCopies?.[organization.workspaceId];
+  expect(workingCopy, `working copy ${organization.workspaceId}`).toBeTruthy();
+  const draftVersions = catalog.draftVersions || {};
+  const records = (workingCopy.draftRefs || []).map(refId => {
+    expect(draftVersions[refId], `draftVersions[${refId}]`).toBeTruthy();
+    return draftVersions[refId];
+  });
+  return { raw, legacyRaw, doc, organization, catalog, workingCopy, draftVersions, records };
+}
 
 async function ready(page, fixture) {
   await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
@@ -115,6 +137,10 @@ test('recent choice saves cwd with its browser draft through navigation and relo
   await expectWorkspace(page, cwd);
   await expect(page.locator('#promptInput')).toHaveValue(text);
   await page.locator('.focused-brand').click();
+  const draftRow = page.locator('[data-draft-id]');
+  await expect(draftRow).toHaveCount(1);
+  const draftId = await draftRow.getAttribute('data-draft-id');
+  expect(draftId).toMatch(/^draft:/);
   const draft = page.getByRole('tab', { name: `Draft: ${text}`, exact: true });
   await expect(draft).toBeVisible();
   await expect(page.locator('[data-draft-id] [data-settlement-action]')).toHaveCount(0);
@@ -124,7 +150,11 @@ test('recent choice saves cwd with its browser draft through navigation and relo
   await expect(page.locator('#promptInput')).toHaveValue(text);
   await expectWorkspace(page, cwd);
   await capture(page, info, 'saved-workspace-draft');
-  expect(JSON.parse(await page.evaluate(key => localStorage.getItem(key), storageKey)).records[0].cwd).toBe(cwd);
+  const stored = await readScopedWorkspaceDrafts(page, emptyStartup);
+  expect(stored.legacyRaw).toBeNull();
+  expect(stored.workingCopy.draftRefs).toHaveLength(1);
+  expect(stored.records).toEqual([expect.objectContaining({ id: draftId, text, cwd })]);
+  expect(Object.keys(stored.draftVersions)).toEqual(stored.workingCopy.draftRefs);
   await unallocated(emptyStartup, requests);
   await page.locator('#sendButton').click();
   await expect.poll(async () => (await emptyStartup.commands()).filter(item => item.message === text)).toHaveLength(1);
@@ -137,6 +167,13 @@ test('recent choice saves cwd with its browser draft through navigation and relo
   expect((await emptyStartup.commands()).find(item => item.message === text).cwd).toBe(cwd);
   expect(await emptyStartup.ownedDirectories()).toEqual([]);
   await expect(draft).toHaveCount(0);
+  const afterSend = await readScopedWorkspaceDrafts(page, emptyStartup);
+  expect(afterSend.legacyRaw).toBeNull();
+  expect(afterSend.workingCopy.draftRefs).toEqual([]);
+  expect(afterSend.records).toEqual([]);
+  expect(Object.keys(afterSend.draftVersions)).toEqual([]);
+  expect(afterSend.catalog.disposedDrafts?.[draftId]).toEqual(expect.objectContaining({ reason: 'sent' }));
+  expect(afterSend.raw).not.toContain(text);
 });
 
 test('blank folder choice stays out of Inbox; cancellation preserves the chosen folder and text', async ({ page, emptyStartup }) => {
