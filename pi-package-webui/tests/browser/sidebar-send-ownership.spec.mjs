@@ -615,3 +615,292 @@ test("mobile-v2 /new retry keeps user navigation and newer edits when tab change
     await server.close();
   }
 });
+
+test("mobile-v2 /new retry preserves newer retyped /new draft after background tab switch", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const server = await createDisposablePerfServer({ sessionCount: 12, primingDelayMs: 40 });
+  let context = null;
+  try {
+    await server.startCold();
+    const initialTabs = await fetchTabs(server.desktopOrigin);
+    expect(initialTabs.length).toBe(1);
+    const sourceTabId = initialTabs[0].id;
+
+    // Create a second live thread so the user can switch away after retyping /new.
+    const createSecond = await fetch(`${server.desktopOrigin}/api/new-session?tab=${encodeURIComponent(sourceTabId)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(10_000),
+    });
+    expect(createSecond.ok).toBe(true);
+    const secondPayload = await createSecond.json();
+    const peerTabId = secondPayload?.data?.nextTabId;
+    expect(typeof peerTabId).toBe("string");
+    expect(peerTabId).not.toBe(sourceTabId);
+
+    const opened = await openMobileV2TabPage(browser, server.desktopOrigin, sourceTabId);
+    context = opened.context;
+    const page = opened.page;
+
+    await page.locator("#promptInput").fill("/new");
+    await page.waitForFunction(([k, v]) => localStorage.getItem(k)?.includes(v), [WORKSPACE_DRAFT_STORAGE_KEY, "/new"]);
+
+    await context.setOffline(true);
+    await page.locator("#sendButton").click();
+    await expect(page.locator("#mobileFailedSendRecovery")).toBeVisible();
+    await expect(page.locator("#promptInput")).toHaveValue("/new");
+    await context.setOffline(false);
+
+    let releaseRetry;
+    let ackReady;
+    const readyPromise = new Promise((resolve) => { ackReady = resolve; });
+    const gatePromise = new Promise((resolve) => { releaseRetry = resolve; });
+    let createdTabId = null;
+
+    await page.route("**/api/prompt*", async (route) => {
+      const request = route.request();
+      assertNoLocalRefs(request.postData() || "", "mobile-v2 background retype /api/prompt");
+      const parsedBody = request.postDataJSON();
+      const response = await route.fetch({ timeout: 10_000 });
+      if (parsedBody?.message === "/new" && response.status() === 200) {
+        const json = await response.json();
+        createdTabId = json?.data?.nextTabId || null;
+        ackReady();
+        await gatePromise;
+      }
+      await route.fulfill({ response });
+    });
+
+    const retryResPromise = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/prompt");
+    await page.locator("#mobileFailedSendRetryButton").click();
+    await readyPromise;
+    expect(typeof createdTabId).toBe("string");
+
+    // While manual Retry response is held, type different text and persist it, then retype /new as a newer version and persist it.
+    const intermediateText = "synthetic intermediate draft before retype";
+    await page.locator("#promptInput").fill(intermediateText);
+    await page.waitForFunction(([k, v]) => localStorage.getItem(k)?.includes(v), [WORKSPACE_DRAFT_STORAGE_KEY, intermediateText]);
+
+    await page.locator("#promptInput").fill("/new");
+    await page.waitForFunction(
+      ([k]) => {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(k) || "null");
+          for (const cat of Object.values(parsed?.catalogs || {})) {
+            for (const comp of Object.values(cat?.composerVersions || {})) {
+              if (comp?.text === "/new" && Number(comp?.version) >= 3) return true;
+            }
+          }
+        } catch {}
+        return false;
+      },
+      [WORKSPACE_DRAFT_STORAGE_KEY],
+    );
+
+    // Navigate to peerTabId before releasing the held Retry response.
+    const phoneNav = page.getByRole("navigation", { name: "Phone destinations" });
+    await phoneNav.getByRole("button", { name: "Sessions", exact: true }).click();
+    await expect(page.locator("#mobileSessionsRoute")).toBeVisible();
+    await page.locator(`#mobileSessionsList [data-tab-id="${peerTabId}"] .mobile-session-select`).click();
+    await expect(page.locator("#mobileSessionsRoute")).toBeHidden();
+    await expect(page.locator(`#tabBar [data-tab-id="${peerTabId}"]`)).toHaveClass(/\bactive\b/);
+
+    // Let foreground tab reconciliation observe the settled createdTabId before the held Retry response arrives
+    // (mirrors normal SSE/reconcile ordering when a response is delayed after server commit).
+    await expect.poll(async () => {
+      const latestTabs = await fetchTabs(server.desktopOrigin);
+      const created = latestTabs.find((t) => t.id === createdTabId);
+      return Boolean(created?.running && created?.pid);
+    }, { timeout: 10_000 }).toBe(true);
+    const syncedTabsRes = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/tabs");
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    expect((await syncedTabsRes).status()).toBe(200);
+    await expect(page.locator(`#tabBar [data-tab-id="${createdTabId}"]`)).toHaveCount(1, { timeout: 10_000 });
+
+    releaseRetry();
+    expect((await retryResPromise).status()).toBe(200);
+    await expect(page.locator("#mobileFailedSendRecovery")).toBeHidden();
+    await expect(page.locator(`#tabBar [data-tab-id="${peerTabId}"]`)).toHaveClass(/\bactive\b/);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+    // Returning to sourceTabId must still display the newer local /new draft, and fresh reload must preserve it too.
+    await phoneNav.getByRole("button", { name: "Sessions", exact: true }).click();
+    await expect(page.locator("#mobileSessionsRoute")).toBeVisible();
+    await page.locator(`#mobileSessionsList [data-tab-id="${sourceTabId}"] .mobile-session-select`).click();
+    await expect(page.locator("#mobileSessionsRoute")).toBeHidden();
+    await expect(page.locator(`#tabBar [data-tab-id="${sourceTabId}"]`)).toHaveClass(/\bactive\b/);
+    await expect(page.locator("#promptInput")).toHaveValue("/new");
+
+    const freshSource = await openTabPage(context, server.desktopOrigin, sourceTabId);
+    expect(await freshSource.inputValue("#promptInput")).toBe("/new");
+
+    // Active-tab variant: retype same prompt as a newer version while staying on sourceTabId during held Retry.
+    await freshSource.close();
+    await page.unroute("**/api/prompt*");
+    const activeRepeatPrompt = "synthetic active repeat prompt";
+    await page.locator("#promptInput").fill(activeRepeatPrompt);
+    await page.waitForFunction(([k, v]) => localStorage.getItem(k)?.includes(v), [WORKSPACE_DRAFT_STORAGE_KEY, activeRepeatPrompt]);
+    await context.setOffline(true);
+    await page.locator("#sendButton").click();
+    await expect(page.locator("#mobileFailedSendRecovery")).toBeVisible();
+    await context.setOffline(false);
+
+    let releaseActiveRetry;
+    let activeAckReady;
+    const activeReadyPromise = new Promise((resolve) => { activeAckReady = resolve; });
+    const activeGatePromise = new Promise((resolve) => { releaseActiveRetry = resolve; });
+
+    await page.route("**/api/prompt*", async (route) => {
+      const request = route.request();
+      assertNoLocalRefs(request.postData() || "", "mobile-v2 active retype /api/prompt");
+      const parsedBody = request.postDataJSON();
+      const response = await route.fetch({ timeout: 10_000 });
+      if (parsedBody?.message === activeRepeatPrompt && response.status() === 200) {
+        activeAckReady();
+        await activeGatePromise;
+      }
+      await route.fulfill({ response });
+    });
+
+    const activeRetryRes = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/prompt");
+    await page.locator("#mobileFailedSendRetryButton").click();
+    await activeReadyPromise;
+
+    const activeIntermediate = "synthetic active intermediate draft";
+    await page.locator("#promptInput").fill(activeIntermediate);
+    await page.waitForFunction(([k, v]) => localStorage.getItem(k)?.includes(v), [WORKSPACE_DRAFT_STORAGE_KEY, activeIntermediate]);
+    await page.locator("#promptInput").fill(activeRepeatPrompt);
+    await page.waitForFunction(
+      ([k, target]) => {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(k) || "null");
+          for (const cat of Object.values(parsed?.catalogs || {})) {
+            for (const comp of Object.values(cat?.composerVersions || {})) {
+              if (comp?.text === target && Number(comp?.version) >= 6) return true;
+            }
+          }
+        } catch {}
+        return false;
+      },
+      [WORKSPACE_DRAFT_STORAGE_KEY, activeRepeatPrompt],
+    );
+
+    releaseActiveRetry();
+    expect((await activeRetryRes).status()).toBe(200);
+    await expect(page.locator("#mobileFailedSendRecovery")).toBeHidden();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await expect(page.locator("#promptInput")).toHaveValue(activeRepeatPrompt);
+
+    const freshAfterActive = await openTabPage(context, server.desktopOrigin, sourceTabId);
+    expect(await freshAfterActive.inputValue("#promptInput")).toBe(activeRepeatPrompt);
+  } finally {
+    await context?.close().catch(() => {});
+    await server.close();
+  }
+});
+
+test("mobile-v2 /new retry preserves transcript search focus while new tab refresh is held", async ({ browser }) => {
+  test.setTimeout(60_000);
+  const server = await createDisposablePerfServer({ sessionCount: 12, primingDelayMs: 40 });
+  let context = null;
+  try {
+    await server.startCold();
+    const initialTabs = await fetchTabs(server.desktopOrigin);
+    expect(initialTabs.length).toBe(1);
+    const sourceTabId = initialTabs[0].id;
+
+    const opened = await openMobileV2TabPage(browser, server.desktopOrigin, sourceTabId);
+    context = opened.context;
+    const page = opened.page;
+
+    await page.locator("#promptInput").fill("/new");
+    await page.waitForFunction(([k, v]) => localStorage.getItem(k)?.includes(v), [WORKSPACE_DRAFT_STORAGE_KEY, "/new"]);
+
+    await context.setOffline(true);
+    await page.locator("#sendButton").click();
+    await expect(page.locator("#mobileFailedSendRecovery")).toBeVisible();
+    await context.setOffline(false);
+
+    let releaseMessages;
+    let messagesHeldReady;
+    const heldMessagesPromise = new Promise((resolve) => { messagesHeldReady = resolve; });
+    const messagesGate = new Promise((resolve) => { releaseMessages = resolve; });
+    let nextTabId = null;
+    let holdNextTabMessages = false;
+
+    await page.route("**/api/prompt*", async (route) => {
+      const request = route.request();
+      assertNoLocalRefs(request.postData() || "", "mobile-v2 search focus /api/prompt");
+      const parsedBody = request.postDataJSON();
+      const response = await route.fetch({ timeout: 10_000 });
+      if (parsedBody?.message === "/new" && response.status() === 200) {
+        const json = await response.json();
+        nextTabId = json?.data?.nextTabId || null;
+        holdNextTabMessages = Boolean(nextTabId);
+      }
+      await route.fulfill({ response });
+    });
+
+    await page.route("**/api/messages*", async (route) => {
+      const url = new URL(route.request().url());
+      if (holdNextTabMessages && nextTabId && url.searchParams.get("tab") === nextTabId) {
+        holdNextTabMessages = false;
+        const response = await route.fetch({ timeout: 10_000 });
+        messagesHeldReady();
+        await messagesGate;
+        await route.fulfill({ response });
+        return;
+      }
+      await route.continue();
+    });
+
+    await page.locator("#mobileFailedSendRetryButton").click();
+    await heldMessagesPromise;
+    expect(typeof nextTabId).toBe("string");
+    expect(nextTabId).not.toBe(sourceTabId);
+    await expect(page.locator(`#tabBar [data-tab-id="${nextTabId}"]`)).toHaveClass(/\bactive\b/, { timeout: 10_000 });
+    // Let switchTab's initial deferred focus frame settle while refreshAll is held.
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+    // Open transcript search via Ctrl+F and type into it while refreshAll is still pending.
+    await page.keyboard.press("Control+f");
+    await expect(page.locator("#chatSearchBar")).toBeVisible();
+    await expect(page.locator("#chatSearchInput")).toBeFocused();
+    await page.keyboard.type("search-needle");
+    await expect(page.locator("#chatSearchInput")).toHaveValue("search-needle");
+
+    const releasedMessagesRes = page.waitForResponse((res) => {
+      const url = new URL(res.url());
+      return url.pathname === "/api/messages" && url.searchParams.get("tab") === nextTabId;
+    });
+    releaseMessages();
+    expect((await releasedMessagesRes).status()).toBe(200);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+
+    // Focus must remain in transcript search and continued typing must go there, not #promptInput.
+    await expect(page.locator("#chatSearchInput")).toBeFocused();
+    await page.keyboard.type(" more");
+    await expect(page.locator("#chatSearchInput")).toHaveValue("search-needle more");
+    await expect(page.locator("#promptInput")).toHaveValue("");
+
+    // Positive control: closing search and sending ordinary /new switches to a third thread and focuses #promptInput.
+    await page.unroute("**/api/prompt*");
+    await page.unroute("**/api/messages*");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#chatSearchBar")).toBeHidden();
+    await page.locator("#promptInput").fill("/new");
+    const ordinaryNewRes = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/prompt");
+    await page.locator("#sendButton").click();
+    const ordinaryPayload = await (await ordinaryNewRes).json();
+    const thirdTabId = ordinaryPayload?.data?.nextTabId;
+    expect(typeof thirdTabId).toBe("string");
+    expect(thirdTabId).not.toBe(nextTabId);
+    await expect(page.locator(`#tabBar [data-tab-id="${thirdTabId}"]`)).toHaveClass(/\bactive\b/, { timeout: 10_000 });
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await expect(page.locator("#promptInput")).toBeFocused();
+  } finally {
+    await context?.close().catch(() => {});
+    await server.close();
+  }
+});

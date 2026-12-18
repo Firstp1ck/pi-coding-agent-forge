@@ -4855,7 +4855,7 @@ export function createWorkspaceDraftStore({
      * network delivery, strictly scoped to this pane's displayed/owned lineage & version
      * and active workspace activation. Never steals an unseen peer edit's lineage.
      */
-    captureComposerSubmission(tab, { text = undefined, isExcludedSettled = false } = {}) {
+    captureComposerSubmission(tab, { text = undefined, isExcludedSettled = false, requireMatchingText = false } = {}) {
       if (!activeContext) return null;
       const identity = resolveTabConversationIdentity(tab);
       if (!identity) return null;
@@ -4871,42 +4871,44 @@ export function createWorkspaceDraftStore({
       const recent = recentComposerLineages.get(recentLineageKey(ctx.catalogId, ctx.workspaceId, identity.key)) || null;
       const hasExplicitText = typeof text === "string";
       const submittedText = hasExplicitText ? text : null;
+      const matchesSubmittedText = (value) => !hasExplicitText
+        || String(value ?? "").trim() === String(submittedText ?? "").trim();
 
       let target = "none";
       let lineageId = null;
       let version = 0;
 
       if (isExcludedSettled) {
-        if (dispSettled?.lineageId) {
+        if (dispSettled?.lineageId && (!requireMatchingText || matchesSubmittedText(dispSettled.text))) {
           target = "settled";
           lineageId = dispSettled.lineageId;
           version = safePositiveInt(dispSettled.version) || 1;
-        } else if (settledEntry && (!hasExplicitText || settledEntry.text === submittedText)) {
+        } else if (!requireMatchingText && settledEntry && (!hasExplicitText || settledEntry.text === submittedText)) {
           target = "settled";
           lineageId = settledEntry.lineageId || null;
           version = safePositiveInt(settledEntry.version) || 1;
-        } else if (recent && recent.target === "settled" && recent.lineageId) {
+        } else if (!requireMatchingText && recent && recent.target === "settled" && recent.lineageId) {
           target = "settled";
           lineageId = recent.lineageId;
           version = safePositiveInt(recent.version) || 1;
         }
-      } else if (dispWc?.lineageId) {
+      } else if (dispWc?.lineageId && (!requireMatchingText || matchesSubmittedText(dispWc.text))) {
         target = "working";
         lineageId = dispWc.lineageId;
         version = safePositiveInt(dispWc.version) || 1;
-      } else if (dispSettled?.lineageId && !isDetached) {
+      } else if (dispSettled?.lineageId && !isDetached && (!requireMatchingText || matchesSubmittedText(dispSettled.text))) {
         target = "settled";
         lineageId = dispSettled.lineageId;
         version = safePositiveInt(dispSettled.version) || 1;
-      } else if (wcEntry && (!hasExplicitText || wcEntry.text === submittedText)) {
+      } else if (!requireMatchingText && wcEntry && (!hasExplicitText || wcEntry.text === submittedText)) {
         target = "working";
         lineageId = wcEntry.lineageId || null;
         version = safePositiveInt(wcEntry.version) || 1;
-      } else if (recent?.lineageId) {
+      } else if (!requireMatchingText && recent?.lineageId) {
         target = recent.target === "settled" ? "settled" : "working";
         lineageId = recent.lineageId;
         version = safePositiveInt(recent.version) || 1;
-      } else if (settledEntry && !isDetached && (!hasExplicitText || settledEntry.text === submittedText)) {
+      } else if (!requireMatchingText && settledEntry && !isDetached && (!hasExplicitText || settledEntry.text === submittedText)) {
         target = "settled";
         lineageId = settledEntry.lineageId || null;
         version = safePositiveInt(settledEntry.version) || 1;
@@ -4932,6 +4934,86 @@ export function createWorkspaceDraftStore({
         version,
         capturedAt: now(),
       });
+    },
+
+    /**
+     * Read-only ownership check without pending-submission or storage side effects.
+     * Returns true only when this pane's currently displayed composer state for `tab`
+     * still belongs to `submission` (or, for a no-lineage fallback, when no tracked
+     * displayed or stored composer version exists for that tab in the active scope).
+     */
+    ownsDisplayedComposerSubmission(tab, submission = null, { isExcludedSettled = false } = {}) {
+      if (!activeContext) return !isNonEmptyString(submission?.lineageId, 160);
+      const subCatalogId = isNonEmptyString(submission?.catalogId, 256) ? submission.catalogId.trim() : null;
+      const subWorkspaceId = isNonEmptyString(submission?.workspaceId, 160) ? submission.workspaceId.trim() : null;
+      const subBoot = isNonEmptyString(submission?.boot, 160) ? submission.boot.trim() : null;
+      const subAct = safePositiveInt(submission?.activationGeneration);
+      if (subCatalogId && subCatalogId !== activeContext.catalogId) return false;
+      if (subWorkspaceId && subWorkspaceId !== activeContext.workspaceId) return false;
+      if (subBoot && activeContext.boot && subBoot !== activeContext.boot) return false;
+      if (subAct && activeContext.activationGeneration && subAct !== activeContext.activationGeneration) return false;
+
+      const identity = resolveTabConversationIdentity(tab);
+      const subIdentityKey = isNonEmptyString(submission?.identityKey, 4600) ? submission.identityKey : null;
+      const primaryKey = identity?.key || subIdentityKey || "";
+      const fallbackKey = identity?.key && subIdentityKey && subIdentityKey !== identity.key ? subIdentityKey : "";
+      const catalogId = activeContext.catalogId;
+      const workspaceId = activeContext.workspaceId;
+      const sk = scopeKey(catalogId, workspaceId);
+
+      const lookupDisplayed = (dispMap, knownMap) => {
+        if (!dispMap) return null;
+        if (primaryKey && dispMap.has(primaryKey)) return dispMap.get(primaryKey);
+        if (fallbackKey && (!primaryKey || !knownMap?.has(primaryKey)) && dispMap.has(fallbackKey)) {
+          return dispMap.get(fallbackKey);
+        }
+        return null;
+      };
+
+      const dispWc = lookupDisplayed(displayedComposerVersionByScope.get(sk), lastKnownComposerTextByScope.get(sk));
+      const dispSettled = lookupDisplayed(
+        displayedSettledComposerVersionByCatalog.get(catalogId),
+        lastKnownSettledComposerTextByCatalog.get(catalogId),
+      );
+      const subLineageId = isNonEmptyString(submission?.lineageId, 160) ? submission.lineageId.trim() : null;
+      const subVersion = safePositiveInt(submission?.version);
+
+      if (subLineageId && subVersion) {
+        if (!primaryKey) return false;
+        const target = submission?.target === "settled"
+          ? "settled"
+          : submission?.target === "working"
+            ? "working"
+            : (isExcludedSettled ? "settled" : "working");
+        if (target === "settled") {
+          if (!dispSettled || !composerMatchesLineageVersion(dispSettled, subLineageId, subVersion)) return false;
+          if (!isExcludedSettled && dispWc && !composerMatchesLineageVersion(dispWc, subLineageId, subVersion)) return false;
+          return true;
+        }
+        if (!dispWc || !composerMatchesLineageVersion(dispWc, subLineageId, subVersion)) return false;
+        if (isExcludedSettled && dispSettled && !composerMatchesLineageVersion(dispSettled, subLineageId, subVersion)) return false;
+        return true;
+      }
+
+      // No-lineage fallback: only permit clearing when this tab has no tracked displayed
+      // or undisposed stored composer version that could belong to a newer or peer edit.
+      if (!primaryKey) return true;
+      if (dispWc?.lineageId || dispSettled?.lineageId) return false;
+      const ctx = activeCatalogAndWorkingCopy();
+      if (!ctx) return true;
+      const activeScope = readScopeForActiveContext(ctx);
+      const wcEntry = activeScope?.composers?.[primaryKey] || (fallbackKey ? activeScope?.composers?.[fallbackKey] : null) || null;
+      const wcKey = activeScope?.composers?.[primaryKey] ? primaryKey : fallbackKey;
+      if (wcEntry && !isComposerDisposed(wcKey, wcEntry, ctx.catalog.disposedComposers)) return false;
+      const isDetached = Boolean(activeScope?.detachedSettled?.[primaryKey] || (fallbackKey && activeScope?.detachedSettled?.[fallbackKey]));
+      if (!isDetached && identity?.kind === "saved") {
+        const settledEntry = ctx.catalog.settledComposers?.[primaryKey]
+          || (fallbackKey ? ctx.catalog.settledComposers?.[fallbackKey] : null)
+          || null;
+        const settledKey = ctx.catalog.settledComposers?.[primaryKey] ? primaryKey : fallbackKey;
+        if (settledEntry && !isComposerDisposed(settledKey, settledEntry, ctx.catalog.disposedComposers)) return false;
+      }
+      return true;
     },
 
     /**
