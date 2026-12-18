@@ -30,8 +30,9 @@ force, enumerate real accounts, run exploit payloads, generate large files/load,
 change host networking/clock, restart user services or reset databases under a
 general review request. Separately authorized work follows its own policy.
 
-Only the assigned repair agent may change authorized project files for a
-verified FAIL. GUI reviewers leave source and configuration untouched.
+Only the assigned repair agent changes application code for a verified FAIL.
+The main agent maintains the [shared workflow file](workflows.md#shared-workflow-file)
+between handoffs. GUI reviewers leave the checkout untouched.
 Session-local request interception,
 offline mode or throttling is appropriate within an owned isolated browser when
 available. Distinguish blocking a request before it is sent from losing its

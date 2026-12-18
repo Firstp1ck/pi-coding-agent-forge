@@ -1,6 +1,7 @@
 {
   "skill": "review-extended",
   "should_trigger": [
+    "Explore our app in the GUI, repeat the interrupted checkout workflow, and record the tested routes in our shared workflow file.",
     "Explore the app in the GUI, have another agent verify and fix failures, then ask the original finder to recheck and start a fresh review.",
     "Use /review-extended on our local app. Try wrong clicks, Back, refresh and recovery, and show screenshots.",
     "Explore the website like a distracted human and try to break the onboarding flow with realistic mistakes.",

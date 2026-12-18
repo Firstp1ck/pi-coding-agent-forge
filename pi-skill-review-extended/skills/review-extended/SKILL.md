@@ -1,6 +1,6 @@
 ---
 name: review-extended
-description: Run exploratory GUI reviews of real workflows, including mistakes, recovery and save/resume. Have a different agent verify and fix each failure, the original finder review the fix, and a fresh GUI reviewer look for more. Use for requested interactive app testing. Ordinary code reviews keep their usual scope.
+description: Run exploratory GUI reviews of real workflows, including mistakes, recovery and save/resume. Record tested workflows in a shared project file. Have a different agent verify and fix each failure, the original finder review the fix, and a fresh GUI reviewer look for more. Use for requested interactive app testing. Ordinary code reviews keep their usual scope.
 license: MIT
 ---
 
@@ -14,8 +14,9 @@ with a goal: take a wrong turn, recover or exit safely, and check the result.
 Random clicking and screenshots of idle pages do not establish working behavior.
 
 The main agent coordinates sequential reviews and repairs. Invocation includes
-reversible tests inside a verified disposable boundary and focused local fixes
-for verified failures in the authorized project. Honor review-only requests.
+reversible tests inside a verified disposable boundary, a shared workflow
+catalog and focused local fixes for verified failures in the authorized project.
+Honor review-only requests.
 Never assume permission to edit a third-party target, install tools, publish,
 deploy or redesign the app. Runtime and session limits always apply.
 
@@ -46,10 +47,12 @@ runtime's allowed retry/fallback rules. Resizing a browser is not device testing
 
 ## Collect workflows and choose repetitions
 
-Read [workflow collection and execution](references/workflows.md). Build a small
-catalog from the user's actual tasks and available project requirements or usage
-guides. Ask for missing workflow context when it would change the review; keep
-useful safe work moving. Label workflows inferred from the UI as assumptions.
+The main agent reads [workflow collection and execution](references/workflows.md)
+and any existing shared workflow catalog before planning. Use the requested
+file, the project's existing catalog or, by default, `docs/gui-workflows.md`
+under the app or package root. Choose workflows from the user's actual tasks,
+requirements and usage guides. Ask for missing context when it would change
+the review. Label workflows inferred from the UI as assumptions.
 Screens and individual controls are steps within workflows, not a substitute
 for collecting goals, starting conditions and meaningful endpoints.
 
@@ -141,6 +144,13 @@ must spawn a fresh GUI reviewer to look for further failures, even if every
 fix passed. A successful recheck alone never ends the loop. Stop on a complete
 fresh round with no FAIL, a binding limit or a blocker. An initial clean round
 also ends the review. In review-only mode, report after exploration.
+
+After each round and fix review, the main agent updates the
+[shared workflow file](references/workflows.md#shared-workflow-file) with the
+tested routes and verified results. Link it in the final report. Review-only
+mode leaves the checkout unchanged unless the user requests documentation.
+If writing is unavailable or excluded, include the proposed Markdown and the
+reason in the report.
 
 Deliver a scoped outcome, coverage ledger and reproducible findings. Each planned
 workflow pass is PASS, FAIL, BLOCKED or NOT RUN with evidence or a reason. Include

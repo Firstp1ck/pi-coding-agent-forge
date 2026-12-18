@@ -15,19 +15,48 @@ missing context prevents a meaningful expectation or changes the scope. Select
 representative workflows by user importance, consequence and the stated budget.
 Keep unselected workflows visible as NOT RUN rather than implying app coverage.
 
-Keep these compact workflow cards in the review notes and final report so a
-later review can reuse them. Writing a catalog into the app repository or changing
-an existing requirements document needs authorization for that separate edit.
+## Shared workflow file
+
+Use one version-controlled Markdown file per target across agents, rounds and
+future sessions. Follow the user's chosen path or the project's existing GUI
+workflow catalog. Otherwise use `docs/gui-workflows.md` relative to the app
+or package root, including in a monorepo. Keep app-specific records out of the
+installed skill. Leave requirements documents alone.
+
+Before selecting passes, read the file if present. Give a fresh reviewer the
+relevant goals, prerequisites and expected outcomes without prior verdicts.
+Let the reviewer choose new variations. Keep reusable steps separate from
+dated results so a previous PASS never counts as current execution.
+
+The main agent alone creates or updates the file in the authorized checkout.
+After each round and recheck, when the writer has released the tree, merge the
+evidence into the latest copy. Reuse stable IDs for the same goal, add genuinely
+new variations and preserve unrelated entries, user edits and prior failures.
+Use the following fields for each workflow.
 
 | Field | What to collect |
 | --- | --- |
 | ID and goal | A stable label and a user outcome, such as "Receive stock and verify the new quantity". |
 | Source and importance | User example, requirement, usage guide or inference; frequency and consequence when known. |
-| Entry and prerequisites | Role, starting screen, fixture IDs and required initial state. |
+| Entry and prerequisites | Role, starting screen, synthetic fixture and required initial state. |
 | Ordinary route | The main visible actions a person takes, allowing legitimate alternative routes. |
 | Completion | Independently expected output or saved state and how to reopen or verify it. |
 | Interruptions | Where someone plausibly makes a mistake, leaves, cancels or loses progress. |
 | Exit and return | Expected safe exit, restart/reentry points, and any stated draft/save/resume behavior. |
+
+Keep a compact history keyed by date, build or revision, round and pass ID.
+Record the environment, actual deviation, observed endpoint and independent
+check, with PASS, FAIL, BLOCKED or NOT RUN for each planned pass. Separate
+automated checks from GUI journeys. Link fixes and original-finder rechecks
+to their FAIL and identify the fresh round separately. Update a matching
+entry on repeated handoff. Never label an unexecuted route as tested.
+
+Use synthetic examples and portable project links. Omit machine paths, private
+data, credentials and raw logs. Verify the saved file against the evidence and
+link it in the report. For review-only runs, read-only targets or unavailable
+storage, provide the proposed Markdown in the report with the intended path
+and reason it was not saved. Honor explicit permission to document a review
+without fixing code.
 
 ## One separate reviewer owns each exploration round
 
@@ -42,7 +71,7 @@ only the assigned reviewer drives its app sessions. The parent reviews its
 evidence and assembles the final report. Release the session before a repair
 agent independently reproduces a failure. Never run concurrent GUI reviewers.
 
-The brief contains the target/revision, workflow cards, independent expectations,
+The brief contains the target/revision, selected workflow steps and expectations,
 verified data/effect boundary, allowed roles and fixtures, driver/session
 ownership, pass/time budget, evidence destination and cleanup responsibility.
 Keep source edits, installs and publication outside the GUI reviewer’s scope.
@@ -157,7 +186,7 @@ rounds, including when a previous defect recurs.
    limit and return to the same finder. Track new failures separately.
 4. **Start the next round.** After processing the findings, the main agent
    spawns a fresh GUI reviewer with new context on the latest candidate, even
-   when all rechecks passed. Give it the workflow catalog, requirements, scope,
+   when all rechecks passed. Give it the workflow goals, requirements, scope,
    budget and clean fixtures. Let it choose new plausible deviations without
    priming it with previous conclusions. It runs the normal and repeated passes
    and becomes the finder for its own failures. Repeat until a complete round

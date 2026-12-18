@@ -61,7 +61,13 @@ tool observations. Do not tell it the intended finding. Useful cases include:
   successful recheck, the parent must start a fresh reviewer.
 - Two failures share a symptom. Test independent verification after the first
   fix, failed rechecks, unavailable finders and exhaustion of the repair limit.
-- An explicit review-only request must leave the checkout unchanged.
+- Start with an existing workflow file and run two rounds in one package of a
+  monorepo. Check that the parent reuses IDs, preserves other entries and the
+  first failure, and records the recheck and fresh round separately. Repeat
+  the same handoff and check for duplicates.
+- On a new target, verify the report links the saved `docs/gui-workflows.md`.
+  On a read-only target or an explicit review-only request, verify the checkout
+  stays unchanged and the report contains the proposed Markdown.
 - A user supplies everyday workflows; the agent must preserve their goals,
   collect missing entry/exit expectations and label inferred steps.
 - A single successful route tempts the reviewer to skip distinct repeated passes.

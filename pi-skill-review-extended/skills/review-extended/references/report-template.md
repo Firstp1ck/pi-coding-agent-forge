@@ -1,9 +1,9 @@
 # Extended review report
 
 Scale the report to the work. Keep evidence close to the finding and avoid
-screenshots that repeat the same state. Use the conversation unless the user or
-project workflow requests saved artifacts. Show captured images through the
-active client's supported display; do not provide only paths.
+screenshots that repeat the same state. Keep the shared workflow file in the
+project and deliver the full report in chat unless requested elsewhere.
+Show captured images through the active client's supported display.
 
 ## Scope and outcome
 
@@ -28,9 +28,10 @@ For change reviews, separate pre-existing weaknesses from introduced findings.
 
 ## Collected workflows
 
-Include the reusable workflow cards from [workflow collection](workflows.md):
-goals, sources/assumptions, starting conditions, ordinary routes, expected
-completion, interruption points and exit/return expectations. Separate selected
+Link the [shared workflow file](workflows.md#shared-workflow-file) and identify
+the workflow IDs added, reused or changed. If it could not be saved, include
+the proposed Markdown and the reason. Summarize goals, starting conditions,
+ordinary routes, interruptions and expected outcomes. Separate selected
 workflows from those collected but not run. Record any missing user context.
 
 ## Coverage ledger

@@ -14,7 +14,7 @@ Share the app URL or launch instructions, disposable test accounts/data, and a f
 
 ## Try asking
 
-> Use review-extended on our local inventory app. Collect the stock-receipt workflow, then have one separate GUI agent complete it and repeat it with an invalid quantity and an interruption before saving. Check the exit choices, whether a draft can be saved and resumed, and the final quantity after reopening. Use disposable records. Fix verified failures in the local checkout and show what happened on the recheck and fresh review.
+> Use review-extended on our local inventory app with disposable records. Receive stock normally, then try an invalid quantity and an interruption before saving. Reopen each receipt and verify the quantity. Add the tested routes to our shared workflow file so the next reviewer can repeat them.
 
 In Pi, invoke it directly with `/skill:review-extended` followed by your target and scope. Other agents use their native skill invocation, such as `/review-extended` in Claude Code or `$review-extended` in Codex.
 
@@ -22,7 +22,7 @@ For findings only, add “review only, no fixes” to your request.
 
 ## What you'll get
 
-- A reusable workflow catalog and a coverage table for the normal run and each repeat with a different deviation.
+- A link to your project's shared workflow file, normally `docs/gui-workflows.md`, with the tested steps and results for each repeat.
 - Interruption results showing the available exits, return paths, and verified save/resume behavior.
 - Reproducible findings with screenshots, expected and actual results, limits, and cleanup or leftovers.
 - A separate agent verifies and fixes each failure. The original finder checks the fix, then the main agent starts a fresh GUI review for further problems.

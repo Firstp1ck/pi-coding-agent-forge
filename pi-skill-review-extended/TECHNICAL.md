@@ -31,6 +31,22 @@ return. Existing workflow catalogs, user guides and requirements can supply this
 context. Inferred workflows are labeled as assumptions. The report includes the
 collected catalog for reuse and identifies workflows excluded from this run.
 
+### Shared workflow file
+
+The main agent reads the existing catalog before selecting workflows. You can
+specify a file, or use the project's existing convention. For a new catalog the
+default is `docs/gui-workflows.md` inside the app or package being reviewed.
+The same file travels with the project across checkouts and reviewers.
+
+After each round and recheck the main agent updates the relevant workflow IDs.
+Each entry explains how to repeat the task and verify its outcome. Dated
+results distinguish tested builds, recovery attempts, failures, fixes and
+fresh reviews. The report links the file. Review-only runs and targets without
+write access get a proposed Markdown update in the report. You can explicitly
+request documentation without code changes.
+
+### Reviewer access
+
 The parent agent collects and prioritizes workflows, establishes the disposable
 test boundary and briefs one separate GUI agent. That same agent executes all
 selected workflows and repeats sequentially. The parent reviews evidence and
