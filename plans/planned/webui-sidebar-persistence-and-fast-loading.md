@@ -206,13 +206,13 @@ Run focused Node and Playwright checks during development, package and repositor
 
 ## Problems
 
-The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. Integrated checks exposed these remaining cases.
+The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. A later review found one more way to miss a pending approval. A sidebar read can return the new placement before the activity event arrives. In Chromium the row moved to the top in 63 ms, but Settle remained enabled for the full 2.6-second check after the browser received the event.
 
-- A background thread with a pending approval moved to the top within 87 ms, but Settle remained enabled until the next tab refresh about ten seconds later. Fetch current activity promptly when a thread wakes. Avoid extra polling for ordinary pin changes.
-- Pressing Shift+F10 while a sidebar update arrives can close the newly opened desktop menu. The phone drawer cleanup runs on desktop redraws even when the drawer was already closed.
+The independent preview pass verified pinning, Unsettle, draft recovery and the narrow drawer. Resume correctly left a Settled conversation in place. The second independent pass could not start because the provider reached its weekly limit.
 
 Focused checks confirmed these corrections.
 
+- A background approval now disables Settle within 95 ms in the ordinary event order. Shift+F10 keeps the desktop menu open and focused across a sidebar update. Both keyboard reproductions, 114 focused Node checks and 22 Chromium cases passed.
 - Seventeen static checks still expected older startup, navigation and rendering code. The updated checks cover each behavior in its current handler. All 37 focused tests passed and independent review confirmed the assertions retain their intent.
 - The first browser benchmark hit its deadline while closing the sign-in page during a redirect. Waiting for the redirect before timing navigation resolved the hang. Three runs with 2,000 sessions passed every timing limit. Median time to usable saved rows was 549 ms on desktop and 479 ms on the phone. A notification obscured the phone's Resume picker for about six seconds on the baseline. The new phone sidebar avoids that delay.
 - A restart during startup can consume the initial tab choice before the next server responds. Retry and foreground recovery now remain available if that second request fails. The reconnect test waits for a new tab to appear before checking that the original draft and selection survived. All 106 focused Node checks and 20 Chromium scenarios passed, including authenticated phone sync, offline edits and zero live tabs.
