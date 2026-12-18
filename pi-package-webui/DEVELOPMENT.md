@@ -454,11 +454,17 @@ The `server-*.test.mjs` suites verify these service contracts. `git-workflow-dis
 
 ## File viewer responsive layout
 
-File search keeps its native textarea range for copying, but selection events while the search input owns focus do not create a Send selection. The stacked Compact viewer uses a shorter header and omits the expanded help and metadata to keep the editor usable in short windows. `tests/browser/project-file-composer-layout.spec.mjs` checks the current match against the editor bounds and browser hit testing at stacked and wide sizes, and verifies manual selection and Send separately.
+In Compact, `shell-workspace.css` uses the width left after navigation and Inspector take their space. A single conversation reserves 384 pixels for chat plus the column gap. At 800 pixels or less, the viewer stacks below chat and its width handle disappears. Terminal splits retain their existing layout.
 
-In Compact, `shell-workspace.css` queries the available width of `.focused-conversation`, after navigation and Inspector take their space. A single conversation reserves 384 pixels for chat and clamps the adjacent viewer to the remaining width. At 800 pixels or less, it stacks the viewer below chat and hides the width resize handle. These presentation limits leave the saved viewer width unchanged. Its viewport and editor refresh reconciliation use the saved width or default rather than reading a constrained or stacked width back into the layout; an active drag keeps its current width. Terminal splits retain their existing layout.
+`fileViewerMaxWidth()` mirrors the chat minimum and gap. A single `ResizeObserver` tracks changes to the workspace when a side panel moves. The separator reports rendered pixels. Layout changes, canceled drags and gestures that cannot move the divider preserve the saved width. Refreshes use the active drag width, saved width or default in that order.
 
-`tests/browser/project-file-composer-layout.spec.mjs` uses the isolated session fixture to verify readable input, separate More and Send targets, center-point hit testing, retained drafts and viewer width preferences, Markdown preview, explicit file save, and close across narrow and wide viewports. Run it with `node node_modules/@playwright/test/cli.js test --project=chromium --workers=1 tests/browser/project-file-composer-layout.spec.mjs`.
+File search keeps the native text selection for copying. While the search input has focus, selection events leave the comment toolbar closed. The stacked viewer uses a shorter header and hides the expanded help and metadata to leave room for the editor.
+
+`tests/browser/project-file-composer-layout.spec.mjs` uses the isolated session fixture to check composer hit targets, unsent drafts, visible search matches, manual selection and Send, preview, file saves and resizing. It checks the separator against rendered dimensions after both window and side panel changes. The cancellation case injects a `pointercancel` event during a mouse drag.
+
+```bash
+node node_modules/@playwright/test/cli.js test --project=chromium --workers=1 tests/browser/project-file-composer-layout.spec.mjs
+```
 
 ## File viewer image contract
 

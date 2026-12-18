@@ -138,3 +138,76 @@ test('file viewer preserves a legible composer and separate More and Send target
   expect(await page.evaluate(() => localStorage.getItem('pi-webui-file-viewer-width'))).toBe(savedWidth);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pi-webui-shell-preferences-v1')).desktopLayout)).toBe('focused');
 });
+
+test('file separator reports rendered bounds and preserves a constrained wider preference', async ({ page, ownership }, info) => {
+  await writeFile(join(ownership.tabs[0].cwd, 'README.md'), '# Resize guide\n');
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
+  await page.goto(`${ownership.baseURL}/?tab=${encodeURIComponent(ownership.tabs[0].id)}`);
+  await expect(page.locator('#chat')).toContainText('fake answer');
+  await navigateFocused(page, 'Project');
+  await page.getByRole('combobox', { name: 'Project section', exact: true }).selectOption({ label: 'Files' });
+  await page.locator('#fileTreeRoot [role="treeitem"][data-path="README.md"]').click();
+  const viewer = page.locator('#fileViewerPane');
+  const resize = page.locator('#fileViewerResizeHandle');
+  const saved = () => page.evaluate(() => localStorage.getItem('pi-webui-file-viewer-width'));
+  const actual = async () => Math.round((await viewer.boundingBox()).width);
+  async function truthful() {
+    await expect.poll(async () => Number(await resize.getAttribute('aria-valuenow')) - await actual()).toBe(0);
+    await expect(resize).toHaveAttribute('aria-valuetext', `${await actual()} pixels wide`);
+  }
+  await expect(page.locator('#fileViewerEditor')).toHaveValue('# Resize guide\n');
+  await resize.focus();
+  await expect(resize).toBeFocused();
+  await truthful();
+  await resize.press('End');
+  await truthful();
+  expect(Number(await resize.getAttribute('aria-valuemax'))).toBe(await actual());
+  await page.setViewportSize({ width: 1920, height: 800 });
+  await resize.press('End');
+  await truthful();
+  const wide = await actual();
+  const preference = await saved();
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await truthful();
+  await resize.press('ArrowLeft');
+  await truthful();
+  expect(await saved()).toBe(preference);
+  const box = await resize.boundingBox();
+  expect(await resize.evaluate(node => { const rect = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(rect.right - 3, rect.y + rect.height / 2)); })).toBe(true);
+  await page.mouse.move(box.x + box.width - 3, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('body')).toHaveClass(/file-viewer-resizing/);
+  await page.mouse.move(box.x - 60, box.y + box.height / 2);
+  await page.mouse.up();
+  expect(await saved()).toBe(preference);
+  await page.setViewportSize({ width: 1920, height: 800 });
+  await expect.poll(actual).toBe(wide);
+  await truthful();
+  await page.screenshot({ path: info.outputPath('separator-restored-wide.png') });
+  await page.screenshot({ path: info.outputPath('separator-restored-wide-highlighted.png'), style: '#fileViewerResizeHandle { outline: 2px solid #ffb454; outline-offset: 2px; }' });
+  await resize.press('ArrowRight');
+  await expect.poll(actual).toBe(wide - 24);
+  expect(Number(await saved())).toBe(wide - 24);
+  await resize.press('End');
+  const panePreference = await saved();
+  const cancelBox = await resize.boundingBox();
+  expect(await resize.evaluate(node => { const rect = node.getBoundingClientRect(); return node.contains(document.elementFromPoint(rect.right - 3, rect.y + rect.height / 2)); })).toBe(true);
+  await page.mouse.move(cancelBox.x + cancelBox.width - 3, cancelBox.y + cancelBox.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('body')).toHaveClass(/file-viewer-resizing/);
+  await page.mouse.move(cancelBox.x + 60, cancelBox.y + cancelBox.height / 2);
+  await expect.poll(actual).toBeLessThan(wide);
+  await resize.dispatchEvent('pointercancel', { pointerId: 1 });
+  await page.mouse.up();
+  await expect.poll(actual).toBe(wide);
+  expect(await saved()).toBe(panePreference);
+  for (const [name, key] of [['Resize session sidebar', 'Shift+ArrowRight'], ['Resize inspector', 'Shift+ArrowLeft']]) {
+    const previous = await actual();
+    await page.getByRole('separator', { name, exact: true }).press(key);
+    await expect.poll(actual).toBeLessThan(previous);
+    await truthful();
+    expect(Number(await resize.getAttribute('aria-valuemax'))).toBe(await actual());
+    expect(await saved()).toBe(panePreference);
+  }
+});

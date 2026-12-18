@@ -363,7 +363,7 @@ The sidebar's **Suggest with AI** button uses the same model and reasoning setti
 
 The Files panel opens UTF-8 text in Source mode, renders Markdown in Preview mode, and displays supported raster images as read-only previews. Image support covers PNG, JPEG, GIF, WebP, and AVIF. SVG, PDF, video, audio, and other binary formats are not rendered in the viewer; use **Open in Default Editor** from the file row instead.
 
-In Compact, the file viewer appears below the conversation when there is too little room beside it. The composer and Inspector remain available, and your unsent message stays in place. With more space, the viewer returns beside the conversation. Its width is limited to keep the composer readable without changing your saved width; the width resize handle is available while the panes are side by side.
+In Compact with one conversation open, the viewer moves below the chat when there is too little room beside it. Your unsent message stays in place. When the panes sit side by side, drag the divider or focus it and use the arrow keys to resize the viewer. If the window, sidebar or Inspector limits the width, trying to widen the viewer past that limit preserves your saved width for when space returns.
 
 Focus Source and press `Ctrl/Cmd+F` to search the file. Enter moves to the next match. Searching keeps the matching line visible without opening the selection comment bar. To comment on text, close search with Escape, select text in the editor, add your comment, and choose **Send**.
 

@@ -811,6 +811,7 @@ let composerActionLayoutColumns = 0;
 let composerActionLayoutRestoreFrame = null;
 let fileTreeDragState = null;
 let fileViewerResizeState = null;
+let fileViewerWorkspaceResizeObserver = null;
 let sidePanelResizeState = null;
 let terminalTabsResizeState = null;
 let sidePanelWidthPreferenceRevision = 0;
@@ -19050,7 +19051,18 @@ function persistFileViewerWidth(width) {
   markDurableUiLayoutDirty("fileViewerWidth");
 }
 
+function compactFileViewerWorkspace() {
+  return isFocusedShellRequested() && !document.body.classList.contains("terminal-split-open")
+    ? elements.fileViewerPane?.closest(".workspace-column") : null;
+}
+
 function fileViewerMaxWidth() {
+  const workspace = compactFileViewerWorkspace();
+  if (workspace) {
+    // Match Compact's 384px composer minimum and the gap between the panes.
+    const gap = Number.parseFloat(getComputedStyle(workspace).columnGap) || 0;
+    return Math.max(FILE_VIEWER_WIDTH_MIN_PX, Math.floor(workspace.getBoundingClientRect().width - 384 - gap));
+  }
   const layout = document.querySelector(".layout");
   const layoutRect = layout?.getBoundingClientRect?.();
   const layoutWidth = layoutRect?.width || window.innerWidth || FILE_VIEWER_WIDTH_DEFAULT_PX;
@@ -19077,29 +19089,37 @@ function currentFileViewerWidth() {
   return Number.isFinite(width) && width > 0 ? width : readStoredFileViewerWidth() || FILE_VIEWER_WIDTH_DEFAULT_PX;
 }
 
-function updateFileViewerResizeHandle(width = currentFileViewerWidth()) {
+function updateFileViewerResizeHandle() {
   const handle = elements.fileViewerResizeHandle;
   if (!handle) return;
   const resizeAvailable = !!projectFiles.viewer && !isSidePanelOverlayView();
   handle.hidden = !resizeAvailable;
   handle.setAttribute("aria-valuemin", String(FILE_VIEWER_WIDTH_MIN_PX));
   handle.setAttribute("aria-valuemax", String(fileViewerMaxWidth()));
-  handle.setAttribute("aria-valuenow", String(Math.round(width)));
-  handle.setAttribute("aria-valuetext", `${Math.round(width)} pixels wide`);
+  const actual = Math.round(currentFileViewerWidth());
+  handle.setAttribute("aria-valuenow", String(actual));
+  handle.setAttribute("aria-valuetext", `${actual} pixels wide`);
 }
 
 function applyFileViewerWidth(width, { persist = false } = {}) {
   const clamped = clampFileViewerWidth(width);
   document.documentElement.style.setProperty("--file-viewer-width", `${Math.round(clamped)}px`);
-  updateFileViewerResizeHandle(clamped);
+  updateFileViewerResizeHandle();
   if (persist) persistFileViewerWidth(clamped);
   return clamped;
 }
 
 function restoreFileViewerWidthPreference() {
+  if (!fileViewerWorkspaceResizeObserver && typeof ResizeObserver === "function" && elements.fileViewerPane?.parentElement) {
+    // Sidebar and Inspector resizing can constrain the viewer without a window resize.
+    fileViewerWorkspaceResizeObserver = new ResizeObserver(() => {
+      if (compactFileViewerWorkspace() && projectFiles.viewer && !fileViewerResizeState) syncFileViewerWidthForViewport();
+    });
+    fileViewerWorkspaceResizeObserver.observe(elements.fileViewerPane.parentElement);
+  }
   const width = readStoredFileViewerWidth();
   if (width) document.documentElement.style.setProperty("--file-viewer-width", `${Math.round(width)}px`);
-  updateFileViewerResizeHandle(width || FILE_VIEWER_WIDTH_DEFAULT_PX);
+  updateFileViewerResizeHandle();
 }
 
 function beginFileViewerResize(event) {
@@ -19131,8 +19151,9 @@ function finishFileViewerResize(event) {
   window.removeEventListener("pointerup", finishFileViewerResize);
   window.removeEventListener("pointercancel", finishFileViewerResize);
   document.body.classList.remove("file-viewer-resizing");
-  applyFileViewerWidth(state.width, { persist: true });
   fileViewerResizeState = null;
+  if (event.type !== "pointercancel" && Math.round(state.width) !== Math.round(state.startWidth)) applyFileViewerWidth(state.width, { persist: true });
+  else syncFileViewerWidthForViewport();
 }
 
 function handleFileViewerResizeKeydown(event) {
@@ -19146,7 +19167,7 @@ function handleFileViewerResizeKeydown(event) {
   else if (event.key === "End") next = fileViewerMaxWidth();
   else return;
   event.preventDefault();
-  applyFileViewerWidth(next, { persist: true });
+  if (Math.round(clampFileViewerWidth(next)) !== Math.round(current)) applyFileViewerWidth(next, { persist: true });
 }
 
 function syncFileViewerWidthForViewport() {
