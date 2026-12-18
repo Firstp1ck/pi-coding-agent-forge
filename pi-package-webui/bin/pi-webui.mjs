@@ -106,6 +106,7 @@ import { workspaceEditors, openWorkspaceEditor } from "../lib/server/workspace-e
 import { createWorkspaceFilesService, FILE_VIEWER_BODY_LIMIT_BYTES } from "../lib/server/workspace-files.mjs";
 import { createSessionHistory, readSavedSessionSnapshot } from "../lib/server/session-history.mjs";
 import { createSidebarOrganizationStore, MAX_BATCH_BYTES as ORGANIZATION_MAX_BATCH_BYTES } from "../lib/server/sidebar-organization-store.mjs";
+import { normalizeSavedIdentity } from "../lib/server/sidebar-identity.mjs";
 import { createSidebarLiveIdentityService } from "../lib/server/sidebar-live-identity.mjs";
 import { createSidebarOrganizationHttpService, ORGANIZATION_RESPONSE_HEADERS } from "../lib/server/sidebar-organization-http.mjs";
 import {
@@ -5190,6 +5191,7 @@ const sidebarWorkspace = createSidebarWorkspaceService({
   resolveCwd: (cwd, fallback) => resolveCwd(cwd, fallback),
   statPath: (filePath) => stat(filePath),
   createTab: (opts) => createTab(opts),
+  discardTab: (tab) => discardTab(tab),
   broadcastServerEvent: (event) => broadcastServerEvent(event),
   onHistoryClosed: (closedPaths) => {
     if (sessionHistory) {
@@ -7455,11 +7457,14 @@ function defaultTabTitle(tabIndex) {
   return `Thread ${tabIndex}`;
 }
 
-async function primeTabRpcWithTimeout(tab, { strict = false, timeoutMs = 15_000 } = {}) {
+async function primeTabRpcWithTimeout(tab, { strict = false, timeoutMs = 15_000, verifyState = null } = {}) {
   try {
     const response = await tab.rpc.send({ type: "get_state" }, timeoutMs);
     if (strict && response.success === false) throw new Error(response.error || "Pi state is unavailable");
     if (response.success !== false) {
+      if (typeof verifyState === "function") {
+        verifyState(response.data);
+      }
       rememberTabState(tab, response.data);
       reconcileTabActivityFromState(tab, response.data);
       return response;
@@ -7469,8 +7474,8 @@ async function primeTabRpcWithTimeout(tab, { strict = false, timeoutMs = 15_000 
   }
 }
 
-async function primeTabRpc(tab, { strict = false } = {}) {
-  return primeTabRpcWithTimeout(tab, { strict, timeoutMs: strict ? 15_000 : 1500 });
+async function primeTabRpc(tab, { strict = false, verifyState = null } = {}) {
+  return primeTabRpcWithTimeout(tab, { strict, timeoutMs: strict ? 15_000 : 1500, verifyState });
 }
 
 const TAB_MESSAGES_CACHE_MAX_TABS = 8;
@@ -7659,6 +7664,21 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
     }
   }
   const resolvedOrgMode = organizationMode || (startupProbeReady ? "new" : "startup");
+  const isVerifiedWorkspaceRestore = resolvedOrgMode === "workspace_restore" && Boolean(verifiedSaved);
+  const verifiedRestoreTarget = isVerifiedWorkspaceRestore
+    ? normalizeSavedIdentity({
+        kind: "saved",
+        path: verifiedSaved.path,
+        sessionId: verifiedSaved.sessionId || verifiedSaved.id,
+      })
+    : null;
+  if (isVerifiedWorkspaceRestore && !verifiedRestoreTarget) {
+    throw makeWorkspaceHttpError(
+      409,
+      "SESSION_IDENTITY_MISMATCH",
+      "Verified saved session identity is required for workspace restoration.",
+    );
+  }
   const tabIndex = Number.isInteger(index) && index > 0 ? index : nextTabIndex;
   nextTabIndex = Math.max(nextTabIndex, tabIndex + 1);
   const explicitTitle = String(title || "").trim();
@@ -7697,6 +7717,9 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
       if (shutdownInProgress) throw shutdownLaunchError();
     }
   }
+  const restoreActivation = verifiedRestoreTarget && sidebarOrganization
+    ? sidebarOrganization.getCurrentActivation()
+    : null;
   const createdAt = new Date().toISOString();
   const rpc = rpcSupervisor
     ? new SupervisorPiRpcProcess({ supervisor: rpcSupervisor, tabId: id, displayCommand: piCommand.displayCommand, cwd: tabCwd, snapshot: { startedAt: createdAt, running: false } })
@@ -7714,16 +7737,25 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
     sessionFile,
     gitWorkspace,
     rpc,
-    organizationIdentityOptions: {
-      restoredConversationKey,
-      verifiedSaved,
-      preserveUndecided: resolvedOrgMode === "startup",
-    },
+    // Defer exposing restored saved identity / continuity token until priming
+    // proves the freshly spawned child actually opened the expected session.
+    organizationIdentityOptions: verifiedRestoreTarget
+      ? {
+          restoredConversationKey: null,
+          verifiedSaved: null,
+          preserveUndecided: false,
+        }
+      : {
+          restoredConversationKey,
+          verifiedSaved,
+          preserveUndecided: resolvedOrgMode === "startup",
+        },
   });
 
   attachRpcToTab(tab, rpc);
   tabs.set(id, tab);
   workspaceFilesLiveWatcher.subscribe(tab.id, tab.cwd);
+  let primingStarted = false;
   try {
     if (rpc instanceof SupervisorPiRpcProcess) {
       const snapshot = await trackInFlightChildSpawn(rpcSupervisor.createTab({
@@ -7737,12 +7769,12 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
     }
     if (shutdownInProgress) {
       if (!shutdownPreservesSessions) {
-        await discardTab(tab).catch(() => {});
+        await discardFreshTabIfOwned(tab).catch(() => {});
       }
       throw shutdownLaunchError();
     }
     tab.prompt = launch.prompt;
-    if (deferPrime && sessionFile && !freshNoProject) {
+    if (deferPrime && sessionFile && !freshNoProject && !verifiedRestoreTarget) {
       if (!tab.rpc.isRunning()) throw new Error("Pi RPC process exited during startup");
       // Background priming runs off the open-response path, so give real Pi
       // boots enough headroom for /api/state to reuse this probe instead of
@@ -7751,20 +7783,98 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
         console.warn(`Failed to prime saved session: ${sanitizeError(error)}`);
       }).finally(() => { tab.startupPrime = null; });
     } else {
-      await primeTabRpc(tab, { strict: strictPrime || identity.workspaceKind === "no-project" });
+      primingStarted = true;
+      await primeTabRpc(tab, {
+        strict: strictPrime || identity.workspaceKind === "no-project" || Boolean(verifiedRestoreTarget),
+        verifyState: verifiedRestoreTarget
+          ? (stateData) => {
+              if (shutdownInProgress) throw shutdownLaunchError();
+              if (tab.closing || tabs.get(tab.id) !== tab) {
+                throw makeWorkspaceHttpError(
+                  409,
+                  "STALE_IDENTITY",
+                  "Restored thread closed or changed before priming completed.",
+                );
+              }
+              if (sidebarOrganization) {
+                const snapBefore = sidebarOrganization.captureTabIdentitySnapshot(tab);
+                if (snapBefore && snapBefore.generation !== 1) {
+                  throw makeWorkspaceHttpError(
+                    409,
+                    "STALE_IDENTITY",
+                    "Restored thread was replaced before priming completed.",
+                  );
+                }
+                const currentAct = sidebarOrganization.getCurrentActivation();
+                if (
+                  restoreActivation
+                  && (
+                    currentAct.workspaceId !== restoreActivation.workspaceId
+                    || currentAct.activationGeneration !== restoreActivation.activationGeneration
+                  )
+                ) {
+                  throw makeWorkspaceHttpError(
+                    409,
+                    "STALE_ACTIVATION",
+                    "Workspace activation changed during thread priming.",
+                  );
+                }
+              }
+              const rpcSessionId = typeof stateData?.sessionId === "string" ? stateData.sessionId.trim() : "";
+              const rpcSessionFile = sessionFileFromState(stateData);
+              const rpcPathKey = rpcSessionFile ? sessionPathKey(rpcSessionFile) : "";
+              if (
+                !rpcSessionId
+                || rpcSessionId !== verifiedRestoreTarget.sessionId
+                || !rpcPathKey
+                || rpcPathKey !== verifiedRestoreTarget.pathKey
+              ) {
+                throw makeWorkspaceHttpError(
+                  409,
+                  "SESSION_IDENTITY_MISMATCH",
+                  "Opened thread reported a contradictory or unverified conversation identity.",
+                );
+              }
+              if (sidebarOrganization) {
+                sidebarOrganization.initTabIdentity(tab, {
+                  restoredConversationKey,
+                  verifiedSaved: {
+                    path: verifiedRestoreTarget.path,
+                    sessionId: verifiedRestoreTarget.sessionId,
+                  },
+                  preserveUndecided: false,
+                });
+              }
+            }
+          : null,
+      });
     }
     if (shutdownInProgress) {
-      if (!shutdownPreservesSessions) await discardTab(tab).catch(() => {});
+      if (!shutdownPreservesSessions) await discardFreshTabIfOwned(tab).catch(() => {});
       throw shutdownLaunchError();
     }
     if (!sessionFile) await applyWebuiDefaultsToNewTab(tab);
   } catch (error) {
-    if (error?.code === "STORE_SHUTTING_DOWN") {
-      if (!shutdownPreservesSessions) await discardTab(tab).catch(() => {});
-      throw error;
+    if (error?.code === "STORE_SHUTTING_DOWN" || shutdownInProgress) {
+      if (!shutdownPreservesSessions) await discardFreshTabIfOwned(tab).catch(() => {});
+      throw error?.code === "STORE_SHUTTING_DOWN" ? error : shutdownLaunchError();
+    }
+    if (verifiedRestoreTarget) {
+      await discardFreshTabIfOwned(tab).catch((cleanupError) => {
+        console.warn(`failed to stop rejected restored tab: ${sanitizeError(cleanupError)}`);
+      });
+      if (error?.workspaceHttpError) throw error;
+      if (!primingStarted) {
+        throw new Error(`Pi RPC process failed while starting ${tabTitle}: ${sanitizeError(error)}`);
+      }
+      throw makeWorkspaceHttpError(
+        409,
+        "SESSION_IDENTITY_MISMATCH",
+        `Could not verify the restored conversation identity during startup: ${sanitizeError(error)}`,
+      );
     }
     if (strictPrime || identity.workspaceKind === "no-project") {
-      await discardTab(tab).catch((cleanupError) => console.warn(`failed to stop rejected tab: ${sanitizeError(cleanupError)}`));
+      await discardFreshTabIfOwned(tab).catch((cleanupError) => console.warn(`failed to stop rejected tab: ${sanitizeError(cleanupError)}`));
       throw new Error(`Pi RPC process failed while starting ${tabTitle}: ${sanitizeError(error)}`);
     }
     if (!tab.rpc.isRunning()) {
@@ -7773,12 +7883,12 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
       gitLiveWatcher.unsubscribe(id);
       workspaceFilesLiveWatcher.unsubscribe(id);
       sidebarOrganization?.clearTab(tab);
-      tabs.delete(id);
+      if (tabs.get(id) === tab) tabs.delete(id);
       throw new Error(`Pi RPC process failed while starting ${tabTitle}: ${sanitizeError(error)}`);
     }
   }
   if (shutdownInProgress) {
-    if (!shutdownPreservesSessions) await discardTab(tab).catch(() => {});
+    if (!shutdownPreservesSessions) await discardFreshTabIfOwned(tab).catch(() => {});
     throw shutdownLaunchError();
   }
   if (sidebarOrganization) {
@@ -7804,6 +7914,32 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
     } else if (resolvedOrgMode === "new") {
       if (!verifiedSaved) await sidebarOrganization.reconcileTabIdentity(tab).catch(() => {});
       await sidebarOrganization.recordNewLiveTab(tab, { preserveUndecided: false });
+    } else if (verifiedRestoreTarget) {
+      const liveOwner = verifyLiveResumeOwner(verifiedRestoreTarget);
+      const rpcIdNow = tabSessionId(tab);
+      const rpcKeyNow = tabSessionPathKey(tab);
+      const actMatches = !restoreActivation
+        || !liveOwner.activation
+        || (
+          liveOwner.activation.workspaceId === restoreActivation.workspaceId
+          && liveOwner.activation.activationGeneration === restoreActivation.activationGeneration
+        );
+      if (
+        liveOwner.status !== "match"
+        || liveOwner.tab !== tab
+        || liveOwner.needsReconcile
+        || (liveOwner.generation !== null && liveOwner.generation !== undefined && liveOwner.generation !== 1)
+        || !actMatches
+        || rpcIdNow !== verifiedRestoreTarget.sessionId
+        || rpcKeyNow !== verifiedRestoreTarget.pathKey
+      ) {
+        await discardFreshTabIfOwned(tab).catch(() => {});
+        throw makeWorkspaceHttpError(
+          409,
+          liveOwner.code === "STALE_ACTIVATION" || !actMatches ? "STALE_ACTIVATION" : "SESSION_IDENTITY_MISMATCH",
+          liveOwner.message || "Opened thread did not match the saved conversation identity.",
+        );
+      }
     }
   }
   if (sessionFile && !options.noSession) {
@@ -11866,7 +12002,8 @@ async function closeTab(id, {
 }
 
 async function discardTab(tab) {
-  if (!tab || !tabs.has(tab.id)) return;
+  if (!tab || tabs.get(tab.id) !== tab) return;
+  tab.closing = true;
   invalidateTabTransitionsForClose(tab);
   gitLiveWatcher.unsubscribe(tab.id);
   workspaceFilesLiveWatcher.unsubscribe(tab.id);
@@ -11882,8 +12019,16 @@ async function discardTab(tab) {
     tab.rpc.dispose?.();
     invalidateTabMessagesCache(tab);
     sidebarOrganization?.clearTab(tab);
-    tabs.delete(tab.id);
+    if (tabs.get(tab.id) === tab) tabs.delete(tab.id);
   }
+}
+
+async function discardFreshTabIfOwned(tab) {
+  if (!tab || tab.closing || tabs.get(tab.id) !== tab) return false;
+  const snap = sidebarOrganization?.captureTabIdentitySnapshot?.(tab);
+  if (snap && snap.generation !== 1) return false;
+  await discardTab(tab);
+  return true;
 }
 
 function recoveryText(value, field, maxChars) {

@@ -6,6 +6,8 @@ import {
   listWebuiWorkspaces,
   saveWebuiWorkspace,
 } from "../webui-workspaces.mjs";
+import { sessionPathKey } from "../session-actions.mjs";
+import { sessionFileMatchesRevisionSync } from "./session-file-actions.mjs";
 import {
   MAX_ID_LENGTH,
   MAX_WORKSPACE_ID_LENGTH,
@@ -167,6 +169,7 @@ export function createSidebarWorkspaceService({
   resolveCwd = async (cwd, fallback) => cwd || fallback,
   statPath = async () => null,
   createTab = async () => { throw new Error("createTab is required"); },
+  discardTab = async () => {},
   broadcastServerEvent = () => {},
   onHistoryClosed = () => {},
   sanitizeError = (error) => (error instanceof Error ? error.message : String(error)),
@@ -762,15 +765,168 @@ export function createSidebarWorkspaceService({
     };
   }
 
+  function inspectLiveOwnerForRestore(verifiedSaved) {
+    if (typeof sidebarOrganization?.inspectLiveOwnerForResume === "function") {
+      return sidebarOrganization.inspectLiveOwnerForResume(verifiedSaved);
+    }
+    const normalized = normalizeSavedIdentity({
+      kind: "saved",
+      path: verifiedSaved?.path,
+      sessionId: verifiedSaved?.sessionId || verifiedSaved?.id,
+    });
+    if (!normalized) {
+      return {
+        status: "conflict",
+        code: "INVALID_TARGET",
+        reason: "invalid_target",
+        message: "Verified saved session identity is required.",
+      };
+    }
+    const associated = getTabs().filter((tab) => {
+      if (!tab) return false;
+      const snap = sidebarOrganization?.captureTabIdentitySnapshot?.(tab);
+      const savedKey = snap?.saved?.path ? sessionPathKey(snap.saved.path) : "";
+      return tabSessionPathKey(tab) === normalized.pathKey || savedKey === normalized.pathKey;
+    });
+    if (associated.length === 0) return { status: "none" };
+    if (associated.length > 1) {
+      return {
+        status: "conflict",
+        code: "SESSION_IDENTITY_MISMATCH",
+        reason: "multiple_owners",
+        message: "Multiple open tabs reference this session file path.",
+      };
+    }
+    const tab = associated[0];
+    if (tab.closing) {
+      return {
+        status: "conflict",
+        code: "TARGET_BUSY",
+        reason: "closing",
+        tab,
+        message: "This conversation is closing.",
+      };
+    }
+    if (getTabById(tab.id) !== tab) {
+      return {
+        status: "conflict",
+        code: "STALE_IDENTITY",
+        reason: "not_current_tab",
+        tab,
+        message: "This conversation is no longer active.",
+      };
+    }
+    const snap = sidebarOrganization?.captureTabIdentitySnapshot?.(tab);
+    const savedKey = snap?.saved?.path ? sessionPathKey(snap.saved.path) : "";
+    if (snap?.saved?.sessionId === normalized.sessionId && savedKey === normalized.pathKey) {
+      return {
+        status: "match",
+        tab,
+        generation: snap.generation ?? null,
+        activation: snap.activation ?? null,
+        needsReconcile: false,
+      };
+    }
+    return {
+      status: "mismatch",
+      code: "SESSION_IDENTITY_MISMATCH",
+      reason: "saved_identity_mismatch",
+      tab,
+      message: "Another conversation is already open for this session file path.",
+    };
+  }
+
+  async function pushRestoreRejectionWarning(member, error, warnings) {
+    const code = typeof error?.code === "string" ? error.code : "";
+    if (code === "TARGET_BUSY") {
+      warnings.push(workspaceLoadWarning(
+        member.id,
+        "session_busy",
+        "The saved session is currently being modified; skipped restoring it.",
+      ));
+      return;
+    }
+    if (code === "MISSING_SESSION_FILE") {
+      warnings.push(workspaceLoadWarning(
+        member.id,
+        "missing_session_file",
+        "The saved session was deleted; skipped restoring it.",
+      ));
+      return;
+    }
+    if (code === "SESSION_CHANGED") {
+      const recheck = await sessionHistory.validateTarget({
+        sessionPath: member.sessionFile,
+        sessionId: member.sessionId,
+      }).catch(() => null);
+      if (recheck?.reason === "id_mismatch") {
+        warnings.push(workspaceLoadWarning(
+          member.id,
+          "session_identity_mismatch",
+          "The file at the saved session path now belongs to a different conversation; skipped restoring it so original choices and local drafts stay separate.",
+        ));
+        return;
+      }
+      if (recheck?.reason === "missing") {
+        warnings.push(workspaceLoadWarning(
+          member.id,
+          "missing_session_file",
+          "The saved session file is no longer available; skipped restoring it.",
+        ));
+        return;
+      }
+      if (recheck?.status === "busy") {
+        warnings.push(workspaceLoadWarning(
+          member.id,
+          "session_busy",
+          "The saved session is currently being modified; skipped restoring it.",
+        ));
+        return;
+      }
+      if (recheck?.status === "hidden") {
+        warnings.push(workspaceLoadWarning(
+          member.id,
+          "missing_cwd",
+          "The saved working directory is unavailable; skipped restoring this saved session.",
+        ));
+        return;
+      }
+      warnings.push(workspaceLoadWarning(
+        member.id,
+        "session_identity_mismatch",
+        "The saved session file changed before it could be launched; skipped restoring it so original choices and local drafts stay separate.",
+      ));
+      return;
+    }
+    if (
+      code === "SESSION_IDENTITY_MISMATCH"
+      || code === "IDENTITY_MISMATCH"
+      || code === "UNRESOLVED_SAVED_IDENTITY"
+      || code === "STALE_IDENTITY"
+    ) {
+      warnings.push(workspaceLoadWarning(
+        member.id,
+        "session_identity_mismatch",
+        "The opened thread did not match the saved conversation identity; skipped restoring it so original choices and local drafts stay separate.",
+      ));
+      return;
+    }
+    throw error;
+  }
+
   /**
    * Restores a single verified saved open member inside a path reservation:
    * checks exact catalog membership, regular non-symlink file, and current
-   * header session ID before any reuse or Pi launch. Never launches or reuses
-   * a replacement file at the same path.
+   * header session ID before any reuse or Pi launch, re-checks the validated
+   * file revision and canonical identity synchronously at the spawn boundary,
+   * and verifies the primed fresh owner before returning or publishing mappings.
+   * Never launches, exposes, or reuses a replacement file at the same path.
    */
   async function restoreVerifiedSavedMember(member, { committedActivation, warnings }) {
-    const beforeLaunch = makeRestoreBeforeLaunchGuard(committedActivation);
-    const key = sessionPathReservations ? sessionPathReservations.key(member.sessionFile) : "";
+    const activationGuard = makeRestoreBeforeLaunchGuard(committedActivation);
+    const key = sessionPathReservations
+      ? sessionPathReservations.key(member.sessionFile)
+      : sessionPathKey(member.sessionFile);
 
     if (sessionPathReservations && key) {
       const pending = sessionPathReservations.pendingOpen(key);
@@ -796,14 +952,22 @@ export function createSidebarWorkspaceService({
     }
 
     const runInsideReservation = async () => {
-      beforeLaunch();
+      activationGuard();
       const validation = await sessionHistory.validateTarget({
         sessionPath: member.sessionFile,
         sessionId: member.sessionId,
       });
-      beforeLaunch();
+      activationGuard();
 
-      if (!validation || validation.ok !== true) {
+      if (
+        !validation
+        || validation.ok !== true
+        || !validation.path
+        || !validation.key
+        || !validation.id
+        || validation.id !== member.sessionId
+        || !validation.revision
+      ) {
         if (validation?.reason === "id_mismatch") {
           warnings.push(workspaceLoadWarning(
             member.id,
@@ -838,21 +1002,69 @@ export function createSidebarWorkspaceService({
         return null;
       }
 
-      // Check for an already-open tab at this canonical path and verify exact
-      // sessionId + activation before reusing; never reuse a mismatched identity.
-      const existing = getTabs().find((tab) => tab && !tab.closing && tabSessionPathKey(tab) === validation.key) || null;
-      if (existing) {
-        const snap = sidebarOrganization.captureTabIdentitySnapshot(existing);
-        const existingSavedKey = snap?.saved?.path && sessionPathReservations
-          ? sessionPathReservations.key(snap.saved.path)
-          : "";
+      if (sessionPathReservations && validation.key !== key) {
+        if (sessionPathReservations.isMutating(validation.key)) {
+          warnings.push(workspaceLoadWarning(
+            member.id,
+            "session_busy",
+            "The saved session is currently being modified; skipped restoring it.",
+          ));
+          return null;
+        }
+        if (sessionPathReservations.wasDeleted(validation.key)) {
+          warnings.push(workspaceLoadWarning(
+            member.id,
+            "missing_session_file",
+            "The saved session was deleted; skipped restoring it.",
+          ));
+          return null;
+        }
+      }
+
+      const verifiedSaved = { path: validation.path, sessionId: validation.id };
+
+      // Reuse the Resume live-owner verification rules before launching; never
+      // reuse a mismatched, unverified, closing, or cross-activation owner.
+      let existingOwner = inspectLiveOwnerForRestore(verifiedSaved);
+      if (existingOwner.status === "match") {
+        if (existingOwner.needsReconcile && typeof sidebarOrganization.reconcileTabIdentity === "function") {
+          await sidebarOrganization.reconcileTabIdentity(existingOwner.tab, { forceValidate: true }).catch(() => {});
+          activationGuard();
+          existingOwner = inspectLiveOwnerForRestore(verifiedSaved);
+        }
         if (
-          snap?.saved?.sessionId === validation.id
-          && existingSavedKey === validation.key
-          && snap.activation?.workspaceId === committedActivation.workspaceId
-          && snap.activation?.activationGeneration === committedActivation.activationGeneration
+          existingOwner.status === "match"
+          && !existingOwner.needsReconcile
+          && existingOwner.tab
+          && !existingOwner.tab.closing
+          && getTabById(existingOwner.tab.id) === existingOwner.tab
+          && existingOwner.activation?.workspaceId === committedActivation.workspaceId
+          && existingOwner.activation?.activationGeneration === committedActivation.activationGeneration
         ) {
-          return existing;
+          return existingOwner.tab;
+        }
+        warnings.push(workspaceLoadWarning(
+          member.id,
+          "session_identity_mismatch",
+          "An open thread at the saved session path belongs to a different conversation; skipped restoring it.",
+        ));
+        return null;
+      }
+      if (existingOwner.status !== "none") {
+        if (existingOwner.code === "STALE_ACTIVATION") {
+          throw makeWorkspaceHttpError(
+            409,
+            "STALE_ACTIVATION",
+            existingOwner.message || "Workspace activation changed before thread could launch.",
+          );
+        }
+        if (existingOwner.code === "TARGET_BUSY") {
+          warnings.push(workspaceLoadWarning(
+            member.id,
+            "session_busy",
+            "The saved session is currently being modified; skipped restoring it.",
+          ));
+          return null;
         }
         warnings.push(workspaceLoadWarning(
           member.id,
@@ -867,6 +1079,7 @@ export function createSidebarWorkspaceService({
         workspaceKind: member.workspaceKind,
         noProjectId: member.noProjectId,
       });
+      activationGuard();
       const resolvedCwd = noProjectIdentity.workspaceKind === "no-project"
         ? validation.cwd
         : await resolveCwd(validation.cwd, defaultCwd());
@@ -875,22 +1088,153 @@ export function createSidebarWorkspaceService({
         ? member.liveToken.trim()
         : null;
 
-      return createTab({
-        id: member.id,
-        index: member.index,
-        title: member.title,
-        titleSource: member.titleSource,
-        conversationStarted: member.conversationStarted === true,
-        cwd: resolvedCwd,
-        workspaceKind: noProjectIdentity.workspaceKind,
-        noProjectId: noProjectIdentity.noProjectId,
-        sessionFile: validation.path,
-        verifiedSaved: { path: validation.path, sessionId: validation.id },
-        ...(restoredConversationKey ? { restoredConversationKey } : {}),
-        organizationMode: "workspace_restore",
-        allowDuringWorkspaceSwitch: true,
-        beforeLaunch,
-      });
+      // Synchronous spawn-boundary guard mirroring Resume: verifies activation,
+      // reservations, canonical session path, validated file revision, and absence
+      // of any conflicting live owner immediately before child creation.
+      const beforeSavedLaunch = (launchCtx = null) => {
+        activationGuard();
+        if (
+          sessionPathReservations
+          && (
+            (key && sessionPathReservations.isMutating(key))
+            || sessionPathReservations.isMutating(validation.key)
+          )
+        ) {
+          throw makeWorkspaceHttpError(
+            409,
+            "TARGET_BUSY",
+            "The saved session is currently being modified; skipped restoring it.",
+          );
+        }
+        if (
+          sessionPathReservations
+          && (
+            (key && sessionPathReservations.wasDeleted(key))
+            || sessionPathReservations.wasDeleted(validation.key)
+          )
+        ) {
+          throw makeWorkspaceHttpError(
+            409,
+            "MISSING_SESSION_FILE",
+            "The saved session was deleted; skipped restoring it.",
+          );
+        }
+        if (launchCtx?.sessionFile && sessionPathKey(launchCtx.sessionFile) !== validation.key) {
+          throw makeWorkspaceHttpError(
+            409,
+            "SESSION_IDENTITY_MISMATCH",
+            "The saved session path changed before launch; skipped restoring it.",
+          );
+        }
+        if (sessionPathKey(validation.path) !== validation.key) {
+          throw makeWorkspaceHttpError(
+            409,
+            "SESSION_CHANGED",
+            "The canonical saved session path changed before launch; skipped restoring it.",
+          );
+        }
+        if (!sessionFileMatchesRevisionSync(validation.path, validation.revision)) {
+          throw makeWorkspaceHttpError(
+            409,
+            "SESSION_CHANGED",
+            "The saved session file changed before launch; skipped restoring it.",
+          );
+        }
+        const liveNow = inspectLiveOwnerForRestore(verifiedSaved);
+        if (liveNow.status !== "none") {
+          if (liveNow.code === "STALE_ACTIVATION") {
+            throw makeWorkspaceHttpError(
+              409,
+              "STALE_ACTIVATION",
+              liveNow.message || "Workspace activation changed before thread could launch.",
+            );
+          }
+          throw makeWorkspaceHttpError(
+            409,
+            liveNow.code || "SESSION_IDENTITY_MISMATCH",
+            liveNow.message || "Another conversation is already open for this session file path; skipped restoring it.",
+          );
+        }
+      };
+
+      let tab;
+      try {
+        beforeSavedLaunch({ phase: "prepare", cwd: resolvedCwd, sessionFile: validation.path });
+        tab = await createTab({
+          id: member.id,
+          index: member.index,
+          title: member.title,
+          titleSource: member.titleSource,
+          conversationStarted: member.conversationStarted === true,
+          cwd: resolvedCwd,
+          workspaceKind: noProjectIdentity.workspaceKind,
+          noProjectId: noProjectIdentity.noProjectId,
+          sessionFile: validation.path,
+          verifiedSaved,
+          ...(restoredConversationKey ? { restoredConversationKey } : {}),
+          organizationMode: "workspace_restore",
+          allowDuringWorkspaceSwitch: true,
+          beforeLaunch: beforeSavedLaunch,
+        });
+      } catch (error) {
+        await pushRestoreRejectionWarning(member, error, warnings);
+        return null;
+      }
+
+      activationGuard();
+      if (!tab || tab.closing || getTabById(tab.id) !== tab) {
+        warnings.push(workspaceLoadWarning(
+          member.id,
+          "session_identity_mismatch",
+          "The opened thread closed or changed ownership before restoration finished; skipped restoring it.",
+        ));
+        return null;
+      }
+
+      // Verify the primed fresh owner actually matches the validated saved
+      // identity before returning or publishing any idMap/baseline mappings.
+      const primedState = tab.lastState && typeof tab.lastState === "object"
+        ? tab.lastState
+        : await currentSessionState(tab).catch(() => null);
+      activationGuard();
+      if (tab.closing || getTabById(tab.id) !== tab) {
+        warnings.push(workspaceLoadWarning(
+          member.id,
+          "session_identity_mismatch",
+          "The opened thread closed or changed ownership before restoration finished; skipped restoring it.",
+        ));
+        return null;
+      }
+
+      const rpcSessionId = typeof primedState?.sessionId === "string" && primedState.sessionId.trim()
+        ? primedState.sessionId.trim()
+        : null;
+      const rpcSessionFile = typeof primedState?.sessionFile === "string" && primedState.sessionFile.trim()
+        ? primedState.sessionFile.trim()
+        : null;
+      const rpcPathKey = rpcSessionFile ? sessionPathKey(rpcSessionFile) : "";
+      const ownerAfter = inspectLiveOwnerForRestore(verifiedSaved);
+      const ownerMatches = ownerAfter.status === "match"
+        && ownerAfter.tab === tab
+        && !ownerAfter.needsReconcile
+        && ownerAfter.activation?.workspaceId === committedActivation.workspaceId
+        && ownerAfter.activation?.activationGeneration === committedActivation.activationGeneration
+        && rpcSessionId === validation.id
+        && rpcPathKey === validation.key;
+      if (!ownerMatches) {
+        const snap = sidebarOrganization.captureTabIdentitySnapshot(tab);
+        if ((!snap || snap.generation === 1) && !tab.closing && getTabById(tab.id) === tab) {
+          await discardTab(tab).catch(() => {});
+        }
+        warnings.push(workspaceLoadWarning(
+          member.id,
+          "session_identity_mismatch",
+          "The opened thread did not match the saved conversation identity; discarded it so original choices and local drafts stay separate.",
+        ));
+        return null;
+      }
+
+      return tab;
     };
 
     if (sessionPathReservations && key) {
