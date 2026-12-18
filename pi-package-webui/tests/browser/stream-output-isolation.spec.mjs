@@ -86,8 +86,8 @@ async function assertFixtureContract(runId, mode, scenario = "standard") {
   if (scenario !== "abort") assert.ok(entries.some((entry) => entry.direction === "isolation-phase" && entry.isolationPhase === "raw-end"));
 }
 
-async function selectPreservedText(page, { modal = false } = {}) {
-  const expected = modal ? "Confirm action" : "fake answer";
+async function selectPreservedText(page, { modal = false, text = "" } = {}) {
+  const expected = text || (modal ? "Confirm action" : "fake answer");
   const target = modal
     ? page.locator("#confirmationTitle")
     : page.locator(".message.assistant:not(.streaming) .markdown-body", { hasText: expected }).first();
@@ -720,8 +720,38 @@ test("Chromium streaming baseline: long transcript plus active fenced stream", a
     return node.scrollTop;
   });
   assert.ok(pausedTop > 0, "long-transcript baseline requires a detached reader position");
+  // Long transcripts intentionally defer off-tail messages into shells until
+  // scrolled near the viewport. Wait for deferred hydration around the detached
+  // reader position to settle, then select text from a visible hydrated reply.
+  let visibleMarker = "";
+  await expect.poll(async () => {
+    const state = await page.evaluate(() => {
+      const chat = document.querySelector("#chat");
+      if (!chat) return { marker: "", pendingNearby: -1 };
+      const bounds = chat.getBoundingClientRect();
+      let pendingNearby = 0;
+      for (const node of chat.querySelectorAll("[data-deferred-hydrate]")) {
+        const rect = node.getBoundingClientRect();
+        if (rect.bottom >= bounds.top - 1200 && rect.top <= bounds.bottom + 1200) pendingNearby += 1;
+      }
+      let marker = "";
+      for (const body of chat.querySelectorAll(".message.assistant:not(.streaming):not([data-deferred-hydrate]) .markdown-body")) {
+        const rect = body.getBoundingClientRect();
+        if (rect.bottom < bounds.top || rect.top > bounds.bottom) continue;
+        const match = (body.textContent || "").match(/LONG-TRANSCRIPT-\d{4}/);
+        if (match) {
+          marker = match[0];
+          break;
+        }
+      }
+      return { marker, pendingNearby };
+    });
+    visibleMarker = state.marker;
+    return Boolean(state.marker) && state.pendingNearby === 0;
+  }).toBe(true);
   await page.locator("#promptInput").focus();
-  const expectedSelection = await selectPreservedText(page);
+  const expectedSelection = await selectPreservedText(page, { text: visibleMarker });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const releaseIndependentPolls = await holdIndependentPollResponses(page);
   const networkRequests = [];
   const onRequest = (request) => networkRequests.push(`${request.method()} ${request.url()}`);
