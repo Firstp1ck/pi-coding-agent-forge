@@ -173,6 +173,46 @@ async function openPicker(page, expectedClass = null, expectedModelCount = scope
   return picker;
 }
 
+function watchModelApplyCompletion(page, expectedModel) {
+  const modelResponse = page.waitForResponse((response) => {
+    if (response.request().method() !== "POST" || new URL(response.url()).pathname !== "/api/model" || !response.ok()) return false;
+    const body = response.request().postDataJSON();
+    return body?.provider === expectedModel.provider && body?.modelId === expectedModel.modelId;
+  });
+  const stateResponse = page.waitForResponse((response) => (
+    response.request().method() === "GET"
+    && new URL(response.url()).pathname === "/api/state"
+    && response.ok()
+  ));
+  const modelsResponse = page.waitForResponse((response) => (
+    response.request().method() === "GET"
+    && new URL(response.url()).pathname === "/api/models"
+    && response.ok()
+  ));
+  const scopedModelsResponse = page.waitForResponse((response) => (
+    response.request().method() === "GET"
+    && new URL(response.url()).pathname === "/api/scoped-models"
+    && response.ok()
+  ));
+  const footerRefreshResponse = page.waitForResponse((response) => {
+    if (response.request().method() !== "POST" || new URL(response.url()).pathname !== "/api/prompt" || !response.ok()) return false;
+    return /^\/git-footer-refresh(?:\s|$)/u.test(response.request().postDataJSON()?.message || "");
+  });
+  const responses = Promise.all([
+    modelResponse,
+    stateResponse,
+    modelsResponse,
+    scopedModelsResponse,
+    footerRefreshResponse,
+  ]);
+  responses.catch(() => {});
+  return async () => {
+    await responses;
+    await expect(page.locator(".footer-model .footer-meta-value")).toContainText(expectedModel.modelId);
+    await expect(page.locator(".git-footer-refresh-button")).toBeEnabled();
+  };
+}
+
 async function dragModelOption(page, source, target, { after = false } = {}) {
   await source.scrollIntoViewIfNeeded();
   await target.scrollIntoViewIfNeeded();
@@ -483,11 +523,15 @@ test("advanced footer model layout persists, groups providers, navigates, applie
     await page2.keyboard.press("ArrowDown");
     const zetaTwo = picker.locator('[data-footer-model-key="zeta/z-two"]');
     await expect(zetaTwo).toBeFocused();
+    const waitForZetaTwo = watchModelApplyCompletion(page2, { provider: "zeta", modelId: "z-two" });
     await page2.keyboard.press("Enter");
     await expect(picker).toBeHidden();
     await page2.keyboard.press("Enter");
     await expect.poll(() => page2ModelCalls).toEqual([{ provider: "zeta", modelId: "z-two" }]);
-    await expect(page2.locator(".footer-model .footer-meta-value")).toContainText("z-two");
+    // Wait for the delayed /api/model response and its state/catalog/footer refresh
+    // before reopening the picker so the in-flight guard and refresh have settled.
+    await waitForZetaTwo();
+    assert.deepEqual(page2ModelCalls, [{ provider: "zeta", modelId: "z-two" }]);
 
     // Reopening focuses the now-active scoped model. Space applies once through
     // the same guarded path.
@@ -495,9 +539,15 @@ test("advanced footer model layout persists, groups providers, navigates, applie
     await expect(activePicker.locator('[data-footer-model-key="zeta/z-two"]')).toBeFocused();
     await page2.keyboard.press("Home");
     await expect(activePicker.locator('[data-footer-model-key="zeta/z-one"]')).toBeFocused();
+    const waitForZetaOne = watchModelApplyCompletion(page2, { provider: "zeta", modelId: "z-one" });
     await page2.keyboard.press(" ");
     await expect(activePicker).toBeHidden();
     await expect.poll(() => page2ModelCalls).toEqual([
+      { provider: "zeta", modelId: "z-two" },
+      { provider: "zeta", modelId: "z-one" },
+    ]);
+    await waitForZetaOne();
+    assert.deepEqual(page2ModelCalls, [
       { provider: "zeta", modelId: "z-two" },
       { provider: "zeta", modelId: "z-one" },
     ]);
@@ -530,18 +580,21 @@ test("advanced footer model layout persists, groups providers, navigates, applie
     await expect.poll(() => page2.evaluate((key) => JSON.parse(localStorage.getItem(key) || "[]"), orderKey)).toEqual([
       "alpha/a-one", "zeta/z-one", "beta/b-one", "alpha/a-two", "zeta/z-two", "alpha/a-three",
     ]);
-    const appliedModels = page2.waitForResponse((response) => new URL(response.url()).pathname === "/api/scoped-models" && response.ok());
+    const waitForAlphaTwo = watchModelApplyCompletion(page2, { provider: "alpha", modelId: "a-two" });
     await flatPicker.locator('[data-footer-model-key="alpha/a-two"]').click();
     await expect.poll(() => page2ModelCalls).toEqual([
       { provider: "zeta", modelId: "z-two" },
       { provider: "zeta", modelId: "z-one" },
       { provider: "alpha", modelId: "a-two" },
     ]);
-    // The request log precedes the delayed response and its state/catalog refresh.
+    // The request log precedes the delayed response and its state/catalog/footer refresh.
     // Opening the menu before those complete lets that refresh dismiss it.
-    await appliedModels;
-    await expect(page2.locator(".footer-model .footer-meta-value")).toContainText("a-two");
-    await expect(page2.locator(".git-footer-refresh-button")).toBeEnabled();
+    await waitForAlphaTwo();
+    assert.deepEqual(page2ModelCalls, [
+      { provider: "zeta", modelId: "z-two" },
+      { provider: "zeta", modelId: "z-one" },
+      { provider: "alpha", modelId: "a-two" },
+    ]);
 
     // Narrow presentation stacks columns and remains inside the viewport.
     const advancedMenu = await openModelMenu(page2);
