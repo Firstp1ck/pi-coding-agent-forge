@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 import { createSessionHistory } from "../lib/server/session-history.mjs";
 import { createSidebarOrganizationStore } from "../lib/server/sidebar-organization-store.mjs";
 import { createSidebarLiveIdentityService } from "../lib/server/sidebar-live-identity.mjs";
@@ -2078,4 +2080,361 @@ test("already-saved tab notifies once per verified absent->present transition, r
     1,
     "actual first save notifies exactly once with no duplicate absent->present signal",
   );
+});
+
+function extractServerFunction(source, name, { optional = false } = {}) {
+  const match = source.match(new RegExp(`(?:^|\\n)((?:async )?function ${name}\\()`));
+  if (!match) {
+    if (optional) return "";
+    assert.fail(`Expected ${name} in bin/pi-webui.mjs`);
+  }
+  const start = match.index + (match[0].startsWith("\n") ? 1 : 0);
+  const rest = source.slice(start + 1);
+  const next = rest.match(/\n(?:async )?function [A-Za-z0-9_$]+\(/);
+  const end = next ? start + 1 + next.index : source.length;
+  return source.slice(start, end);
+}
+
+function extractOnFirstSaveCallback(source) {
+  const marker = "onFirstSave: (tab, savedTarget) => {";
+  const start = source.indexOf(marker);
+  assert.ok(start >= 0, "Expected onFirstSave callback in bin/pi-webui.mjs");
+  const arrowStart = source.indexOf("(tab, savedTarget) => {", start);
+  const braceStart = source.indexOf("{", arrowStart);
+  let depth = 0;
+  for (let i = braceStart; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(arrowStart, i + 1);
+    }
+  }
+  assert.fail("Unbalanced braces in onFirstSave callback");
+}
+
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+test("delayed negative stat across first save, reappearance, and same-path replacement never re-arms absence or double-notifies", async (t) => {
+  const dir = await makeTempDir("webui-sidebar-probe-race-");
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const agentDir = path.join(dir, "agent");
+  const sessionsDir = path.join(dir, "sessions");
+  const projectDir = path.join(dir, "project");
+  await mkdir(agentDir, { recursive: true });
+  await mkdir(sessionsDir, { recursive: true });
+  await mkdir(projectDir, { recursive: true });
+
+  const serverPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "bin", "pi-webui.mjs");
+  const serverSource = await readFile(serverPath, "utf8");
+
+  const tabs = new Map();
+  const historyBumps = [];
+  const invalidations = [];
+  let validateCalls = 0;
+  let statCalls = 0;
+  const statQueue = [];
+
+  const sessionHistory = createSessionHistory({
+    root: sessionsDir,
+    customDir: sessionsDir,
+    findOpen: () => null,
+    resume: () => null,
+  });
+  const realValidateTarget = sessionHistory.validateTarget;
+  sessionHistory.validateTarget = async (...args) => {
+    validateCalls += 1;
+    return realValidateTarget(...args);
+  };
+  const realInvalidate = sessionHistory.invalidate;
+  sessionHistory.invalidate = (paths, opts) => {
+    invalidations.push(Array.isArray(paths) ? [...paths] : []);
+    return realInvalidate(paths, opts);
+  };
+
+  const store = createSidebarOrganizationStore({
+    agentDir,
+    profileDir: agentDir,
+    sessionRoot: sessionsDir,
+    customDir: true,
+    agent: "pi",
+    bootIdentity: "boot-probe-race",
+  });
+  await store.open();
+
+  const deferredStat = (targetPath) => {
+    statCalls += 1;
+    if (statQueue.length > 0) {
+      const gate = statQueue.shift();
+      gate.path = targetPath;
+      return gate.deferred.promise;
+    }
+    return stat(targetPath);
+  };
+  const deferNextStat = () => {
+    const entry = { deferred: createDeferred(), path: null };
+    statQueue.push(entry);
+    return entry;
+  };
+
+  const vmContext = vm.createContext({
+    console,
+    sessionHistory,
+    tabs,
+    stat: deferredStat,
+    sidebarOrganization: null,
+    tabRestorableSessionFile: (tab) => tab?.sessionFile || tab?.lastState?.sessionFile || undefined,
+    tabSessionId: (tab) => (typeof tab?.lastState?.sessionId === "string" && tab.lastState.sessionId ? tab.lastState.sessionId : null),
+    bumpHistoryVersion: (reason) => historyBumps.push(reason),
+    scheduleSupervisorMetadataUpdate: () => {},
+  });
+
+  vm.runInContext(`
+    ${extractServerFunction(serverSource, "nextSavedSessionProbeSeq", { optional: true })}
+    ${extractServerFunction(serverSource, "recordVerifiedSavedSessionProbe", { optional: true })}
+    ${extractServerFunction(serverSource, "resetTabSavedSessionProbe", { optional: true })}
+    ${extractServerFunction(serverSource, "captureSavedSessionProbeIdentity", { optional: true })}
+    ${extractServerFunction(serverSource, "savedSessionProbeIdentityMatches", { optional: true })}
+    ${extractServerFunction(serverSource, "forgetTabState")}
+    ${extractServerFunction(serverSource, "refreshTabSavedSession")}
+    ${extractServerFunction(serverSource, "tabHasSavedSession")}
+    ${extractServerFunction(serverSource, "noteTabSessionMaybeSaved")}
+    globalThis.serverProbe = {
+      refreshTabSavedSession,
+      tabHasSavedSession,
+      forgetTabState,
+      noteTabSessionMaybeSaved,
+      onFirstSave: ${extractOnFirstSaveCallback(serverSource)},
+    };
+  `, vmContext);
+
+  const identity = createSidebarLiveIdentityService({
+    store,
+    sessionHistory,
+    bootIdentity: "boot-probe-race",
+    getTabs: () => tabs.values(),
+    getTabById: (id) => tabs.get(id) || null,
+    tabSessionFile: (tab) => tab?.sessionFile || tab?.lastState?.sessionFile || undefined,
+    tabSessionId: (tab) => (typeof tab?.lastState?.sessionId === "string" && tab.lastState.sessionId ? tab.lastState.sessionId : null),
+    tabIsClosing: (tab) => Boolean(tab?.closing),
+    currentTabActivity: () => ({ working: false, pendingInput: false, completionSerial: 0, activityAt: null }),
+    isWorkspaceSwitchInProgress: () => false,
+    onFirstSave: (tab, savedTarget) => vmContext.serverProbe.onFirstSave(tab, savedTarget),
+  });
+  vmContext.sidebarOrganization = identity;
+
+  const { refreshTabSavedSession, tabHasSavedSession, forgetTabState, noteTabSessionMaybeSaved } = vmContext.serverProbe;
+
+  function addTab({ id, file, sessionId, verifiedSaved = null }) {
+    const tab = {
+      id,
+      createdAt: "2026-07-01T10:00:00.000Z",
+      sessionFile: file,
+      lastState: { sessionFile: file, sessionId },
+      closing: false,
+      inPlaceReplacementInProgress: false,
+      transitionGeneration: 0,
+    };
+    tabs.set(id, tab);
+    identity.initTabIdentity(tab, verifiedSaved ? { verifiedSaved } : {});
+    return tab;
+  }
+
+  // 1. Delayed negative stat across actual first save.
+  const firstFile = path.join(sessionsDir, "delayed-first-save.jsonl");
+  const firstContent = makeSessionContent({ id: "sess-first-race", cwd: projectDir, prompt: "First race" });
+  const firstTab = addTab({ id: "tab-first-race", file: firstFile, sessionId: "sess-first-race" });
+
+  const firstStatGate = deferNextStat();
+  const staleFirstProbe = refreshTabSavedSession(firstTab);
+  assert.equal(firstStatGate.path, firstFile);
+  assert.equal(statCalls, 1);
+
+  await writeFile(firstFile, firstContent);
+  const firstReconcile = await identity.reconcileTabIdentity(firstTab);
+  assert.equal(firstReconcile.ok, true);
+  assert.equal(historyBumps.length, 1, "actual first save notifies once");
+  assert.equal(tabHasSavedSession(firstTab, firstFile), true);
+  assert.equal(identity.isSavedFileObservedAbsent(firstTab, firstFile), false);
+
+  // Delayed negative stat resolves after onFirstSave replaced the probe.
+  firstStatGate.deferred.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
+  assert.equal(await staleFirstProbe, false);
+  assert.equal(identity.isSavedFileObservedAbsent(firstTab, firstFile), false, "delayed negative stat after first save must not re-arm absence");
+  assert.equal(tabHasSavedSession(firstTab, firstFile), true, "delayed negative stat after first save must not overwrite verified probe");
+
+  // Steady-state follow-up performs zero disk reads, zero extra stat calls, and no duplicate notification.
+  const validatesAfterFirst = validateCalls;
+  const statsAfterFirst = statCalls;
+  noteTabSessionMaybeSaved(firstTab);
+  await identity.reconcileTabIdentity(firstTab);
+  assert.equal(validateCalls, validatesAfterFirst, "steady-state saved event after first save must not read disk");
+  assert.equal(statCalls, statsAfterFirst, "steady-state saved event must not issue extra stat probes");
+  assert.equal(historyBumps.length, 1, "next reconciliation after delayed negative stat must not double-notify");
+
+  // A genuine later disappearance after first save IS still observed and later reappearance notifies once.
+  await rm(firstFile);
+  assert.equal(await refreshTabSavedSession(firstTab), false);
+  assert.equal(tabHasSavedSession(firstTab, firstFile), false);
+  assert.equal(identity.isSavedFileObservedAbsent(firstTab, firstFile), true);
+  await writeFile(firstFile, firstContent);
+  const firstLaterReappear = await identity.reconcileTabIdentity(firstTab);
+  assert.equal(firstLaterReappear.reappeared, true);
+  assert.equal(historyBumps.length, 2);
+  assert.equal(tabHasSavedSession(firstTab, firstFile), true);
+  assert.equal(identity.isSavedFileObservedAbsent(firstTab, firstFile), false);
+
+  // 2. Delayed negative stat across verified reappearance.
+  const reappearFile = path.join(sessionsDir, "delayed-reappear.jsonl");
+  const reappearContent = makeSessionContent({ id: "sess-reappear-race", cwd: projectDir, prompt: "Reappear race" });
+  await writeFile(reappearFile, reappearContent);
+  const reappearTab = addTab({
+    id: "tab-reappear-race",
+    file: reappearFile,
+    sessionId: "sess-reappear-race",
+    verifiedSaved: { path: reappearFile, sessionId: "sess-reappear-race" },
+  });
+  await refreshTabSavedSession(reappearTab);
+  assert.equal(tabHasSavedSession(reappearTab, reappearFile), true);
+
+  // Real removal -> observed absent.
+  await rm(reappearFile);
+  await refreshTabSavedSession(reappearTab);
+  assert.equal(tabHasSavedSession(reappearTab, reappearFile), false);
+  assert.equal(identity.isSavedFileObservedAbsent(reappearTab, reappearFile), true);
+
+  // Start another probe while absent, then recreate file and complete verified reappearance.
+  const reappearStatGate = deferNextStat();
+  const staleReappearProbe = refreshTabSavedSession(reappearTab);
+  assert.equal(reappearStatGate.path, reappearFile);
+
+  const bumpsBeforeReappear = historyBumps.length;
+  await writeFile(reappearFile, reappearContent);
+  const reappearRes = await identity.reconcileTabIdentity(reappearTab);
+  assert.equal(reappearRes.reappeared, true);
+  assert.equal(historyBumps.length, bumpsBeforeReappear + 1, "reappearance notifies once");
+  assert.equal(tabHasSavedSession(reappearTab, reappearFile), true);
+  assert.equal(identity.isSavedFileObservedAbsent(reappearTab, reappearFile), false);
+
+  // Delayed negative stat resolves after reappearance onFirstSave.
+  reappearStatGate.deferred.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
+  assert.equal(await staleReappearProbe, false);
+  assert.equal(identity.isSavedFileObservedAbsent(reappearTab, reappearFile), false, "delayed negative stat after reappearance must not re-arm absence");
+  assert.equal(tabHasSavedSession(reappearTab, reappearFile), true, "delayed negative stat after reappearance must preserve verified probe");
+
+  const validatesAfterReappear = validateCalls;
+  await identity.reconcileTabIdentity(reappearTab);
+  assert.equal(validateCalls, validatesAfterReappear, "steady-state reconciliation after reappearance must perform zero disk reads");
+  assert.equal(historyBumps.length, bumpsBeforeReappear + 1, "next reconciliation must not double-notify after reappearance");
+
+  // Genuine later disappearance after reappearance is still observed.
+  await rm(reappearFile);
+  await refreshTabSavedSession(reappearTab);
+  assert.equal(tabHasSavedSession(reappearTab, reappearFile), false);
+  assert.equal(identity.isSavedFileObservedAbsent(reappearTab, reappearFile), true);
+  await writeFile(reappearFile, reappearContent);
+  const secondReappear = await identity.reconcileTabIdentity(reappearTab);
+  assert.equal(secondReappear.reappeared, true);
+  assert.equal(historyBumps.length, bumpsBeforeReappear + 2);
+
+  // 3. Overlapping probes: genuine later disappearance wins regardless of completion order.
+  const olderPosGate = deferNextStat();
+  const olderPosProbe = refreshTabSavedSession(reappearTab);
+  await rm(reappearFile);
+  const newerNegGate = deferNextStat();
+  const newerNegProbe = refreshTabSavedSession(reappearTab);
+  // Older positive resolves first, then newer negative resolves -> must still observe disappearance.
+  olderPosGate.deferred.resolve({ isFile: () => true });
+  await olderPosProbe;
+  newerNegGate.deferred.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
+  await newerNegProbe;
+  assert.equal(tabHasSavedSession(reappearTab, reappearFile), false, "genuine later disappearance must not be rejected by an older probe finishing first");
+  assert.equal(identity.isSavedFileObservedAbsent(reappearTab, reappearFile), true);
+
+  // Restore and verify reverse completion order (newer negative finishes before older positive).
+  await writeFile(reappearFile, reappearContent);
+  await identity.reconcileTabIdentity(reappearTab);
+  assert.equal(tabHasSavedSession(reappearTab, reappearFile), true);
+  const olderPosGate2 = deferNextStat();
+  const olderPosProbe2 = refreshTabSavedSession(reappearTab);
+  await rm(reappearFile);
+  const newerNegGate2 = deferNextStat();
+  const newerNegProbe2 = refreshTabSavedSession(reappearTab);
+  newerNegGate2.deferred.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
+  await newerNegProbe2;
+  olderPosGate2.deferred.resolve({ isFile: () => true });
+  await olderPosProbe2;
+  assert.equal(tabHasSavedSession(reappearTab, reappearFile), false, "older positive probe finishing after newer negative probe must not clobber absence");
+  assert.equal(identity.isSavedFileObservedAbsent(reappearTab, reappearFile), true);
+
+  // 4. Same-path replacement during awaited stat rejects stale negative and stale positive results.
+  const samePathFile = path.join(sessionsDir, "same-path-replace.jsonl");
+  const samePathV1 = makeSessionContent({ id: "sess-same-1", cwd: projectDir, prompt: "Same path v1" });
+  const samePathV2 = makeSessionContent({ id: "sess-same-2", cwd: projectDir, prompt: "Same path v2" });
+  await writeFile(samePathFile, samePathV1);
+  const sameTab = addTab({
+    id: "tab-same-path",
+    file: samePathFile,
+    sessionId: "sess-same-1",
+    verifiedSaved: { path: samePathFile, sessionId: "sess-same-1" },
+  });
+  await refreshTabSavedSession(sameTab);
+  assert.equal(tabHasSavedSession(sameTab, samePathFile), true);
+
+  // Stale negative stat from generation 1 must not arm absence on generation 2 at the same path.
+  const replaceNegGate = deferNextStat();
+  const staleReplaceNegProbe = refreshTabSavedSession(sameTab);
+  const replacement1 = identity.beginInPlaceReplacement(sameTab);
+  sameTab.inPlaceReplacementInProgress = true;
+  await writeFile(samePathFile, samePathV2);
+  forgetTabState(sameTab);
+  sameTab.sessionFile = samePathFile;
+  sameTab.lastState = { sessionFile: samePathFile, sessionId: "sess-same-2" };
+  await identity.completeInPlaceReplacement(sameTab, replacement1, { cancelled: false, followUpStateOk: true });
+  sameTab.inPlaceReplacementInProgress = false;
+  await refreshTabSavedSession(sameTab);
+  assert.equal(tabHasSavedSession(sameTab, samePathFile), true);
+
+  replaceNegGate.deferred.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
+  assert.equal(await staleReplaceNegProbe, false);
+  assert.equal(identity.isSavedFileObservedAbsent(sameTab, samePathFile), false, "stale pre-replacement negative stat must not arm absence on same-path successor");
+  assert.equal(tabHasSavedSession(sameTab, samePathFile), true);
+
+  // Stale positive stat from generation 2 must not mark an unsaved generation 3 at the same path as saved
+  // even when no probe reset occurred (generation + transient identity guard).
+  const replacePosGate = deferNextStat();
+  const staleReplacePosProbe = refreshTabSavedSession(sameTab);
+  const replacement2 = identity.beginInPlaceReplacement(sameTab);
+  sameTab.inPlaceReplacementInProgress = true;
+  await rm(samePathFile);
+  sameTab.savedSessionProbe = null;
+  sameTab.sessionFile = samePathFile;
+  sameTab.lastState = { sessionFile: samePathFile, sessionId: "sess-same-3" };
+  await identity.completeInPlaceReplacement(sameTab, replacement2, { cancelled: false, followUpStateOk: true });
+  sameTab.inPlaceReplacementInProgress = false;
+
+  replacePosGate.deferred.resolve({ isFile: () => true });
+  assert.equal(await staleReplacePosProbe, false);
+  assert.notEqual(tabHasSavedSession(sameTab, samePathFile), true, "stale pre-replacement positive stat must not mark unsaved same-path successor as saved");
+
+  // Same-path sessionId change without forgetTabState also rejects stale results.
+  await writeFile(samePathFile, makeSessionContent({ id: "sess-same-3", cwd: projectDir, prompt: "Same path v3" }));
+  await identity.reconcileTabIdentity(sameTab);
+  assert.equal(tabHasSavedSession(sameTab, samePathFile), true);
+  const sidChangeGate = deferNextStat();
+  const staleSidProbe = refreshTabSavedSession(sameTab);
+  sameTab.lastState = { sessionFile: samePathFile, sessionId: "sess-same-4" };
+  sidChangeGate.deferred.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
+  assert.equal(await staleSidProbe, false);
+  assert.equal(identity.isSavedFileObservedAbsent(sameTab, samePathFile), false);
+  assert.equal(tabHasSavedSession(sameTab, samePathFile), true);
 });

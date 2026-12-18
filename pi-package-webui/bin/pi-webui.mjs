@@ -5133,7 +5133,7 @@ const sidebarOrganization = sidebarOrganizationStore && sessionHistory
       onOrganizationChanged: (event) => broadcastServerEvent(event),
       onFirstSave: (tab, savedTarget) => {
         const file = tabRestorableSessionFile(tab) || savedTarget.path;
-        tab.savedSessionProbe = { file, exists: true };
+        recordVerifiedSavedSessionProbe(tab, file);
         sessionHistory.invalidate([savedTarget.path]);
         bumpHistoryVersion("saved");
       },
@@ -6240,6 +6240,7 @@ function forgetTabState(tab) {
   tab.lastState = null;
   tab.sessionFile = undefined;
   tab.pendingThinkingLevel = undefined;
+  resetTabSavedSessionProbe(tab);
   scheduleSupervisorMetadataUpdate(tab);
 }
 
@@ -7236,6 +7237,74 @@ async function reconcileWorkingTabActivity(tab) {
   }
 }
 
+function nextSavedSessionProbeSeq(tab) {
+  const next = (Number(tab.savedSessionProbeSeq) || 0) + 1;
+  tab.savedSessionProbeSeq = next;
+  return next;
+}
+
+function recordVerifiedSavedSessionProbe(tab, file) {
+  if (!tab) return;
+  const seq = nextSavedSessionProbeSeq(tab);
+  tab.savedSessionProbeAppliedSeq = seq;
+  tab.savedSessionProbe = { file, exists: true };
+}
+
+function resetTabSavedSessionProbe(tab) {
+  if (!tab) return;
+  const seq = nextSavedSessionProbeSeq(tab);
+  tab.savedSessionProbeAppliedSeq = seq;
+  tab.savedSessionProbe = null;
+}
+
+function captureSavedSessionProbeIdentity(tab) {
+  if (!tab || tab.closing || tabs.get(tab.id) !== tab || tab.inPlaceReplacementInProgress) {
+    return null;
+  }
+  const orgSnap = sidebarOrganization?.captureTabIdentitySnapshot?.(tab) || null;
+  if (orgSnap?.unresolved) return null;
+  return {
+    file: tabRestorableSessionFile(tab),
+    sessionId: tabSessionId(tab),
+    transitionGeneration: Number(tab.transitionGeneration) || 0,
+    hasOrg: Boolean(orgSnap),
+    generation: orgSnap ? orgSnap.generation : null,
+    transientToken: orgSnap?.transient?.token || null,
+    savedKey: orgSnap?.saved
+      ? (orgSnap.internalTarget?.kind === "saved"
+        ? orgSnap.internalTarget.key
+        : `${orgSnap.saved.path}\0${orgSnap.saved.sessionId}`)
+      : null,
+    activationBoot: orgSnap?.activation?.boot || null,
+    activationCatalogId: orgSnap?.activation?.catalogId || null,
+    activationWorkspaceId: orgSnap?.activation?.workspaceId || null,
+    activationGeneration: orgSnap?.activation?.activationGeneration ?? null,
+    tabActivationBoot: orgSnap?.tabActivation?.boot || null,
+    tabActivationCatalogId: orgSnap?.tabActivation?.catalogId || null,
+    tabActivationWorkspaceId: orgSnap?.tabActivation?.workspaceId || null,
+    tabActivationGeneration: orgSnap?.tabActivation?.activationGeneration ?? null,
+  };
+}
+
+function savedSessionProbeIdentityMatches(before, after) {
+  if (!before || !after) return false;
+  return before.file === after.file
+    && before.sessionId === after.sessionId
+    && before.transitionGeneration === after.transitionGeneration
+    && before.hasOrg === after.hasOrg
+    && before.generation === after.generation
+    && before.transientToken === after.transientToken
+    && before.savedKey === after.savedKey
+    && before.activationBoot === after.activationBoot
+    && before.activationCatalogId === after.activationCatalogId
+    && before.activationWorkspaceId === after.activationWorkspaceId
+    && before.activationGeneration === after.activationGeneration
+    && before.tabActivationBoot === after.tabActivationBoot
+    && before.tabActivationCatalogId === after.tabActivationCatalogId
+    && before.tabActivationWorkspaceId === after.tabActivationWorkspaceId
+    && before.tabActivationGeneration === after.tabActivationGeneration;
+}
+
 /**
  * Check whether the tab's session file exists and remember the answer for
  * `tabMeta().hasSavedSession`. Pi assigns the next filename before the first
@@ -7244,17 +7313,25 @@ async function reconcileWorkingTabActivity(tab) {
  */
 async function refreshTabSavedSession(tab) {
   if (!sessionHistory) return false;
-  const file = tabRestorableSessionFile(tab);
+  const identityBefore = captureSavedSessionProbeIdentity(tab);
+  if (!identityBefore) return false;
+  const file = identityBefore.file;
+  const probeSeq = nextSavedSessionProbeSeq(tab);
   const exists = file ? Boolean((await stat(file).catch(() => null))?.isFile()) : false;
-  // The tab may have switched conversations while the file was checked.
-  if (tabRestorableSessionFile(tab) !== file) return false;
+  // Reject stale probes if a newer probe or verification already committed, or
+  // if the tab closed, switched conversations, or replaced in place mid-await.
+  if (probeSeq <= (Number(tab.savedSessionProbeAppliedSeq) || 0)) return false;
+  const identityAfter = captureSavedSessionProbeIdentity(tab);
+  if (!savedSessionProbeIdentityMatches(identityBefore, identityAfter)) return false;
   if (!exists) {
     sidebarOrganization?.noteTabSavedFileAbsent?.(tab, file);
   } else if (sidebarOrganization?.isSavedFileObservedAbsent?.(tab, file)) {
     // Keep reporting absent until bounded path+ID verification in reconcileTabIdentity succeeds.
+    tab.savedSessionProbeAppliedSeq = probeSeq;
     return false;
   }
   const previous = tab.savedSessionProbe;
+  tab.savedSessionProbeAppliedSeq = probeSeq;
   tab.savedSessionProbe = { file, exists };
   return exists && !(previous?.file === file && previous.exists);
 }
@@ -11060,10 +11137,11 @@ async function runCloneCommand(tab) {
       });
     }
     const state = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
-    if (state.ok) rememberTabState(tab, state.data);
-    else {
+    if (state.ok) {
+      resetTabSavedSessionProbe(tab);
+      rememberTabState(tab, state.data);
+    } else {
       forgetTabState(tab);
-      tab.savedSessionProbe = null;
     }
     if (sessionHistory) {
       sessionHistory.invalidate([previousFile, tabRestorableSessionFile(tab)]);
@@ -15456,7 +15534,7 @@ const server = createServer(async (req, res) => {
               if (replacement) {
                 const followUpState = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
                 if (followUpState.ok) rememberTabState(tab, followUpState.data);
-                else tab.savedSessionProbe = null;
+                else resetTabSavedSessionProbe(tab);
                 if (sessionHistory) {
                   sessionHistory.invalidate([replacement.previousFile, tabRestorableSessionFile(tab)]);
                 }
