@@ -212,6 +212,10 @@ The maintainer requires the entire Chromium suite to pass before opening the PR,
 - Check composer controls, project files and activity, Settings, responsive layouts, accessibility and offline recovery.
 - Run the affected tests after merging each group of fixes. Run the complete package browser suite on the integrated candidate without retries, with the existing opt-in performance case enabled. Verify any newly failing cases and repeat the full browser check until green. Record the results and remaining repository checks before delivery.
 
+### 14. Repair the two repository packaging checks
+
+The maintainer approved both changes in separate commits. Review the Guided Git source changes against the portable adapter before accepting its new fingerprint. Check that no other catalog entry changes. Remove the GUI Testing skill declaration and packing entry until the package includes the skill. Keep the extension entry and the separate portable adapter. Verify both packages, their packed contents and repository readiness.
+
 ## Problems
 
 The package check passed 314 of 328 test files on the first complete run. The Git fixture inherited an author override from the test command. Removing that override restored its expected author. Several checks assumed earlier UI or server contracts. The history tests also caught a missed notification when a saved file disappeared and returned. The server now verifies the file and session ID before notifying clients. A delayed missing-file result can no longer trigger a second notification after verification. All 328 files have passing results across the full run and targeted reruns.
