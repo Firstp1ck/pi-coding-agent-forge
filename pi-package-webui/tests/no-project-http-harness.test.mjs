@@ -380,12 +380,26 @@ const scenarios = [
 ];
 const SCENARIO_CONCURRENCY = 3;
 let nextScenarioIndex = 0;
-await Promise.all(
+const failures = [];
+// Wait for every active worker to settle so in-flight sibling scenarios run
+// their `finally` teardown (stopping detached servers/supervisors) before exit.
+const workerResults = await Promise.allSettled(
   Array.from({ length: Math.min(SCENARIO_CONCURRENCY, scenarios.length) }, async () => {
-    while (nextScenarioIndex < scenarios.length) {
+    while (failures.length === 0 && nextScenarioIndex < scenarios.length) {
       const index = nextScenarioIndex++;
-      await scenario(scenarios[index]);
+      try {
+        await scenario(scenarios[index]);
+      } catch (error) {
+        failures.push(error);
+      }
     }
   }),
 );
+for (const result of workerResults) {
+  if (result.status === "rejected") failures.push(result.reason);
+}
+if (failures.length === 1) throw failures[0];
+if (failures.length > 1) {
+  throw new AggregateError(failures, `${failures.length} No Project HTTP scenarios failed`);
+}
 console.log("No Project HTTP admission and lifecycle tests passed");
