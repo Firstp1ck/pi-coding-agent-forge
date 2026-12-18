@@ -3343,3 +3343,88 @@ test("§7b failed A1 write retry synchronizes originating automatic revision acr
     assert.equal(reloaded.composerByTabId.get("t1") || "", "", "later explicit clear on stale A1 must supersede earlier failed edit");
   }
 });
+
+test("same-context refresh and background close revision adoption do not promote an unsaved blank standalone draft into a saved row", async () => {
+  let clock = 800_000;
+  const mem = memoryStorage();
+  const tabA = blankTab("t-a", "tok-a");
+  let serverTabs = [tabA];
+  let serverOrg = makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+
+  const ui = createAppUiHarness({
+    mem,
+    now: () => (clock += 10),
+    apiHandler: async (url) => {
+      if (url === "/api/tabs") return { ok: true, data: { tabs: serverTabs, organization: serverOrg, complete: true, startupReady: true } };
+      throw new Error(`Unexpected api call: ${url}`);
+    },
+  });
+
+  await ui.refreshTabs();
+  assert.equal(ui.activeTabId, "t-a");
+
+  // User starts a fresh unsaved blank standalone draft and types text without navigating away.
+  ui.setActiveTabId(null);
+  const blankId = ui.draftConversations.ensureBlank();
+  ui.restoreActiveDraft();
+  const unsavedText = "Fresh unsaved client text\nkeep every character λ";
+  ui.elements.promptInput.value = unsavedText;
+  ui.draftConversations.edit(blankId, unsavedText);
+  assert.equal(ui.draftConversations.get(blankId).saved, false);
+  assert.deepEqual(ui.draftConversations.list(), []);
+
+  // Routine same-context refreshTabs (as in refreshTabsForClose) must NOT promote the blank to saved.
+  await ui.refreshTabs();
+  assert.equal(ui.activeTabId, null);
+  assert.equal(ui.draftConversations.activeId, blankId);
+  assert.equal(ui.draftConversations.get(blankId).saved, false);
+  assert.equal(ui.draftConversations.get(blankId).text, unsavedText);
+  assert.equal(ui.elements.promptInput.value, unsavedText);
+  assert.deepEqual(ui.draftConversations.list(), [], "same-context refresh must not create a phantom saved draft row");
+
+  // Background close bumps organization revision and removes t-a without switching workspaces.
+  serverTabs = [];
+  serverOrg = { ...serverOrg, revision: 2 };
+  const closeOutcome = ui.adoptWorkspaceOrganizationContext(serverOrg, {
+    source: "close",
+    tabsSnapshot: serverTabs,
+    previousTabs: [tabA],
+    allowBootChange: false,
+  });
+  assert.equal(closeOutcome.accepted, true);
+  assert.equal(closeOutcome.transition, "revision");
+  assert.equal(ui.activeTabId, null);
+  assert.equal(ui.draftConversations.activeId, blankId);
+  assert.equal(ui.draftConversations.get(blankId).saved, false);
+  assert.equal(ui.draftConversations.get(blankId).text, unsavedText);
+  assert.equal(ui.elements.promptInput.value, unsavedText);
+  assert.deepEqual(ui.draftConversations.list(), [], "background close revision adoption must not create a phantom saved draft row");
+
+  // Explicit unload capture (used before page.reload()) and workspace switches MUST still save the text.
+  assert.equal(ui.captureOutgoingWorkspaceDrafts("unload"), true);
+  assert.equal(ui.draftConversations.get(blankId).saved, true);
+  assert.deepEqual(ui.draftConversations.list().map(item => item.text), [unsavedText]);
+
+  const reloaded = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "reload-after-close" });
+  const restored = reloaded.adoptContext(serverOrg, { tabs: [] });
+  assert.equal(restored.restoredDrafts.activeId, blankId);
+  assert.deepEqual(restored.restoredDrafts.records.map(item => item.text), [unsavedText]);
+
+  // Named-revision save in the same activation still captures a fresh unsaved blank.
+  const blankId2 = ui.draftConversations.create();
+  ui.restoreActiveDraft();
+  const namedText = "Named save unsaved blank";
+  ui.elements.promptInput.value = namedText;
+  ui.draftConversations.edit(blankId2, namedText);
+  assert.equal(ui.draftConversations.get(blankId2).saved, false);
+  const namedOrg = { ...serverOrg, revision: 3, sourceNamedWorkspaceId: "ws-named", sourceNamedRevisionId: "rev-named-1" };
+  const namedOutcome = ui.adoptWorkspaceOrganizationContext(namedOrg, {
+    source: "workspace_save",
+    tabsSnapshot: [],
+    previousTabs: [],
+    savedRevisionId: "rev-named-1",
+    allowBootChange: false,
+  });
+  assert.equal(namedOutcome.accepted, true);
+  assert.equal(ui.draftConversations.get(blankId2).saved, true);
+});
