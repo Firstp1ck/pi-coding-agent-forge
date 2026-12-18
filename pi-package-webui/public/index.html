@@ -2042,6 +2042,13 @@
         const appSource = loader?.dataset?.appSrc || "/app.js";
         const bootStartedAt = new Date();
         const DIAGNOSTIC_REQUEST_TIMEOUT_MS = 3_000;
+        // Keep import probes bounded in concurrency, count, and wall-clock time while covering app.js direct imports.
+        const DIAGNOSTIC_IMPORT_CONCURRENCY = 6;
+        const DIAGNOSTIC_IMPORT_BUDGET_MS = 6_000;
+        const MAX_STARTUP_IMPORT_PROBES = 128;
+        const MAX_REPORT_FAILING_CHECKS = 32;
+        const MAX_REPORT_ALL_IMPORT_CHECKS = 32;
+        const MAX_SUMMARY_FAILING_PATHS = 5;
         const JAVASCRIPT_CONTENT_TYPES = ["text/javascript", "application/javascript"];
         let bootSettled = false;
         let bootFailed = false;
@@ -2060,7 +2067,7 @@
           const sanitized = String(value || "Unknown startup failure")
             .replace(/https?:\/\/[^\s)\]}]+/gi, (url) => sanitizedUrl(url))
             .replace(/\b(Bearer\s+)[^\s]+/gi, "$1[redacted]")
-            .replace(/\b(token|password|secret|api[-_]?key)\s*[=:]\s*[^\s,;]+/gi, "$1=[redacted]");
+            .replace(/\b(pin|token|password|secret|api[-_]?key)\s*[=:]\s*[^\s,;&]+/gi, "$1=[redacted]");
           return sanitized.length > limit ? `${sanitized.slice(0, limit)}…` : sanitized;
         }
 
@@ -2069,15 +2076,31 @@
           return boundedSafeText(error);
         }
 
-        async function responseSummary(url, label, { parseHealth = false, readSource = false, expectedTypes = [] } = {}) {
+        function prioritizeFailureProbes(probes) {
+          const missing = [];
+          const otherErrors = [];
+          const timedOut = [];
+          for (const probe of probes) {
+            if (probe.ok) continue;
+            if (probe.label === "imported module" && probe.status === 404) missing.push(probe);
+            else if (!probe.timedOut) otherErrors.push(probe);
+            else timedOut.push(probe);
+          }
+          return [...missing, ...otherErrors, ...timedOut];
+        }
+
+        async function responseSummary(url, label, { parseHealth = false, readSource = false, expectedTypes = [], timeoutMs = DIAGNOSTIC_REQUEST_TIMEOUT_MS, onBudgetExpired = null } = {}) {
           const safeUrl = sanitizedUrl(url);
+          const effectiveTimeoutMs = Math.max(1, Number.isFinite(timeoutMs) ? timeoutMs : DIAGNOSTIC_REQUEST_TIMEOUT_MS);
           const controller = typeof AbortController === "function" ? new AbortController() : null;
           let timedOut = false;
+          let timedOutByBudget = false;
           let timeoutId = null;
+          let unsubscribeBudget = null;
           try {
             const request = (async () => {
               const response = await fetch(url, { cache: "no-store", credentials: "same-origin", ...(controller ? { signal: controller.signal } : {}) });
-              const type = String(response.headers?.get?.("content-type") || "unknown").split(";", 1)[0].trim().toLowerCase();
+              const type = boundedSafeText(String(response.headers?.get?.("content-type") || "unknown").split(";", 1)[0].trim().toLowerCase(), 80);
               const contentTypeMismatch = response.ok && expectedTypes.length > 0 && !expectedTypes.includes(type);
               let suffix = contentTypeMismatch ? ` (expected ${expectedTypes.join(" or ")})` : "";
               let source = "";
@@ -2104,44 +2127,135 @@
                 source,
               };
             })();
+            // Prevent unhandled rejections if the timeout or batch budget settles first and aborts fetch later.
+            request.catch(() => {});
             const timeout = new Promise((_, reject) => {
-              timeoutId = setTimeout(() => {
+              let settled = false;
+              const triggerTimeout = (byBudget) => {
+                if (settled) return;
+                settled = true;
                 timedOut = true;
+                timedOutByBudget = byBudget;
                 controller?.abort();
-                const timeoutError = new Error(`Diagnostic request timed out after ${DIAGNOSTIC_REQUEST_TIMEOUT_MS / 1_000} seconds`);
+                const seconds = Math.round(effectiveTimeoutMs / 100) / 10;
+                const timeoutError = new Error(
+                  byBudget
+                    ? `Diagnostic probe budget exceeded (${DIAGNOSTIC_IMPORT_BUDGET_MS / 1_000} seconds)`
+                    : `Diagnostic request timed out after ${seconds} seconds`
+                );
                 timeoutError.name = "DiagnosticTimeoutError";
                 reject(timeoutError);
-              }, DIAGNOSTIC_REQUEST_TIMEOUT_MS);
+              };
+              timeoutId = setTimeout(() => triggerTimeout(false), effectiveTimeoutMs);
+              if (typeof onBudgetExpired === "function") {
+                unsubscribeBudget = onBudgetExpired(() => triggerTimeout(true));
+              }
             });
             return await Promise.race([request, timeout]);
           } catch (error) {
+            const seconds = Math.round(effectiveTimeoutMs / 100) / 10;
             const detail = timedOut
-              ? `diagnostic timed out after ${DIAGNOSTIC_REQUEST_TIMEOUT_MS / 1_000} seconds`
+              ? (timedOutByBudget
+                  ? `diagnostic timed out (probe budget reached after ${DIAGNOSTIC_IMPORT_BUDGET_MS / 1_000} seconds)`
+                  : `diagnostic timed out after ${seconds} seconds`)
               : `request failed (${boundedSafeText(errorText(error), 240)})`;
             return { ok: false, status: null, type: "unknown", safeUrl, label, timedOut, contentTypeMismatch: false, invalidJson: false, line: `- ${label}: ${detail} — ${safeUrl}`, source: "" };
           } finally {
             clearTimeout(timeoutId);
+            unsubscribeBudget?.();
           }
         }
 
         async function startupAssetReport() {
           const appUrl = new URL(appSource, window.location.href);
           const app = await responseSummary(appUrl.href, "entry module", { readSource: true, expectedTypes: JAVASCRIPT_CONTENT_TYPES });
-          if (!app.source) return { probes: [app], lines: [app.line], failures: app.ok ? [] : [app] };
-
-          const imported = [];
-          const importPattern = /(?:\bfrom\s+|\bimport\s*(?:\(\s*)?)["'](\.\/[^"']+)["']/g;
-          for (const match of app.source.matchAll(importPattern)) {
-            const assetUrl = new URL(match[1], appUrl);
-            if (assetUrl.origin !== window.location.origin) continue;
-            const key = `${assetUrl.origin}${assetUrl.pathname}`;
-            if (!imported.some((item) => item.key === key)) imported.push({ key, url: assetUrl.href });
-            if (imported.length >= 24) break;
+          if (!app.source) {
+            return {
+              entryProbe: app,
+              importProbes: [],
+              probes: [app],
+              failures: app.ok ? [] : [app],
+              discoveredImportCount: 0,
+              probedImportCount: 0,
+              omittedByLimitCount: 0,
+              skippedByBudgetCount: 0,
+            };
           }
 
-          const importedProbes = await Promise.all(imported.map((item) => responseSummary(item.url, "imported module", { expectedTypes: JAVASCRIPT_CONTENT_TYPES })));
-          const probes = [app, ...importedProbes];
-          return { probes, lines: probes.map((probe) => probe.line), failures: probes.filter((probe) => !probe.ok) };
+          const seenKeys = new Set();
+          const planned = [];
+          const importPattern = /(?:\bfrom\s+|\bimport\s*(?:\(\s*)?)["'](\.\/[^"']+)["']/g;
+          for (const match of app.source.matchAll(importPattern)) {
+            let assetUrl;
+            try {
+              assetUrl = new URL(match[1], appUrl);
+            } catch {
+              continue;
+            }
+            if (assetUrl.origin !== window.location.origin) continue;
+            const key = `${assetUrl.origin}${assetUrl.pathname}`;
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            if (planned.length < MAX_STARTUP_IMPORT_PROBES) planned.push({ key, url: assetUrl.href });
+          }
+
+          const completedByIndex = new Array(planned.length);
+          if (planned.length > 0) {
+            const batchDeadline = Date.now() + DIAGNOSTIC_IMPORT_BUDGET_MS;
+            let budgetExpired = false;
+            const budgetListeners = new Set();
+            const onBudgetExpired = (listener) => {
+              if (budgetExpired) {
+                listener();
+                return () => {};
+              }
+              budgetListeners.add(listener);
+              return () => budgetListeners.delete(listener);
+            };
+            let nextIndex = 0;
+            const workerCount = Math.min(DIAGNOSTIC_IMPORT_CONCURRENCY, planned.length);
+            const runWorker = async () => {
+              while (!budgetExpired && nextIndex < planned.length) {
+                const remainingMs = batchDeadline - Date.now();
+                if (remainingMs <= 0) {
+                  budgetExpired = true;
+                  break;
+                }
+                const currentIndex = nextIndex++;
+                const item = planned[currentIndex];
+                completedByIndex[currentIndex] = await responseSummary(item.url, "imported module", {
+                  expectedTypes: JAVASCRIPT_CONTENT_TYPES,
+                  timeoutMs: Math.min(DIAGNOSTIC_REQUEST_TIMEOUT_MS, remainingMs),
+                  onBudgetExpired,
+                });
+              }
+            };
+            const workers = Array.from({ length: workerCount }, () => runWorker());
+            const budgetTimer = setTimeout(() => {
+              budgetExpired = true;
+              for (const listener of [...budgetListeners]) listener();
+              budgetListeners.clear();
+            }, DIAGNOSTIC_IMPORT_BUDGET_MS);
+            try {
+              await Promise.all(workers);
+            } finally {
+              clearTimeout(budgetTimer);
+              budgetListeners.clear();
+            }
+          }
+
+          const importProbes = completedByIndex.filter(Boolean);
+          const probes = [app, ...importProbes];
+          return {
+            entryProbe: app,
+            importProbes,
+            probes,
+            failures: prioritizeFailureProbes(probes),
+            discoveredImportCount: seenKeys.size,
+            probedImportCount: importProbes.length,
+            omittedByLimitCount: Math.max(0, seenKeys.size - planned.length),
+            skippedByBudgetCount: Math.max(0, planned.length - importProbes.length),
+          };
         }
 
         async function webManifestReport() {
@@ -2163,10 +2277,14 @@
           const firstFailure = assets.failures[0] || (!health.ok ? health : null);
           const originalError = boundedSafeText(errorText(error));
           const failureText = `${boundedSafeText(reason)}\n${originalError}`;
+          const unprobedCount = (assets.omittedByLimitCount || 0) + (assets.skippedByBudgetCount || 0);
           if (missingImports.length) {
-            const paths = missingImports.map((probe) => new URL(probe.safeUrl).pathname);
+            const paths = missingImports.map((probe) => boundedSafeText(new URL(probe.safeUrl).pathname, 160));
+            const shownPaths = paths.slice(0, MAX_SUMMARY_FAILING_PATHS);
+            const extraCount = paths.length - shownPaths.length;
+            const pathSummary = extraCount > 0 ? `${shownPaths.join(", ")} (+${extraCount} more)` : shownPaths.join(", ");
             return {
-              summary: `Missing startup module${paths.length === 1 ? "" : "s"}: ${paths.join(", ")} (HTTP 404).`,
+              summary: `Missing startup module${paths.length === 1 ? "" : "s"}: ${pathSummary} (HTTP 404).`,
               likelyCause: health.ok
                 ? "The backend is healthy, but the running server's static asset allowlist is out of sync with app.js."
                 : "The startup module is unavailable and the backend health check also failed; verify the server process first.",
@@ -2174,7 +2292,7 @@
             };
           }
           if (firstFailure) {
-            const path = new URL(firstFailure.safeUrl).pathname;
+            const path = boundedSafeText(new URL(firstFailure.safeUrl).pathname, 160);
             if (firstFailure.timedOut) {
               return {
                 summary: `A diagnostic check timed out while probing ${path}.`,
@@ -2216,6 +2334,15 @@
               failingUrls: [],
             };
           }
+          if (unprobedCount > 0) {
+            return {
+              summary: `Probed startup URLs responded successfully, but ${unprobedCount} direct import${unprobedCount === 1 ? "" : "s"} ${unprobedCount === 1 ? "was" : "were"} not probed within diagnostic limits.`,
+              likelyCause: assets.skippedByBudgetCount > 0
+                ? "The diagnostic time budget expired before every direct import could be checked, or module evaluation failed for another reason."
+                : "app.js declares more direct imports than the bounded diagnostic probe cap; check the remaining imports or browser DevTools.",
+              failingUrls: [],
+            };
+          }
           return {
             summary: "All probed startup URLs currently respond successfully, but module evaluation still failed.",
             likelyCause: "The failure may be a stale browser/PWA cache, a transient request failure, or a JavaScript evaluation error rather than a current HTTP 404.",
@@ -2237,8 +2364,45 @@
             : "The optional web manifest is valid and is not the startup blocker.";
           const failedProbes = [...(!health.ok ? [health] : []), ...assets.failures];
           const failingChecks = failedProbes.length
-            ? failedProbes.map((probe) => probe.line)
+            ? [
+                ...failedProbes.slice(0, MAX_REPORT_FAILING_CHECKS).map((probe) => probe.line),
+                ...(failedProbes.length > MAX_REPORT_FAILING_CHECKS
+                  ? [`- … ${failedProbes.length - MAX_REPORT_FAILING_CHECKS} additional failing check${failedProbes.length - MAX_REPORT_FAILING_CHECKS === 1 ? "" : "s"} omitted`]
+                  : []),
+              ]
             : ["- none detected by the HTTP probes"];
+          const failedImports = prioritizeFailureProbes(assets.importProbes);
+          const passedImports = assets.importProbes.filter((probe) => probe.ok);
+          const prioritizedImports = [...failedImports, ...passedImports];
+          const visibleImports = prioritizedImports.slice(0, MAX_REPORT_ALL_IMPORT_CHECKS);
+          const omittedImportLines = prioritizedImports.length - visibleImports.length;
+          const allCheckLines = [
+            health.line,
+            assets.entryProbe.line,
+            ...visibleImports.map((probe) => probe.line),
+          ];
+          if (omittedImportLines > 0) {
+            const visibleFailedCount = visibleImports.filter((probe) => !probe.ok).length;
+            const omittedFailedCount = failedImports.length - visibleFailedCount;
+            const omittedPassedCount = omittedImportLines - omittedFailedCount;
+            const omittedParts = [
+              omittedFailedCount > 0 ? `${omittedFailedCount} failing` : "",
+              omittedPassedCount > 0 ? `${omittedPassedCount} passing` : "",
+            ].filter(Boolean);
+            allCheckLines.push(
+              `- … ${omittedParts.join(" and ")} imported module check${omittedImportLines === 1 ? "" : "s"} omitted (${assets.probedImportCount} of ${assets.discoveredImportCount} direct imports probed; ${passedImports.length} passed, ${failedImports.length} failed)`
+            );
+          }
+          if (assets.omittedByLimitCount > 0) {
+            allCheckLines.push(
+              `- probe cap reached: checked ${assets.probedImportCount} of ${assets.discoveredImportCount} direct imports (${assets.omittedByLimitCount} not probed; limit ${MAX_STARTUP_IMPORT_PROBES})`
+            );
+          }
+          if (assets.skippedByBudgetCount > 0) {
+            allCheckLines.push(
+              `- probe time budget reached: stopped after ${DIAGNOSTIC_IMPORT_BUDGET_MS / 1_000} seconds (${assets.probedImportCount} of ${assets.discoveredImportCount} direct imports probed; ${assets.skippedByBudgetCount} not probed)`
+            );
+          }
           const failingAssetCommand = assessment.failingUrls[0]
             ? `3. Recheck the failing asset: curl -i ${assessment.failingUrls[0]}`
             : "3. Reload once with the browser cache bypassed, then compare the new report.";
@@ -2264,8 +2428,7 @@
             "",
             "All checks",
             "----------",
-            health.line,
-            ...assets.lines,
+            ...allCheckLines,
             "",
             "Related browser checks",
             "----------------------",
