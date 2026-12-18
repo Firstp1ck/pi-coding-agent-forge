@@ -181,10 +181,11 @@ export function createSidebarLiveIdentityService({
     return cachedSettledKeys.has(key);
   }
 
-  function broadcastRevision(revision) {
+  function broadcastRevision(revision, { reason = null } = {}) {
     const status = store.getStatus();
     const effectiveRevision = Number.isSafeInteger(revision) ? revision : status.revision;
     cachedSettledRevision = -1;
+    const safeReason = reason === "activity_wake" ? "activity_wake" : null;
     onOrganizationChanged({
       type: "webui_session_organization_changed",
       boot: status.boot,
@@ -192,6 +193,7 @@ export function createSidebarLiveIdentityService({
       workspaceId: status.workspaceId,
       activationGeneration: status.activationGeneration,
       revision: effectiveRevision,
+      ...(safeReason ? { reason: safeReason } : {}),
     });
   }
 
@@ -2111,7 +2113,7 @@ export function createSidebarLiveIdentityService({
           activationGeneration: currentActivation.activationGeneration,
         }));
         if (res?.woken === true) {
-          broadcastRevision(res.revision);
+          broadcastRevision(res.revision, { reason: "activity_wake" });
         }
         return res || { ok: true, woken: false };
       } catch (error) {

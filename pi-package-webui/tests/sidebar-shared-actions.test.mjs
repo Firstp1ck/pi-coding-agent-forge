@@ -22,6 +22,7 @@ import {
   sidebarCatalogKey,
 } from '../public/sidebar-context-policy.mjs';
 import { createSessionShelfState, SESSION_SHELF_STORAGE_KEY } from '../public/session-shelf-state.mjs';
+import { createAttentionScheduler } from '../public/session-attention-scheduler.mjs';
 import * as actions from '../public/session-sidebar-actions.mjs';
 
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
@@ -49,7 +50,7 @@ const extractedFunctions = [
   'describeOrganizationActionLabel', 'describeOrganizationRecordState',
   'titleForOrganizationTarget', 'formatSidebarOrganizationConflictMessage',
   'handleSessionOrganizationConflict', 'handleSessionOrganizationContextDrift',
-  'handleSessionOrganizationSyncError', 'handleSessionOrganizationChangedEvent',
+  'handleSessionOrganizationSyncError', 'scheduleSidebarActivityWakeReconcile', 'handleSessionOrganizationChangedEvent',
   'handleSidebarOrganizationStreamGreeting', 'reconcileSidebarOrganizationOnForeground',
   'adoptOrganizationContextUpdate', 'getSharedWorkspacePresence', 'handleDraftPromotedToTab',
   'handleSharedOrganizationActionResult', 'getSidebarOrganizationConflicts',
@@ -129,7 +130,7 @@ function createFakeNode(tag, className = '', text = '') {
   return node;
 }
 
-function createFixture({ denied = false, initialStorage = {}, legacyMode = false } = {}) {
+function createFixture({ denied = false, initialStorage = {}, legacyMode = false, extraContext = {} } = {}) {
   const storage = denied ? deniedStorage() : memoryStorage(initialStorage);
   const plain = value => JSON.parse(JSON.stringify(value));
   const sandboxAssert = { ...assert, deepEqual: (actual, expected, message) => assert.deepEqual(plain(actual), plain(expected), message) };
@@ -147,6 +148,7 @@ function createFixture({ denied = false, initialStorage = {}, legacyMode = false
     createSessionOrganization,
     createSessionOrganizationSync,
     createSessionShelfState,
+    createAttentionScheduler,
     sameSessionPath,
     sessionPathKey,
     normalizeOrganizationTarget,
@@ -162,6 +164,7 @@ function createFixture({ denied = false, initialStorage = {}, legacyMode = false
     legacyOrgRaw: () => { try { return storage.getItem(SESSION_ORGANIZATION_STORAGE_KEY); } catch { return null; } },
     legacyShelfRaw: () => { try { return storage.getItem(SESSION_SHELF_STORAGE_KEY); } catch { return null; } },
     createFakeNode,
+    ...extraContext,
   });
 
   vm.runInContext(`
@@ -209,6 +212,8 @@ let lastSidebarCatalogComplete = null;
 let lastLegacyImportAttemptKey = '';
 let lastSidebarOrgDriftRefreshAt = 0;
 const sidebarOrgDriftState = { inFlight: false, pending: null, noProgressKey: '', noProgressCount: 0 };
+const sidebarActivityWakeState = { pending: null, waitingForStartup: false };
+let activeStartupTabsRequest = null;
 let lastReportedSidebarOrgErrorKey = '';
 
 let workspaceOrg = ${legacyMode ? 'null' : `{
@@ -1546,4 +1551,245 @@ test('group menu description and actions stay scoped to their owning surface wit
     await runSidebarGroupAction('close-all', 'group:top:custom:g1', { focus: false, surface: 'mobile-v2' });
     assert.equal(closedGroups.length, 1);
   `);
+});
+
+test('accepted activity_wake organization events promptly reconcile live tabs via coalesced bounded scheduler without history or per-pin reads', async () => {
+  const realDateNow = Date.now;
+  let fakeNow = 1000;
+  Date.now = () => fakeNow;
+  try {
+    await createFixture({ extraContext: { advanceHostNow: (next) => { fakeNow = next; } } })(`
+      let nextTimerId = 1;
+      const timers = new Map();
+      const fakeSetTimeout = (fn, delay = 0) => {
+        const id = nextTimerId++;
+        timers.set(id, { fn, at: Date.now() + Math.max(0, Number(delay) || 0) });
+        return id;
+      };
+      const fakeClearTimeout = (id) => timers.delete(id);
+      const tickTimers = async (ms = 0) => {
+        const end = Date.now() + ms;
+        await flushMicrotasks();
+        for (let steps = 0; steps < 200; steps += 1) {
+          const due = [...timers.entries()].filter(([, e]) => e.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
+          if (!due) break;
+          const [id, entry] = due;
+          advanceHostNow(entry.at);
+          timers.delete(id);
+          entry.fn();
+          await flushMicrotasks();
+        }
+        advanceHostNow(end);
+        await flushMicrotasks();
+      };
+      const document = { visibilityState: 'visible' };
+      globalThis.document = document;
+      let attentionRefreshCalls = 0;
+      let heldRefreshResolve = null;
+      const attentionScheduler = createAttentionScheduler({
+        refresh: ({ signal }) => {
+          attentionRefreshCalls += 1;
+          return refreshTabs({ signal });
+        },
+        getState: () => ({ tabCount: tabs.length, working: false, visible: document.visibilityState !== 'hidden', menuOpen: false }),
+        setTimeout: fakeSetTimeout,
+        clearTimeout: fakeClearTimeout,
+      });
+      globalThis.attentionScheduler = attentionScheduler;
+
+      try {
+        const targetA = { kind: 'saved', path: '/s/a.jsonl', sessionId: 'sa' };
+        const targetB = { kind: 'saved', path: '/s/b.jsonl', sessionId: 'sb' };
+        tabs = [
+          { id: 't1', createdAt: 'c1', title: 'Alpha', sessionId: 'sa', sessionFile: '/s/a.jsonl', organizationTarget: targetA },
+          { id: 't2', createdAt: 'c2', title: 'Beta', sessionId: 'sb', sessionFile: '/s/b.jsonl', organizationTarget: targetB },
+        ];
+        server.records = [{ ...targetB, revision: 1, place: 'settled', pinOrder: null }];
+        workspaceOrg.revision = 1;
+        handleWorkspaceOrganizationChanged({ previous: null, current: { ...workspaceOrg }, tabs });
+        await flushMicrotasks();
+        const historyCallsBefore = apiCalls.filter(c => c.path === '/api/tabs/history').length;
+
+        // 1. Ordinary Pin/Unpin/Settle event (no activity_wake reason) must NOT trigger GET /api/tabs.
+        workspaceOrg.revision = 2;
+        server.records = [{ ...targetA, revision: 2, place: 'top', pinOrder: 1 }, { ...targetB, revision: 1, place: 'settled', pinOrder: null }];
+        const pinRes = handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 2 });
+        assert.equal(pinRes.ignored, false);
+        await tickTimers(500);
+        assert.equal(attentionRefreshCalls, 0, 'ordinary organization edits must not trigger tab activity refreshes');
+
+        // 2. Accepted activity_wake event promptly reconciles tabs via attentionScheduler with zero history reads.
+        workspaceOrg.revision = 3;
+        server.records = [{ ...targetA, revision: 2, place: 'top', pinOrder: 1 }, { ...targetB, revision: 3, place: 'top', pinOrder: null }];
+        const wakeRes = handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 3, reason: 'activity_wake' });
+        assert.equal(wakeRes.ignored, false);
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 1, 'accepted activity_wake must promptly trigger a bounded tab refresh');
+        assert.equal(apiCalls.filter(c => c.path === '/api/tabs/history').length, historyCallsBefore, 'activity wake must not scan history');
+
+        // 3. Burst of rapid accepted wakes coalesces into a single scheduled read.
+        workspaceOrg.revision = 5;
+        handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 4, reason: 'activity_wake' });
+        handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 5, reason: 'activity_wake' });
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 2, 'burst wakes before timer fires must coalesce into one read');
+
+        // 4. Wake arriving while a tab refresh is already in flight never overlaps; runs one coalesced follow-up on settlement.
+        server.refreshTabsHandler = () => new Promise(resolve => { heldRefreshResolve = resolve; });
+        workspaceOrg.revision = 6;
+        handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 6, reason: 'activity_wake' });
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 3);
+        workspaceOrg.revision = 8;
+        handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 7, reason: 'activity_wake' });
+        handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 8, reason: 'activity_wake' });
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 3, 'in-flight tab refresh must not overlap with new wakes');
+        server.refreshTabsHandler = null;
+        heldRefreshResolve(tabs);
+        await tickTimers(10);
+        assert.equal(attentionRefreshCalls, 4, 'queued wakes during in-flight refresh run one coalesced follow-up');
+
+        // 5. Stale/duplicate/retired-boot/wrong-workspace/degraded/hidden/switching wakes are ignored.
+        retiredWorkspaceOrganizationBoots.add('boot-old');
+        handleSessionOrganizationChangedEvent({ boot: 'boot-old', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 99, reason: 'activity_wake' });
+        handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 8, reason: 'activity_wake' });
+        handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-wrong', activationGeneration: 1, revision: 9, reason: 'activity_wake' });
+        document.visibilityState = 'hidden';
+        workspaceOrg.revision = 9;
+        handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 9, reason: 'activity_wake' });
+        document.visibilityState = 'visible';
+        activeWorkspaceSwitchState = { targetId: 'ws-2' };
+        workspaceOrg.revision = 10;
+        handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 10, reason: 'activity_wake' });
+        activeWorkspaceSwitchState = null;
+        await tickTimers(50);
+        assert.equal(attentionRefreshCalls, 4, 'stale boot, duplicate revision, wrong workspace, hidden page, and active switch must not trigger wake refreshes');
+
+        // 6. Active startup request defers wake until startup settles and drops stale wake if context changed during startup.
+        let releaseStartup1;
+        activeStartupTabsRequest = { promise: new Promise(resolve => { releaseStartup1 = resolve; }) };
+        workspaceOrg.revision = 11;
+        handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 11, reason: 'activity_wake' });
+        await tickTimers(20);
+        assert.equal(attentionRefreshCalls, 4, 'wake during activeStartupTabsRequest must not interrupt startup');
+        activeStartupTabsRequest = null;
+        releaseStartup1();
+        await tickTimers(20);
+        assert.equal(attentionRefreshCalls, 5, 'deferred wake reconciles after startup finishes in same scope');
+
+        let releaseStartup2;
+        activeStartupTabsRequest = { promise: new Promise(resolve => { releaseStartup2 = resolve; }) };
+        workspaceOrg.revision = 12;
+        handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 12, reason: 'activity_wake' });
+        // Context switches to activation 2 before startup finishes -> stale pending wake must be dropped.
+        const prevOrg = { ...workspaceOrg };
+        workspaceOrg = { ...workspaceOrg, workspaceId: 'ws-2', activationGeneration: 2, revision: 1 };
+        handleWorkspaceOrganizationChanged({ previous: prevOrg, current: { ...workspaceOrg }, tabs });
+        activeStartupTabsRequest = null;
+        releaseStartup2();
+        await tickTimers(20);
+        assert.equal(attentionRefreshCalls, 5, 'pending wake from superseded scope must be dropped after startup');
+      } finally {
+        attentionScheduler.dispose();
+      }
+    `);
+  } finally {
+    Date.now = realDateNow;
+  }
+});
+
+test('setMobileTabsExpanded only closes sidebarMenu on actual mobile drawer dismissal, never on desktop or already-closed redraws', () => {
+  const fnSource = extract('setMobileTabsExpanded');
+  const bodyClasses = new Set();
+  let menuCloseCount = 0;
+  let mobileView = false;
+  let mobileShellV2 = false;
+  let toggleFocusCount = 0;
+  const rafQueue = [];
+  const toggleButton = {
+    isConnected: true,
+    attributes: {},
+    setAttribute(k, v) { this.attributes[k] = String(v); },
+    focus() { toggleFocusCount += 1; },
+  };
+  const drawerContent = {
+    attributes: {},
+    setAttribute(k, v) { this.attributes[k] = String(v); },
+    removeAttribute(k) { delete this.attributes[k]; },
+  };
+  const backdrop = { hidden: true };
+  const ctx = vm.createContext({
+    assert,
+    mobileTabsExpanded: false,
+    mobileTabsFocusReturn: null,
+    activeTabId: 't1',
+    draftConversations: { activeId: null },
+    isMobileShellV2Active: () => mobileShellV2,
+    isMobileView: () => mobileView,
+    saveActiveTypedStandaloneDraftIfNeeded: () => {},
+    setComposerActionsOpen: () => {},
+    setMobileFooterExpanded: () => {},
+    scheduleTabsRender: () => {},
+    activateDrawerModal: () => {},
+    deactivateDrawerModal: () => {},
+    requestAnimationFrame: (fn) => rafQueue.push(fn),
+    sidebarMenu: { close: () => { menuCloseCount += 1; } },
+    document: {
+      body: {
+        classList: {
+          contains: (name) => bodyClasses.has(name),
+          toggle: (name, force) => { if (force) bodyClasses.add(name); else bodyClasses.delete(name); },
+        },
+      },
+    },
+    elements: {
+      terminalTabsToggleButton: toggleButton,
+      terminalTabsShell: {},
+      terminalTabsBackdrop: backdrop,
+      terminalTabsDrawerContent: drawerContent,
+      promptInput: { value: '' },
+    },
+  });
+  vm.runInContext(fnSource, ctx);
+
+  // 1. Desktop redraw calls setMobileTabsExpanded(false) -> must NOT close an open desktop sidebarMenu.
+  mobileView = false;
+  vm.runInContext('setMobileTabsExpanded(false)', ctx);
+  assert.equal(menuCloseCount, 0, 'desktop renderTabs redraw must never close sidebarMenu');
+  assert.equal(drawerContent.attributes['aria-hidden'], undefined);
+
+  // 2. Phone Classic with drawer already closed -> redraw calling setMobileTabsExpanded(false) must NOT close sidebarMenu.
+  mobileView = true;
+  vm.runInContext('setMobileTabsExpanded(false)', ctx);
+  assert.equal(menuCloseCount, 0, 'already-closed phone drawer redraw must not close sidebarMenu');
+  assert.equal(drawerContent.attributes['aria-hidden'], 'true');
+
+  // 3. Phone Classic opens drawer, then dismisses it -> MUST close sidebarMenu and restore focus.
+  vm.runInContext('setMobileTabsExpanded(true)', ctx);
+  assert.equal(ctx.mobileTabsExpanded, true);
+  assert.equal(bodyClasses.has('mobile-tabs-expanded'), true);
+  assert.equal(menuCloseCount, 0);
+  vm.runInContext('setMobileTabsExpanded(false, { restoreFocus: true })', ctx);
+  assert.equal(ctx.mobileTabsExpanded, false);
+  assert.equal(menuCloseCount, 1, 'dismissing an actually expanded mobile drawer must close sidebarMenu');
+  while (rafQueue.length) rafQueue.shift()();
+  assert.equal(toggleFocusCount, 1, 'dismissing mobile drawer with restoreFocus returns focus to toggle button');
+
+  // 4. Phone drawer expanded, then viewport resizes to desktop -> redraw closes drawer AND closes sidebarMenu.
+  vm.runInContext('setMobileTabsExpanded(true)', ctx);
+  assert.equal(ctx.mobileTabsExpanded, true);
+  mobileView = false;
+  vm.runInContext('setMobileTabsExpanded(mobileTabsExpanded)', ctx);
+  assert.equal(ctx.mobileTabsExpanded, false);
+  assert.equal(menuCloseCount, 2, 'collapsing an expanded drawer on desktop resize must close sidebarMenu');
+
+  // 5. Subsequent desktop redraw after drawer is already closed does not close sidebarMenu again.
+  vm.runInContext('setMobileTabsExpanded(mobileTabsExpanded)', ctx);
+  assert.equal(menuCloseCount, 2);
+
+  // 6. mobile-v2 ignores setMobileTabsExpanded completely.
+  mobileShellV2 = true;
+  vm.runInContext('setMobileTabsExpanded(false)', ctx);
+  assert.equal(menuCloseCount, 2);
 });

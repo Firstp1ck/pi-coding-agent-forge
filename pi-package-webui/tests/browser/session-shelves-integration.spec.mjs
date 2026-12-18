@@ -1032,3 +1032,124 @@ test('phone mobile-v2 subagent output rows navigate to Chat for standalone and g
   await expect(page.locator('#subagentTerminalTitle')).toContainText('Solo Scout');
   await expect(page.locator('#subagentTerminalMeta')).toContainText(`parent ${first.title}`);
 });
+
+test('settled background input wake disables Settle promptly without history fetches or per-pin tab polls', async ({ page, ownership }) => {
+  await ready(page, ownership);
+  const [first, background] = ownership.tabs;
+  const settleAck = page.waitForResponse(resp => new URL(resp.url()).pathname === '/api/session-organization' && resp.request().method() === 'PUT');
+  await settle(page, background.id);
+  await settleAck;
+
+  const tabsRequests = [];
+  const historyRequests = [];
+  const onRequest = (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (request.method() === 'GET' && pathname === '/api/tabs') tabsRequests.push(Date.now());
+    if (request.method() === 'GET' && pathname === '/api/tabs/history') historyRequests.push(Date.now());
+  };
+  page.on('request', onRequest);
+
+  try {
+    // Ordinary Pin must not trigger a /api/tabs poll or /api/tabs/history read.
+    const pinAck = page.waitForResponse(resp => new URL(resp.url()).pathname === '/api/session-organization' && resp.request().method() === 'PUT');
+    await row(page, first.id).locator('.terminal-tab-button').click({ button: 'right' });
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Pin', exact: true }).click();
+    await pinAck;
+    await expect(row(page, first.id).locator('.terminal-tab-pin-marker')).toBeVisible();
+    await page.waitForTimeout(350);
+    expect(tabsRequests).toEqual([]);
+    expect(historyRequests).toEqual([]);
+
+    // Background pending input wakes the settled thread and disables Settle well before the 10s idle poll.
+    await ownership.api('/api/prompt?tab=' + background.id, { message: 'fixture mobile blocker', requestId: 'shelves-prompt-wake-12345678' });
+    await expect(body(page, 'top').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1, { timeout: 3_000 });
+    await expect(row(page, background.id).locator('[data-settlement-action="settle"]')).toBeDisabled({ timeout: 3_000 });
+    expect(tabsRequests.length).toBeGreaterThanOrEqual(1);
+    expect(historyRequests).toEqual([]);
+
+    await row(page, background.id).locator('.terminal-tab-button').click();
+    await expect(page.locator('#extensionDialog')).toBeVisible();
+    await page.locator('#extensionDialog').getByRole('button', { name: 'Yes', exact: true }).click();
+    await expect(page.locator('#extensionDialog')).toBeHidden();
+  } finally {
+    page.off('request', onRequest);
+  }
+});
+
+test('keyboard menu stays open and focused across held Settle acknowledgement and redraw while preserving Escape and phone drawer dismissal', async ({ page, ownership }) => {
+  await ready(page, ownership);
+  const first = ownership.tabs[0];
+  const control = () => row(page, first.id).locator('.terminal-tab-button');
+  await header(page, 'settled').click();
+  await expect(body(page, 'settled')).toBeVisible();
+
+  // Hold the Settle PUT so Shift+F10 opens the menu BEFORE network acknowledgement arrives.
+  let markPutEntered;
+  let releasePut;
+  let holdNextPut = true;
+  const putEntered = new Promise(resolve => { markPutEntered = resolve; });
+  const putGate = new Promise(resolve => { releasePut = resolve; });
+  await page.route('**/api/session-organization', async (route) => {
+    if (holdNextPut && route.request().method() === 'PUT') {
+      holdNextPut = false;
+      markPutEntered();
+      await putGate;
+    }
+    await route.continue();
+  });
+
+  try {
+    await control().click({ button: 'right' });
+    await page.getByRole('menu').getByRole('menuitem', { name: 'Settle', exact: true }).click();
+    await putEntered;
+    await expect(body(page, 'settled').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+    await expect(control()).toBeFocused();
+
+    // Open keyboard menu while Settle ack is still in flight and navigate to Unsettle.
+    await page.keyboard.press('Shift+F10');
+    const menu = page.getByRole('menu');
+    const unsettleItem = menu.getByRole('menuitem', { name: 'Unsettle', exact: true });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem').first()).toBeFocused();
+    await unsettleItem.focus();
+    await expect(unsettleItem).toBeFocused();
+
+    // Release Settle PUT acknowledgement and wait for the post-ack redraw frame to run.
+    const putAck = page.waitForResponse(resp => new URL(resp.url()).pathname === '/api/session-organization' && resp.request().method() === 'PUT');
+    releasePut();
+    await putAck;
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+    // Menu must remain open and keep keyboard focus on Unsettle across the redraw.
+    await expect(menu).toBeVisible();
+    await expect(unsettleItem).toBeFocused();
+
+    // Normal Escape dismissal still closes the menu and returns focus to the row.
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(control()).toBeFocused();
+
+    // Reopen with Shift+F10 and execute Unsettle via keyboard.
+    await page.keyboard.press('Shift+F10');
+    await expect(menu).toBeVisible();
+    await menu.getByRole('menuitem', { name: 'Unsettle', exact: true }).press('Enter');
+    await expect(body(page, 'top').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+    await expect(control()).toBeFocused();
+  } finally {
+    await page.unroute('**/api/session-organization');
+  }
+
+  // Phone Classic: opening the menu inside the drawer and dismissing the drawer closes both.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(ownership.baseURL + '/');
+  await expect(page.locator('#terminalTabsToggleButton')).toBeVisible();
+  await page.locator('#terminalTabsToggleButton').click();
+  await expect(page.locator('#terminalTabsDrawerContent')).toBeVisible();
+  const trigger = page.locator(`#tabBar [data-sidebar-menu-trigger="tab:${first.id}"]`);
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.locator('#terminalTabsToggleButton').click();
+  await expect(page.locator('#terminalTabsDrawerContent')).toBeHidden();
+  await expect(page.getByRole('menu')).toBeHidden();
+});

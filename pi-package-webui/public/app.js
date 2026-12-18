@@ -1989,6 +1989,10 @@ const sidebarOrgDriftState = {
   noProgressKey: "",
   noProgressCount: 0,
 };
+const sidebarActivityWakeState = {
+  pending: null,
+  waitingForStartup: false,
+};
 let activeSidebarRenderCatalogIndex = null;
 let activeSidebarRenderSurface = "default";
 let lastReportedSidebarOrgErrorKey = "";
@@ -10930,7 +10934,8 @@ function setMobileFooterExpanded(expanded, { restoreFocus = false } = {}) {
 
 function setMobileTabsExpanded(expanded, { restoreFocus = false } = {}) {
   if (isMobileShellV2Active()) return;
-  const shouldExpand = expanded && isMobileView();
+  const wasExpanded = mobileTabsExpanded || document.body.classList.contains("mobile-tabs-expanded");
+  const shouldExpand = Boolean(expanded && isMobileView());
   if (shouldExpand) {
     saveActiveTypedStandaloneDraftIfNeeded();
     mobileTabsFocusReturn = elements.terminalTabsToggleButton;
@@ -10956,7 +10961,7 @@ function setMobileTabsExpanded(expanded, { restoreFocus = false } = {}) {
     else elements.terminalTabsDrawerContent.removeAttribute("aria-hidden");
   }
   if (!mobileTabsExpanded) {
-    sidebarMenu?.close();
+    if (wasExpanded) sidebarMenu?.close();
     const focusReturn = restoreFocus ? mobileTabsFocusReturn : null;
     mobileTabsFocusReturn = null;
     if (focusReturn?.isConnected) requestAnimationFrame(() => focusReturn.focus({ preventScroll: true }));
@@ -21758,6 +21763,9 @@ function handleWorkspaceOrganizationChanged({ previous, current, tabs: tabsSnaps
       lastSidebarCatalogComplete = null;
       lastLegacyImportAttemptKey = "";
       lastReportedSidebarOrgErrorKey = "";
+      if (typeof sidebarActivityWakeState !== "undefined" && sidebarActivityWakeState) {
+        sidebarActivityWakeState.pending = null;
+      }
       const [nextBoot, nextCatalogId] = nextContextKey.split("\u0000");
       for (const [retryId, entry] of [...pendingSidebarMetadataRetries.entries()]) {
         if (!entry.contextKey) continue;
@@ -21779,6 +21787,9 @@ function handleWorkspaceOrganizationChanged({ previous, current, tabs: tabsSnaps
     lastSidebarCatalogComplete = null;
     lastLegacyImportAttemptKey = "";
     lastReportedSidebarOrgErrorKey = "";
+    if (typeof sidebarActivityWakeState !== "undefined" && sidebarActivityWakeState) {
+      sidebarActivityWakeState.pending = null;
+    }
     pendingSidebarMetadataRetries.clear();
   }
 }
@@ -22021,6 +22032,54 @@ function handleSessionOrganizationSyncError(error) {
   addEvent(`Sidebar sync failed: ${message}`, "warn");
 }
 
+/**
+ * Reconciles live tab activity promptly when an accepted organization event
+ * reports a server-side activity wake. Uses the existing bounded, coalesced
+ * attention scheduler so ordinary edits never poll tabs, startup selection is
+ * never preempted, and stale contexts or hidden views are ignored.
+ */
+function scheduleSidebarActivityWakeReconcile(event) {
+  if (!event || typeof event !== "object" || event.reason !== "activity_wake") return false;
+  if (!isSidebarOrganizationShared() || isSidebarOrganizationReadOnly()) return false;
+  if (typeof activeWorkspaceSwitchState !== "undefined" && activeWorkspaceSwitchState) return false;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
+  const current = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+  if (!current || !sameOrganizationContextScope(current, event)) return false;
+  if (typeof isBrowserBootRetired === "function" && isBrowserBootRetired(event.boot)) return false;
+
+  if (typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest) {
+    if (typeof sidebarActivityWakeState !== "undefined" && sidebarActivityWakeState) {
+      sidebarActivityWakeState.pending = {
+        boot: current.boot,
+        catalogId: current.catalogId,
+        workspaceId: current.workspaceId,
+        activationGeneration: current.activationGeneration,
+        revision: event.revision,
+        reason: "activity_wake",
+      };
+      if (!sidebarActivityWakeState.waitingForStartup) {
+        sidebarActivityWakeState.waitingForStartup = true;
+        void activeStartupTabsRequest.promise.catch(() => {}).finally(() => {
+          sidebarActivityWakeState.waitingForStartup = false;
+          const pending = sidebarActivityWakeState.pending;
+          sidebarActivityWakeState.pending = null;
+          if (!pending) return;
+          scheduleSidebarActivityWakeReconcile(pending);
+        });
+      }
+    }
+    return true;
+  }
+
+  if (!Array.isArray(tabs) || tabs.length === 0) return false;
+  if (typeof sidebarOrgDriftState !== "undefined" && sidebarOrgDriftState?.inFlight) return false;
+  if (typeof attentionScheduler !== "undefined" && typeof attentionScheduler?.request === "function") {
+    attentionScheduler.request(0);
+    return true;
+  }
+  return false;
+}
+
 function handleSessionOrganizationChangedEvent(event) {
   if (!isSidebarOrganizationShared()) return { ignored: true, reason: "unsupported" };
   if (event && typeof event === "object" && typeof evaluateIncomingBrowserOrganizationContext === "function") {
@@ -22044,7 +22103,16 @@ function handleSessionOrganizationChangedEvent(event) {
       return { ignored: true, reason: "context-mismatch" };
     }
   }
-  return sessionOrganizationSync.handleServerEvent(event);
+  const result = sessionOrganizationSync.handleServerEvent(event);
+  if (
+    result
+    && result.ignored === false
+    && event?.reason === "activity_wake"
+    && typeof scheduleSidebarActivityWakeReconcile === "function"
+  ) {
+    scheduleSidebarActivityWakeReconcile(event);
+  }
+  return result;
 }
 
 function handleSidebarOrganizationStreamGreeting(event) {
