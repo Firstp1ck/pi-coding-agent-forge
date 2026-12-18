@@ -1691,6 +1691,10 @@ let chatUserScrollIntentUntil = 0;
 let chatUserScrollAwayIntentUntil = 0;
 let chatPausedScrollRestoreUntil = 0;
 let chatLastTouchClientY = null;
+let mobileInputScrollSyncSeq = 0;
+let mobileInputScrollSyncFrame = null;
+const mobileInputScrollSyncTimers = new Set();
+let suppressDeferredMobileFocusScroll = false;
 let mobileFooterExpanded = false;
 let footerModelPickerOpen = false;
 // A dialog flow (such as a pending scoped-models save) that must not be closed yet.
@@ -20675,12 +20679,19 @@ function focusPromptInput({ defer = false } = {}) {
         || hasDistinctInteractiveFocus(scheduledActiveElement, elements.promptInput)
       ) return;
     }
+    const preservePausedMobileScroll = defer && !autoFollowChat;
+    const previousSuppress = suppressDeferredMobileFocusScroll;
+    if (preservePausedMobileScroll) suppressDeferredMobileFocusScroll = true;
     try {
-      citations.focus();
-    } catch {
-      elements.promptInput.focus();
+      try {
+        citations.focus();
+      } catch {
+        elements.promptInput.focus();
+      }
+      if (!preservePausedMobileScroll) syncMobileChatToBottomForInput();
+    } finally {
+      suppressDeferredMobileFocusScroll = previousSuppress;
     }
-    syncMobileChatToBottomForInput();
     setTimeout(updateVisualViewportVars, 0);
   };
   if (defer) {
@@ -46417,6 +46428,7 @@ function noteChatUserScrollIntent(event) {
     chatPausedScrollRestoreUntil = 0;
     return;
   }
+  cancelMobileInputScrollSync();
   chatUserScrollAwayIntentUntil = now + CHAT_USER_SCROLL_INTENT_MS;
   autoFollowChat = false;
   updateJumpToLatestButton();
@@ -46503,12 +46515,37 @@ function jumpToLatest() {
   markTabOutputSeen(activeTabId, { force: true });
 }
 
+function cancelMobileInputScrollSync() {
+  mobileInputScrollSyncSeq += 1;
+  if (mobileInputScrollSyncFrame !== null) {
+    cancelAnimationFrame(mobileInputScrollSyncFrame);
+    mobileInputScrollSyncFrame = null;
+  }
+  for (const timer of mobileInputScrollSyncTimers) clearTimeout(timer);
+  mobileInputScrollSyncTimers.clear();
+}
+
 function syncMobileChatToBottomForInput() {
   if (!isMobileView() || isMobileShellV2Active()) return;
+  if (suppressDeferredMobileFocusScroll) return;
+  cancelMobileInputScrollSync();
+  const seq = mobileInputScrollSyncSeq;
   scrollChatToBottom({ force: true });
-  requestAnimationFrame(() => scrollChatToBottom({ force: true }));
-  setTimeout(() => scrollChatToBottom({ force: true }), 140);
-  setTimeout(() => scrollChatToBottom({ force: true }), 360);
+  const followWhileActive = () => {
+    if (seq !== mobileInputScrollSyncSeq || !autoFollowChat) return;
+    scrollChatToBottom();
+  };
+  mobileInputScrollSyncFrame = requestAnimationFrame(() => {
+    mobileInputScrollSyncFrame = null;
+    followWhileActive();
+  });
+  for (const delayMs of [140, 360]) {
+    const timer = setTimeout(() => {
+      mobileInputScrollSyncTimers.delete(timer);
+      followWhileActive();
+    }, delayMs);
+    mobileInputScrollSyncTimers.add(timer);
+  }
 }
 
 function showComposerButtonTooltip(button) {
@@ -52282,6 +52319,7 @@ function removeCompactLiveBubble(bubble) {
 }
 
 function clearCompactToolShells() {
+  if (compactToolShells.size && autoFollowChat) lastChatProgrammaticScrollAt = performance.now();
   for (const shell of compactToolShells.values()) removeCompactLiveBubble(shell?.bubble);
   compactToolShells.clear();
 }

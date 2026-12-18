@@ -117,11 +117,13 @@ async function prepareInteractiveState(page, {
   modal = false,
   dropdown = false,
   pauseChat = false,
+  refocusPromptBeforePause = false,
 } = {}) {
   await page.setViewportSize(viewport);
   await page.goto(`${baseURL}/?streamIsolationDebug=1`);
   await expect(page.locator("#promptInput")).toBeVisible();
-  await page.waitForTimeout(500);
+  await expect.poll(() => activeTabId(page)).not.toBe("");
+  await expect(page.locator(".message.assistant:not(.streaming) .markdown-body", { hasText: "fake answer" }).first()).toContainText("fake answer");
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.addStyleTag({ content: "#chat > .message { min-height: 10rem; }" });
 
@@ -131,6 +133,21 @@ async function prepareInteractiveState(page, {
       return node.scrollTop;
     });
     assert.ok(sideScroll > 0, `desktop proof requires a real side-panel reader position, got ${sideScroll}`);
+  }
+
+  if (modal) {
+    await page.locator("#confirmationDialog").evaluate((dialog) => dialog.showModal());
+    await page.locator("#confirmationCancelButton").focus();
+    await expect(page.locator("#confirmationDialog")).toHaveAttribute("open", "");
+  } else if (dropdown) {
+    // The new-thread control opens a modal palette now; the composer options menu is the non-modal dropdown.
+    await page.locator("#optionsMenuButton").click();
+    await expect(page.locator("#optionsMenuButton")).toHaveAttribute("aria-expanded", "true");
+  } else {
+    if (refocusPromptBeforePause) {
+      await page.locator("#promptInput").evaluate((node) => node.blur());
+    }
+    await page.locator("#promptInput").focus();
   }
 
   if (pauseChat) {
@@ -144,18 +161,7 @@ async function prepareInteractiveState(page, {
       return node.scrollTop;
     });
     assert.ok(pausedTop > 0);
-  }
-
-  if (modal) {
-    await page.locator("#confirmationDialog").evaluate((dialog) => dialog.showModal());
-    await page.locator("#confirmationCancelButton").focus();
-    await expect(page.locator("#confirmationDialog")).toHaveAttribute("open", "");
-  } else if (dropdown) {
-    // The new-thread control opens a modal palette now; the composer options menu is the non-modal dropdown.
-    await page.locator("#optionsMenuButton").click();
-    await expect(page.locator("#optionsMenuButton")).toHaveAttribute("aria-expanded", "true");
-  } else {
-    await page.locator("#promptInput").focus();
+    await expect(page.locator("#jumpToLatestButton")).toHaveJSProperty("hidden", false);
   }
   return selectPreservedText(page, { modal });
 }
@@ -203,6 +209,7 @@ async function installIsolationInstrumentation(page, { pauseChat = false } = {})
       identities: identitySelectors.map((selector) => ({ selector, node: document.querySelector(selector) })).filter(({ node }) => node),
       scrolls: scrollNodes.map((node) => ({ node, top: node.scrollTop, left: node.scrollLeft, label: describe(node) })),
       chatTop: document.querySelector("#chat")?.scrollTop || 0,
+      jumpHidden: document.querySelector("#jumpToLatestButton")?.hidden === true,
       pauseChat: shouldPauseChat,
     };
     proof.recordMutations = (records) => {
@@ -267,6 +274,8 @@ async function finishIsolationInstrumentation(page) {
       scrollChanges,
       chatTopBefore: proof.chatTop,
       chatTopAfter: document.querySelector("#chat")?.scrollTop || 0,
+      jumpHiddenBefore: proof.jumpHidden,
+      jumpHiddenAfter: document.querySelector("#jumpToLatestButton")?.hidden === true,
       pauseChat: proof.pauseChat,
       selectionBefore: proof.selectionText,
       selectionAfter: window.getSelection()?.toString() || "",
@@ -316,7 +325,11 @@ function assertIsolationMetrics(metrics, networkRequests, surface, expectedSelec
   assert.equal(metrics.activeElementChanged, false, `${surface}: active element changed from ${metrics.activeElementBefore} to ${metrics.activeElementAfter}`);
   assert.deepEqual(metrics.identityChanges, []);
   assert.deepEqual(metrics.scrollChanges, []);
-  if (metrics.pauseChat) assert.equal(metrics.chatTopAfter, metrics.chatTopBefore);
+  if (metrics.pauseChat) {
+    assert.equal(metrics.jumpHiddenBefore, false, `${surface}: paused reader must keep Latest visible before stream deltas`);
+    assert.equal(metrics.jumpHiddenAfter, false, `${surface}: paused reader must keep Latest visible after stream deltas`);
+    assert.equal(metrics.chatTopAfter, metrics.chatTopBefore);
+  }
   assert.equal(metrics.selectionBefore, expectedSelection);
   assert.equal(metrics.selectionAfter, expectedSelection);
   assert.equal(metrics.selectionNodesConnected, true);
@@ -413,9 +426,9 @@ test.afterAll(async () => {
   await Promise.all([rm(tempRoot, { recursive: true, force: true }), rm(logRoot, { recursive: true, force: true })]);
 });
 
-async function runIsolationCase(page, { mode, viewport, modal = false, dropdown = false, pauseChat = false, label }) {
+async function runIsolationCase(page, { mode, viewport, modal = false, dropdown = false, pauseChat = false, refocusPromptBeforePause = false, label }) {
   await serverApi("/api/webui-output-mode", { method: "PUT", data: { outputModeDefault: mode === "compact" ? "compact-v1" : "normal" } });
-  const expectedSelection = await prepareInteractiveState(page, { viewport, modal, dropdown, pauseChat });
+  const expectedSelection = await prepareInteractiveState(page, { viewport, modal, dropdown, pauseChat, refocusPromptBeforePause });
   const { tabId, runId } = await startFixture(page, mode);
   const releaseIndependentPolls = await holdIndependentPollResponses(page);
   const networkRequests = [];
@@ -458,6 +471,7 @@ async function runIsolationCase(page, { mode, viewport, modal = false, dropdown 
   }
   await waitForSettlement(page, tabId);
   await assertFixtureContract(runId, mode);
+  return metrics;
 }
 
 test("desktop normal stream output isolation", async ({ page }) => runIsolationCase(page, { mode: "normal", viewport: { width: 1280, height: 720 }, dropdown: true, label: "desktop-normal" }));
@@ -686,6 +700,28 @@ test("WS3 paced cadence and slow-renderer queue pressure remain bounded", async 
 
   await waitForSettlement(page, tabId);
   await assertFixtureContract(runId, "normal", "paced-pressure");
+});
+
+test("mobile 320x568 compact pause cancels pending mobile input scroll sync", async ({ page }) => {
+  await runIsolationCase(page, {
+    mode: "compact",
+    viewport: { width: 320, height: 568 },
+    pauseChat: true,
+    refocusPromptBeforePause: true,
+    label: "mobile-320-compact-refocus-pause",
+  });
+});
+
+test("mobile 320x568 compact auto-follow stays attached when clearing tool shell", async ({ page }) => {
+  const metrics = await runIsolationCase(page, {
+    mode: "compact",
+    viewport: { width: 320, height: 568 },
+    pauseChat: false,
+    label: "mobile-320-compact-follow",
+  });
+  assert.equal(metrics.jumpHiddenBefore, true, "mobile compact follow must start attached to latest");
+  assert.equal(metrics.jumpHiddenAfter, true, "clearing a compact tool shell must not falsely detach bottom follow");
+  assert.ok(metrics.chatTopAfter > metrics.chatTopBefore, `expected compact bottom follow to advance scrollTop past ${metrics.chatTopBefore}, got ${metrics.chatTopAfter}`);
 });
 
 test("Chromium streaming baseline: long transcript plus active fenced stream", async ({ page, browser }) => {
