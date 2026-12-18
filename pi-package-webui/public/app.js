@@ -7655,7 +7655,7 @@ function clearLegacyHydratedComposerCache() {
   return clearedTabIds;
 }
 
-function flushActiveInputIntoLocalStores() {
+function flushActiveInputIntoLocalStores({ saveUnsavedDraft = true } = {}) {
   if (!elements.promptInput || !promptInputMatchesCurrentOwner()) return;
   if (activeTabId) {
     const val = elements.promptInput.value || "";
@@ -7665,7 +7665,7 @@ function flushActiveInputIntoLocalStores() {
     const id = draftConversations.activeId;
     if (id && (!draftSubmissions.has(id) || elements.promptInput.value.trim())) {
       draftConversations.edit(id, elements.promptInput.value || "");
-      if (elements.promptInput.value.trim()) draftConversations.save(id);
+      if (saveUnsavedDraft && elements.promptInput.value.trim()) draftConversations.save(id);
     }
   }
 }
@@ -7946,6 +7946,8 @@ function adoptWorkspaceOrganizationContext(nextOrg, {
   const previousContext = workspaceOrganizationContext ? { ...workspaceOrganizationContext } : null;
   const normalizedNext = normalizeWorkspaceOrganizationContext(nextOrg);
 
+  let incomingTransition = !normalizedNext ? (previousContext ? "unsupported" : "same") : "initial";
+  let acceptedNext = normalizedNext;
   if (nextOrg) {
     const verdict = evaluateIncomingBrowserOrganizationContext(nextOrg, {
       allowBootChange,
@@ -7966,6 +7968,8 @@ function adoptWorkspaceOrganizationContext(nextOrg, {
         error: workspaceDraftStore.error,
       };
     }
+    incomingTransition = verdict.transition;
+    acceptedNext = verdict.next || normalizedNext;
   }
 
   let clearedLegacyTabs = [];
@@ -7974,8 +7978,20 @@ function adoptWorkspaceOrganizationContext(nextOrg, {
     // workspace organization so unverified legacy text can never bypass continuity checks.
     clearedLegacyTabs = clearLegacyHydratedComposerCache();
   }
+  const willCaptureNamedRevision = incomingTransition === "revision" && Boolean(
+    savedRevisionId
+    || (acceptedNext?.sourceNamedRevisionId && acceptedNext.sourceNamedRevisionId !== previousContext?.sourceNamedRevisionId),
+  );
+  // Only promote an unsaved standalone blank draft to a saved row when leaving
+  // the current workspace/activation or capturing a named workspace revision;
+  // routine same-context refreshes and background close updates must not create
+  // a phantom saved Draft row while the user is still typing in a blank.
+  const willCaptureOutgoingScope = Boolean(
+    (previousContext && ["catalog", "boot", "workspace", "activation", "unsupported"].includes(incomingTransition))
+    || willCaptureNamedRevision,
+  );
   if (!activeTabId || !clearedLegacyTabs.includes(activeTabId)) {
-    flushActiveInputIntoLocalStores();
+    flushActiveInputIntoLocalStores({ saveUnsavedDraft: willCaptureOutgoingScope });
   }
   const excludedSettledTabIds = currentExcludedSettledTabIds();
   const pinnedTabIds = currentPinnedTabIds();
