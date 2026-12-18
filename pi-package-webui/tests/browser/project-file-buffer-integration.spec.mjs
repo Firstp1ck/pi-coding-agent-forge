@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
@@ -20,6 +21,10 @@ const original = {
 const originDraft = original["origin.txt"].replace("Origin line 1:", "Unsaved origin line 1:");
 const peerDraft = "Unsaved peer buffer belongs to the peer tab.\n";
 
+function contentRevision(content) {
+  return `sha256:${createHash("sha256").update(content, "utf8").digest("hex")}`;
+}
+
 async function showFiles(page) {
   await navigateFocused(page, "Project");
   await page.getByRole('combobox', { name: 'Project section', exact: true }).selectOption({ label: 'Files' });
@@ -35,7 +40,9 @@ async function openFile(page, tabId, name) {
   await page.locator(`#fileTreeRoot [role="treeitem"][data-path="${name}"]`).click();
   const response = await responsePromise;
   expect(response.ok()).toBe(true);
-  expect((await response.json()).data.content).toBe(original[name]);
+  const opened = (await response.json()).data;
+  expect(opened.content).toBe(original[name]);
+  expect(opened.revision).toBe(contentRevision(original[name]));
   await expect(page.locator("#fileViewerTitle")).toHaveText(name);
   await expect(page.locator("#fileViewerEditor")).toBeVisible();
   await expect(page.locator("#fileViewerEditor")).toHaveValue(original[name]);
@@ -58,17 +65,23 @@ async function expectDisk(ownership, saved = {}) {
   }
 }
 
-async function saveFile(page, tabId, name, content) {
+async function saveFile(page, tabId, name, content, expectedOriginal = original[name]) {
   const responsePromise = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/files/content"
     && response.request().method() === "POST");
   await page.locator("#fileViewerSaveButton").click();
   const response = await responsePromise;
   expect(new URL(response.url()).searchParams.get("tab")).toBe(tabId);
-  expect(response.request().postDataJSON()).toEqual({ path: name, content, mtimeMs: expect.any(Number) });
+  expect(response.request().postDataJSON()).toEqual({
+    path: name,
+    content,
+    mtimeMs: expect.any(Number),
+    expectedRevision: contentRevision(expectedOriginal),
+  });
   expect(response.ok()).toBe(true);
   const payload = await response.json();
   expect(payload.ok).toBe(true);
   expect(payload.data.path).toBe(name);
+  expect(payload.data.revision).toBe(contentRevision(content));
   await expect(page.locator("#fileViewerStatus")).toHaveText("Saved.");
   await expect(page.locator("#fileViewerSaveButton")).toBeDisabled();
 }

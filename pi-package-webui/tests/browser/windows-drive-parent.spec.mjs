@@ -135,7 +135,7 @@ test("Windows drive Parent flow remains navigation-only, accessible, and cwd-saf
   await expect(dialog).toBeVisible();
   await expect(current).toHaveText("C:\\");
 
-  await page.locator(".path-picker-pinned summary").click();
+  await expect(page.locator(".path-picker-pinned")).toHaveAttribute("open", "");
   await page.locator("#pathPickerFastPicks .path-picker-fast-pick-button", { hasText: "D:" }).click();
   await expect(current).toHaveText("D:\\");
   await expect(search).toBeFocused();
@@ -194,6 +194,11 @@ test("Windows drive Parent flow remains navigation-only, accessible, and cwd-saf
   await expect(current).toHaveText("C:\\");
   await expect(search).toBeFocused();
   await choose.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".empty-start-workspace-button")).toHaveText("C:/");
+  assert.deepEqual(tabCreateBodies, [], "choosing a folder should open a draft before creating a tab");
+  await page.locator("#promptInput").fill("Start on drive C");
+  await page.locator("#sendButton").click();
   await expect.poll(() => tabCreateBodies.length).toBe(1);
   assert.deepEqual(tabCreateBodies, [{ cwd: "C:\\" }]);
   assert.ok(tabCreateBodies.every(({ cwd }) => cwd && cwd !== WINDOWS_DRIVES_PICKER_PATH), "only a real drive root may reach tab creation");
