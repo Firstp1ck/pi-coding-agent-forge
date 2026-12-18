@@ -322,3 +322,72 @@ test("scoped no-op edits and saves do not mark dirty while positive equal-clock 
   // Legacy fixture unaffected.
   assert.equal(f.raw(), null);
 });
+
+test("scoped remove and empty edit carry version-bounded deletedGuards and submission through write retries", () => {
+  const writes = [];
+  const disposes = [];
+  let failNextWrite = false;
+  let clock = 500;
+  const store = createDraftConversations({
+    storage: () => ({
+      getItem: () => null,
+      setItem() { throw new Error("Legacy storage must not be touched while scoped"); },
+    }),
+    randomId: () => "guarded",
+    now: () => (clock += 10),
+  });
+
+  store.bindScopeAdapter({
+    writeSnapshot(snapshot, opts = {}) {
+      writes.push({
+        snapshot: structuredClone(snapshot),
+        markDirty: opts.markDirty,
+        deletedIds: [...(opts.deletedIds || [])],
+        deletedGuards: opts.deletedGuards ? structuredClone(opts.deletedGuards) : null,
+      });
+      if (failNextWrite) return { ok: false, error: "Temporary quota error" };
+      return { ok: true, error: "" };
+    },
+    onDispose(id, opts) {
+      disposes.push({ id, ...opts });
+    },
+  }, {
+    activeId: "draft:one",
+    records: [
+      { id: "draft:one", text: "Original v1", revision: 1, updatedAt: 400 },
+      { id: "draft:two", text: "Second v3", revision: 3, updatedAt: 450 },
+    ],
+  });
+
+  const submission = Object.freeze({
+    draftId: "draft:one",
+    revision: 1,
+    updatedAt: 400,
+    contentHash: "h1:test-one",
+  });
+  failNextWrite = true;
+  assert.equal(store.remove("draft:one", { reason: "sent", submission }), true);
+  assert.equal(disposes.length, 1);
+  assert.equal(disposes[0].id, "draft:one");
+  assert.equal(disposes[0].reason, "sent");
+  assert.equal(disposes[0].revision, 1);
+  assert.equal(disposes[0].submission, submission);
+  assert.deepEqual(writes.at(-1).deletedGuards, {
+    "draft:one": { maxRevision: 1, maxUpdatedAt: 400, contentHash: "h1:test-one" },
+  });
+
+  // Retrying persist after a failed write must retain pending deletedGuards.
+  failNextWrite = false;
+  assert.equal(store.persist(), true);
+  assert.deepEqual(writes.at(-1).deletedIds, ["draft:one"]);
+  assert.deepEqual(writes.at(-1).deletedGuards, {
+    "draft:one": { maxRevision: 1, maxUpdatedAt: 400, contentHash: "h1:test-one" },
+  });
+
+  // Clearing a saved draft to empty passes a guard bounded to the pre-clear revision.
+  assert.equal(store.edit("draft:two", ""), true);
+  assert.deepEqual(writes.at(-1).deletedIds, ["draft:two"]);
+  assert.deepEqual(writes.at(-1).deletedGuards, {
+    "draft:two": { maxRevision: 3, maxUpdatedAt: 450 },
+  });
+});
