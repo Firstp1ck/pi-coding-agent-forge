@@ -442,7 +442,7 @@ function flushMicrotasks() { return new Promise(resolve => setTimeout(resolve, 0
 ${extractedFunctions}
 `, context);
 
-  return code => vm.runInContext(`(async () => { ${code} })()`, context);
+  return code => vm.runInContext(`(async () => { try { ${code} } finally { sessionOrganizationSync.dispose(); } })()`, context);
 }
 
 test('early shared read, SSE organization change without history scan, and stream greeting reconciliation', async () => {

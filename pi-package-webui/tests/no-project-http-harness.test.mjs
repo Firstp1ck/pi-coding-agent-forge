@@ -371,9 +371,21 @@ await import(${JSON.stringify(pathToFileURL(fakePi).href)});
   }
 }
 
-await scenario({ supervised: false });
-await scenario({ supervised: true });
-await scenario({ supervised: false, noSession: true });
-await scenario({ supervised: true, noSession: true });
-await scenario({ supervised: false, compacting: true });
+const scenarios = [
+  { supervised: false },
+  { supervised: true },
+  { supervised: false, noSession: true },
+  { supervised: true, noSession: true },
+  { supervised: false, compacting: true },
+];
+const SCENARIO_CONCURRENCY = 3;
+let nextScenarioIndex = 0;
+await Promise.all(
+  Array.from({ length: Math.min(SCENARIO_CONCURRENCY, scenarios.length) }, async () => {
+    while (nextScenarioIndex < scenarios.length) {
+      const index = nextScenarioIndex++;
+      await scenario(scenarios[index]);
+    }
+  }),
+);
 console.log("No Project HTTP admission and lifecycle tests passed");

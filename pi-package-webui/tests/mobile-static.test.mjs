@@ -80,6 +80,71 @@ function serverFunctionSource(name, nextName) {
   assert.ok(start >= 0 && end > start, `${name} should remain a standalone server helper`);
   return server.slice(start, end);
 }
+
+function extractNamedFunction(source, name) {
+  const match = new RegExp(`^(?:async )?function ${name}\\(`, "m").exec(source);
+  assert.ok(match, `${name} should remain defined`);
+  const start = match.index;
+  const parenStart = source.indexOf("(", start);
+  let parenDepth = 0;
+  let paramEnd = -1;
+  for (let i = parenStart; i < source.length; i += 1) {
+    if (source[i] === "(") parenDepth += 1;
+    else if (source[i] === ")") {
+      parenDepth -= 1;
+      if (parenDepth === 0) { paramEnd = i; break; }
+    }
+  }
+  assert.ok(paramEnd > start, `unterminated parameter list for ${name}`);
+  const braceStart = source.indexOf("{", paramEnd);
+  assert.ok(braceStart > paramEnd, `missing body for ${name}`);
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let inTemplate = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  let escaped = false;
+  for (let i = braceStart; i < source.length; i += 1) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (inLineComment) {
+      if (ch === "\n") inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") { inBlockComment = false; i += 1; }
+      continue;
+    }
+    if (escaped) { escaped = false; continue; }
+    if (inSingle) {
+      if (ch === "\\") escaped = true;
+      else if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === "\\") escaped = true;
+      else if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (inTemplate) {
+      if (ch === "\\") escaped = true;
+      else if (ch === "`") inTemplate = false;
+      continue;
+    }
+    if (ch === "/" && next === "/") { inLineComment = true; i += 1; continue; }
+    if (ch === "/" && next === "*") { inBlockComment = true; i += 1; continue; }
+    if (ch === "'") { inSingle = true; continue; }
+    if (ch === '"') { inDouble = true; continue; }
+    if (ch === "`") { inTemplate = true; continue; }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  throw new Error(`unterminated function ${name}`);
+}
 const nativeExportPayload = await readFile(join(root, "lib", "native-export-payload.mjs"), "utf8");
 const companionDependencies = {
   "@firstpick/pi-extension-bang-command-autocomplete": "^0.2.2",
@@ -157,7 +222,7 @@ assert.match(app, /function prefetchInactiveTabCommandCatalogs\(\)[\s\S]*refresh
 assert.match(app, /const focusReturnKey = sessionSummaryOverlayFocusReturnKey[\s\S]*querySelectorAll\("button"\)[\s\S]*terminalTabControlKey\(node\) === focusReturnKey/, "summary overlay focus restoration should resolve rerendered per-tab controls by continuity key");
 assert.match(app, /sessionSummaryOverlayFocusReturnKey = focusReturnKey \|\| terminalTabControlKey\(sessionSummaryOverlayFocusReturn\)/, "summary overlay opening should preserve an explicit per-tab focus key or capture the active control key");
 assert.match(app, /openNativeSessionSummarySetupDialog\(\{ initialData: response\.data, tabId, focusReturnKey \}\)[\s\S]*tabId: targetTabId/, "unconfigured summary setup and preference save should retain the clicked tab target and focus return identity");
-assert.match(css, /\.terminal-tab-actions \{[\s\S]*flex: 0 0 2rem[\s\S]*flex-direction: column[\s\S]*\.terminal-tab-split-button,[\s\S]*\.terminal-tab-summary-button \{[\s\S]*flex: 1 1 50%[\s\S]*min-height: 0[\s\S]*\.terminal-tab-split-button:not\(:only-child\) \{[\s\S]*border-bottom:[\s\S]*\.terminal-tab-group-item > \.terminal-tab-actions[\s\S]*\.terminal-tab-close \{/, "Split and Summary should stack at half height without increasing the existing compact tab height");
+assert.match(css, /\.terminal-tab-actions \{[\s\S]*?flex: 0 0 2rem[\s\S]*?flex-direction: column[\s\S]*?\.terminal-tab-split-button,[\s\S]*?\.terminal-tab-summary-button \{[\s\S]*?flex: 1 1 50%[\s\S]*?min-height: 0[\s\S]*?\.terminal-tab-split-button:not\(:only-child\) \{[\s\S]*?border-bottom:[\s\S]*?\.terminal-tab-group-item > \.terminal-tab-actions[\s\S]*?\.terminal-tab-close \{/, "Split and Summary should stack at half height without increasing the existing compact tab height");
 assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.terminal-tab-actions,[\s\S]*\.terminal-tab-close \{[\s\S]*min-width: 44px/, "touch layouts should preserve the shared 44px action slot and separate close target");
 assert.match(app, /function normalizeSessionSummaryClientState\(value, previous = null, \{ resetProjection = false \} = \{\}\)[\s\S]*sessionChanged[\s\S]*resetProjection \|\| sessionChanged \? null : previous[\s\S]*inherited\?\.summaryMarkdown/, "frontend should preserve failure Markdown but clear it for session changes and explicit branch-state projections");
 assert.match(app, /function handleSessionSummaryEvent\(event\)[\s\S]*resetProjection: event\?\.kind === "state"/, "active-branch state events should reset the cached overlay projection");
@@ -194,8 +259,8 @@ assert.match(html, /id="pathPickerSearchInput"[^>]*type="search"[^>]*placeholder
 assert.match(html, /id="pathPickerClearSearchButton"[^>]*hidden[^>]*>Clear<\/button>/, "cwd picker should expose a clear-search action");
 assert.match(app, /function fileTreeGitStatusForEntry\(entry = \{\}\) \{\s+return fileTreeState\.gitStatusByPath\.get\(normalizeFileTreePath\(entry\.path \|\| ""\)\) \|\| null;\s+\}/, "file tree rendering should use the refreshed Git-status snapshot instead of stale status embedded in cached entries");
 assert.match(app, /function fileTreeExpander\(expanded = false\)[\s\S]*make\("span", "file-tree-expander", expanded \? "▾" : "▸"\)[\s\S]*aria-hidden/, "file tree arrows should be visual children rather than separate buttons");
-assert.match(app, /function appendFileTreeEntry\(parent, entry, depth = 0\)[\s\S]*button\.append\([\s\S]*isDirectory \? fileTreeExpander\(expanded\)[\s\S]*file-tree-name[\s\S]*button\.addEventListener\("click"[\s\S]*toggleFileTreeDirectory\(path\)[\s\S]*item\.append\(button, fileTreeOverflowButton\(entry\)\)/, "each directory arrow and label should share one expansion button");
-assert.match(app, /function appendFileSearchEntry\(parent, entry\)[\s\S]*button\.append\([\s\S]*isDirectory \? fileTreeExpander\(expanded\)[\s\S]*button\.addEventListener\("click"[\s\S]*toggleFileTreeDirectory\(path\)[\s\S]*item\.append\(button, fileTreeOverflowButton\(entry\)\)/, "directory search results should combine their arrow and label action while toggling in place");
+assert.match(extractNamedFunction(app, "appendFileTreeEntry"), /function appendFileTreeEntry\(parent, entry, depth = 0\)[\s\S]*?button\.append\([\s\S]*?isDirectory \? fileTreeExpander\(expanded\)[\s\S]*?file-tree-name[\s\S]*?button\.addEventListener\("click"[\s\S]*?toggleFileTreeDirectory\(path\)[\s\S]*?item\.append\(button, fileTreeOverflowButton\(entry\)\)/, "each directory arrow and label should share one expansion button");
+assert.match(extractNamedFunction(app, "appendFileSearchEntry"), /function appendFileSearchEntry\(parent, entry\)[\s\S]*?button\.append\([\s\S]*?isDirectory \? fileTreeExpander\(expanded\)[\s\S]*?button\.addEventListener\("click"[\s\S]*?toggleFileTreeDirectory\(path\)[\s\S]*?item\.append\(button, fileTreeOverflowButton\(entry\)\)/, "directory search results should combine their arrow and label action while toggling in place");
 assert.match(css, /\.file-tree-node \{[\s\S]*grid-template-columns: minmax\(0, 1fr\) auto[\s\S]*\.file-tree-item \{[\s\S]*grid-template-columns: auto auto minmax\(0, 1fr\) auto auto/, "file tree layout should reserve one row button plus the overflow action while keeping the arrow inside the row button");
 assert.match(app, /async function confirmCloseTerminalTabs\(targetTabs, label\) \{[\s\S]*?const busy = closeWarningLines\(targetTabs\.map\(closeTargetForTab\)\);[\s\S]*?confirmLabel: busy\.length \? "Close and stop work" : count === 1 \? "Close thread" : "Close threads"/, "single-tab confirmation should use singular close wording unless active work needs the stop wording");
 // tab-metadata-ordering.test.mjs runs this confirmation for single idle, single busy and group closes.
@@ -451,7 +516,7 @@ assert.match(app, /appRunnerCustomPathInput[\s\S]*Browse/, "custom app-runner pa
 assert.match(runnerService, /APP_RUNNER_CONFIG_FILE = "\.pi-webui-runners\.json"/, "server should use a project-local custom app-runner config file");
 assert.match(server, /\/api\/app-runner-config/, "server should expose custom app-runner config endpoints");
 assert.match(server, /\/api\/app-runner-files/, "server should expose project-scoped file browsing for custom runner paths");
-assert.match(app, /function renderAppRunnerSearchPathSection\(\)[\s\S]*Project discovery paths/, "app-runner popup should offer a project discovery paths section");
+assert.match(extractNamedFunction(app, "renderAppRunnerSearchPathSection"), /Project discovery paths/, "app-runner popup should offer a project discovery paths section");
 assert.match(app, /body\.append\(current, renderAppRunnerSearchPathSection\(\), renderAppRunnerCustomSection\(\)/, "project discovery paths should render above custom project runners");
 assert.match(app, /function renderAppRunnerSearchPathSection\(\)[\s\S]*relative to the project root[\s\S]*one level deep only \(no subdirectories\)[\s\S]*\.sh, \.bash, \.zsh, \.fish, and \.py[\s\S]*Python shebang[\s\S]*uv and\/or python3\/python/, "discovery-path copy should state project scope, non-recursive scanning, and supported shell/Python runtimes");
 assert.match(app, /async function saveAppRunnerSearchPaths\(searchPaths[\s\S]*api\("\/api\/app-runner-config", \{ method: "POST", body: \{ searchPaths \}[\s\S]*setAppRunnerData\(tabContext\.tabId, response\.data \|\| \{\}\)[\s\S]*renderAppRunnerControls\(\)/, "discovery paths should be saved through the app-runner config endpoint and refresh runner data immediately");
@@ -626,7 +691,7 @@ assert.match(css, /\.subagents-help \{[\s\S]*border-left:[\s\S]*font-size:\s*0\.
 assert.match(css, /\.subagent-launch-slots \{[\s\S]*\.subagent-launch-slot-role \{[\s\S]*\.subagent-launch-slot-controls \{[\s\S]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/, "launch-slot cards should group role slots with paired model and thinking controls");
 assert.match(css, /@media \(max-width: 720px\), \(max-device-width: 720px\), \(pointer: coarse\) and \(hover: none\) \{[\s\S]*min-height: 44px[\s\S]*\.subagent-launch-slot-scope,[\s\S]*\.subagent-launch-slot-row,[\s\S]*\.subagent-launch-slot-controls \{ grid-template-columns: minmax\(0, 1fr\); \}/, "launch-slot controls should stack with coarse-pointer touch targets");
 assert.match(css, /\.subagents-box\.has-items[\s\S]*\.subagent-tab-group[\s\S]*\.subagent-agent-row/, "running subagents should render as grouped terminal/session cards");
-assert.match(css, /\.subagent-gate-card \{[\s\S]*gap: 0\.12rem;[\s\S]*background: transparent;[\s\S]*\.subagent-gate-title \{[\s\S]*display: flex;[\s\S]*\.subagent-gate-attempt \{[\s\S]*min-height: 1\.68rem;[\s\S]*background: transparent;[\s\S]*\.subagent-gate-attempt-identity \{[\s\S]*white-space: nowrap;/, "retry gates should use compact, flat, single-line attempt rows");
+assert.match(css, /\.subagent-gate-card \{[\s\S]*?gap: 0\.12rem;[\s\S]*?background: transparent;[\s\S]*?\.subagent-gate-title \{[\s\S]*?display: flex;[\s\S]*?\.subagent-gate-attempt \{[\s\S]*?min-height: 1\.68rem;[\s\S]*?background: transparent;[\s\S]*?\.subagent-gate-attempt-identity \{[\s\S]*?white-space: nowrap;/, "retry gates should use compact, flat, single-line attempt rows");
 assert.match(css, /\.subagent-agent-row:hover,[\s\S]*\.subagent-agent-row:focus-visible/, "subagent rows should expose clickable hover and keyboard focus states");
 assert.match(css, /\.subagent-overlay-widget[\s\S]*\.subagent-overlay-transcript[\s\S]*\.subagent-overlay-message[\s\S]*\.subagent-overlay-close-action/, "subagent output should combine the non-blocking widget shell with the main transcript message styling");
 assert.match(css, /\.terminal-tab-subagent-indicator[\s\S]*\.terminal-tab-subagent[\s\S]*\.subagent-terminal-view[\s\S]*\.subagent-terminal-composer textarea:disabled/, "subagent terminal tabs should be visibly marked and retain an explicit disabled composer");
@@ -661,7 +726,7 @@ assert.match(css, /\.app-runner-widget \{[\s\S]*?border-color/, "app runner outp
 assert.match(css, /\.composer-app-runner-info-button \{[\s\S]*?position:\s*absolute;[\s\S]*?right:\s*-0\.48rem;[\s\S]*?flex:\s*none;[\s\S]*?pointer-events:\s*none/, "app runner info help should float over Run without consuming toolbar width");
 assert.match(css, /\.composer-app-runner-menu\.has-runners:hover \.composer-app-runner-info-button,[\s\S]*?\.composer-app-runner-info-button:focus-visible \{[\s\S]*?opacity:\s*1;[\s\S]*?pointer-events:\s*auto;[\s\S]*?transform:\s*translateY\(0\) scale\(1\)/, "app runner info help should reveal without reflowing neighboring composer buttons");
 assert.match(css, /\.composer-app-runner-menu\.no-runners \.composer-app-runner-info-button,/, "app runner configuration help should stay visible when no runner is detected");
-assert.match(css, /\.workflow-policy-suggestions \{[\s\S]*display:\s*flex;[\s\S]*flex-wrap:\s*wrap;[\s\S]*\.workflow-policy-suggestion:focus-visible \{[\s\S]*outline:/, "workflow policy suggestion buttons should wrap and expose a visible keyboard focus state");
+assert.match(css, /\.workflow-policy-suggestions \{[\s\S]*?display:\s*flex;[\s\S]*?flex-wrap:\s*wrap;[\s\S]*?\.workflow-policy-suggestion:focus-visible \{[\s\S]*?outline:/, "workflow policy suggestion buttons should wrap and expose a visible keyboard focus state");
 assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.workflow-policy-suggestions \{[\s\S]*flex-direction:\s*column;[\s\S]*\.workflow-policy-suggestion \{[\s\S]*width:\s*100%;[\s\S]*min-height:\s*44px;/, "workflow policy suggestions should stack into full-width touch targets on narrow screens");
 assert.match(css, /\.app-runner-directory-row \{[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\) auto/, "discovery-path browser rows should pair navigation with a selection action");
 assert.match(css, /@media \(max-width: 720px\)[\s\S]*?\.app-runner-directory-row,[\s\S]*?grid-template-columns:\s*1fr;/, "discovery-path browser rows should stack on narrow mobile widths");
@@ -997,7 +1062,7 @@ assert.match(app, /async function createPathPickerDirectory\(\)/, "cwd picker sh
 assert.match(app, /function renderPathPickerDirectoryList\(\)[\s\S]*pathPickerDirectoryMatchesSearch/, "cwd picker should filter current-directory entries in the browser");
 assert.match(app, /elements\.pathPickerSearchInput\.addEventListener\("input", renderPathPickerDirectoryList\)/, "cwd picker should update directory matches as the user types");
 assert.match(app, /function shouldOpenCwdChangeInNewTab\(tab\) \{[\s\S]*!!tab\?\.conversationStarted[\s\S]*activeTabHasConversationMessages\(tab\)[\s\S]*stateHasVisibleWork\(currentState\)[\s\S]*tabHasActiveAgent\(tab\)/, "cwd changes for started conversations should be routed to a new tab");
-assert.match(app, /if \(shouldOpenCwdChangeInNewTab\(tab\)\) \{[\s\S]*await createTerminalTab\(cwd, \{ triggerButton: null \}\);[\s\S]*return;[\s\S]*await appConfirmText\(`Restart/, "footer cwd changes should open a new tab before app-confirmed cwd restarts once a session is active");
+assert.match(app, /if \(shouldOpenCwdChangeInNewTab\(tab\)\) \{[\s\S]*?await createTerminalTab\(cwd, \{ triggerButton: null \}\);[\s\S]*?return;[\s\S]*?await appConfirmText\(`Restart/, "footer cwd changes should open a new tab before app-confirmed cwd restarts once a session is active");
 assert.match(server, /async function createDirectoryPickerDirectory\(parentPath, nameValue, activeCwd\)/, "server should implement cwd picker directory creation");
 assert.match(server, /function directoryPickerActiveCwd\(req, url, body = \{\}\)/, "server should let the cwd picker run before any Pi tabs exist");
 assert.match(server, /url\.pathname === "\/api\/directories" && req\.method === "POST"/, "server should expose POST /api/directories for cwd picker directory creation");
@@ -1032,7 +1097,8 @@ assert.match(css, /\.release-dialog-danger \{ color: var\(--ctp-red\); \}/, "rel
 
 assert.match(app, /const MOBILE_VIEW_QUERY = "\(max-width: 720px\), \(max-device-width: 720px\), \(pointer: coarse\) and \(hover: none\)"/, "mobile detection should include phones that report desktop-like layout widths");
 assert.match(app, /const SIDE_PANEL_OVERLAY_QUERY = "\(max-width: 1050px\), \(max-device-width: 720px\), \(pointer: coarse\) and \(hover: none\)"/, "side-panel overlay mode should also activate at the stacked narrow layout breakpoint");
-assert.match(app, /function isSidePanelOverlayView\(\)[\s\S]*sidePanelOverlayMedia\?\.matches/, "side-panel overlay detection should be separate from full mobile mode");
+assert.match(extractNamedFunction(app, "isSidePanelOverlayView"), /isControlDeckOverlayPresentation\(\)/, "side-panel overlay detection should delegate to control-deck overlay presentation");
+assert.match(extractNamedFunction(app, "isControlDeckOverlayPresentation"), /sidePanelOverlayMedia\?\.matches/, "control-deck overlay detection should be separate from full mobile mode");
 assert.match(app, /const overlay = isControlDeckOverlayPresentation\(\);[\s\S]*?const showBackdrop = !collapsed && overlay;/, "side-panel backdrop should show for the overlay presentation, not only phone layouts");
 // Intent preserved for legacy; v2 suppresses this legacy surface writer.
 assert.match(app, /function restoreSidePanelState\(\) \{\n\s+if \(isMobileShellV2Active\(\)\) return;\n\s+if \(isControlDeckOverlayPresentation\(\)\) \{\n\s+setSidePanelCollapsed\(true, \{ persist: false \}\);/, "legacy side-panel should start collapsed in narrow overlay mode");
@@ -1282,8 +1348,8 @@ assert.ok(closeSubagentTerminalGroupStart >= 0 && closeSubagentTerminalGroupEnd 
 const closeSubagentTerminalGroupSource = app.slice(closeSubagentTerminalGroupStart, closeSubagentTerminalGroupEnd);
 assert.match(closeSubagentTerminalGroupSource, /subagentTerminalViews\.delete\(view\.id\)[\s\S]*renderTabs\(\)/, "closing a workspace subagent group should remove its view tabs as one UI operation");
 assert.doesNotMatch(closeSubagentTerminalGroupSource, /cancel|\/api\/subagents/, "closing a workspace subagent group must not stop its child runs");
-assert.match(css, /\.subagent-tab-title \{[\s\S]*container-type: inline-size;[\s\S]*flex: 1 1 0;[\s\S]*min-width: 0;[\s\S]*\.subagent-tab-title strong \{[\s\S]*font-size: clamp\(0\.64rem, calc\(0\.5rem \+ 0\.65cqi\), 0\.78rem\);[\s\S]*\.subagent-tab-count \{[\s\S]*flex: 0 0 auto;[\s\S]*white-space: nowrap;/, "subagent titles should scale with their available inline width while summary badges stay fixed and text can still truncate");
-assert.match(css, /\.subagent-agent-list \{[\s\S]*gap: 0\.16rem;[\s\S]*\.subagent-agent-row \{[\s\S]*min-height: 1\.75rem;[\s\S]*background: transparent;[\s\S]*\.subagent-agent-identity \{[\s\S]*display: flex;[\s\S]*white-space: nowrap;[\s\S]*\.subagent-agent-inline-meta \{[\s\S]*text-overflow: ellipsis;[\s\S]*white-space: nowrap;[\s\S]*\.subagent-run \{[\s\S]*grid-template-columns: minmax\(0, 1fr\) auto;[\s\S]*border: 0;/, "the inline subagent monitor should keep type, model, and effort in compact rows without overflow");
+assert.match(css, /\.subagent-tab-title \{[\s\S]*?container-type: inline-size;[\s\S]*?flex: 1 1 0;[\s\S]*?min-width: 0;[\s\S]*?\.subagent-tab-title strong \{[\s\S]*?font-size: clamp\(0\.64rem, calc\(0\.5rem \+ 0\.65cqi\), 0\.78rem\);[\s\S]*?\.subagent-tab-count \{[\s\S]*?flex: 0 0 auto;[\s\S]*?white-space: nowrap;/, "subagent titles should scale with their available inline width while summary badges stay fixed and text can still truncate");
+assert.match(css, /\.subagent-agent-list \{[\s\S]*?gap: 0\.16rem;[\s\S]*?\.subagent-agent-row \{[\s\S]*?min-height: 1\.75rem;[\s\S]*?background: transparent;[\s\S]*?\.subagent-agent-identity \{[\s\S]*?display: flex;[\s\S]*?white-space: nowrap;[\s\S]*?\.subagent-agent-inline-meta \{[\s\S]*?text-overflow: ellipsis;[\s\S]*?white-space: nowrap;[\s\S]*?\.subagent-run \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\) auto;[\s\S]*?border: 0;/, "the inline subagent monitor should keep type, model, and effort in compact rows without overflow");
 assert.match(css, /\.subagent-workflow \{[\s\S]*\.subagent-workflow-header \{[\s\S]*list-style: none;[\s\S]*\.subagent-workflow:not\(\[open\]\)[\s\S]*\.subagent-workflow-agents \{[\s\S]*border-left:/, "workflow disclosures should have a distinct collapsible header and visually nested child-agent section");
 assert.match(app, /function renderSubagentOverlayWidget\(\)[\s\S]*openSubagentCancelDialog\(selection\.tab, selection\.run, agent\)[\s\S]*subagent-overlay-cancel-action/, "running overlays should route cancel through the shared dialog");
 assert.match(app, /subagentTerminalCancelButton[\s\S]*openSubagentCancelDialog\(view\.tab \|\| \{ tabId: view\.parentTabId, tabTitle: view\.parentTitle \}, view\.run, view\.data\?\.agent \|\| view\.agent\)/, "running terminal headers should route cancel through the shared dialog");
@@ -1298,7 +1364,7 @@ assert.match(app, /subagentsAutoClearButton\?\.addEventListener\("click", \(\) =
 assert.match(app, /SUBAGENT_AUTO_CLEAR_STORAGE_KEY = "pi-webui-subagent-auto-clear"[\s\S]*function readStoredSubagentAutoClearEnabled\(\)[\s\S]*localStorage\.getItem\(SUBAGENT_AUTO_CLEAR_STORAGE_KEY\) === "1"[\s\S]*function setSubagentAutoClearEnabled[\s\S]*clearFinishedSubagentRuns\(\{ automatic: true \}\)[\s\S]*restoreSubagentAutoClearSetting\(\)/, "Auto-Clear should persist per browser and immediately clear already-finished ordinary runs when selected");
 assert.match(agentsControllerSource, /refreshed && getAutoClear\(\) && finishedSelections\(data\)\.length[\s\S]*await clearFinished\(\{ automatic: true \}\)/, "successful refreshes await guarded Auto-Clear");
 assert.match(app, /subagentsClearFinishedButton\?\.addEventListener\("click", \(\) => \{[\s\S]*clearFinishedSubagentRuns\(\)/, "the clear-finished button should invoke the guarded bulk dismissal action");
-assert.match(css, /\.subagents-status-row \{[\s\S]*display: flex;[\s\S]*\.subagents-auto-clear-button,[\s\S]*\.subagents-clear-finished-button \{[\s\S]*min-height: 2rem;[\s\S]*\.subagents-auto-clear-button\[aria-pressed="true"\]/, "the clear controls should share a compact row with a visible Auto-Clear selected state");
+assert.match(css, /\.subagents-status-row \{[\s\S]*?display: flex;[\s\S]*?\.subagents-auto-clear-button,[\s\S]*?\.subagents-clear-finished-button \{[\s\S]*?min-height: 2rem;[\s\S]*?\.subagents-auto-clear-button\[aria-pressed="true"\]/, "the clear controls should share a compact row with a visible Auto-Clear selected state");
 const clearFinishedSourceStart = app.indexOf("function finishedSubagentRunSelections(");
 const clearFinishedSourceEnd = app.indexOf("\nfunction subagentOverlayTranscriptMessages(", clearFinishedSourceStart);
 assert.ok(clearFinishedSourceStart >= 0 && clearFinishedSourceEnd > clearFinishedSourceStart, "clear-finished helpers should remain independently testable");
@@ -1434,7 +1500,9 @@ assert.match(subagentGateExecutionSource, /SETTINGS_THINKING_OPTIONS\.includes\(
 assert.match(subagentGateAttemptSource, /const target = subagentGateAttemptTarget\(tab, attempt\)[\s\S]*subagentGateAttemptExecutionValues\(attempt\)[\s\S]*attempt\?\.status[\s\S]*retrySafety[\s\S]*subagent-gate-attempt-open/, "compact gate rows should retain title, state, provider\/model, thinking effort, type, and open affordance");
 assert.doesNotMatch(subagentGateAttemptSource, /attempt\?\.phase|failureKind|attempt\?\.error|`run \$\{attempt/, "compact gate rows should move verbose diagnostics out of the side panel");
 assert.match(subagentGateOpenSource, /openSubagentOutput\(tab, \{ \.\.\.target\.run, gateAttempt: attempt \}, target\.agent\)/, "opening a gate child should hand its detailed attempt metadata to the standard child output path");
-assert.match(app, /function subagentGateAttemptViewFacts\(attempt\)[\s\S]*gate attempt[\s\S]*phase[\s\S]*failure[\s\S]*gate error[\s\S]*function subagentOverlayStateFacts[\s\S]*subagentGateAttemptViewFacts\(subagentOverlaySelection\?\.gateAttempt\)[\s\S]*function renderSubagentTerminalView[\s\S]*subagentGateAttemptViewFacts\(view\.gateAttempt\)/, "attempt number, phase, failure class, and error should appear only inside the opened child view");
+assert.match(extractNamedFunction(app, "subagentGateAttemptViewFacts"), /gate attempt[\s\S]*?phase[\s\S]*?failure[\s\S]*?gate error/, "attempt number, phase, failure class, and error should be built by subagentGateAttemptViewFacts");
+assert.match(extractNamedFunction(app, "subagentOverlayStateFacts"), /subagentGateAttemptViewFacts\(subagentOverlaySelection\?\.gateAttempt\)/, "subagentOverlayStateFacts should forward gate attempt facts to the overlay child view");
+assert.match(extractNamedFunction(app, "renderSubagentTerminalView"), /subagentGateAttemptViewFacts\(view\.gateAttempt\)/, "renderSubagentTerminalView should forward gate attempt facts to the dedicated child view");
 assert.match(app, /function openSubagentOverlay\(tab, run, agent\)[\s\S]*gateAttempt: run\.gateAttempt \|\| null[\s\S]*function ensureSubagentTerminalView\(tab, run, agent\)[\s\S]*gateAttempt: run\.gateAttempt \|\| null/, "overlay and terminal child views should retain gate diagnostics");
 assert.match(app, /function renderSubagentGate\(tab, gate\)[\s\S]*renderSubagentGateAttempt\(tab, attempt\)/, "retry-gate rendering should retain the owning parent tab needed to open child output");
 assert.match(css, /button\.subagent-gate-attempt \{ cursor: pointer; \}[\s\S]*button\.subagent-gate-attempt:hover,[\s\S]*button\.subagent-gate-attempt:focus-visible[\s\S]*\.subagent-gate-attempt-open/, "openable retry-gate attempts should expose button hover, keyboard-focus, and arrow affordances");
@@ -1878,7 +1946,7 @@ assert.match(app, /function setOptionalFeatureDisabled\(featureId, disabled\)[\s
 const workspaceInfoSource = server.match(/async function getWorkspaceInfo[\s\S]*?\r?\n}/)?.[0] || "";
 assert.ok(workspaceInfoSource, "server workspace info source should be inspectable");
 assert.doesNotMatch(workspaceInfoSource, /runCommand\("git"|branchStatus|isRepo/, "Web UI workspace endpoint should not duplicate git footer status collection");
-assert.match(app, /function renderOptionalFeatureDependentDisplays\(\)[\s\S]*renderOptionalFeatureControls\(\);[\s\S]*renderThemeSelect\(\);[\s\S]*renderWidgets\(\);[\s\S]*renderStatus\(\);[\s\S]*renderCommands\(\);[\s\S]*renderAllMessages\(\{ preserveScroll: true, forceRebuild: true \}\);[\s\S]*if \(streamRawText\) renderStreamingAssistantText\(\);/, "optional feature toggles should immediately refresh visible controls, commands, transcript, and live stream displays");
+assert.match(extractNamedFunction(app, "renderOptionalFeatureDependentDisplays"), /renderOptionalFeatureControls\(\);[\s\S]*?renderThemeSelect\(\);[\s\S]*?renderWidgets\(\);[\s\S]*?renderStatus\(\);[\s\S]*?renderCommands\(\);[\s\S]*?renderAllMessages\(\{ preserveScroll: true, forceRebuild: true \}\);[\s\S]*?if \(streamRawText\) renderStreamingAssistantText\(\);/, "optional feature toggles should immediately refresh visible controls, commands, transcript, and live stream displays");
 assert.match(app, /function setOptionalFeatureDisabled\(featureId, disabled\)[\s\S]*renderOptionalFeatureDependentDisplays\(\);[\s\S]*const tabContext = activeTabContext\(\);[\s\S]*refreshCommands\(tabContext\)/, "optional feature enable/disable should re-render the GUI and then refresh command capabilities");
 assert.match(app, /function setOptionalControlState\(button, available, unavailableTitle\)[\s\S]*setAttribute\("aria-label", nextAriaLabel\)[\s\S]*setAttribute\("data-tooltip", nextTooltip\)/, "optional feature button disabled state should update accessible labels and visible tooltips");
 assert.match(app, /const hasGitWorkflow = isOptionalFeatureEnabled\("gitWorkflow"\);[\s\S]{0,400}?elements\.gitWorkflowButton\.hidden = !hasGitWorkflow && isOptionalFeatureDisabled\("gitWorkflow"\)/, "guided git workflow composer button should stay discoverable (disabled) when the package is missing and hide only when explicitly disabled");
@@ -1932,7 +2000,7 @@ assert.match(app, /if \(widgetKey === WORKFLOW_MODE_RPC_WIDGET_KEY\)[\s\S]*workf
 assert.match(app, /const WORKFLOW_INSPECTOR_WIDGET_KEY = "workflow:rpc"[\s\S]*WORKFLOW_INSPECTOR_PAYLOAD_PREFIX = "WORKFLOW_RPC_PAYLOAD "[\s\S]*WORKFLOW_INSPECTOR_PAYLOAD_VERSION = 1/, "frontend should recognize the versioned multi-run Workflow inspector payload");
 assert.match(app, /function parseWorkflowInspectorPayload\(lines\)[\s\S]*payload\?\.type !== WORKFLOW_INSPECTOR_PAYLOAD_TYPE[\s\S]*Array\.isArray\(payload\.runs\)/, "frontend should validate Workflow inspector type, version, and run shape");
 assert.match(app, /function renderWorkflowInspectorWidget\(\)[\s\S]*workflow-inspector-run-list[\s\S]*workflow-inspector-phase-tabs[\s\S]*renderWorkflowInspectorAgent/, "WebUI should render non-blocking active and historical run, phase, and agent drilldown");
-assert.match(app, /function renderWorkflowInspectorAgent\(agent, run\)[\s\S]*Prompt[\s\S]*Recent activity[\s\S]*Result and usage[\s\S]*Retry agent/, "agent drilldown should expose prompt, activity, result, usage, and retry");
+assert.match(extractNamedFunction(app, "renderWorkflowInspectorAgent"), /Prompt[\s\S]*?Recent activity[\s\S]*?Result and usage[\s\S]*?Retry agent/, "agent drilldown should expose prompt, activity, result, usage, and retry");
 assert.match(app, /canPause[\s\S]*`\/workflow pause \$\{run\.runId\}`[\s\S]*canAbort[\s\S]*`\/workflow abort \$\{run\.runId\}`[\s\S]*Save user[\s\S]*Save project[\s\S]*Raw workflow script/, "WebUI Workflow controls should send canonical extension commands and expose raw scripts");
 assert.match(app, /confirmMessage && !window\.confirm\(confirmMessage\)/, "destructive WebUI Workflow actions should require browser confirmation");
 assert.match(app, /const workflowInspectorByTab = new Map\(\)[\s\S]*workflowInspectorSelectionByTab = new Map\(\)[\s\S]*workflowInspectorMinimizedByTab = new Set\(\)/, "Workflow inspector run, selection, and minimized state should be per tab");
@@ -1941,10 +2009,10 @@ assert.match(app, /function setWorkflowOverlayMinimized\(minimized\)[\s\S]*workf
 assert.match(app, /function workflowOverlayHasContent\(\)[\s\S]*getWidgetLines\("workflow"\)\.length[\s\S]*getWidgetLines\("workflow:subprocess"\)/, "the Workflow restore affordance should remain available when only the legacy status/details widget remains");
 assert.match(app, /function renderWidgets\(\)[\s\S]*if \(visible\("progress"\) && !workflowOverlayIsMinimized\(\)\)[\s\S]*attachWorkflowOverlayCloseButton\(workflowInspectorWidget \|\| workflowSubprocessWidget\)[\s\S]*for \(const \[key, value\] of widgets\)[\s\S]*widgetFeatureId === "workflows" && workflowOverlayIsMinimized\(\)/, "closing the complete Workflow overlay should omit specialized surfaces and the legacy workflow status/details widget");
 assert.match(app, /workflowOverlayOpenButton\?\.addEventListener\("click", \(\) => setWorkflowOverlayMinimized\(false\)\)/, "the Workflow-button restore affordance should reopen the complete overlay");
-assert.match(app, /function workflowInspectorSetMinimized\(minimized\)[\s\S]*workflowInspectorMinimizedByTab\.(?:add|delete)[\s\S]*renderWidgets\(\)[\s\S]*requestAnimationFrame[\s\S]*workflow-inspector-minimize-button[\s\S]*focus\(\{ preventScroll: true \}\)/, "Workflow inspector minimize state should survive rerenders and restore focus to the replacement control");
-assert.match(app, /function renderWorkflowInspectorWidget\(\)[\s\S]*workflow-inspector-body[\s\S]*workflow-inspector-minimize-button[\s\S]*minimized \? "Restore" : "Minimize"[\s\S]*minimizeButton\.type = "button"[\s\S]*aria-controls[\s\S]*aria-expanded[\s\S]*aria-label[\s\S]*if \(minimized\) return node/, "Workflow inspector should expose an accessible minimize and restore disclosure control");
-assert.match(app, /function workflowSubprocessSetMinimized\(minimized\)[\s\S]*workflowSubprocessMinimizedByTab\.(?:add|delete)[\s\S]*renderWidgets\(\)[\s\S]*requestAnimationFrame[\s\S]*workflow-subprocess-minimize-button[\s\S]*focus\(\{ preventScroll: true \}\)/, "Workflow subprocess minimize state should survive live rerenders and restore focus to the replacement control");
-assert.match(app, /function renderWorkflowSubprocessWidget\(\)[\s\S]*workflow-subprocess-body[\s\S]*workflow-subprocess-minimize-button[\s\S]*minimized \? "Restore" : "Minimize"[\s\S]*minimizeButton\.type = "button"[\s\S]*aria-controls[\s\S]*aria-expanded[\s\S]*aria-label[\s\S]*node\.append\(header, body\);\s*if \(minimized\) return node;[\s\S]*body\.append\(outputDetails\)/, "Workflow subprocess output should expose an accessible minimize and restore disclosure control without rebuilding its terminal while minimized");
+assert.match(extractNamedFunction(app, "workflowInspectorSetMinimized"), /workflowInspectorMinimizedByTab\.(?:add|delete)[\s\S]*?renderWidgets\(\)[\s\S]*?requestAnimationFrame[\s\S]*?workflow-inspector-minimize-button[\s\S]*?focus\(\{ preventScroll: true \}\)/, "Workflow inspector minimize state should survive rerenders and restore focus to the replacement control");
+assert.match(extractNamedFunction(app, "renderWorkflowInspectorWidget"), /workflow-inspector-body[\s\S]*?workflow-inspector-minimize-button[\s\S]*?minimized \? "Restore" : "Minimize"[\s\S]*?minimizeButton\.type = "button"[\s\S]*?aria-controls[\s\S]*?aria-expanded[\s\S]*?aria-label[\s\S]*?if \(minimized\) return node/, "Workflow inspector should expose an accessible minimize and restore disclosure control");
+assert.match(extractNamedFunction(app, "workflowSubprocessSetMinimized"), /workflowSubprocessMinimizedByTab\.(?:add|delete)[\s\S]*?renderWidgets\(\)[\s\S]*?requestAnimationFrame[\s\S]*?workflow-subprocess-minimize-button[\s\S]*?focus\(\{ preventScroll: true \}\)/, "Workflow subprocess minimize state should survive live rerenders and restore focus to the replacement control");
+assert.match(extractNamedFunction(app, "renderWorkflowSubprocessWidget"), /workflow-subprocess-body[\s\S]*?workflow-subprocess-minimize-button[\s\S]*?minimized \? "Restore" : "Minimize"[\s\S]*?minimizeButton\.type = "button"[\s\S]*?aria-controls[\s\S]*?aria-expanded[\s\S]*?aria-label[\s\S]*?node\.append\(header, body\);\s*if \(minimized\) return node;[\s\S]*?body\.append\(outputDetails\)/, "Workflow subprocess output should expose an accessible minimize and restore disclosure control without rebuilding its terminal while minimized");
 assert.match(app, /registerTabScoped\(workflowSubprocessMinimizedByTab\);\s*registerTabScoped\(workflowOverlayMinimizedByTab\);[\s\S]*registerTabScoped\(workflowInspectorMinimizedByTab\);[\s\S]*function syncTabMetadata\(nextTabs = \[\](?:,\s*\{[^}]*\}\s*=\s*\{\})?\) \{[\s\S]*tabScopedState\.retireMissing\(liveIds\)/, "closing a terminal tab should retire its Workflow inspector, subprocess, and complete-overlay minimize state via tabScopedState");
 {
   const registry = createTabScopedRegistry();
@@ -1977,7 +2045,7 @@ assert.match(css, /body\.mobile-keyboard-open \.composer-workflow-mode-dock \{ d
 assert.match(css, /\.composer-workflow-mode-dock \.composer-workflow-mode-button \{[\s\S]*?width:\s*2\.25rem;[\s\S]*?min-height:\s*2\.25rem;/, "overlay Workflow icon should use a compact deliberate target inside its isolated dock");
 assert.match(css, /\.composer-workflow-mode-button\.active,[\s\S]*aria-pressed="true"/, "active Workflow Mode toggle should have persistent pressed styling");
 assert.match(css, /\.composer-workflow-mode-dock\.has-open-control \{[^}]*min-width:\s*1\.95rem;[^}]*min-height:\s*2\.35rem;/, "Workflow restore should retain an anchored dock even if the Workflow Mode button is unavailable");
-assert.match(css, /\.composer-workflow-overlay-open-button \{[\s\S]*position:\s*absolute;[\s\S]*border-radius:\s*999px;[\s\S]*\.workflow-overlay-close-button \{/, "Workflow restore should use a visible helper badge and the complete overlay should expose a distinct close action");
+assert.match(css, /\.composer-workflow-overlay-open-button \{[\s\S]*?position:\s*absolute;[\s\S]*?border-radius:\s*999px;[\s\S]*?\.workflow-overlay-close-button \{/, "Workflow restore should use a visible helper badge and the complete overlay should expose a distinct close action");
 assert.match(css, /\.composer\.workflow-mode-active[\s\S]*body\.workflow-mode-active \.composer::before/, "active Workflow Mode should visibly accent the composer");
 
 // Workflow raw-script inspector: narrowly specialized, structurally read-only, and viewport-safe.
@@ -1995,7 +2063,7 @@ assert.match(workflowPreviewSource, /search\.addEventListener\("keydown", \(even
 assert.match(workflowPreviewSource, /workflow-script-search-status[\s\S]*aria-live", "polite"[\s\S]*workflow-script-copy-status[\s\S]*aria-live", "polite"/, "workflow search and copy feedback should be announced");
 assert.match(workflowPreviewSource, /addDialogButton\("Cancel workflow"[\s\S]*cancelled: true[\s\S]*addDialogButton\("Back to approval"[\s\S]*value: request\.prefill/, "workflow inspector actions should cancel explicitly or return the original prefill unchanged");
 assert.match(css, /\.extension-dialog\.workflow-script-dialog \{[\s\S]*width: min\(96rem, calc\(100vw - 2rem\)\)[\s\S]*height: min\(58rem, calc\(var\(--visual-viewport-height, 100dvh\) - 2rem\)\)[\s\S]*overflow: hidden/, "workflow inspector should use a large visual-viewport-bounded desktop dialog");
-assert.match(css, /\.workflow-script-toolbar \{[\s\S]*grid-template-columns: minmax\(12rem, 1fr\) repeat\(4, auto\)[\s\S]*\.workflow-script-code \{[\s\S]*overflow: auto[\s\S]*font-family: ui-monospace[\s\S]*\.workflow-script-line-number \{[\s\S]*position: sticky/, "workflow inspector should style its toolbar, scrollable code surface, and persistent line-number gutter");
+assert.match(css, /\.workflow-script-toolbar \{[\s\S]*?grid-template-columns: minmax\(12rem, 1fr\) repeat\(4, auto\)[\s\S]*?\.workflow-script-code \{[\s\S]*?overflow: auto[\s\S]*?font-family: ui-monospace[\s\S]*?\.workflow-script-line-number \{[\s\S]*?position: sticky/, "workflow inspector should style its toolbar, scrollable code surface, and persistent line-number gutter");
 assert.match(css, /\.workflow-script-code\.is-wrapped[\s\S]*white-space: pre-wrap[\s\S]*\.workflow-script-line\.is-search-match[\s\S]*\.workflow-script-line\.is-active-match[\s\S]*box-shadow:/, "workflow inspector should distinguish matches and support soft wrapping");
 assert.match(css, /\.workflow-script-code:focus-visible[\s\S]*outline:[\s\S]*\.workflow-script-token-keyword[\s\S]*var\(--ctp-mauve\)[\s\S]*\.workflow-script-token-string[\s\S]*var\(--ctp-green\)[\s\S]*\.workflow-script-token-number[\s\S]*var\(--ctp-peach\)[\s\S]*\.workflow-script-token-comment[\s\S]*var\(--ctp-subtext\)/, "workflow inspector should provide a visible focus ring and high-contrast token colors");
 assert.match(css, /@media \(max-width: 720px\), \(max-device-width: 720px\), \(pointer: coarse\) and \(hover: none\) \{[\s\S]*\.extension-dialog\.workflow-script-dialog \{[\s\S]*height: calc\(var\(--visual-viewport-height, 100dvh\) - 0\.25rem - env\(safe-area-inset-top\)\)[\s\S]*\.workflow-script-toolbar \{[\s\S]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)[\s\S]*\.workflow-script-dialog #dialogActions \{[\s\S]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/, "workflow inspector mobile bottom sheet should respect the visual viewport and keep controls reachable");
@@ -2016,7 +2084,7 @@ assert.match(app, /function toggleVoiceConversationPaused\(\)[\s\S]*togglePaused
 assert.match(app, /function conversationModeDisplayText\(mode = activeConversationMode\(\)\)[\s\S]*voiceConversationVisibleProviderLabel\(\)[\s\S]*browser STT\/TTS/, "conversation status chip should show the active browser voice provider state");
 assert.match(app, /conversationModeChip\?\.addEventListener\("click", \(\) => toggleVoiceConversationPaused\(\)\)/, "conversation chip should pause/resume the browser voice loop instead of ending safe mode");
 assert.match(app, /async function startVoiceConversationLoop\(tabId = activeTabId\)[\s\S]*remoteMicConsentGranted\(tabId\)/, "voice loop must gate remote sessions behind explicit microphone consent");
-assert.match(app, /function isLocalhostWebui\(\)[\s\S]*127\.0\.0\.1/, "remote-consent detection should treat localhost as implicitly consented");
+assert.match(extractNamedFunction(app, "isLocalhostWebui"), /127\.0\.0\.1/, "remote-consent detection should treat localhost as implicitly consented");
 assert.match(app, /function latestAssistantSpokenText\(\)[\s\S]*assistantDisplayMessages\(message\)\.find\(\(item\) => item\?\.title === "final output"\)/, "spoken text must come from final output only, never thinking or tool payloads");
 assert.match(app, /function speakableTextFromMarkdown\(text\)[\s\S]*Code block omitted/, "spoken text should strip code blocks and markdown syntax");
 assert.match(app, /case "agent_settled":[\s\S]*handleVoiceConversationTurnEnd\(tabContext\)/, "agent_settled should hand the fully finished turn to the voice loop");
@@ -2188,7 +2256,7 @@ assert.match(app, /function isEmptyAssistantTextPart\(part\)[\s\S]*?part\.type =
 assert.match(app, /if \(isEmptyAssistantTextPart\(part\)\) continue;/, "empty assistant text parts should not render as assistant-event cards");
 assert.match(app, /function assistantFinalOutputPart\(part\)[\s\S]*?if \(part\.type === "text"\) \{[\s\S]*?const text = assistantTextPartText\(part\);[\s\S]*?return text\.trim\(\) \? \{ \.\.\.part, type: "text", text \} : null;/, "assistant text parts should normalize supported text payload shapes");
 assert.match(app, /\["assistant", "toolExecution"\]\.includes\(transcriptMessage\.role\) \? messageIndex : -1/, "final Assistant output and paired tool action cards should keep the source message index for feedback");
-assert.match(app, /function ensureStreamingThinkingBubble\(\)[\s\S]*if \(!thinkingOutputVisible\) return false/, "live thinking should respect the show/hide thinking-output toggle");
+assert.match(extractNamedFunction(app, "ensureStreamingThinkingBubble"), /if \(!thinkingOutputVisible\) return false/, "live thinking should respect the show/hide thinking-output toggle");
 assert.match(app, /const UNEXPOSED_THINKING_TEXT = "No thinking content was exposed by the provider\."/, "frontend should name the provider no-thinking placeholder for suppression");
 assert.match(app, /THINKING_FORMAT_OPEN_TAG_REGEX/, "frontend should recognize tagged <think> provider output");
 assert.match(app, /CHANNEL_THINKING_FORMAT_OPEN_TAG_REGEX = \/\^<\\\|\(\[a-z\]\[\\w-\]\*\)>\/i/, "frontend should recognize tagged <|channel> provider output");
@@ -2245,7 +2313,7 @@ assert.match(app, /runIndicatorBubble = make\("article", "message runIndicator r
 assert.match(html, /id="chat" class="chat" aria-live="polite"[\s\S]*?<\/div>\s*<div id="runIndicatorHost" class="run-indicator-host"><\/div>/, "active agent indicator should have a dedicated host immediately after the transcript");
 assert.match(css, /\.run-indicator-host\s*\{[\s\S]*?padding: 0 1rem 1rem;/, "the dedicated run-indicator host should preserve the transcript card inset");
 assert.match(css, /\.run-indicator-row\s*\{[\s\S]*?flex-wrap:\s*nowrap;[\s\S]*?overflow:\s*hidden;[\s\S]*?\.run-indicator-meta\s*\{[\s\S]*?min-width:\s*0;[\s\S]*?text-overflow:\s*ellipsis;[\s\S]*?white-space:\s*nowrap;/, "changing run activity text should stay on one clipped line without resizing the status card");
-assert.match(app, /function standaloneLiveTranscriptBubbles\(\)[\s\S]*?streamThinkingBubble[\s\S]*?streamToolCallBubble[\s\S]*?streamBubble[\s\S]*?compactThinkingBubble[\s\S]*?compactTextBubble/, "transcript reconciliation should identify standalone live-tail bubbles that must stay mounted");
+assert.match(extractNamedFunction(app, "standaloneLiveTranscriptBubbles"), /streamThinkingBubble[\s\S]*?streamToolCallBubble[\s\S]*?streamBubble[\s\S]*?compactThinkingBubble[\s\S]*?compactTextBubble/, "transcript reconciliation should identify standalone live-tail bubbles that must stay mounted");
 assert.match(app, /function resetChatOutput\(\)[\s\S]*?liveBubbles = standaloneLiveTranscriptBubbles\(\)[\s\S]*?preservedNodes[\s\S]*?child === elements\.stickyUserPromptButton \|\| liveBubbles\.has\(child\)[\s\S]*?transcriptRenderer\.replaceChildren\(elements\.chat, \.\.\.preservedNodes\)/, "transcript resets should reconcile through the coordinator while preserving only transcript-owned live output");
 assert.match(app, /function appendChatMessageBubble\(bubble, \{ liveTail = false \} = \{\}\)[\s\S]*?!liveTail && liveBubbles\.has\(child\)[\s\S]*?insertBefore\(bubble, tailAnchor\)/, "reconciled history should preserve the stable live transcript tail while new live output stays chronological");
 assert.match(app, /appendChatMessageBubble\(created\.bubble, \{ liveTail: streaming \|\| message\?\.live === true \}\)/, "streaming thinking, assistant text, and live tools should append after earlier live output");
@@ -2291,7 +2359,7 @@ assert.match(app, /await api\("\/api\/abort"[\s\S]*?addAbortTranscriptNotice\(\{
 assert.match(app, /let runIndicatorGraceCheckTimer = null/, "local-only run indicators should have a grace-check timer");
 assert.match(app, /const RUN_INDICATOR_STATE_RECHECK_MS = 5000/, "active run indicators should periodically re-check state");
 assert.match(app, /function scheduleRunIndicatorGraceCheck\(/, "local-only run indicators should schedule a follow-up state check");
-assert.match(app, /function maybeRefreshRunIndicatorState\([\s\S]*?refreshState\(tabContext\)/, "active run indicators should poll state so missed completion events do not leave stale cards");
+assert.match(extractNamedFunction(app, "maybeRefreshRunIndicatorState"), /refreshState\(tabContext\)/, "active run indicators should poll state so missed completion events do not leave stale cards");
 assert.match(app, /function clearRunIndicatorActivity[\s\S]*?clearRunIndicatorGraceCheck\(\)[\s\S]*?runIndicatorLastStateCheckAt = 0/, "clearing the active agent indicator should cancel pending grace checks and reset state polling");
 assert.match(app, /scheduleRunIndicatorGraceCheck\(tabContext = activeTabContext\(\)\)[\s\S]*?refreshState\(tabContext\)/, "stale local-only run indicators should re-check state after the start grace period");
 assert.match(app, /function scheduleAbortStateChecks\(/, "abort handling should poll state so the active indicator can clear after stop confirmation");
@@ -2354,7 +2422,7 @@ assert.doesNotMatch(app, /trackSkillsFromCommands\(rawAvailableCommands, tabCont
 assert.match(app, /function openSkillEditor\(entry\)[\s\S]*?api\(skillEditorApiPath\(\{ name, path \}\), \{ tabId \}\)/, "clicking a skill tag should load the corresponding SKILL.md into the editor dialog");
 assert.match(app, /function saveSkillEditor\(\)[\s\S]*?api\("\/api\/skill-file", \{[\s\S]*?method: "POST"[\s\S]*?content: elements\.skillEditorText\.value/, "skill editor should save changed SKILL.md contents through the API");
 assert.match(app, /skillEditorDialog\?\.addEventListener\("keydown"[\s\S]*?saveSkillEditor\(\)/, "skill editor should support Ctrl\/Cmd+S saving");
-assert.match(app, /function setBusyPromptBehaviorMenuOpen\(open,[\s\S]*aria-expanded[\s\S]*busyPromptBehaviorMenu\.hidden/, "busy prompt behavior tag should control a dropdown menu");
+assert.match(extractNamedFunction(app, "setBusyPromptBehaviorMenuOpen"), /aria-expanded[\s\S]*?busyPromptBehaviorMenu\.hidden/, "busy prompt behavior tag should control a dropdown menu");
 assert.match(app, /busyPromptBehaviorTag\?\.addEventListener\("click"[\s\S]*setBusyPromptBehaviorMenuOpen\(nextOpen\)/, "clicking the busy prompt behavior tag should toggle its dropdown");
 assert.match(app, /busyPromptBehaviorMenu\?\.addEventListener\("click"[\s\S]*chooseBusyPromptBehaviorFromMenu/, "busy prompt behavior dropdown choices should update the setting");
 assert.match(app, /setBusyPromptBehavior\(controls\.busyBehavior\.select\.value\)/, "native settings should update the busy prompt behavior tag immediately");
@@ -2510,7 +2578,7 @@ assert.match(app, /jumpToLatestButton/, "jump-to-latest button should be wired i
 assert.match(app, /function updateStickyUserPromptButton\(/, "last user prompt header should update from scroll position");
 assert.match(app, /function jumpToStickyUserPrompt\(/, "last user prompt header should jump to its source message");
 assert.match(app, /data-user-prompt/, "user prompt messages should be marked for sticky prompt navigation");
-assert.match(app, /function resetChatOutput\(\)[\s\S]*?stickyUserPromptButton/, "chat rerenders should preserve the sticky user prompt control inside the transcript scroller");
+assert.match(extractNamedFunction(app, "resetChatOutput"), /stickyUserPromptButton/, "chat rerenders should preserve the sticky user prompt control inside the transcript scroller");
 assert.match(app, /LAST_USER_PROMPT_STORAGE_KEY/, "last user prompt should be cached so compaction cannot remove the sticky prompt preview");
 assert.match(app, /function syncLastUserPromptFromMessages\(messages = latestMessages\)/, "message refresh should preserve the latest user prompt across compacted transcripts");
 assert.match(app, /dataset\.compacted/, "sticky prompt should expose a compacted fallback state when its source message was summarized away");
@@ -2819,7 +2887,7 @@ assert.match(voiceService, /function requireRemoteMicConsentForStt\(req, body = 
 assert.match(conversationMode, /function ensureNaturalConversationPromptSafety\(tab, command\)[\s\S]*setThinkingLevelForTab\(tab, "off"/, "server should force thinking off before WebUI prompts while conversation mode is active");
 assert.match(conversationMode, /function enforceNaturalConversationCommandAllowed\(tab, command\)[\s\S]*thinking is forced off[\s\S]*slash commands are blocked from the Web UI shell/, "server should block unsafe direct RPC\/WebUI commands while conversation mode is active");
 assert.match(server, /async function topLevelOptionalFeatureResourceIndex\(cwd = options\.cwd\)[\s\S]*metadata\?\.origin === "package"[\s\S]*packageNameForResourcePath/, "server should detect enabled top-level resources by owning package");
-assert.match(server, /function optionalFeaturePackageStatus\(featureId, cwd = options\.cwd, topLevelResourceIndex\)[\s\S]*installed[\s\S]*configured[\s\S]*locallyConfigured[\s\S]*resourceConflict[\s\S]*ready/, "server should report package registration, top-level availability, conflicts, and readiness separately");
+assert.match(extractNamedFunction(server, "optionalFeaturePackageStatus"), /function optionalFeaturePackageStatus\(featureId, cwd = options\.cwd, topLevelResourceIndex\)[\s\S]*?installed[\s\S]*?configured[\s\S]*?locallyConfigured[\s\S]*?resourceConflict[\s\S]*?ready/, "server should report package registration, top-level availability, conflicts, and readiness separately");
 assert.match(server, /if \(beforeStatus\.locallyConfigured\)[\s\S]*load it twice[\s\S]*local-resource-conflict/, "server should block npm registration when a top-level resource already owns the optional feature");
 assert.match(server, /function installOptionalFeaturePackage\(featureId, cwd = options\.cwd\)[\s\S]*const source = `npm:\$\{packageName\}`[\s\S]*resolvePiCommand\(\["install", source\]\)/, "server should install and update optional features through the selected Pi CLI");
 assert.match(server, /function configuredAgentNpmRoot\(\)/, "status discovery should consider Pi's agent npm root for legacy or hoisted packages");
@@ -2950,7 +3018,7 @@ assert.match(renderAllMessagesSource, /prefixLength[\s\S]*?prefixKeys[\s\S]*?tra
 assert.match(app, /function removeChatBubblesAfterPrefix\(keptKeys\)[\s\S]*?child === elements\.stickyUserPromptButton \|\| liveBubbles\.has\(child\)/, "prefix removal must preserve the sticky prompt button and live bubbles such as the run indicator");
 const resetChatOutputSource = appFunctionSource("resetChatOutput", "findLiveTranscriptTailAnchor");
 assert.match(resetChatOutputSource, /function resetChatOutput\(\) \{\n  deferredTranscriptObserver\?\.disconnect\(\);\n  liveToolCards\.clear\(\);\n  renderedTranscriptState = \{ epoch: "", entries: \[\] \};/, "full chat resets must clear reconciliation state");
-assert.match(app, /function transcriptRenderEpoch\(\)[\s\S]*?thinkingOutputVisible/, "reconciliation epoch must include thinking visibility so toggles rebuild the transcript");
+assert.match(extractNamedFunction(app, "transcriptRenderEpoch"), /thinkingOutputVisible/, "reconciliation epoch must include thinking visibility so toggles rebuild the transcript");
 assert.match(app, /pruneDisconnectedLiveToolCards\(\);/, "reconciliation must prune live tool card references to removed DOM nodes");
 
 // --- Performance: incremental streaming markdown (P0-3) ---
@@ -2972,7 +3040,7 @@ assert.match(app, /case "message_end": \{(?:(?!case ")[\s\S])*?scheduleSemanticR
 assert.match(html, /id="chatSearchBar"[\s\S]*?id="chatSearchInput"[\s\S]*?id="chatSearchPrevButton"[\s\S]*?id="chatSearchNextButton"[\s\S]*?id="chatSearchCloseButton"/, "transcript search bar markup should exist with navigation controls");
 assert.match(app, /function openChatSearch\(\)[\s\S]*?elements\.chatSearchInput\?\.focus\(\)/, "opening transcript search should focus the input");
 assert.match(app, /\(event\.ctrlKey \|\| event\.metaKey\) && !event\.altKey && !event\.shiftKey && event\.key\.toLowerCase\(\) === "f"/, "Ctrl\/Cmd+F should open the transcript search");
-assert.match(app, /function chatSearchRoot\(\)[\s\S]*subagentTerminalTranscript[\s\S]*elements\.chat/, "transcript search should target the active main or subagent output stream");
+assert.match(extractNamedFunction(app, "chatSearchRoot"), /subagentTerminalTranscript[\s\S]*?elements\.chat/, "transcript search should target the active main or subagent output stream");
 assert.match(app, /function collectChatSearchMatches\(query\)[\s\S]*while \(matches\.length < CHAT_SEARCH_MATCH_LIMIT\)[\s\S]*matches\.push\(\{ bubble, start, end:/, "transcript search should collect every matching occurrence instead of only matching bubbles");
 assert.match(app, /function renderChatSearchHighlights\(\)[\s\S]*chat-search-match[\s\S]*new HighlightConstructor\(\.\.\.ranges\)[\s\S]*chat-search-current/, "transcript search should highlight all exact ranges and distinguish the current one");
 assert.match(app, /function focusChatSearchMatch\(\)[\s\S]*?details\.open = true;[\s\S]*?scrollIntoView/, "navigating to a search match should expand collapsed tool output and scroll to the bubble");

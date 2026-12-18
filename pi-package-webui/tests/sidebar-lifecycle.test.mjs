@@ -299,14 +299,14 @@ async function spawnLoopbackWebui({
       : new Promise((resolve) => child.once("exit", (code, sig) => resolve({ code, signal: sig })));
     if (child.exitCode === null && child.signalCode === null) {
       try { child.kill(signal); } catch {}
-      const outcome = await Promise.race([exited, delay(waitMs).then(() => null)]);
+      const outcome = await Promise.race([exited, delay(waitMs, undefined, { ref: false }).then(() => null)]);
       if (outcome) return outcome;
       if (!isWindows) {
         try { process.kill(-child.pid, "SIGKILL"); } catch {}
       } else {
         try { child.kill("SIGKILL"); } catch {}
       }
-      return await Promise.race([exited, delay(1_000).then(() => ({ code: null, signal: "SIGKILL" }))]);
+      return await Promise.race([exited, delay(1_000, undefined, { ref: false }).then(() => ({ code: null, signal: "SIGKILL" }))]);
     }
     return exited;
   }

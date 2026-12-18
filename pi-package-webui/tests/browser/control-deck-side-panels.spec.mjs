@@ -44,10 +44,14 @@ async function startServer() {
 }
 
 async function stopServer() {
-  if (!child || child.exitCode !== null) return;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise((resolve) => child.once("exit", resolve));
   child.kill("SIGTERM");
-  await Promise.race([exited, delay(5_000).then(() => child.kill("SIGKILL"))]);
+  await Promise.race([exited, delay(5_000, undefined, { ref: false })]);
+  if (child.exitCode === null && child.signalCode === null) {
+    child.kill("SIGKILL");
+    await Promise.race([exited, delay(1_000, undefined, { ref: false })]);
+  }
 }
 
 async function openControls(page) {

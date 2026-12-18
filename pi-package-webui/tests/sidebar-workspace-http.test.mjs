@@ -149,15 +149,15 @@ async function spawnWebui({
   }
 
   async function stop() {
-    if (child.exitCode !== null) return;
+    if (child.exitCode !== null || child.signalCode !== null) return;
     const exited = new Promise((resolve) => child.once("exit", resolve));
     if (isWindows) {
       child.kill("SIGINT");
     } else {
       try { process.kill(-child.pid, "SIGINT"); } catch { child.kill("SIGINT"); }
     }
-    await Promise.race([exited, delay(5_000)]);
-    if (child.exitCode === null) {
+    await Promise.race([exited, delay(5_000, undefined, { ref: false })]);
+    if (child.exitCode === null && child.signalCode === null) {
       if (isWindows) child.kill("SIGKILL");
       else {
         try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
@@ -1377,11 +1377,11 @@ child.on("exit", (code) => process.exit(code ?? 0));
       },
       async stop() {
         await writeFile(releaseFile, "1").catch(() => {});
-        if (child.exitCode !== null) return;
+        if (child.exitCode !== null || child.signalCode !== null) return;
         const exited = new Promise((resolve) => child.once("exit", resolve));
         try { process.kill(-child.pid, "SIGINT"); } catch { child.kill("SIGINT"); }
-        await Promise.race([exited, delay(5_000)]);
-        if (child.exitCode === null) {
+        await Promise.race([exited, delay(5_000, undefined, { ref: false })]);
+        if (child.exitCode === null && child.signalCode === null) {
           try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
           await exited;
         }
@@ -2261,11 +2261,11 @@ rl.on("line", (line) => {
         return { status: res.status, json: await res.json().catch(() => null) };
       },
       async stop() {
-        if (child.exitCode !== null) return;
+        if (child.exitCode !== null || child.signalCode !== null) return;
         const exited = new Promise((resolve) => child.once("exit", resolve));
         try { process.kill(-child.pid, "SIGINT"); } catch { child.kill("SIGINT"); }
-        await Promise.race([exited, delay(5_000)]);
-        if (child.exitCode === null) {
+        await Promise.race([exited, delay(5_000, undefined, { ref: false })]);
+        if (child.exitCode === null && child.signalCode === null) {
           try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
           await exited;
         }
@@ -2921,14 +2921,14 @@ rl.on("line", (line) => {
   child.stderr.on("data", (d) => { logs = (logs + d).slice(-16_000); });
 
   const stop = async () => {
-    if (child.exitCode !== null) return;
+    if (child.exitCode !== null || child.signalCode !== null) return;
     const exited = new Promise((resolve) => child.once("exit", resolve));
     if (isWindows) child.kill("SIGINT");
     else {
       try { process.kill(-child.pid, "SIGINT"); } catch { child.kill("SIGINT"); }
     }
-    await Promise.race([exited, delay(5_000)]);
-    if (child.exitCode === null) {
+    await Promise.race([exited, delay(5_000, undefined, { ref: false })]);
+    if (child.exitCode === null && child.signalCode === null) {
       if (isWindows) child.kill("SIGKILL");
       else {
         try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }

@@ -269,17 +269,31 @@ test("startup optional-feature audit and health succeed when bun exits non-zero 
   await writeFile(failingBun, "#!/bin/sh\nexit 1\n");
   await chmod(failingBun, 0o755);
 
-  // Prepend failing bun stub ahead of PATH so bun pm bin -g fails non-zero.
-  const srv = await startSessionServer({
+  // 1. Prepend failing bun stub ahead of PATH so `bun pm bin -g` exits non-zero.
+  const failingSrv = await startSessionServer({
     piBin: fakePiCli,
     extraEnv: { PATH: `${binDir}:${process.env.PATH || ""}` },
   });
-  t.after(() => srv.close());
+  t.after(() => failingSrv.close());
 
-  const health = await srv.jsonFetch("/api/health");
-  assert.equal(health.status, 200, JSON.stringify(health.json));
-  assert.equal(health.json.ok, true);
-  assert.equal(health.json.startupPhase, "ready");
+  const failingHealth = await failingSrv.jsonFetch("/api/health");
+  assert.equal(failingHealth.status, 200, JSON.stringify(failingHealth.json));
+  assert.equal(failingHealth.json.ok, true);
+  assert.equal(failingHealth.json.startupPhase, "ready");
+
+  // 2. Empty PATH so `bun` is absent (ENOENT) during startup optional-feature probing.
+  const emptyBinDir = await mkdtemp(path.join(tmpdir(), "webui-no-bun-bin-"));
+  t.after(() => rm(emptyBinDir, { recursive: true, force: true }));
+  const absentSrv = await startSessionServer({
+    piBin: fakePiCli,
+    extraEnv: { PATH: emptyBinDir },
+  });
+  t.after(() => absentSrv.close());
+
+  const absentHealth = await absentSrv.jsonFetch("/api/health");
+  assert.equal(absentHealth.status, 200, JSON.stringify(absentHealth.json));
+  assert.equal(absentHealth.json.ok, true);
+  assert.equal(absentHealth.json.startupPhase, "ready");
 });
 
 test("startup gates return 503 while startup runs and boot warm() runs in parallel before readiness", { timeout: 120_000 }, async (t) => {
@@ -302,10 +316,13 @@ test("startup gates return 503 while startup runs and boot warm() runs in parall
   await writeFile(gatedPi, `#!/usr/bin/env node
 import { existsSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
-writeFileSync(${JSON.stringify(probeStartedFile)}, "started\\n");
-const deadline = Date.now() + 30_000;
-while (!existsSync(${JSON.stringify(probeReleaseFile)}) && Date.now() < deadline) {
-  await delay(30);
+// Gate only RPC tab launches so --version runtime probes do not stall /api/health.
+if (process.argv.includes("--mode")) {
+  writeFileSync(${JSON.stringify(probeStartedFile)}, "started\\n");
+  const deadline = Date.now() + 30_000;
+  while (!existsSync(${JSON.stringify(probeReleaseFile)}) && Date.now() < deadline) {
+    await delay(30);
+  }
 }
 process.argv[1] = ${JSON.stringify(fakePiCli)};
 await import(${JSON.stringify(pathToFileURL(fakePiCli).href)});
@@ -349,7 +366,7 @@ await import(${JSON.stringify(pathToFileURL(fakePiCli).href)});
     await writeFile(probeReleaseFile, "release\n").catch(() => {});
     if (child.exitCode === null && child.signalCode === null) {
       try { child.kill("SIGINT"); } catch {}
-      await Promise.race([new Promise((resolve) => child.once("exit", resolve)), delay(5_000)]);
+      await Promise.race([new Promise((resolve) => child.once("exit", resolve)), delay(5_000, undefined, { ref: false })]);
       if (child.exitCode === null && child.signalCode === null && process.platform !== "win32") {
         try { process.kill(-child.pid, "SIGKILL"); } catch {}
       }

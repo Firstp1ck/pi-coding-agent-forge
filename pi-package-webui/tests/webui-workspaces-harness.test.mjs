@@ -52,6 +52,7 @@ async function startServer(port, { initialCwd, extraArgs = [] } = {}) {
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...cleanEnv,
+      NODE_ENV: "test",
       HOME: homeDir,
       USERPROFILE: homeDir,
       XDG_CONFIG_HOME: configDir,
@@ -61,6 +62,7 @@ async function startServer(port, { initialCwd, extraArgs = [] } = {}) {
       PI_CODING_AGENT_DIR: agentDir,
       PI_WEBUI_SETTINGS_FILE: settingsFile,
       PI_WEBUI_WORKSPACES_FILE: workspacesFile,
+      PI_WEBUI_UPDATE_TEST_HOME: path.join(fixtureRoot, "coord"),
       PI_WEBUI_RPC_SUPERVISOR: "0",
     },
   });
@@ -81,11 +83,11 @@ async function startServer(port, { initialCwd, extraArgs = [] } = {}) {
 }
 
 async function stopServer(child) {
-  if (!child || child.exitCode !== null) return;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise((resolve) => child.once("exit", resolve));
   child.kill("SIGINT");
-  await Promise.race([exited, delay(5_000)]);
-  if (child.exitCode === null) {
+  await Promise.race([exited, delay(5_000, undefined, { ref: false })]);
+  if (child.exitCode === null && child.signalCode === null) {
     child.kill("SIGKILL");
     await exited;
   }

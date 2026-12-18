@@ -374,10 +374,24 @@ test("A -> B -> named A -> automatic draft on same cwd preserves named vs dirty 
 
     await openSavedRowViaDesktopUi(desktopPage, desktopMonitor, sOpenA1.path);
     const tabA1Init = await waitForTabForSession(server.desktopOrigin, sOpenA1.id);
+    const openA2Mark = desktopMonitor.mark();
     await openSavedRowViaDesktopUi(desktopPage, desktopMonitor, sOpenA2.path);
     const tabA2Init = await waitForTabForSession(server.desktopOrigin, sOpenA2.id);
     expect((await server.starts()).length).toBe(startsBeforeA + 2);
 
+    // Wait for tabA2Init's post-open priming and organization refresh to settle so
+    // a sidebar redraw cannot detach the row mid-drag under parallel load.
+    await Promise.all([
+      desktopMonitor.waitForResponse(
+        (res) => res.method === "GET" && res.pathname === "/api/state" && res.status === 200 && res.search.includes(`tab=${encodeURIComponent(tabA2Init.id)}`),
+        { after: openA2Mark, timeoutMs: 15_000, description: "tabA2Init GET /api/state" },
+      ),
+      desktopMonitor.waitForResponse(
+        (res) => res.method === "GET" && res.pathname === "/api/session-organization" && res.status === 200,
+        { after: openA2Mark, timeoutMs: 15_000, description: "tabA2Init GET /api/session-organization" },
+      ),
+    ]);
+    await expect(desktopPage.locator("#chat")).toHaveAttribute("aria-busy", "false");
     await expect(liveRow(desktopPage, tabA1Init.id)).toBeVisible();
     await expect(liveRow(desktopPage, tabA2Init.id)).toBeVisible();
 
