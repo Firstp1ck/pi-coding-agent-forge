@@ -7248,6 +7248,12 @@ async function refreshTabSavedSession(tab) {
   const exists = file ? Boolean((await stat(file).catch(() => null))?.isFile()) : false;
   // The tab may have switched conversations while the file was checked.
   if (tabRestorableSessionFile(tab) !== file) return false;
+  if (!exists) {
+    sidebarOrganization?.noteTabSavedFileAbsent?.(tab, file);
+  } else if (sidebarOrganization?.isSavedFileObservedAbsent?.(tab, file)) {
+    // Keep reporting absent until bounded path+ID verification in reconcileTabIdentity succeeds.
+    return false;
+  }
   const previous = tab.savedSessionProbe;
   tab.savedSessionProbe = { file, exists };
   return exists && !(previous?.file === file && previous.exists);

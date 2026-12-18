@@ -245,6 +245,8 @@ export function createSidebarLiveIdentityService({
       promotedFromToken: saved && cleanedKey ? cleanedKey : null,
       pendingPromotion: null,
       firstSaveNotified: Boolean(saved),
+      savedFileObservedAbsent: false,
+      savedAbsentEpoch: 0,
       unresolved: false,
       replacementInFlight: false,
       replacedSavedKey: null,
@@ -456,6 +458,36 @@ export function createSidebarLiveIdentityService({
     if (state.firstSaveNotified) return;
     state.firstSaveNotified = true;
     onFirstSave(tab, stripWireTarget(savedTarget));
+  }
+
+  /**
+   * Marks an already-saved tab's file as observed absent so the next
+   * reconciliation performs bounded path+ID verification and notifies once if
+   * the exact same conversation file reappears. No-op for unsaved tabs.
+   */
+  function noteTabSavedFileAbsent(tab, file = null) {
+    if (!tab || typeof tab !== "object" || tabIsClosing(tab) || getTabById(tab.id) !== tab) return false;
+    const state = identities.get(tab);
+    if (!state || !state.saved || state.unresolved || state.replacementInFlight) return false;
+    const targetFile = file || tabSessionFile(tab);
+    const key = targetFile ? sessionPathKey(targetFile) : "";
+    if (!key || key !== state.saved.pathKey) return false;
+    const currentFile = tabSessionFile(tab);
+    if (currentFile && sessionPathKey(currentFile) !== state.saved.pathKey) return false;
+    state.savedFileObservedAbsent = true;
+    state.savedAbsentEpoch += 1;
+    return true;
+  }
+
+  function isSavedFileObservedAbsent(tab, file = null) {
+    if (!tab || typeof tab !== "object" || tabIsClosing(tab) || getTabById(tab.id) !== tab) return false;
+    const state = identities.get(tab);
+    if (!state || !state.saved || state.unresolved || state.replacementInFlight || !state.savedFileObservedAbsent) {
+      return false;
+    }
+    if (!file) return true;
+    const key = sessionPathKey(file);
+    return Boolean(key && key === state.saved.pathKey);
   }
 
   function matchesCurrentRpcIdentity(tab, savedTarget) {
@@ -702,6 +734,7 @@ export function createSidebarLiveIdentityService({
         if (entry.saved) {
           st.saved = entry.saved;
           st.pendingPromotion = null;
+          st.savedFileObservedAbsent = false;
           st.unresolved = false;
           if (entry.savedAtStartup) {
             st.firstSaveNotified = true;
@@ -985,7 +1018,7 @@ export function createSidebarLiveIdentityService({
       if (!currentKey || currentKey !== state.saved.pathKey || sessionId !== state.saved.sessionId) {
         return { ok: false, promoted: false, reason: "identity_mismatch", code: "IDENTITY_MISMATCH" };
       }
-      if (!state.pendingPromotion && !forceValidate) {
+      if (!state.pendingPromotion && !forceValidate && !state.savedFileObservedAbsent) {
         return { ok: true, promoted: false, target: stripWireTarget(state.saved) };
       }
     }
@@ -1019,6 +1052,8 @@ export function createSidebarLiveIdentityService({
     const genBefore = state.generation;
     const transientBefore = state.transient;
     const activationBefore = currentActivation;
+    const observedAbsentBefore = Boolean(state.saved && state.savedFileObservedAbsent);
+    const absentEpochBefore = state.savedAbsentEpoch;
     const validation = await sessionHistory.validateTarget({
       sessionPath: file,
       sessionId,
@@ -1094,6 +1129,7 @@ export function createSidebarLiveIdentityService({
       state.saved = savedTarget;
       state.promotedFromToken = transientBefore.token;
       state.pendingPromotion = null;
+      state.savedFileObservedAbsent = false;
       state.unresolved = false;
       onScheduleSupervisorMetadata(tab);
       return { ok: true, promoted: false, target: stripWireTarget(savedTarget) };
@@ -1165,6 +1201,7 @@ export function createSidebarLiveIdentityService({
 
       state.saved = savedTarget;
       state.promotedFromToken = transientBefore.token;
+      state.savedFileObservedAbsent = false;
       state.unresolved = false;
       notifyFirstSaveOnce(tab, state, savedTarget);
       onScheduleSupervisorMetadata(tab);
@@ -1177,11 +1214,25 @@ export function createSidebarLiveIdentityService({
     ) {
       return { ok: false, promoted: false, reason: "identity_mismatch", code: "IDENTITY_MISMATCH" };
     }
+    const reappeared = Boolean(
+      observedAbsentBefore
+      && state.savedFileObservedAbsent
+      && state.savedAbsentEpoch === absentEpochBefore,
+    );
     state.saved = savedTarget;
     state.pendingPromotion = null;
     state.unresolved = false;
+    if (reappeared) {
+      state.savedFileObservedAbsent = false;
+      onFirstSave(tab, stripWireTarget(savedTarget));
+    }
     onScheduleSupervisorMetadata(tab);
-    return { ok: true, promoted: false, target: stripWireTarget(savedTarget) };
+    return {
+      ok: true,
+      promoted: false,
+      ...(reappeared ? { reappeared: true } : {}),
+      target: stripWireTarget(savedTarget),
+    };
   }
 
   function reconcileTabIdentity(tab, { forceValidate = false } = {}) {
@@ -1282,6 +1333,7 @@ export function createSidebarLiveIdentityService({
         }
       } else if (verifiedSavedTarget) {
         state.saved = verifiedSavedTarget;
+        state.savedFileObservedAbsent = false;
         state.firstSaveNotified = true;
       }
     }
@@ -1294,6 +1346,7 @@ export function createSidebarLiveIdentityService({
           if (entry.saved && st) {
             st.saved = entry.saved;
             st.pendingPromotion = null;
+            st.savedFileObservedAbsent = false;
             st.firstSaveNotified = true;
           }
         } else {
@@ -1330,6 +1383,7 @@ export function createSidebarLiveIdentityService({
           if (st && st.generation === entry.generation && !tabIsClosing(entry.tab)) {
             st.saved = entry.saved;
             st.pendingPromotion = null;
+            st.savedFileObservedAbsent = false;
             st.firstSaveNotified = true;
           }
         }
@@ -1654,6 +1708,7 @@ export function createSidebarLiveIdentityService({
         }
         state.saved = normalized;
         state.pendingPromotion = null;
+        state.savedFileObservedAbsent = false;
         state.firstSaveNotified = true;
         state.unresolved = false;
       }
@@ -1788,6 +1843,8 @@ export function createSidebarLiveIdentityService({
         state.promotedFromToken = null;
         state.pendingPromotion = null;
         state.firstSaveNotified = false;
+        state.savedFileObservedAbsent = false;
+        state.savedAbsentEpoch = 0;
         state.hadConversationKey = false;
         state.preserveUndecided = false;
         state.activation = getCurrentActivation();
@@ -2187,6 +2244,8 @@ export function createSidebarLiveIdentityService({
     completeInPlaceReplacement,
     noteTabStateUpdated,
     noteTabActivityEvent,
+    noteTabSavedFileAbsent,
+    isSavedFileObservedAbsent,
     captureTabIdentitySnapshot,
     clearTab,
   };
