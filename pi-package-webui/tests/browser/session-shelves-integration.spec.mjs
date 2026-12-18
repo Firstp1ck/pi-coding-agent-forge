@@ -1148,6 +1148,139 @@ test('settled background input wake disables Settle promptly without history fet
   }
 });
 
+test('optimistic Settle that loses to background input shows conflict retry, promptly reconciles live state, and preserves approval routing', async ({ page, ownership }) => {
+  await ready(page, ownership);
+  const background = ownership.tabs[1];
+
+  let holdFirstSettle = true;
+  let markSettleHeld;
+  let releaseSettleHold;
+  const settleHeld = new Promise(resolve => { markSettleHeld = resolve; });
+  const settleRelease = new Promise(resolve => { releaseSettleHold = resolve; });
+
+  await page.route('**/api/session-organization', async (route) => {
+    const req = route.request();
+    if (holdFirstSettle && req.method() === 'PUT') {
+      let isSettle = false;
+      try {
+        isSettle = req.postDataJSON()?.actions?.some(item => item?.action === 'settle') === true;
+      } catch {
+        isSettle = false;
+      }
+      if (isSettle) {
+        holdFirstSettle = false;
+        markSettleHeld();
+        await settleRelease;
+      }
+    }
+    await route.continue();
+  });
+
+  const tabsRequests = [];
+  const historyRequests = [];
+  const orgWriteRequests = [];
+  let trackTraffic = false;
+  const onRequest = (request) => {
+    if (!trackTraffic) return;
+    const pathname = new URL(request.url()).pathname;
+    if (request.method() === 'GET' && pathname === '/api/tabs') tabsRequests.push(Date.now());
+    if (request.method() === 'GET' && pathname === '/api/tabs/history') historyRequests.push(Date.now());
+    if (request.method() === 'PUT' && pathname === '/api/session-organization') orgWriteRequests.push(Date.now());
+  };
+  page.on('request', onRequest);
+
+  try {
+    const initialSettleResponsePromise = page.waitForResponse(resp => {
+      if (resp.request().method() !== 'PUT' || new URL(resp.url()).pathname !== '/api/session-organization') return false;
+      try {
+        return resp.request().postDataJSON()?.actions?.some(item => item?.action === 'settle') === true;
+      } catch {
+        return false;
+      }
+    });
+
+    await row(page, background.id).locator('[data-settlement-action="settle"]').click();
+    await expect(body(page, 'settled').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1);
+    await settleHeld;
+
+    await ownership.api('/api/prompt?tab=' + background.id, {
+      message: 'fixture mobile blocker',
+      requestId: 'shelves-settle-conflict-12345678',
+    });
+    await expect.poll(
+      async () => (await ownership.api('/api/tabs')).tabs.find(tab => tab.id === background.id)?.pendingExtensionUiRequestCount ?? 0,
+      { timeout: 10_000 },
+    ).toBeGreaterThan(0);
+
+    trackTraffic = true;
+    releaseSettleHold();
+
+    const settleResponse = await initialSettleResponsePromise;
+    expect(settleResponse.status()).toBe(409);
+    const settlePayload = await settleResponse.json();
+    expect(settlePayload?.ok).toBe(false);
+    expect(settlePayload?.data?.committed).toBe(false);
+    expect(settlePayload?.data?.results?.[0]).toMatchObject({
+      ok: false,
+      action: 'settle',
+      code: 'CONVERSATION_ACTIVE',
+    });
+
+    const conflictNotice = page.locator('#tabBar .sidebar-organization-notice-conflict[data-conflict-code="CONVERSATION_ACTIVE"]');
+    await expect(conflictNotice).toBeVisible();
+    await expect(conflictNotice).toContainText('Cannot settle a conversation while it is working or awaiting input');
+    await expect(conflictNotice.locator('[data-conflict-retry]')).toHaveText('Retry Settle');
+    await expect(conflictNotice.locator('[data-conflict-dismiss]')).toBeVisible();
+
+    await expect(body(page, 'top').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1, { timeout: 3_000 });
+    await expect(body(page, 'settled').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(0);
+    await expect(row(page, background.id)).toContainText('Input needed', { timeout: 3_000 });
+    await expect(row(page, background.id).locator('[data-settlement-action="settle"]')).toBeDisabled({ timeout: 3_000 });
+    await expect(conflictNotice).toBeVisible();
+    await expect(conflictNotice.locator('[data-conflict-retry]')).toBeVisible();
+    expect(tabsRequests.length).toBeGreaterThanOrEqual(1);
+    expect(tabsRequests.length).toBeLessThanOrEqual(2);
+    expect(historyRequests).toEqual([]);
+    expect(orgWriteRequests).toEqual([]);
+
+    await row(page, background.id).locator('.terminal-tab-button').click();
+    await expect(page.locator('#extensionDialog')).toBeVisible();
+    await expect(page.locator('#dialogTitle')).toHaveText('Fixture blocker');
+    const approvalResponsePromise = page.waitForResponse(
+      resp => new URL(resp.url()).pathname === '/api/extension-ui-response' && resp.request().method() === 'POST',
+    );
+    await page.locator('#extensionDialog').getByRole('button', { name: 'Yes', exact: true }).click();
+    const approvalResponse = await approvalResponsePromise;
+    expect(approvalResponse.ok()).toBe(true);
+    expect(new URL(approvalResponse.url()).searchParams.get('tab')).toBe(background.id);
+    expect(approvalResponse.request().postDataJSON()).toMatchObject({
+      id: 'fixture_blocker_12345678',
+      confirmed: true,
+    });
+    await expect(page.locator('#extensionDialog')).toBeHidden();
+    expect(orgWriteRequests).toEqual([]);
+
+    await expect(row(page, background.id).locator('[data-settlement-action="settle"]')).toBeEnabled({ timeout: 5_000 });
+    const retryResponsePromise = page.waitForResponse(
+      resp => resp.request().method() === 'PUT' && new URL(resp.url()).pathname === '/api/session-organization',
+    );
+    await conflictNotice.locator('[data-conflict-retry]').click();
+    const retryResponse = await retryResponsePromise;
+    expect(retryResponse.ok()).toBe(true);
+    const retryPayload = await retryResponse.json();
+    expect(retryPayload?.data?.committed).toBe(true);
+    expect(retryPayload?.data?.results?.[0]?.record?.place).toBe('settled');
+    await expect(conflictNotice).toHaveCount(0);
+    await expect(body(page, 'settled').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1);
+    expect(orgWriteRequests).toHaveLength(1);
+    expect(historyRequests).toEqual([]);
+  } finally {
+    releaseSettleHold?.();
+    page.off('request', onRequest);
+    await page.unroute('**/api/session-organization');
+  }
+});
+
 test('keyboard menu stays open and focused across held Settle acknowledgement and redraw while preserving Escape and phone drawer dismissal', async ({ page, ownership }) => {
   await ready(page, ownership);
   const first = ownership.tabs[0];
