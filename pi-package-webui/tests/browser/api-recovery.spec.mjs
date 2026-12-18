@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "./empty-startup-fixture.mjs";
 import { navigateFocused } from "./focused-navigation-fixture.mjs";
+import { routeMatchedScopedModels } from "./scoped-models-fixture.mjs";
 
 test.use({ video: "off", serviceWorkers: "block", viewport: { width: 1440, height: 900 }, actionTimeout: 10_000 });
 test.setTimeout(60_000);
@@ -258,24 +259,27 @@ test("draft-to-tab promotion aborts dispatch and keeps prompt text on /api/model
   await mkdir(workDir, { recursive: true });
   await emptyStartup.api("/api/path-fast-picks", { picks: [{ cwd: workDir, displayCwd: workDir }] });
 
-  // Ensure the draft model catalog offers a deterministic selectable model.
+  // Ensure the draft model catalog and scoped picker offer the same deterministic selectable models.
+  const draftModels = [
+    { provider: "fake", id: "default-model", name: "Default Model", reasoning: true },
+    { provider: "fake", id: "chosen-draft-model", name: "Chosen Draft Model", reasoning: true },
+  ];
   await page.route("**/api/models?*", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
     await route.fulfill({
       json: {
         ok: true,
         data: {
-          models: [
-            { provider: "fake", id: "default-model", name: "Default Model", reasoning: true },
-            { provider: "fake", id: "chosen-draft-model", name: "Chosen Draft Model", reasoning: true },
-          ],
+          models: draftModels,
           defaultProvider: "fake",
           defaultModel: "default-model",
           defaultThinkingLevel: "low",
-          enabledModels: ["fake/default-model", "fake/chosen-draft-model"],
+          enabledModels: draftModels.map((model) => `${model.provider}/${model.id}`),
         },
       },
     });
   });
+  await routeMatchedScopedModels(page, draftModels);
 
   let modelShouldFail = true;
   let thinkingShouldFail = false;
