@@ -208,8 +208,6 @@ Run focused Node and Playwright checks during development, package and repositor
 
 The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. Integrated checks exposed these remaining cases.
 
-- The composer now waits for a thread or draft before accepting input. Seventeen Chromium cases passed, including zero tabs and failed startup. Review found one remaining sequence. When the first server responds but a newer server's tab request fails before the view is ready, Retry must remain available. The reconnect test also needs to observe the new tab list before checking that edits survived.
-- Searching for one member of a phone group can leave the menu acting on every member, including hidden threads. Limit Open, Pin, Settle and Close to the displayed results. Selecting a subagent should also leave Sessions and show its output in Chat.
 - The mobile static check stops at the old startup call. Comparing all assertions against the baseline identified fifteen mismatches after the composer change, six of them also present on the baseline. Check the underlying behavior and preserve each assertion's purpose.
 - A background thread with a pending approval moved to the top within 87 ms, but Settle remained enabled until the next tab refresh about ten seconds later. Fetch current activity promptly when a thread wakes. Avoid extra polling for ordinary pin changes.
 - Pressing Shift+F10 while a sidebar update arrives can close the newly opened desktop menu. The phone drawer cleanup runs on desktop redraws even when the drawer was already closed.
@@ -217,6 +215,9 @@ The four architecture checks above passed focused verification before work resum
 
 Focused checks confirmed these corrections.
 
+- A restart during startup can consume the initial tab choice before the next server responds. Retry and foreground recovery now remain available if that second request fails. The reconnect test waits for a new tab to appear before checking that the original draft and selection survived. All 106 focused Node checks and 20 Chromium scenarios passed, including authenticated phone sync, offline edits and zero live tabs.
+- Searching for one member of a phone group now limits Open, Pin, Settle and Close to the visible result. Tapping a subagent shows its output in Chat. All five phone and layout cases passed. A separate check saw exactly one target for one search result.
+- The shared preview restored the saved workspace with one thread, then restored both threads and the unsent note from the automatic draft. The 390-pixel drawer showed the pinned row and 37 Settled conversations. Closing both terminals kept the saved pin visible. The first preview controller lost terminal input during the shutdown check. After cleanup, a fresh fixture verified the New session button, a failed Retry and recovery after restart.
 - Typing the same prompt again during the first send creates a separate draft version. A fresh page recovers the second copy after the conversation receives its saved identity, including when a workspace switch captures the text before the reply.
 - Retrying a failed local write now updates the automatic draft from the original workspace activation. All twelve cases passed for edits, additions, composer text, deletion, discard and clear, both before and after another pane returned to the named workspace.
 - Reopening Summary during generation and replacing the conversation clears the earlier progress indicator. The old reply leaves newer results intact. All 39 focused checks and three Chromium cases passed.
