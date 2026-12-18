@@ -175,7 +175,8 @@ test("errors surface as a toast and an Events unread badge", async ({ page }) =>
     await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "tab spawn exploded" }) });
   });
   await page.goto(baseURL);
-  await expect(page.locator("#promptInput")).toBeVisible();
+  await expect(page.locator("#promptInput")).toBeEditable();
+  await expect(page.locator("#promptInput")).toBeFocused();
   await expect(page.locator("#eventsUnreadBadge")).toBeHidden();
 
   // Palette → "New thread" opens a draft; its first message fails to start the thread server-side.
@@ -205,7 +206,8 @@ test("errors surface as a toast and an Events unread badge", async ({ page }) =>
 test("Escape closes the composer options menu while its trigger keeps focus", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(baseURL);
-  await expect(page.locator("#promptInput")).toBeVisible();
+  await expect(page.locator("#promptInput")).toBeEditable();
+  await expect(page.locator("#promptInput")).toBeFocused();
   const trigger = page.locator("#optionsMenuButton");
   const panel = page.locator("#optionsMenu");
   await trigger.click();

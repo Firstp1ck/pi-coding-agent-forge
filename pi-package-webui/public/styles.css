@@ -10266,6 +10266,10 @@ summary { cursor: pointer; color: var(--warning); }
   overflow: visible;
 }
 .composer-intercom-tags[hidden] { display: none !important; }
+html[data-desktop-shell="focused"] #composerActionsPanel > .composer-context-tags > .composer-intercom-tags {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
 .composer-intercom-tag {
   display: inline-flex;
   flex: 0 0 auto;
