@@ -189,6 +189,16 @@ test("legacy phone keeps terminal navigation and secondary composer actions coll
   await expect(page.locator("#terminalTabsDrawerContent")).toBeHidden();
   await expect(page.locator("#terminalTabsToggleButton")).toBeFocused();
   await page.setViewportSize({ width: 320, height: 720 });
+  // Wait for Chromium's resize cycle to update visualViewport and WebUI's CSS height token before opening the drawer.
+  await expect.poll(() => page.evaluate(() => ({
+    width: Math.round(window.visualViewport?.width ?? window.innerWidth),
+    height: Math.round(window.visualViewport?.height ?? window.innerHeight),
+    visualViewportHeightVar: getComputedStyle(document.documentElement).getPropertyValue("--visual-viewport-height").trim(),
+  }))).toEqual({
+    width: 320,
+    height: 720,
+    visualViewportHeightVar: "720px",
+  });
   await page.locator("#terminalTabsToggleButton").focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#terminalTabsDrawerContent")).toBeVisible();
