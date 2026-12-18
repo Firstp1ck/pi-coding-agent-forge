@@ -215,6 +215,16 @@ body.mobile-tabs-expanded .terminal-tabs.has-session-shelves > .terminal-new-tab
 
 :is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-meta {
   display: block;
+  color: color-mix(in srgb, var(--muted) 60%, var(--text));
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .session-shelf-empty {
+  color: color-mix(in srgb, var(--muted) 60%, var(--text));
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves :is(.terminal-tab, .terminal-tab-group-item, .terminal-tab-group).active .terminal-tab-meta,
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .session-shelf-count {
+  color: color-mix(in srgb, var(--muted) 20%, var(--text));
 }
 
 :is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-button {
