@@ -18246,11 +18246,20 @@ button.workspace-dashboard-chip {
 }
 /* On very short viewports the folder list alone would shrink to a sliver; scroll the whole palette instead. */
 @media (max-height: 420px) {
+  #newThreadDialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
   #newThreadDialog form {
-    grid-template-rows: none;
+    display: block;
+    flex: 0 1 auto;
+    max-height: 100%;
     overflow-y: auto;
   }
-  #newThreadDialog .command-palette-list { overflow: visible; }
+  #newThreadDialog .command-palette-list {
+    min-height: auto;
+    overflow: visible;
+  }
 }
 .edit-retry-text {
   width: 100%;
@@ -20839,6 +20848,24 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   html[data-mobile-shell="v2"] .chat { padding-block: calc(52px + env(safe-area-inset-top)) 0.25rem; }
   html[data-mobile-shell="v2"] .footer-line-tui { flex-wrap: nowrap; }
   html[data-mobile-shell="v2"] .footer-line-tui :is(.footer-tui-model, .footer-tui-cwd, .footer-tui-status) { flex: 1 1 auto; }
+  html:not([data-mobile-shell="v2"]):not([data-tablet-shell="v2"]) .footer-line-tui {
+    flex-wrap: nowrap;
+    gap: 0.22rem 0.5rem;
+  }
+  html:not([data-mobile-shell="v2"]):not([data-tablet-shell="v2"]) .footer-line-tui .footer-tui-cwd {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 1 auto;
+    max-width: 38%;
+  }
+  html:not([data-mobile-shell="v2"]):not([data-tablet-shell="v2"]) .footer-line-tui .footer-tui-status {
+    flex: 1 1 auto;
+    max-width: none;
+  }
+  html:not([data-mobile-shell="v2"]):not([data-tablet-shell="v2"]) .footer-line-tui .footer-tui-model {
+    flex: 0 1 auto;
+    max-width: 36%;
+  }
   html[data-mobile-shell="v2"] .composer { padding-block: 0.25rem calc(58px + env(safe-area-inset-bottom)); }
   html[data-mobile-shell="v2"] .composer-input-row { display: flex; align-items: center; }
   html[data-mobile-shell="v2"] #composer .composer-input-row .composer-context-tags { max-width: 26%; }

@@ -25812,6 +25812,21 @@ function renderWorkspaceChoiceList({ list, input, state, idPrefix, compact, onCh
   const active = list.children[state.index];
   input.setAttribute("aria-activedescendant", active.id);
   active.scrollIntoView({ block: "nearest" });
+  // Chromium floors integer scrollTop during scrollIntoView, which can leave a
+  // sub-pixel sliver of a rem-sized option clipped at the scrollport edge.
+  const scroller = [list, list.closest?.("form")].find((node) => {
+    if (!node || node.scrollHeight <= node.clientHeight + 1) return false;
+    const overflowY = typeof getComputedStyle === "function" ? getComputedStyle(node).overflowY : "";
+    return overflowY === "auto" || overflowY === "scroll";
+  });
+  if (scroller) {
+    const itemRect = active.getBoundingClientRect();
+    const scrollerRect = scroller.getBoundingClientRect();
+    const viewTop = scrollerRect.top + scroller.clientTop;
+    const viewBottom = viewTop + scroller.clientHeight;
+    if (itemRect.bottom > viewBottom) scroller.scrollTop += Math.ceil(itemRect.bottom - viewBottom);
+    else if (itemRect.top < viewTop) scroller.scrollTop -= Math.ceil(viewTop - itemRect.top);
+  }
 }
 
 function renderNewThreadPalette() {
@@ -25849,8 +25864,10 @@ function closeNewThreadPalette({ restoreFocus = true } = {}) {
 }
 
 function restoreNewThreadPaletteFocus() {
+  if (elements.newThreadDialog?.open) return;
   const { returnFocus, restoreFocus } = newThreadPaletteState;
   newThreadPaletteState.returnFocus = null;
+  newThreadPaletteState.restoreFocus = false;
   if (!restoreFocus) return;
   const focusable = (node) => node?.isConnected && node.getClientRects().length && !node.disabled;
   // Opening the palette closed the phone thread drawer; return to the toggle that opened it.
