@@ -18184,7 +18184,7 @@ button.workspace-dashboard-chip {
   border-radius: 0.4rem;
   background: color-mix(in srgb, var(--text) 5%, transparent);
   color: var(--dialog-detail);
-  font-size: 0.68rem;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-overflow: ellipsis;
@@ -19103,16 +19103,27 @@ html[data-density="compact"] .composer { padding-block: 0.5rem; }
   html[data-mobile-shell="v2"] .mobile-presentation-choices { display: flex; flex-wrap: wrap; gap: 0.42rem; }
   html[data-mobile-shell="v2"] .mobile-session-actions > *,
   html[data-mobile-shell="v2"] .mobile-project-workflow-actions > * { flex: 1 1 8rem; }
+  html[data-mobile-shell="v2"] #mobileSessionsRoute:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  html[data-mobile-shell="v2"] #mobileSessionsRoute > .mobile-route-header,
+  html[data-mobile-shell="v2"] #mobileSessionsRoute > .mobile-session-actions,
+  html[data-mobile-shell="v2"] #mobileSessionsRoute > .mobile-search-field,
+  html[data-mobile-shell="v2"] #mobileSessionsRoute > .mobile-route-status {
+    flex: 0 0 auto;
+  }
   html[data-mobile-shell="v2"] .mobile-search-field {
     display: grid;
     gap: 0.22rem;
-    margin: 0.75rem 0;
+    margin: 0.5rem 0;
     color: var(--ctp-subtext);
     font-size: var(--text-xs);
     font-weight: 800;
   }
   html[data-mobile-shell="v2"] .mobile-search-field input { min-height: 44px; }
-  html[data-mobile-shell="v2"] .mobile-route-status { margin: 0.45rem 0 0.7rem; }
+  html[data-mobile-shell="v2"] .mobile-route-status { margin: 0.3rem 0 0.5rem; }
   html[data-mobile-shell="v2"] .mobile-session-group,
   html[data-mobile-shell="v2"] .mobile-activity-group,
   html[data-mobile-shell="v2"] .mobile-more-presentation {
@@ -19410,6 +19421,17 @@ html[data-density="compact"] .composer { padding-block: 0.5rem; }
   html[data-tablet-shell="v2"] .mobile-context-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
   html[data-tablet-shell="v2"] .mobile-search-field,
   html[data-tablet-shell="v2"] .mobile-paste-context-label { display: grid; gap: 0.3rem; margin: 0.65rem 0; font-weight: 800; }
+  html[data-tablet-shell="v2"] #mobileSessionsRoute:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  html[data-tablet-shell="v2"] #mobileSessionsRoute > .mobile-route-header,
+  html[data-tablet-shell="v2"] #mobileSessionsRoute > .mobile-session-actions,
+  html[data-tablet-shell="v2"] #mobileSessionsRoute > .mobile-search-field,
+  html[data-tablet-shell="v2"] #mobileSessionsRoute > .mobile-route-status {
+    flex: 0 0 auto;
+  }
   html[data-tablet-shell="v2"] .mobile-route-status { margin: 0.45rem 0 0.7rem; }
   html[data-tablet-shell="v2"] .mobile-session-group,
   html[data-tablet-shell="v2"] .mobile-activity-group,
@@ -20194,6 +20216,10 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
     border-color: transparent;
     box-shadow: none;
   }
+  body.mobile-tabs-expanded .update-notification {
+    visibility: hidden;
+    pointer-events: none;
+  }
   body.mobile-tabs-expanded .terminal-tabs-shell {
     position: fixed;
     z-index: 122;
@@ -20836,6 +20862,14 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   body.terminal-split-open .workspace-column { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px), (max-width: 950px) and (max-height: 500px) and (pointer: coarse) {
+  html:not([data-mobile-shell="v2"]) .notice-toast-stack {
+    top: calc(4.1rem + env(safe-area-inset-top));
+    bottom: auto;
+  }
+  html:not([data-mobile-shell="v2"]) body.mobile-tabs-expanded .notice-toast-stack {
+    visibility: hidden;
+    pointer-events: none;
+  }
   html[data-mobile-shell="v2"] .notice-toast-stack {
     top: calc(4.7rem + env(safe-area-inset-top));
     bottom: auto;
@@ -20848,6 +20882,16 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   html[data-mobile-shell="v2"] body:has(#mobileFailedSendRecovery:not([hidden])) .notice-toast-stack {
     top: calc(4.7rem + env(safe-area-inset-top));
     bottom: auto;
+  }
+}
+@media (max-height: 500px) {
+  html[data-mobile-shell="v2"] #mobileSessionsRoute:not([hidden]) {
+    display: block;
+    overflow-y: auto;
+  }
+  html[data-mobile-shell="v2"] #mobileSessionsList.has-session-shelves {
+    flex: none;
+    overflow: visible;
   }
 }
 

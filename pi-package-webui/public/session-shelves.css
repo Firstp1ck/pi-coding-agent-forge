@@ -173,7 +173,8 @@
   padding: 0;
 }
 
-#focusedWorkspace #tabBar .session-shelves [data-settlement-action="restore"] { color: var(--accent); }
+.session-shelves [data-settlement-action="restore"] { color: var(--accent); }
+.session-shelves .terminal-tab-settlement-button:disabled { color: var(--muted); opacity: 0.5; cursor: not-allowed; }
 
 @media (forced-colors: active) {
   .session-shelves .session-shelf-header:focus-visible { outline-color: Highlight; }
@@ -181,13 +182,13 @@
 }
 
 /* Compact rows have no close button: Close, Split and Summary live in the context menu. */
-#focusedWorkspace #tabBar .session-shelves :is(.terminal-tab:not(.terminal-tab-group):not(.terminal-tab-subagent), .terminal-tab-group-item:not(.terminal-tab-subagent)) {
+:is(#focusedWorkspace #tabBar, #tabBar, #mobileSessionsList) .session-shelves :is(.terminal-tab:not(.terminal-tab-group):not(.terminal-tab-subagent), .terminal-tab-group-item:not(.terminal-tab-subagent)) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
-#focusedWorkspace #tabBar .session-shelves :is(.terminal-tab:not(.terminal-tab-group):not(.terminal-tab-subagent), .terminal-tab-group-item:not(.terminal-tab-subagent)) > .terminal-tab-button { grid-column: 1; grid-row: 1; min-width: 0; }
-#focusedWorkspace #tabBar .session-shelves .terminal-tab-actions {
+:is(#focusedWorkspace #tabBar, #tabBar, #mobileSessionsList) .session-shelves :is(.terminal-tab:not(.terminal-tab-group):not(.terminal-tab-subagent), .terminal-tab-group-item:not(.terminal-tab-subagent)) > .terminal-tab-button { grid-column: 1; grid-row: 1; min-width: 0; }
+:is(#focusedWorkspace #tabBar, #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-actions {
   grid-column: 2;
   grid-row: 1;
   align-self: center;
@@ -195,6 +196,151 @@
   border-left: 0;
 }
 
+/* Phone shelves (Classic drawer and mobile-v2 Sessions route): touch-accessible row controls,
+   explicit row/group menu triggers, readable subtitles, and independent shelf scrolling. */
+:is(#tabBar, #mobileSessionsList).has-session-shelves > .sidebar-organization-notices {
+  flex: 0 0 auto;
+  max-height: 30dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+body.mobile-tabs-expanded .terminal-tabs.has-session-shelves {
+  overflow: hidden;
+}
+
+body.mobile-tabs-expanded .terminal-tabs.has-session-shelves > .terminal-new-tab-menu {
+  flex: 0 0 auto;
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-meta {
+  display: block;
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-button {
+  min-height: 44px;
+  padding: 0.42rem 0.6rem;
+  gap: 0.12rem;
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 40px;
+  gap: 2px;
+  flex: 0 0 auto;
+  min-width: max-content;
+  min-height: 40px;
+  background: transparent;
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-actions > button {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  transform: none;
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-actions > button svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-actions > button:not(:disabled):is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--focused-hover, var(--panel-2));
+  color: var(--text);
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .session-shelf-header {
+  min-height: 44px;
+  padding: 0.55rem 0.5rem;
+  font-size: var(--text-sm, 0.875rem);
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-group > .terminal-tab-group-button {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-group > .terminal-tab-group-actions {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .session-shelves .terminal-tab-group > .terminal-tab-group-menu {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+:is(body.mobile-tabs-expanded #tabBar, #mobileSessionsList) .sidebar-organization-notice-actions button {
+  min-height: 40px;
+  padding: 0.4rem 0.7rem;
+}
+
+#mobileSessionsList.has-session-shelves {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#mobileSessionsList .session-shelves :is(.terminal-tab, .terminal-tab-group-item) {
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--panel);
+  padding: 0;
+  gap: 0;
+}
+
+#mobileSessionsList .session-shelves :is(.terminal-tab, .terminal-tab-group-item).active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--focused-selection, var(--panel-2));
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+#mobileSessionsList .session-shelves .terminal-tab-button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+}
+
+#mobileSessionsList .session-shelves .terminal-tab-group-menu {
+  display: none;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0 0.45rem 0.45rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+#mobileSessionsList .session-shelves .terminal-tab-group.menu-open > .terminal-tab-group-menu {
+  display: flex;
+}
+
+#mobileSessionsList .session-shelves .terminal-tab-draft > .terminal-tab-button,
 #tabBar .terminal-tab-draft > .terminal-tab-button {
   display: flex;
   flex-direction: column;
@@ -203,6 +349,7 @@
   min-width: 0;
 }
 
+#mobileSessionsList .session-shelves .terminal-tab-draft .terminal-tab-title,
 #tabBar .terminal-tab-draft .terminal-tab-title {
   max-width: 100%;
   overflow: hidden;

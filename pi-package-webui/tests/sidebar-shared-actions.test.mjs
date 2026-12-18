@@ -1477,3 +1477,14 @@ test('shared sidebar actions, group actions, menus, and conflict retries are blo
     sidebarOrgDriftState.inFlight = false;
   `);
 });
+
+test('phone shelves enable on phone viewports while preserving desktop Classic, top navigation, and embedded split', () => {
+  const modeCode = [extract('usesPhoneSessionShelves'), extract('usesSessionShelves')].join('\n');
+  const evaluate = (env) => ({ ...vm.runInNewContext(`${modeCode}; ({ phone: usesPhoneSessionShelves(), shelves: usesSessionShelves() })`, env) });
+  assert.deepEqual(evaluate({ embeddedSplitMode: false, mobileShellState: { viewportMode: 'phone' }, focusedShell: { active: false }, shellPreferenceState: { value: { navigation: 'left' } } }), { phone: true, shelves: true });
+  assert.deepEqual(evaluate({ embeddedSplitMode: false, mobileShellState: { viewportMode: 'desktop' }, focusedShell: { active: false }, shellPreferenceState: { value: { navigation: 'left' } } }), { phone: false, shelves: false });
+  assert.deepEqual(evaluate({ embeddedSplitMode: false, mobileShellState: { viewportMode: 'desktop' }, focusedShell: { active: true }, shellPreferenceState: { value: { navigation: 'left' } } }), { phone: false, shelves: true });
+  assert.deepEqual(evaluate({ embeddedSplitMode: false, mobileShellState: { viewportMode: 'desktop' }, focusedShell: { active: true }, shellPreferenceState: { value: { navigation: 'top' } } }), { phone: false, shelves: false });
+  assert.deepEqual(evaluate({ embeddedSplitMode: true, mobileShellState: { viewportMode: 'phone' }, focusedShell: { active: false }, shellPreferenceState: { value: { navigation: 'left' } } }), { phone: false, shelves: false });
+  assert.deepEqual(evaluate({ embeddedSplitMode: false, mobileShellState: { viewportMode: 'tablet' }, focusedShell: { active: false }, shellPreferenceState: { value: { navigation: 'left' } } }), { phone: false, shelves: false });
+});
