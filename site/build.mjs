@@ -54,7 +54,7 @@ function home(entries) {
     <form id="filters" role="search" hidden>
       <label class="search">
         <svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l7 7"/></svg>
-        <input type="search" aria-label="Search packages and documentation" placeholder="Search by task, package or command…" name="q" autocomplete="off">
+        <input type="search" aria-label="Search packages and documentation" placeholder="Search packages or tasks…" name="q" autocomplete="off">
       </label>
       ${filters('type', 'Type', ['Extension', 'Skill', 'Package'])}
       ${filters('host', 'Agent', ['Pi', 'OMP', 'Codex', 'Claude Code', 'Antigravity'])}
