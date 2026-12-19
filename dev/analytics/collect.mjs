@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const searches = ["pi coding agent", "pi extensions", "pi agent skills"];
+const searches = ["pi coding agent", "pi coding agent extensions", "pi coding agent skills",
+  "pi coding agent webui", "pi coding agent web ui"];
 const searchLimit = 100;
 
 export function packageNames(root) {
@@ -69,6 +70,7 @@ function downloads(name, data) {
 
 export async function collect({ source, names, records, github, npm, observedAt }) {
   const repo = `/repos/${source}`;
+  let failed = false;
   async function observe(key, read, isPackage = false) {
     const previous = records[key];
     if (previous?.status === "ok") return;
@@ -76,6 +78,7 @@ export async function collect({ source, names, records, github, npm, observedAt 
       records[key] = { status: "ok", observedAt, value: await read() };
     } catch (error) {
       const status = isPackage && error.status === 404 ? "unavailable" : "error";
+      if (status === "error") failed = true;
       const reason = error.status ?? (error.name === "TimeoutError" ? "timeout" : "invalid response or network error");
       if (previous?.status !== status || previous.reason !== reason) {
         records[key] = { status, observedAt, reason };
@@ -103,6 +106,5 @@ export async function collect({ source, names, records, github, npm, observedAt 
       observe(`npm:${name}`, async () => downloads(name, await npm(name)), true)
     ));
   }
-  return Object.values(records).some(record => record.status === "error") ||
-    !names.some(name => records[`npm:${name}`].status === "ok");
+  return failed || !names.some(name => records[`npm:${name}`].status === "ok");
 }

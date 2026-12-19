@@ -70,7 +70,7 @@ function fixture(t) {
     return missing();
   };
   const state = {
-    env, calls, writes, logs, files,
+    root, env, calls, writes, logs, files,
     execute: (now = day + "T10:37:00Z") =>
       run({ root, env, now: new Date(now), fetcher, log: message => logs.push(message) }),
   };
@@ -95,7 +95,9 @@ test("stores traffic, repository totals, ranks and daily downloads only in the p
   assert.deepEqual(r.referrers.value, [{ referrer: "private-referrer", count: 8, uniques: 2 }]);
   assert.deepEqual(r.paths.value, [{ path: "/docs", count: 3, uniques: 1 }]);
   assert.deepEqual(r["search:pi coding agent"].value, { position: 2, checked: 2, total: 2 });
-  assert.equal(r["search:pi extensions"].value.position, null);
+  for (const term of ["extensions", "skills", "web ui", "webui"]) {
+    assert.equal(r["search:pi coding agent " + term].value.position, null);
+  }
   assert.deepEqual(r["npm:@firstpick/one"].value, week);
   assert.deepEqual(r["npm:@firstpick/two"].value, week);
   assert.equal(r["npm:@firstpick/private"], undefined);
@@ -237,4 +239,15 @@ test("a retry after a lost write response recognizes the saved day", async t => 
   f.override = undefined;
   assert.equal(await f.execute(), 0);
   assert.equal(f.calls.filter(call => call.method === "PUT").length, 1);
+});
+
+test("a retired package error stays in history without failing today's active checks", async t => {
+  const f = fixture(t);
+  f.override = path => path.endsWith("/two") && new Response("", { status: 503 });
+  assert.equal(await f.execute(), 1);
+  const saved = f.writes[0].snapshot.records["npm:@firstpick/two"];
+  assert.equal(saved.status, "error");
+  rmSync(join(f.root, "folder-two"), { recursive: true });
+  assert.equal(await f.execute(), 0);
+  assert.equal(f.writes.length, 1);
 });

@@ -30,7 +30,7 @@ The file date is the UTC collection date. Each entry under `records` includes th
 
 Check the private file for entries with `status` set to `error` and a short `reason`. The job fails after saving the other results. npm can return 404 for an unpublished package or missing statistics. The collector records `unavailable` and leaves the count unknown. If all packages return 404 the job also fails.
 
-Retry on the same UTC day to fill gaps. Successful observations stay unchanged. A retry writes only if the file changes and requires the previous file's blob SHA for updates. If the write failed or its confirmation was lost, the next run reads the file again. After midnight a new file starts. Missed search positions and point-in-time counts cannot be reconstructed.
+Retry on the same UTC day to fill gaps. Successful observations stay unchanged. Retired packages and queries stay in the file but no longer affect the run result. A retry writes only if the file changes and requires the previous file's blob SHA for updates. If the write failed or its confirmation was lost, the next run reads the file again. After midnight a new file starts. Missed search positions and point-in-time counts cannot be reconstructed.
 
 If the archive check fails, verify both token scopes and expiry, the repository name and visibility, and branch permissions. The collector refuses redirects, a shared token, the source repository itself and unexpected archive files. It checks the destination identity and visibility again just before writing. Each request has an eight-second timeout. npm runs in groups of four for up to 200 packages. The job stops after 12 minutes.
 
