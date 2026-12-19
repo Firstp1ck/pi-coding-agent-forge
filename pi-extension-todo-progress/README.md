@@ -69,3 +69,7 @@ Goal completion, blockers, and external job references are reported by the agent
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, behavior, safety controls, limits, and troubleshooting information.
+
+## Related packages
+
+[Plan Executor](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-plan-executor/README.md) · [Saved Pi workflows](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-workflows/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

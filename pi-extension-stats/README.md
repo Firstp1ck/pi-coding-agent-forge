@@ -58,3 +58,7 @@ When an Ollama Cloud message has token usage but no recorded cost, `/stats` repo
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Git and token status](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-git-footer-status/README.md) · [Codex Fast Mode](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-codex-fast-mode/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

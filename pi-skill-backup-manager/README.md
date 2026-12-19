@@ -47,3 +47,7 @@ Start a fresh OMP session, then ask it to review your backup plan using read-onl
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-backup-manager/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Deployment Automation](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-deployment-automation/README.md) · [Dolt database version control](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-dolt-database-version-control/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

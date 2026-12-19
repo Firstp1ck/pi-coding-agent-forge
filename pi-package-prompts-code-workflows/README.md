@@ -79,3 +79,7 @@ Upgrading from 0.1.x? The commands were prompt templates such as `/fix`. In Pi a
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, host support, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Git and PR skills](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-prompts-git-pr/README.md) · [Feature Development Workflow](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-feature-development-workflow/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

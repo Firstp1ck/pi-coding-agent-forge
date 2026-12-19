@@ -34,3 +34,7 @@ Use Pi normally. If a supported Anthropic compatibility error appears:
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-anthropic-auth-recovery/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Reproducible patches with PATCH.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-patch-md/README.md) · [Troubleshooting history](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-learnings/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

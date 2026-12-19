@@ -36,3 +36,7 @@ pi install npm:@firstpick/pi-extension-gui-testing
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for all commands and options, configuration files, where data is stored, privacy rules, limitations, and troubleshooting.
+
+## Related packages
+
+[Extended GUI review](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-review-extended/README.md) · [UI Comparison](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-ui-comparison/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

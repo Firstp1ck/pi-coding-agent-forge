@@ -40,3 +40,7 @@ When you also use OMP's `/firstpick-skills` selector in the interactive terminal
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Feature workflow routing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-feature-system-prompt/README.md) · [Tool selection](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-tools/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

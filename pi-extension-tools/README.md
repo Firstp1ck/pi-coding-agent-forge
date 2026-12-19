@@ -51,3 +51,7 @@ This extension owns Pi's TUI `/tools` command. WebUI presents the same saved sco
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for scope precedence, storage, compatibility, and troubleshooting information.
+
+## Related packages
+
+[Skill selection](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-setup-skills/README.md) · [Conditional system prompts](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-conditional-system-prompts/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

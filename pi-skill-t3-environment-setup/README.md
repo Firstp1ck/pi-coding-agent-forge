@@ -47,3 +47,7 @@ For a new installation, copy `.env.example` to `.env` or ask the agent to save y
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for registry commands, platform requirements and limitations, or [DEVELOPMENT.md](DEVELOPMENT.md) for contributor checks.
+
+## Related packages
+
+[Network Diagnostics](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-network-diagnostics/README.md) · [Linux server audit](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-server-audit/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

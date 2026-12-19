@@ -47,3 +47,7 @@ Keep the checkout available. The user-level link works across projects. Ask OMP 
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-deployment-automation/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Backup Manager](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-backup-manager/README.md) · [Linux server audit](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-server-audit/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

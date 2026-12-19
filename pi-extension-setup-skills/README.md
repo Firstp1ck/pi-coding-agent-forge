@@ -53,3 +53,7 @@ Global and model defaults are deliberately shared with Pi and WebUI. Set `PI_WEB
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for scope precedence, storage, compatibility, and troubleshooting information.
+
+## Related packages
+
+[Skill Lifecycle](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-skill-lifecycle/README.md) · [Tool selection](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-tools/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

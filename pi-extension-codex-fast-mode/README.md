@@ -53,3 +53,7 @@ Fast also increases usage. Selecting a mode requests that tier; it does not prov
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for all commands, eligibility, credit use, migration, and troubleshooting.
+
+## Related packages
+
+[Token and cost statistics](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-stats/README.md) · [Model Research](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-model-research/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

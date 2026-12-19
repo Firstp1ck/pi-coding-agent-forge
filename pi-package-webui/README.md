@@ -202,3 +202,7 @@ Before downgrading, stop Web UI and back up `~/.pi/webui/settings.json`. Older v
 See [TECHNICAL.md](TECHNICAL.md) for commands, [keyboard shortcuts](TECHNICAL.md#keyboard-shortcuts), [mobile layouts](TECHNICAL.md#mobile-layout), and troubleshooting. For integrations, see [managed startup](TECHNICAL.md#managed-startup-and-retained-sessions) and the [contributor guide](DEVELOPMENT.md#managed-startup-api).
 
 [MIT license](LICENSE)
+
+## Related packages
+
+[Pi Web UI on a trusted network](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-remote-webui/README.md) · [Qt desktop interface for Linux](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-qt-webui/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

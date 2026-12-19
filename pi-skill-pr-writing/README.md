@@ -55,3 +55,7 @@ The read command displays the instructions without contacting a model. Using an 
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for the sources, the full rule set, compatibility, and limitations.
+
+## Related packages
+
+[Git and PR skills](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-prompts-git-pr/README.md) · [Unslop prose editing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-unslop/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

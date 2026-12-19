@@ -53,3 +53,7 @@ Source filters, subreddit lists, account lists, ranking modes, and the complete 
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Brave Search](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-brave-search/README.md) · [Open-source app discovery](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-discover-software/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

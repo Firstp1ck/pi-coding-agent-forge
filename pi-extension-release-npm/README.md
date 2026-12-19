@@ -51,3 +51,7 @@ Pi and OMP ask before publishing. The standalone `--publish` command authorizes 
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for commands, configuration, compatibility, security, and troubleshooting.
+
+## Related packages
+
+[Release and documentation skills](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-prompts-release-docs/README.md) · [Acceptance Tester](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-acceptance-tester/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

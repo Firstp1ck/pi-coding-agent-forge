@@ -42,3 +42,7 @@ Setup requires Git and network access to the three official source repositories.
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Local Hyprland Wiki search](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-hyprland-wiki-local/README.md) · [Wiki extension builder](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-wiki-tools/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

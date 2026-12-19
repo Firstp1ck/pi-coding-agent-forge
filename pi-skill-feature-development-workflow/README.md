@@ -51,3 +51,7 @@ The link is user-level and works across projects. Keep the checkout available at
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Requirements engineering](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-requirements-engineering/README.md) · [Acceptance Tester](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-acceptance-tester/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

@@ -49,3 +49,7 @@ Drafts stay disabled. Reports and proposals do not authorize source edits, delet
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for commands, configuration, compatibility, security, and troubleshooting.
+
+## Related packages
+
+[Skill selection](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-setup-skills/README.md) · [Firstpick Agent Skills](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/agent-skills/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

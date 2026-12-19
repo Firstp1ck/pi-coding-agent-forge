@@ -34,3 +34,7 @@ Starting execution authorizes the current agent to act on the plan with its exis
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Plan Mode Toggle](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-plan-mode-toggle/README.md) · [Todo Progress](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-todo-progress/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

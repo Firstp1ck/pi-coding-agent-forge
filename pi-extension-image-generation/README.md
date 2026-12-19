@@ -64,3 +64,7 @@ You can also ask, "Show me only Google image models" to filter the picker.
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for configuration, limits, compatibility, and troubleshooting. Contributors can use [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Related packages
+
+[Fiction and script writing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-writer/README.md) · [Frontend Design](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-frontend-design/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

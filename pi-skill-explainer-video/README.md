@@ -50,3 +50,7 @@ Keep the checkout available; the user-level link works across projects. Start a 
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for render commands and options, requirements, troubleshooting and limits.
+
+## Related packages
+
+[Project README](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-project-readme/README.md) · [UI Comparison](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-ui-comparison/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

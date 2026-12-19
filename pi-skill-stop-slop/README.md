@@ -62,3 +62,7 @@ Use `omp read skill://stop-slop` to check that OMP can read the instructions. In
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for commands, score interpretation, compatibility, and limitations. Based on Hardik Pandya's MIT-licensed [stop-slop](https://github.com/hardikpandya/stop-slop), with a deterministic evaluator added for this package.
+
+## Related packages
+
+[Unslop prose editing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-unslop/README.md) · [Project README](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-project-readme/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

@@ -65,3 +65,7 @@ Start a fresh session or use your agent's supported resource reload after instal
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for scope, compatibility, invocation, safety and troubleshooting. [DEVELOPMENT.md](DEVELOPMENT.md) covers package verification and maintenance.
+
+## Related packages
+
+[GUI Testing for Pi](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-gui-testing/README.md) · [Bug Reporter](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-bug-reporter/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

@@ -43,3 +43,7 @@ Save to a new file by default. Source overwrite requires a native confirmation a
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Excel workbook editing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-workbook/README.md) · [Unslop prose editing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-unslop/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

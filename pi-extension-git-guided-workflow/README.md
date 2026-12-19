@@ -71,3 +71,7 @@ Git hooks and signing remain enabled for guided commits. Hooks can change the wo
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, limits, WebUI compatibility, safety, and troubleshooting. Contributors can use [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Related packages
+
+[Manual Git review](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-aur-review/README.md) · [Git and PR skills](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-prompts-git-pr/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

@@ -66,3 +66,7 @@ Linux checks with OMP 19.2.1 confirm delivery of the complete skill and all five
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for invocation, the decision rounds, records written into your project, large-scale requirements, compatibility, safety, and troubleshooting.
+
+## Related packages
+
+[Performance Boost](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-performance-boost/README.md) · [Specification checks](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-spec-vs-impl-checker/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

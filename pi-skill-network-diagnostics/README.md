@@ -59,3 +59,7 @@ omp read skill://network-diagnostics
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Linux server audit](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-server-audit/README.md) · [T3 environment setup](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-t3-environment-setup/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

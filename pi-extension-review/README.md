@@ -64,3 +64,7 @@ Coverage proves that the model received exact frozen lines. It does not prove th
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for command grammar, storage, limits, privacy behavior, and troubleshooting. Contributors can use [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Related packages
+
+[Manual Git review](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-aur-review/README.md) · [Reproducible patches with PATCH.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-patch-md/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

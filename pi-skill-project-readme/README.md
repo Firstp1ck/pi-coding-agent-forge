@@ -42,3 +42,7 @@ Restart Pi if the skill doesn't appear. The skill is not installed automatically
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for OMP setup, audience choices, screenshot permissions and troubleshooting.
+
+## Related packages
+
+[Release and documentation skills](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-prompts-release-docs/README.md) · [Captioned app walkthroughs](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-explainer-video/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)
