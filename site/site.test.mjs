@@ -29,8 +29,21 @@ test('publish only the maintained catalog, guides and explicit assets', t => {
   assert.ok(byId('pi-skill-frontend-design').hosts.includes('Codex'));
   assert.match(read('packages/pi-skill-frontend-design/index.html'), /Only these workflows are portable/);
   assert.match(read('packages/pi-package-themes-bundle/index.html'), /<code>pi install npm:@firstpick\/pi-themes-bundle<\/code>/);
-  assert.doesNotMatch(read('packages/pi-skill-sailfishos/index.html'), /class="command"/);
+  assert.doesNotMatch(read('packages/pi-skill-sailfishos/index.html'), /pi install npm:/);
   assert.match(read('guides/pi-in-a-browser/index.html'), /127\.0\.0\.1/);
+
+  for (const id of ['architecture-review', 'code-quality', 'research-orchestration', 'performance-boost']) {
+    assert.ok(!byId('pi-skill-' + id).hosts.includes('OMP'), id);
+  }
+  const frontend = read('packages/pi-skill-frontend-design/index.html');
+  assert.match(frontend, /--show frontend-design</);
+  assert.match(frontend, /--include '@firstpick\/agent-skills#frontend-design'/);
+  assert.doesNotMatch(frontend, /--show architecture-review/);
+  assert.match(read('packages/pi-package-webui/index.html'), /README.md#use-omp/);
+  for (const entry of entries) {
+    const detail = read('packages/' + entry.id + '/index.html');
+    if (entry.hosts.includes('OMP')) assert.ok(detail.includes('OMP setup'), entry.id);
+  }
 
   const sitemap = read('sitemap.xml');
   const pages = readdirSync(out, {recursive: true}).filter(f => f.endsWith('index.html'));

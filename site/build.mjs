@@ -79,6 +79,19 @@ function command(text) {
     <div class="feedback" role="status"></div>`;
 }
 
+function skillCommands(skill) {
+  return command('npx --offline firstpick-skills --show ' + skill) +
+    command("npx --offline skills sync -a codex claude-code antigravity --include '@firstpick/agent-skills#" + skill + "' --no-remote --no-cleanup -y");
+}
+
+function portableSetup(skills) {
+  return `<h2 id="portable">Use with Codex, Claude Code or Antigravity</h2>
+    <p>In a trusted project with a package.json, install the bundle once. Inspect a skill and its scripts before enabling it. Skills use your agent’s permissions.</p>
+    ${command('npm install -D --ignore-scripts skills @firstpick/agent-skills')}
+    <p>Keep the include filter and remove any agents you don’t use from the sync command. Restart your agent after syncing.</p>
+    ${skills.map(skill => `<details${skills.length === 1 ? ' open' : ''}><summary>${escape(skill)}</summary>${skillCommands(skill)}</details>`).join('')}`;
+}
+
 function setup(entry) {
   const isBundle = entry.id === bundle;
   const url = `${repo}/blob/main/${entry.id}/README.md`;
@@ -88,8 +101,7 @@ function setup(entry) {
     ${!entry.commands.length ? 'The package guide describes npm installation after publication.' : ''}</p>
     ${entry.commands.map(command).join('')}
     ${isBundle ? `<h2>Enable one skill</h2><p>Read the instructions and review any scripts before enabling a skill. Keep the filter to avoid enabling every skill in the project.</p>
-      ${command('npx --offline firstpick-skills --show architecture-review')}
-      ${command("npx --offline skills sync -a codex claude-code antigravity --include '@firstpick/agent-skills#architecture-review' --no-remote --no-cleanup -y")}
+      ${skillCommands('architecture-review')}
       <p>Restart your agent in the project and ask Architecture Review to trace one design decision.</p>` : ''}
   `;
 }
@@ -102,16 +114,17 @@ function detail(entry) {
     <a href="../../index.html#catalog">← Catalog</a>
     <h1>${escape(title)}</h1><p class="intro">${escape(description)}</p>
     <code>${escape(name)}</code>
-    <p>${id === bundle ? hosts.join(' · ') : hosts.filter(h => h === 'Pi' || h === 'OMP').join(' · ')}${hosts.includes('OMP') ? ' (Oh My Pi, see setup requirements)' : ''}</p>
+    <p>${id === bundle ? hosts.join(' · ') : 'Pi'}${hosts.includes('OMP') ? ` · <a href="${docs}README.md${['pi-package-webui', 'pi-package-qt-webui'].includes(id) ? '#use-omp' : ''}">OMP setup and limits ${arrow}</a> (local compatibility evidence)` : ''}</p>
     ${skills.length ? `<aside><strong>Codex, Claude Code and Antigravity</strong>
       <p>Only these workflows are portable through <a href="../agent-skills/index.html">Firstpick Agent Skills</a>. Native commands and interfaces still need their original host.</p>
-      <code>${escape(skills.join(', '))}</code></aside>` : ''}
+      <a href="#portable">Set up ${skills.length === 1 ? escape(skills[0]) : 'a portable workflow'} ↓</a></aside>` : ''}
     ${features.length ? `<h2>${entry.type === 'Skill' ? 'Helpful when' : 'What you can do'}</h2>
       <ul>${features.map(f => `<li>${escape(f)}</li>`).join('')}</ul>` : ''}
     ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
     ${notes || guide ? `<h2>Before you start</h2>${guide && (!notes || id === 'pi-package-webui') ? `<p>${escape(guide.caution)}</p>` : ''}
       ${notes ? `<p class="notes">${escape(notes)}</p>` : ''}` : ''}
     ${setup(entry)}
+    ${skills.length ? portableSetup(skills) : ''}
     <h2>Documentation</h2><p><a href="${docs}README.md">Full usage guide ${arrow}</a> · <a href="${docs}TECHNICAL.md">Technical reference ${arrow}</a></p>
     ${id === 'pi-package-webui' ? screenshot : ''}
   </article>`;

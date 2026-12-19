@@ -31,6 +31,10 @@ function ompSupport() {
   // Later records in omp.md supersede the table for these two packages.
   accepted.add('@firstpick/pi-package-qt-webui');
   accepted.add('@firstpick/pi-package-skill-lifecycle');
+  // The December mergers in omp.md supersede the original acceptance results.
+  for (const skill of ['architecture-review', 'code-quality', 'research-orchestration', 'performance-boost']) {
+    accepted.delete('@firstpick/pi-skill-' + skill);
+  }
   return accepted;
 }
 

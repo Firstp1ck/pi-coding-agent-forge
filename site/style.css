@@ -74,6 +74,7 @@ article h1 { margin-block: 2rem 1rem; font-size: clamp(2.4rem, 6vw, 4rem) }
 article h2 { margin-top: 2rem; line-height: 1.2; letter-spacing: -.035em }
 article p { margin-block: .85rem }
 article li { margin-bottom: .45rem }
+summary { color: var(--indigo); cursor: pointer; padding-block: .55rem; font-weight: 600 }
 article ul, article ol { padding-left: 1.35rem }
 .intro { font-size: 1.2rem; color: var(--muted) }
 aside { margin-top: 1.5rem; padding: 1.3rem; background: #e8e9ff; border-left: 4px solid var(--indigo) }

@@ -17,7 +17,7 @@ The build prints the path of a fresh temporary directory. Open its `index.html` 
 
 - The maintained [root catalog](../README.md#find-what-you-need) supplies titles, summaries and destinations. The in-development GUI Testing scaffold, deprecated skills and internal utilities stay out of install results.
 - Public package manifests and README files supply the searchable text, features, setup reminders and Pi commands. Commands describe the documented setup, without a live registry check. Review new publication caveats before exposing copy controls.
-- The [OMP declaration table](../omp.md#package-declarations) supplies local compatibility evidence. The later acceptance records for Qt WebUI and Skill Lifecycle supersede their original rows. Consult the linked package guides for current version and setup limits.
+- The [OMP declaration table](../omp.md#package-declarations) supplies local compatibility evidence. The later acceptance records for Qt WebUI and Skill Lifecycle supersede their original rows. Merged skills awaiting fresh OMP verification stay out of this filter. Consult the linked package guides for current version and setup limits.
 - The [portable catalog](../agent-skills/catalog.mjs) supplies individual workflows for Codex, Claude Code and Antigravity. A portable workflow does not add native tools. If the build flags a changed adapter, follow the [adapter review process](../agent-skills/DEVELOPMENT.md).
 - Update [the guides](guides.mjs) alongside command changes. The generator copies only the selected screenshot and site assets into the fresh output directory. Search runs in the browser. The URL fragment holds the query and filters, so shared links can contain search terms.
 
