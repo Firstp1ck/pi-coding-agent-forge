@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-review-extended",
-  "version": "0.3.0",
+  "version": "0.1.2",
   "description": "Explore GUI workflows and recovery, verify and fix failures with a separate agent, then recheck with the original finder and a fresh reviewer.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-review-extended#readme",
