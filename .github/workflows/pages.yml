@@ -2,6 +2,8 @@ name: Forge documentation
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '23 12 * * *'
   workflow_dispatch:
 
 permissions: {}
@@ -31,7 +33,7 @@ jobs:
         env:
           GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
         run: |
-          directory=$(node site/build.mjs)
+          directory=$(node site/build.mjs --with-downloads)
           echo "path=$directory" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:

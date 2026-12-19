@@ -4,8 +4,8 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { build } from './build.mjs';
 
-test('publish only the maintained catalog, guides and explicit assets', t => {
-  const out = build('test" data-extra="invalid');
+test('publish only the maintained catalog, guides and explicit assets', async t => {
+  const out = await build('test" data-extra="invalid');
   t.after(() => rmSync(out, {recursive: true, force: true}));
   const read = file => readFileSync(join(out, file), 'utf8');
   const home = read('index.html');
@@ -62,4 +62,62 @@ test('publish only the maintained catalog, guides and explicit assets', t => {
       if (fragment) assert.ok(readFileSync(target, 'utf8').includes(`id="${fragment}"`), file + ' → ' + link);
     }
   }
+});
+
+test('rank matching npm weeks, separating zero downloads from missing statistics', async t => {
+  const requested = [];
+  const out = await build('', async (url, options) => {
+    assert.ok(options.signal instanceof AbortSignal);
+    assert.equal(options.redirect, 'error');
+    assert.ok(url.startsWith('https://api.npmjs.org/downloads/range/last-week/@firstpick/'));
+    const name = url.split('last-week/')[1];
+    requested.push(name);
+    const days = [0, 1, 2, 3, 4, 5, 6].map(i => ({day: '2026-12-1' + i, downloads: 0}));
+    const data = {package: name, start: days[0].day, end: days[6].day, downloads: days};
+    switch (name) {
+      case '@firstpick/pi-extension-docx':
+        days[0].downloads = 1200;
+        days[6].downloads = 45;
+        break;
+      case '@firstpick/pi-package-webui':
+      case '@firstpick/agent-skills':
+        days[0].downloads = 8;
+        break;
+      case '@firstpick/pi-extension-grill-me': break;
+      case '@firstpick/pi-extension-notes':
+        days[1].day = days[0].day;
+        days[1].downloads = 9000;
+        break;
+      case '@firstpick/pi-extension-brave-search':
+        data.start = '2026-12-11';
+        data.end = '2026-12-17';
+        days.forEach((d, i) => { d.day = '2026-12-1' + (i + 1); d.downloads = 10000; });
+        break;
+      case '@firstpick/pi-extension-review': throw new Error('offline');
+      default: return new Response(null, {status: 404});
+    }
+    return Response.json(data);
+  });
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const html = readFileSync(join(out, 'index.html'), 'utf8');
+  const ids = [...html.matchAll(/class="entry" href="packages\/([^/]+)\//g)].map(m => m[1]);
+  assert.equal(requested.length, ids.length);
+  assert.equal(new Set(requested).size, ids.length);
+  assert.ok(!requested.includes('@firstpick/pi-utils'));
+  assert.deepEqual(ids.slice(0, 4), ['pi-extension-docx', 'agent-skills', 'pi-package-webui', 'pi-extension-grill-me']);
+  assert.match(html, /Most downloaded on npm/);
+  assert.match(html, /10 Dec 2026.*16 Dec 2026/);
+  assert.match(html, /1,245 downloads/);
+  assert.match(html, />0 downloads</);
+  assert.match(html, /Downloads unavailable/);
+  assert.doesNotMatch(html, /70,000 downloads|9,000 downloads/);
+});
+
+test('a public npm outage retains the catalog without claiming a ranking', async t => {
+  const out = await build('', async () => { throw new Error('offline'); });
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const html = readFileSync(join(out, 'index.html'), 'utf8');
+  assert.match(html, /npm downloads unavailable/);
+  assert.doesNotMatch(html, /Most downloaded on npm|>0 downloads</);
+  assert.match(html, /class="entry" href="packages\/pi-package-webui\//);
 });

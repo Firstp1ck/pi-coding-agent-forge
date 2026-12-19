@@ -2,6 +2,8 @@ const form = document.getElementById('filters');
 
 if (form) {
   const reset = document.getElementById('reset');
+  const order = document.getElementById('order');
+  const defaultOrder = order?.textContent;
   const grid = document.querySelector('.grid');
   const tokens = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const rows = JSON.parse(document.getElementById('index').textContent).map((item, i) => ({
@@ -25,6 +27,8 @@ if (form) {
         terms.filter(term => row.labels.some(label => label.includes(term))).length;
       matches.push(row);
     }
+    // Stable sorting preserves the build's npm ranking within each relevance score.
+    if (order) order.textContent = query ? 'Best matches · npm downloads' : defaultOrder;
     matches.sort((a, b) => b.score - a.score);
     for (const row of matches) grid.append(row.element);
     document.getElementById('count').textContent = matches.length + (matches.length === 1 ? ' result' : ' results');

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { source } from '../agent-skills/catalog.mjs';
 import { catalog } from './catalog.mjs';
+import { downloadRanking } from './downloads.mjs';
 import { guides } from './guides.mjs';
 
 const repo = 'https://github.com/Firstp1ck/pi-coding-agent-forge';
@@ -43,7 +44,23 @@ function filters(name, label, choices) {
   ).join('')}</fieldset>`;
 }
 
-function home(entries) {
+function home(entries, ranking) {
+  let summary = '';
+  if (ranking) {
+    const {counts, range} = ranking;
+    const count = entry => counts.get(entry.name) ?? -1;
+    entries = [...entries].sort((a, b) => count(b) - count(a) || a.name.localeCompare(b.name, 'en'));
+    summary = `<p class="ranking"><strong id="order">Most downloaded on npm</strong> · ${range}${counts.size === entries.length ? '' : ' · Data for ' + counts.size + ' of ' + entries.length + ' packages'}</p>`;
+  } else if (ranking === null) {
+    summary = '<p class="ranking">npm downloads unavailable</p>';
+  }
+  function downloads(entry) {
+    if (!ranking) return '';
+    const count = ranking.counts.get(entry.name);
+    const label = count === undefined ? 'Downloads unavailable' :
+      count.toLocaleString('en-US') + (count === 1 ? ' download' : ' downloads');
+    return `<span class="downloads">${label}</span>`;
+  }
   const index = entries.map(({title, id, name, type, hosts, search}) => ({title, id, name, type, hosts, search}));
   return `<div class="mast"><div class="wrap">
     <h1>Tools for your<br>coding agent<span>.</span></h1>
@@ -60,12 +77,12 @@ function home(entries) {
       ${filters('host', 'Agent', ['Pi', 'OMP', 'Codex', 'Claude Code', 'Antigravity'])}
     </form>
     <noscript>Browse the full catalog below. Enable JavaScript for search and filters.</noscript>
-    <div class="results"><h2 role="status" id="count">${entries.length} results</h2><button id="reset" hidden>Clear search and filters</button></div>
+    <div class="results"><div><h2 role="status" id="count">${entries.length} results</h2>${summary}</div><button id="reset" hidden>Clear search and filters</button></div>
     <section class="grid" aria-label="Package results">${entries.map(e =>
       `<a class="entry" href="packages/${e.id}/index.html">
         <div class="kind"><i class="${e.type}" aria-hidden="true"></i>${e.type}${arrow}</div>
         <h3>${escape(e.title)}</h3><p>${escape(e.description)}</p>
-        <div class="support">${e.hosts.filter(h => h === 'Pi' || h === 'OMP').join(' · ')}${e.skills.length ? ' · Portable skills' : e.id === bundle ? 'Portable skills' : ''}</div>
+        <div class="support"><span>${e.hosts.filter(h => h === 'Pi' || h === 'OMP').join(' · ')}${e.skills.length ? ' · Portable skills' : e.id === bundle ? 'Portable skills' : ''}</span>${downloads(e)}</div>
       </a>`).join('')}</section>
     <p id="empty" hidden>Try fewer words or clear the filters to browse all packages.</p>
     <section id="guides"><h2>Practical guides</h2>
@@ -145,8 +162,9 @@ function tutorial(guide, entry) {
   </article>`;
 }
 
-export function build(verification = '') {
+export async function build(verification = '', fetcher) {
   const entries = catalog();
+  const ranking = fetcher ? await downloadRanking(entries, fetcher) : undefined;
   const out = mkdtempSync(join(tmpdir(), 'forge-pages-'));
   const paths = [];
   function emit(path, title, description, body) {
@@ -154,7 +172,7 @@ export function build(verification = '') {
     writeFileSync(join(out, path, 'index.html'), page(path, title, description, body, verification));
     paths.push(path);
   }
-  emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills and packages by task. Find install commands and check agent compatibility.', home(entries));
+  emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills and packages by task. Find install commands and check agent compatibility.', home(entries, ranking));
   for (const entry of entries) {
     emit(`packages/${entry.id}/`, entry.title, entry.description, detail(entry));
   }
@@ -172,4 +190,7 @@ ${paths.map(path => `  <url><loc>${origin}${path}</loc></url>`).join('\n')}
   return out;
 }
 
-if (import.meta.main) console.log(build(process.env.GOOGLE_SITE_VERIFICATION));
+if (import.meta.main) {
+  const fetcher = process.argv.includes('--with-downloads') ? fetch : undefined;
+  console.log(await build(process.env.GOOGLE_SITE_VERIFICATION, fetcher));
+}
