@@ -1,3 +1,4 @@
+import { pacedNpmFetch } from "./npm-downloads.mjs";
 import { collect, packageNames } from "./collect.mjs";
 
 const repository = /^[a-zA-Z0-9-]+\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
@@ -54,7 +55,7 @@ async function loadDay(read, source, date) {
   return { snapshot, sha: file.sha };
 }
 
-export async function run({ env = process.env, root = ".", now = new Date(), fetcher = fetch, log = console.error } = {}) {
+export async function run({ env = process.env, root = ".", now = new Date(), fetcher = fetch, npmFetcher = pacedNpmFetch(), log = console.error } = {}) {
   let stage = "checking configuration and package manifests";
   try {
     const {
@@ -85,7 +86,7 @@ export async function run({ env = process.env, root = ".", now = new Date(), fet
     const partial = await collect({
       source, names, records: snapshot.records, observedAt,
       github: path => request(fetcher, `https://api.github.com${path}`, reader),
-      npm: name => request(fetcher, `https://api.npmjs.org/downloads/range/last-week/${name}`),
+      npm: name => request(npmFetcher, `https://api.npmjs.org/downloads/range/last-week/${name}`),
     });
 
     if (previous !== JSON.stringify(snapshot)) {

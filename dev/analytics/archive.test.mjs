@@ -72,7 +72,7 @@ function fixture(t) {
   const state = {
     root, env, calls, writes, logs, files,
     execute: (now = day + "T10:37:00Z") =>
-      run({ root, env, now: new Date(now), fetcher, log: message => logs.push(message) }),
+      run({ root, env, now: new Date(now), fetcher, npmFetcher: fetcher, log: message => logs.push(message) }),
   };
   return state;
 }
