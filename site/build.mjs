@@ -17,6 +17,7 @@ function page(path, title, description, content, verification) {
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>${escape(title)} · Pi Coding Agent Forge</title>
 <meta name="description" content="${escape(description)}">
 <link rel="canonical" href="${origin}${path}">
