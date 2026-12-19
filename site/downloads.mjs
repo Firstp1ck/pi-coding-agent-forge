@@ -1,45 +1,39 @@
-const day = 86_400_000;
-
-async function weeklyTotal(name, fetcher) {
+// The registry includes scoped packages in search, while the downloads API
+// requires a separate request per scoped package and can throttle a full build.
+export async function downloadRanking(entries, fetcher, warn = console.warn) {
+  const names = new Set(entries.map(e => e.name));
+  names.delete('@firstpick/pi-utils');
+  const counts = new Map();
+  let failure = 'network error';
   try {
-    const response = await fetcher('https://api.npmjs.org/downloads/range/last-week/' + name, {
-      signal: AbortSignal.timeout(8_000), redirect: 'error',
+    const response = await fetcher('https://registry.npmjs.org/-/v1/search?text=%40firstpick&size=250', {
+      signal: AbortSignal.timeout(12_000), redirect: 'error',
     });
     if (!response.ok) {
       await response.body?.cancel();
-      return;
+      warn('npm weekly downloads unavailable: HTTP ' + response.status);
+      return null;
     }
+    failure = 'invalid registry response';
     const data = await response.json();
-    const start = Date.parse(data.start);
-    if (data.package !== name || !Array.isArray(data.downloads) || data.downloads.length !== 7 ||
-        !Number.isFinite(start) || data.start !== data.downloads[0].day || data.end !== data.downloads[6].day) return;
-    let count = 0;
-    for (const [i, row] of data.downloads.entries()) {
-      if (row.day !== new Date(start + day * i).toISOString().slice(0, 10) ||
-          !Number.isSafeInteger(row.downloads) || row.downloads < 0) return;
-      count += row.downloads;
+    const observed = new Date(data.time);
+    if (typeof data.time !== 'string' || !Number.isFinite(observed.getTime()) || !Array.isArray(data.objects)) {
+      warn('npm weekly downloads unavailable: ' + failure);
+      return null;
     }
-    if (Number.isSafeInteger(count)) return {start, count};
-  } catch {
-    // An unavailable package must not hide the rest of the catalog.
-    return;
+    for (const row of data.objects) {
+      const name = row?.package?.name;
+      const weekly = row?.downloads?.weekly;
+      if (names.has(name) && Number.isSafeInteger(weekly) && weekly >= 0) counts.set(name, weekly);
+    }
+    if (counts.size < names.size) {
+      warn(`npm weekly downloads: ${counts.size}/${names.size} valid catalog totals in ${data.objects.length} search results`);
+    }
+    if (counts.size === 0) return null;
+    const date = observed.toLocaleDateString('en-GB', {timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric'});
+    return {date, counts};
+  } catch (error) {
+    warn('npm weekly downloads unavailable: ' + (error?.name === 'TimeoutError' ? 'timeout' : failure));
+    return null;
   }
-}
-
-export async function downloadRanking(entries, fetcher) {
-  const weeks = new Map();
-  const names = entries.map(e => e.name).filter(name => name !== '@firstpick/pi-utils');
-  for (let i = 0; i < names.length; i += 4) {
-    await Promise.all(names.slice(i, i + 4).map(async name => {
-      const result = await weeklyTotal(name, fetcher);
-      if (!result) return;
-      if (!weeks.has(result.start)) weeks.set(result.start, new Map());
-      weeks.get(result.start).set(name, result.count);
-    }));
-  }
-  // npm caches packages separately. Compare the best covered week, preferring the latest on ties.
-  const [start, counts] = [...weeks].sort(([a, left], [b, right]) => right.size - left.size || b - a)[0] ?? [];
-  if (!counts) return null;
-  const date = value => new Date(value).toLocaleDateString('en-GB', {timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric'});
-  return {range: date(start) + ' – ' + date(start + 6 * day), counts};
 }

@@ -47,10 +47,10 @@ function filters(name, label, choices) {
 function home(entries, ranking) {
   let summary = '';
   if (ranking) {
-    const {counts, range} = ranking;
+    const {counts, date} = ranking;
     const count = entry => counts.get(entry.name) ?? -1;
     entries = [...entries].sort((a, b) => count(b) - count(a) || a.name.localeCompare(b.name, 'en'));
-    summary = `<p class="ranking"><strong id="order">Most downloaded on npm</strong> · ${range}${counts.size === entries.length ? '' : ' · Data for ' + counts.size + ' of ' + entries.length + ' packages'}</p>`;
+    summary = `<p class="ranking"><strong id="order">Most downloaded on npm</strong> · Weekly totals as of ${date} UTC${counts.size === entries.length ? '' : ' · Data for ' + counts.size + ' of ' + entries.length + ' packages'}</p>`;
   } else if (ranking === null) {
     summary = '<p class="ranking">npm downloads unavailable</p>';
   }

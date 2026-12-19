@@ -15,11 +15,11 @@ The build prints the path of a fresh temporary directory. Open its `index.html` 
 
 ## Rank by npm downloads
 
-The default local build works offline. Run `node site/build.mjs --with-downloads` to build the same ranking as Pages. Only the build contacts the [public npm downloads API](https://github.com/npm/registry/blob/main/docs/download-counts.md). It requests up to four packages at once with an eight-second timeout per request. No credentials or private traffic data are needed.
+The default local build works offline. Run `node site/build.mjs --with-downloads` to build the same ranking as Pages. The build makes one request to the [public npm registry](https://registry.npmjs.org/-/v1/search?text=%40firstpick&size=250) with a 12-second timeout. It matches the first 250 search results to the catalog by exact npm package name. No credentials or private traffic data are needed.
 
-The catalog lists the highest seven-day download totals first, with ties in npm name order. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded. Filters preserve the order. A text search prioritizes relevance and uses downloads to break ties.
+The catalog lists weekly download totals first, with ties in npm name order. The date is the UTC time of the registry snapshot. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded. Filters preserve the order. A text search prioritizes relevance and uses downloads to break ties.
 
-If npm returns different weeks, the build uses the week covering the most packages, preferring the latest in a tie. The page shows the exact dates and flags partial coverage. Missing or invalid totals appear last as unavailable. If no counts are available, the page keeps the usual catalog order until the next build.
+The page flags partial coverage. Missing or invalid totals appear last as unavailable. If no counts are available, the page keeps the usual catalog order until the next build. Check the build log for the coverage or failure reason.
 
 ## Content
 
