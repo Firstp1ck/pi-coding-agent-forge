@@ -68,4 +68,4 @@ See [TECHNICAL.md](TECHNICAL.md) for scope, compatibility, invocation, safety an
 
 ## Related packages
 
-[GUI Testing for Pi](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-gui-testing/README.md) · [Bug Reporter](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-bug-reporter/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)
+[GUI Testing for Pi (in development)](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-gui-testing/README.md) · [Bug Reporter](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-bug-reporter/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)
