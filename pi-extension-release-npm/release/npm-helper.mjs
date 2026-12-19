@@ -53,7 +53,7 @@ export function resolveRealNpmRoot({ platform = process.platform, env = process.
 }
 
 /**
- * One long-lived `t3-build`-guarded Node helper process that delegates directly to
+ * One long-lived Node helper process that delegates directly to
  * the installed npm's own `@npmcli/config` and `libnpmpack`, eliminating hundreds of
  * repeated CLI startup cycles while preserving fallback to standard `npm` commands.
  */
@@ -69,7 +69,8 @@ export class NpmHelper {
   #onAbort;
 
   constructor(npmRoot, { signal } = {}) {
-    this.#npmRoot = npmRoot;
+    // An idle persistent worker would hold the build slot needed by lifecycle commands.
+    this.#npmRoot = existsSync(launcher) ? null : npmRoot;
     this.#signal = signal;
     this.#onAbort = () => this.#terminate(Object.assign(new Error('Release cancelled'), { cancelled: true }));
     this.#signal?.addEventListener('abort', this.#onAbort, { once: true });
@@ -80,7 +81,7 @@ export class NpmHelper {
   }
 
   #ensureStarted() {
-    if (this.#child || this.#broken || this.#closed) return Boolean(this.#child);
+    if (this.#child || !this.#npmRoot || this.#broken || this.#closed) return Boolean(this.#child);
     if (this.#signal?.aborted) return false;
     const guarded = existsSync(launcher);
     const args = [WORKER_SCRIPT, this.#npmRoot];
