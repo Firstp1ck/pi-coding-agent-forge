@@ -4,7 +4,7 @@ Choose extensions, skills and themes for the [Pi coding agent](https://www.npmjs
 
 **[Search the live catalog](https://firstp1ck.github.io/pi-coding-agent-forge/)** by task, package name or command, then filter by agent. Open **Setup & safety** on a card to check requirements before copying the install command.
 
-Select a screenshot to enlarge it. Press Escape or choose **×** to return to the same card. The [practical guides](https://firstp1ck.github.io/pi-coding-agent-forge/#guides) walk you through tasks such as connecting from a phone, reviewing a plan and changing Pi’s colors.
+Select a screenshot or illustrated example to enlarge it. Each illustration pairs a command or request with the result you can expect. Press Escape or choose **×** to return to the same card. The [practical guides](https://firstp1ck.github.io/pi-coding-agent-forge/#guides) walk you through tasks such as connecting from a phone, reviewing a plan and changing Pi’s colors.
 
 [Full catalog](#find-what-you-need) · [Oh My Pi (OMP)](#use-this-checkout-with-omp) · [Codex, Claude Code and Antigravity](#use-skills-in-codex-claude-code-and-antigravity)
 

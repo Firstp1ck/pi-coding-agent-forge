@@ -135,14 +135,14 @@ function home(entries, ranking, assets) {
       `<strong>${weekly.toLocaleString('en-US')}</strong> ${weekly === 1 ? 'download' : 'downloads'} / wk`;
     const monthly = meta?.monthly;
     const age = meta?.release;
-    const image = e.id === webUI ? assets.preview : assets.artwork.get(e.id);
+    const image = e.id === webUI ? {src: assets.preview, alt: previewAlt} : assets.artwork.get(e.id);
     const hosts = e.hosts.filter(host => host === 'Pi' || host === 'OMP');
     if (e.skills.length) hosts.push(`<a href="${href}#portable">Portable skills</a>`);
     if (e.id === bundle) hosts.push('Portable skills');
     const report = `${repo}/issues/new?title=${encodeURIComponent(e.name + ': ')}`;
     const art = image
-      ? `<a class="art" href="${image}" data-preview="${escape(e.title)}" aria-label="Enlarge ${escape(e.title)} preview">
-          <img src="${image}" alt="${escape(e.id === webUI ? previewAlt : e.imageAlt)}" loading="lazy">
+      ? `<a class="art" href="${image.src}" data-preview="${escape(e.title)}" aria-label="Enlarge ${escape(e.title)} ${image.illustrated ? 'illustrated example' : 'preview'}">
+          <img src="${image.src}${image.illustrated ? '#icon' : ''}" alt="${escape(image.alt)}" loading="lazy">
           <span class="zoom" aria-hidden="true">${glyph('zoom')}</span>
         </a>`
       : `<div class="art" aria-hidden="true">${packageIcon(e.id)}</div>`;
@@ -364,7 +364,7 @@ export async function build(verification = '', fetcher) {
     return `${file}?v=${version}`;
   }
   const assets = {
-    artwork: emitArtwork(entries, out),
+    artwork: emitArtwork(entries, out, versionedAsset),
     style: versionedAsset('style.css'), client: versionedAsset('client.js'),
     logo: versionedAsset('forge.svg'), layers: versionedAsset('layers.svg'),
     preview: versionedAsset('web-ui.png', source('pi-package-webui/images/compact/main-window.png')),

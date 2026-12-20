@@ -15,7 +15,7 @@ The build prints the path of a fresh temporary directory. Open its `index.html` 
 
 Each section previews up to six cards. The count beside a type or search heading includes collapsed cards. Use **Show all** and **Show fewer** to expand and collapse a section, even with JavaScript disabled. Search includes collapsed cards. With JavaScript enabled, the URL fragment keeps the query, filters and expanded sections for shared links and Back navigation. Changing the query or filters resets the previews.
 
-Open a screenshot from a filtered or expanded section. Check that Escape, the close button and a click outside the preview return focus to the same thumbnail without changing the results. Dragging from inside to outside should leave the preview open. With JavaScript disabled, the thumbnail links directly to the image. Category icons stay decorative.
+Open a screenshot or illustrated example from a filtered or expanded section. Check that Escape, the close button and a click outside the preview return focus to the same thumbnail without changing the results. Dragging from inside to outside should leave the preview open. With JavaScript disabled, the thumbnail links directly to the image.
 
 Reload the catalog with `#q=stats`, then clear the search. Open the Pi Web UI screenshot and copy its install command to verify that cards outside the initial results still work.
 
@@ -37,7 +37,8 @@ The page flags partial coverage. Missing or invalid totals appear last as unavai
 - Public package manifests and README files supply the searchable text, features, setup reminders and Pi commands. Commands describe the documented setup, without a live registry check. Review new publication caveats before exposing copy controls.
 - The [OMP declaration table](../omp.md#package-declarations) supplies local compatibility evidence. The later acceptance records for Qt WebUI and Skill Lifecycle supersede their original rows. Merged skills awaiting fresh OMP verification stay out of this filter. Consult the linked package guides for current version and setup limits.
 - The [portable catalog](../agent-skills/catalog.mjs) supplies individual workflows for Codex, Claude Code and Antigravity. A portable workflow does not add native tools. If the build flags a changed adapter, follow the [adapter review process](../agent-skills/DEVELOPMENT.md).
-- The [artwork helper](artwork.mjs) copies tracked PNGs from each package’s own images directory when the manifest points there through unpkg. Pi Web UI reuses the compact preview. Other cards use inline icons by category. The browser loads all artwork locally.
+- The [artwork helper](artwork.mjs) copies tracked PNGs from each package’s own images directory when the manifest points there through unpkg. Pi Web UI reuses the compact preview. Qt WebUI, BTW and Guided Git use tracked screenshots listed in the helper. Explainer Video shows frames from its Stockroom sample.
+- For packages without a screenshot, add a short command or request and an expected outcome from the package docs to [the example list](examples.mjs). The [illustrator](illustrations.mjs) generates a standalone SVG during the build. Its `#icon` view shows the diagram on the card, and the popup opens the whole image. Keep the text short enough for two lines per field and check the enlarged image on mobile. Remove the example when adding a screenshot. All artwork loads locally.
 - Update [the guides](guides.mjs) alongside command changes. Verify that the safety reminder precedes installation and that the steps follow it. Search runs in the browser.
 
 ## Publish and verify

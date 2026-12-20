@@ -1,19 +1,40 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { source } from '../agent-skills/catalog.mjs';
+import { examples } from './examples.mjs';
+import { illustration } from './illustrations.mjs';
 
-// Only copy the package's own tracked artwork. Never fetch URLs from manifests.
-export function emitArtwork(entries, out) {
+// These previews are documented outside the package's pi.image manifest field.
+const screenshots = {
+  'pi-skill-explainer-video': ['dev/videos/explainer-video-sample/sheet.png', 'Frames from the Stockroom sample video showing a quantity change from 4 to 6'],
+  'pi-package-qt-webui': ['pi-package-qt-webui/screenshots/session-settlement.png', 'Qt WebUI with working and settled sessions in the sidebar'],
+  'pi-extension-btw': ['pi-package-webui/images/compact/btw.png', 'A side question in Pi Web UI'],
+  'pi-extension-git-guided-workflow': ['pi-package-webui/images/compact/guided-git.png', 'Guided Git in Pi Web UI'],
+};
+
+function screenshot({id, name, image, imageAlt}) {
+  if (screenshots[id]) return screenshots[id];
+  const prefix = 'https://unpkg.com/' + name + '/images/';
+  if (typeof image !== 'string' || !image.startsWith(prefix)) return;
+  const file = image.slice(prefix.length);
+  if (/^[\w.-]+\.png$/.test(file)) return [id + '/images/' + file, imageAlt];
+}
+
+export function emitArtwork(entries, out, versionedAsset) {
+  mkdirSync(join(out, 'images'), {recursive: true});
   const images = new Map();
-  for (const {id, name, image} of entries) {
-    if (typeof image !== 'string' || id === 'pi-package-webui') continue;
-    const prefix = 'https://unpkg.com/' + name + '/images/';
-    const file = image.slice(prefix.length);
-    if (!image.startsWith(prefix) || !/^[\w.-]+\.png$/.test(file)) continue;
-    mkdirSync(join(out, 'images'), {recursive: true});
-    const path = 'images/' + id + '.png';
-    writeFileSync(join(out, path), source(id + '/images/' + file));
-    images.set(id, path);
+  for (const entry of entries) {
+    const {id} = entry;
+    if (id === 'pi-package-webui') continue; // Shares the featured screenshot.
+    const shot = screenshot(entry);
+    if (shot) {
+      const [file, alt] = shot;
+      images.set(id, {src: versionedAsset('images/' + id + '.png', source(file)), alt});
+    } else if (examples[id]) {
+      const key = category(id);
+      const {svg, alt} = illustration(entry, examples[id], key, paths[key]);
+      images.set(id, {src: versionedAsset('images/' + id + '.svg', svg), alt, illustrated: true});
+    }
   }
   return images;
 }
@@ -52,14 +73,18 @@ export function glyph(key) {
 
 const categories = [
   [/release|deploy|upgrade/, 'publish'], [/git-|-pr-/, 'git'], [/workflows|orchestration|architecture|governance|automation|fanout|lifecycle/, 'flow'],
-  [/grill|question|conversation|btw/, 'ask'], [/theme|design/, 'palette'], [/image-generation/, 'photo'],
-  [/auth|security|vulnerability|safety/, 'shield'], [/research|search|explor|discover|diagnos/, 'search'],
+  [/grill|question|conversation|btw/, 'ask'], [/theme|design|presentation/, 'palette'], [/image-generation/, 'photo'],
+  [/auth|security|vulnerability|safety|server-audit/, 'shield'], [/research|search|explor|discover|diagnos/, 'search'],
   [/wiki|readme|news|paper/, 'library'], [/memory|learnings|notes/, 'memory'], [/webui|desktop|ui-comparison|tauri|sailfish/, 'monitor'],
-  [/quality|review|test|audit|spec-|plan|bug|reliability|requirement/, 'list'], [/writing|writer|docx|slop|patch-md/, 'pen'],
+  [/quality|review|test|audit|spec-|plan|bug|reliability|requirement|acceptance/, 'list'], [/writing|writer|docx|slop|patch-md/, 'pen'],
   [/chart|report|workbook|analysis|tracker/, 'chart'], [/performance|fast/, 'fast'], [/video/, 'film'], [/reverse/, 'back'],
-  [/database|backup/, 'db'], [/bash|-cd$|prompt|environment|composer/, 'terminal'], [/code|rust/, 'code'],
+  [/database|backup/, 'db'], [/bash|-cd$|prompt|environment|composer|mode-toggle/, 'terminal'], [/code|rust/, 'code'],
 ];
 
+function category(id) {
+  return categories.find(([pattern]) => pattern.test(id))?.[1] ?? 'layers';
+}
+
 export function packageIcon(id) {
-  return glyph(categories.find(([pattern]) => pattern.test(id))?.[1] ?? 'layers');
+  return glyph(category(id));
 }

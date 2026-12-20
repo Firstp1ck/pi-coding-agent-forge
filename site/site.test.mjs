@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { build } from './build.mjs';
 import { catalog } from './catalog.mjs';
 import { catalogSections } from './client.js';
+import { examples } from './examples.mjs';
 import { guides } from './guides.mjs';
 
 function cards(html) {
@@ -56,22 +57,43 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.equal(entries.length, ids.size);
   assert.deepEqual(cards(home).sort(), [...ids].sort());
   assert.equal((home.match(/<article class="listing"/g) || []).length, ids.size);
-  const previews = new Set(['pi-package-webui', ...readdirSync(join(out, 'images')).map(file => file.slice(0, -4))]);
+  const previews = readdirSync(join(out, 'images'));
+  assert.deepEqual(previews.filter(file => file.endsWith('.svg')).sort(), Object.keys(examples).map(id => id + '.svg').sort());
+  assert.equal(previews.length, ids.size - 1); // Web UI shares the featured image.
   assert.match(home, /<dialog class="lightbox" aria-labelledby="preview-title">/);
   for (const {id, name} of entries) {
     const item = listing(home, id);
-    if (previews.has(id)) {
-      assert.match(item, /<a class="art" href="([^"]+)" data-preview="[^"]+" aria-label="Enlarge [^"]+ preview">\s*<img src="\1" alt="[^"]+"/, id);
-    } else {
-      assert.match(item, /<div class="art" aria-hidden="true"><svg /, id);
-      assert.doesNotMatch(item, /data-preview=/, id);
+    const file = id === 'pi-package-webui' ? 'web-ui.png' : 'images/' + id + (examples[id] ? '.svg' : '.png');
+    const version = createHash('sha256').update(readFileSync(join(out, file))).digest('hex').slice(0, 12);
+    const link = item.match(/<a class="art" href="([^"]+)" data-preview="[^"]+" aria-label="Enlarge [^"]+">\s*<img src="\1(#icon)?" alt="([^"]+)"/);
+    assert.equal(link?.[1], file + '?v=' + version, id);
+    assert.equal(link[2], examples[id] ? '#icon' : undefined, id);
+    if (examples[id]) {
+      const svg = read(file);
+      assert.match(svg, /<view id="icon" viewBox=/, id);
+      assert.match(svg, /ILLUSTRATED EXAMPLE/, id);
+      assert.doesNotMatch(svg, /<script|<foreignObject|href=/i, id);
+      const visible = [...svg.matchAll(/<text [^>]*>([^<]+)<\/text>/g)].map(m => m[1]).join(' ');
+      for (const phrase of examples[id]) {
+        const encoded = phrase.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+        assert.ok(visible.includes(encoded), id);
+        assert.ok(link[3].includes(encoded), id);
+      }
     }
     assert.ok(item.includes(`href="https://www.npmjs.com/package/${name}"`), id);
     assert.ok(item.includes(`/tree/main/${id}"`), id);
     assert.ok(item.includes(`/issues/new?title=${encodeURIComponent(name + ': ')}"`), id);
     assert.doesNotMatch(item, /<a [^>]*>(?:(?!<\/a>)[\s\S])*?<(?:a |button )/, id);
   }
-  assert.match(listing(home, 'pi-extension-git-footer-status'), /src="images\/pi-extension-git-footer-status.png"/);
+  for (const [id, path] of [
+    ['pi-skill-explainer-video', 'dev/videos/explainer-video-sample/sheet.png'],
+    ['pi-package-qt-webui', 'pi-package-qt-webui/screenshots/session-settlement.png'],
+    ['pi-extension-btw', 'pi-package-webui/images/compact/btw.png'],
+    ['pi-extension-git-guided-workflow', 'pi-package-webui/images/compact/guided-git.png'],
+  ]) {
+    assert.deepEqual(readFileSync(join(out, 'images', id + '.png')), readFileSync(join(import.meta.dirname, '..', path)));
+  }
+  assert.match(listing(home, 'pi-extension-git-footer-status'), /src="images\/pi-extension-git-footer-status.png\?v=[a-f0-9]{12}"/);
   assert.match(listing(home, 'pi-package-webui'), /src="web-ui.png\?v=[a-f0-9]{12}"/);
   assert.match(listing(home, 'agent-skills'), /npm install -D --ignore-scripts skills @firstpick\/agent-skills/);
   assert.deepEqual([...listing(home, 'pi-package-remote-webui').matchAll(/<code>(.*?)<\/code>/g)].map(m => m[1]),

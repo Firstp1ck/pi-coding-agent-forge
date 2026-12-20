@@ -4,7 +4,8 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-export const tracked = new Set(execFileSync('git', ['ls-files', '-z', '--', 'pi-*', 'agent-skills/adapters', 'agent-skills/search.mjs', 'agent-skills/adapters.lock.json'], {
+export const tracked = new Set(execFileSync('git', ['ls-files', '-z', '--', 'pi-*', 'agent-skills/adapters', 'agent-skills/search.mjs', 'agent-skills/adapters.lock.json',
+  'dev/videos/explainer-video-sample/sheet.png'], {
   cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
 }).split('\0'));
 
