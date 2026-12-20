@@ -47,3 +47,25 @@ export async function downloadRanking(entries, fetcher, warn = console.warn) {
     return null;
   }
 }
+
+export async function skillsDownload(fetcher) {
+  try {
+    const response = await fetcher('https://api.github.com/repos/Firstp1ck/pi-coding-agent-forge/releases?per_page=100', {
+      signal: AbortSignal.timeout(12_000), redirect: 'error',
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('HTTP ' + response.status);
+    }
+    for (const release of await response.json()) {
+      if (release.draft || release.prerelease || !/^\d{4}\.\d{2}\.\d{2}\.\d+$/.test(release.tag_name)) continue;
+      const files = new Set(release.assets.filter(a => a.state === 'uploaded').map(a => a.name));
+      for (const file of files) {
+        const match = /^firstpick-agent-skills-(\d+\.\d+\.\d+)\.zip$/.exec(file);
+        if (match && files.has(file + '.sha256')) return {tag: release.tag_name, version: match[1], file};
+      }
+    }
+  } catch (error) {
+    console.warn('Skills download lookup failed. Linking to GitHub Releases.', error.message);
+  }
+}

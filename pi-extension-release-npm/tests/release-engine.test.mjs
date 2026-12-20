@@ -1298,3 +1298,19 @@ await test('bundle-only packages isolate without creating a full repository cont
     await f.close();
   }
 });
+
+await test('only verified public npm uploads expose a batch integrity value', async () => {
+  const publishConfig = { registry: 'https://registry.npmjs.org/' };
+  const f = await fixture({ visible: {publishConfig}, internal: {publishConfig}, custom: {} });
+  const previous = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('offline'); };
+  try {
+    const result = byTarget(await f.run({mode: 'publish', targets: ['visible', 'custom']}));
+    assert.match(result.visible.publicNpmIntegrity, /^sha512-/);
+    assert.equal(result.custom.status, 'published');
+    assert.equal(result.custom.publicNpmIntegrity, undefined);
+    const restricted = await f.run({mode: 'publish', access: 'restricted', targets: ['internal']});
+    assert.equal(restricted.records[0].status, 'published');
+    assert.equal(restricted.records[0].publicNpmIntegrity, undefined);
+  } finally { globalThis.fetch = previous; await f.close(); }
+});

@@ -46,3 +46,7 @@ The page flags partial coverage. Missing or invalid totals appear last as unavai
 Select **GitHub Actions** in the repository's Pages settings and allow deployments from `main` in the `github-pages` environment. The [Pages workflow](../.github/workflows/pages.yml) runs daily at 12:23 UTC, on pushes to `main` and on manual dispatch from that branch. Only the deployment job can publish. A failed build leaves the last deployment in place. To roll back, revert the affected site change through the normal review process and publish that revision.
 
 The canonical URL is `https://firstp1ck.github.io/pi-coding-agent-forge/`. For Google Search Console, add a URL-prefix property for that URL. Put only the public HTML tag's `content` value in the Actions repository variable `GOOGLE_SITE_VERIFICATION`. Deploy, verify the property and submit `sitemap.xml`. The site does not include traffic data, cookies or analytics scripts.
+
+## Skills downloads
+
+With `--with-downloads`, the build checks the 100 most recent public GitHub releases for a matching skills ZIP and SHA-256 file. It skips drafts, prereleases and incomplete uploads. Offline builds and failed lookups link to GitHub Releases. When Pages builds before the release finishes, the next scheduled build picks up the new download.

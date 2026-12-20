@@ -5,7 +5,7 @@ Find changed npm packages, check their releases, and choose what to publish in P
 ## What you can do
 
 - Compare the files npm would publish and plan the next versions.
-- Check several packages together, with live progress and saved logs.
+- Check several packages together and keep a record of verified public npm uploads.
 - Publish healthy packages even when other packages fail their checks.
 - Review and confirm the exact package selection before publishing starts.
 - Approve publication in your Chromium browser and submit independent packages while earlier uploads are verified.
@@ -24,7 +24,7 @@ For OMP 19.2.1, link a retained local package checkout and start a fresh session
 omp plugin link /absolute/path/to/pi-extension-release-npm
 ```
 
-The native OMP adapter requires local `@firstpick/pi-utils` 0.3.3, which is not yet published. Fresh npm installation of this version remains unavailable until that prerequisite ships. See the [technical reference](TECHNICAL.md#omp-compatibility).
+The native OMP adapter requires `@firstpick/pi-utils` 0.3.4 or a compatible update. See the [technical reference](TECHNICAL.md#omp-compatibility).
 
 ## How to use it
 
@@ -41,6 +41,8 @@ Use `/release-npm-setup` to configure npm authentication before publishing. Chec
 During a run, `Ctrl+O` or `/release-toggle` shows or hides the progress window. Use `/release-abort` to stop work and `/release-npm-logs` to open a saved run log. The technical reference also explains the standalone terminal workflow.
 
 In OMP, cancelling setup also stops its npm helper. After a session change, the output and abort commands report when no release is active.
+
+In the Pi Coding Agent Forge checkout, review the generated GitHub release notes alongside the published versions. Adding the batch to `main` makes the release public. Other projects keep their existing npm workflow.
 
 ## Before you start
 

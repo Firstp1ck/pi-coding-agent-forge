@@ -127,6 +127,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.deepEqual(byId('pi-extension-docx').hosts, ['Pi', 'OMP']);
   assert.ok(!byId('pi-extension-safety-guard').hosts.includes('OMP'));
   assert.deepEqual(byId('agent-skills').hosts, ['Codex', 'Claude Code', 'Antigravity']);
+  assert.ok(read('packages/agent-skills/index.html').includes('/releases">Check GitHub Releases'));
   assert.ok(byId('pi-skill-frontend-design').hosts.includes('Codex'));
   assert.match(read('packages/pi-skill-frontend-design/index.html'), /Only these workflows are portable/);
   assert.match(read('packages/pi-package-themes-bundle/index.html'), /<code>pi install npm:@firstpick\/pi-themes-bundle<\/code>/);
@@ -263,4 +264,18 @@ test('a public npm outage retains the catalog without claiming a ranking', async
   assert.match(html, /npm downloads unavailable/);
   assert.doesNotMatch(html, /Most downloaded on npm|class="downloads"/);
   assert.match(html, /class="entry" href="packages\/pi-package-webui\//);
+});
+
+test('link the latest complete skills download across unrelated releases', async t => {
+  const file = 'firstpick-agent-skills-0.1.4.zip';
+  const release = (tag_name, names) => ({tag_name, assets: names.map(name => ({name, state: 'uploaded'}))});
+  const out = await build('', undefined, async () => Response.json([
+    release('2026.12.22.1', []), release('2026.12.21.1', [file]),
+    release('2026.12.20.1', [file, file + '.sha256']),
+  ]));
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const html = readFileSync(join(out, 'packages/agent-skills/index.html'), 'utf8');
+  const url = 'https://github.com/Firstp1ck/pi-coding-agent-forge/releases/download/2026.12.20.1/' + file;
+  assert.ok(html.includes('href="' + url + '"'));
+  assert.ok(html.includes('href="' + url + '.sha256"'));
 });

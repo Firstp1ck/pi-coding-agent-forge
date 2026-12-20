@@ -311,6 +311,28 @@ Reusable scaffold for local documentation/wiki extensions analogous to the ArchW
 
 The installer selection prompt uses Bash Readline, so you can use arrow keys, Backspace, and Delete to edit package numbers before submitting. Run `node dev/scripts/install-pi-add.test.mjs` to check registration, install failures, and interactive selection. The interactive checks require the util-linux `script` command for a pseudo-terminal and report a skip when it is unavailable.
 
+## GitHub releases after npm publication
+
+Use `/release-npm` at the Forge root or the repository wrapper above. Keep the npm confirmation and review the GitHub release separately. No local command pushes commits or creates GitHub tags.
+
+1. After publication, review the new `dev/releases/YYYY.MM.DD.N.json` file alongside the package versions. The date is UTC and the sequence starts at 1. Only verified public npmjs.org uploads from top-level Forge packages qualify. A mixed run includes its successes. A retry omits versions already in a batch.
+2. Edit `changes` for readers. The wrapper suggests conventional feature, performance, fix and breaking commit subjects since the previous version in each package manifest. Check for missing changes from uncommitted files, first releases, shared sources and migrations. Use `feat: ...`, `fix: ...` or `BREAKING CHANGE: ...` with migration instructions. Keep package names, versions and integrity values intact. Keep reports and logs private.
+3. Commit the reviewed batch and version changes together. To preview the notes and verify the packages against public npm, run the following from the root, replacing the example filename. The preview writes any ZIP and SHA-256 file in the current directory and refuses to overwrite them. Keep both out of Git.
+
+   ```sh
+   python3 dev/scripts/forge_release.py --preview dev/releases/2026.12.20.1.json
+   ```
+
+4. **Adding the batch to main publishes the GitHub release.** Get publication approval before pushing or merging. Put workflow edits before or in the batch commit. The Actions token cannot tag historical commits across workflow changes. Keep the batch unchanged after its introducing commit. Watch the release job and check the tag, npm links and downloads.
+
+The workflow targets the first main commit containing each new batch. It checks each manifest and the registry’s SHA-512 integrity, then creates a draft. For `@firstpick/agent-skills` it also verifies the downloaded npm tarball and [packages the portable ZIP](agent-skills/DEVELOPMENT.md#portable-zip). It checks every uploaded digest before publishing. A successful retry leaves a matching public release untouched. No npm credentials are used in Actions.
+
+### Recover a partial release
+
+- If a plan or check confirms a pending upload, it leaves the checkout unchanged. The run log directory contains `forge-batch.json` for recovery. The same backup is written before generating the public batch during publication. Review the package list, omit already recorded versions and copy the backup to the next unused batch filename. Add the missing notes. Older receipts without public access evidence need manual verification.
+- If GitHub fails after npm succeeds, inspect the Actions error and rerun the failed job after resolving it. A matching draft resumes missing uploads and clears only empty, unfinished upload placeholders. Conflicting tags, notes or assets stop publication. Inspect them before taking further action. Never move a published tag or repeat an npm upload to fix GitHub.
+- Run `python3 dev/scripts/test_forge_release.py` for the isolated Git, batch, ZIP and simulated GitHub recovery checks. The tests require Python 3.10+, Node.js and Git.
+
 ## Publishable artifact checks
 
 First-party package manifests exclude generated caches, coverage and test reports, logs, editor settings, backups, local Python environments, local environment files, agent handoffs, and archived plans. These paths belong to local work. Keep shipped fixtures and resources outside the excluded paths, and use names such as `.env.example` for environment templates. The exclusion patterns live in each package's `files` array.

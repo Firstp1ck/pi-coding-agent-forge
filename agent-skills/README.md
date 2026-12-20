@@ -8,6 +8,7 @@ Pick reusable coding and writing workflows for a project and share them across C
 - Use the same review and Git workflows in several editors.
 - Install a writing skill with its guides, or a research skill with its local helpers.
 - Inspect a workflow before making it visible to an agent.
+- Copy individual skills from the portable ZIP without installing npm packages.
 
 ## Install
 
@@ -18,6 +19,10 @@ npm install -D --ignore-scripts skills @firstpick/agent-skills
 ```
 
 This downloads the bundle without running lifecycle scripts. Enable the skills you want in the next step.
+
+### Install without npm
+
+Check [GitHub Releases](https://github.com/Firstp1ck/pi-coding-agent-forge/releases) for a `firstpick-agent-skills` ZIP and its SHA-256 file. [Verify the download](TECHNICAL.md#manual-installation), extract it outside your project and review the skill and scripts before copying a folder. Some helpers still require Node.js or Python.
 
 ## Try one skill
 

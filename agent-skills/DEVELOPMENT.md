@@ -72,3 +72,7 @@ The consumer test installs the real archive offline in a temporary project with 
 The release tests run the repository workflow against a disposable Git repository and a local registry fixture. They cover initial release, unchanged content, sibling changes, scoped adapter review, blocked packaging and the absence of uploads.
 
 When adding a package, verify the helper paths after installation and keep credentials and writable state outside the installed tree. Preserve package and upstream licenses. The frontend-design skill uses Apache-2.0. Review manual workflow differences against the source extension. Installation tests cannot establish model compliance or host-specific approval enforcement.
+
+## Portable ZIP
+
+The [Forge release workflow](../DEVELOPMENT.md#github-releases-after-npm-publication) reads the verified public npm tarball for the exact version. It takes the built skills and catalog from `dist/`, retains licenses and the technical reference, and adds manual installation instructions. It rejects unsafe entries, missing skill files and catalog mismatches. The ZIP uses sorted paths and fixed timestamps. The SHA-256 sidecar names the ZIP so users can verify both downloads in the same directory. The workflow does not run downloaded package code.

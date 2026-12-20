@@ -35,13 +35,31 @@ await test('installed wrapper defaults to current package root; repository wrapp
     await mkdir(path.join(repo, 'dev/scripts'), { recursive: true });
     await mkdir(path.join(repo, 'pi-extension-release-npm'), { recursive: true });
     await cp(path.join(packageRoot, 'release'), path.join(repo, 'pi-extension-release-npm/release'), { recursive: true });
-    await cp(path.join(repoRoot, 'dev/scripts/release-workflow.sh'), path.join(repo, 'dev/scripts/release-workflow.sh'));
+    for (const script of ['release-workflow.sh', 'forge-release.mjs']) {
+      await cp(path.join(repoRoot, 'dev/scripts', script), path.join(repo, 'dev/scripts', script));
+    }
     await cp(path.join(f.root, 'healthy'), path.join(repo, 'healthy'), { recursive: true });
     const dev = f.run(['--plan', '--target', 'healthy', '--json'], { wrapper: path.join(repo, 'dev/scripts/release-workflow.sh'), cwd: f.temporary, env: noRoot });
     assert.equal(dev.status, 0, dev.stderr);
     assert.equal(JSON.parse(dev.stdout).root, repo);
     const override = f.run(['--plan', '--root', f.root, '--json'], { wrapper: path.join(repo, 'dev/scripts/release-workflow.sh'), env: noRoot });
     assert.equal(JSON.parse(override.stdout).root, f.root);
+
+    const folder = path.join(repo, 'pi-skill-example');
+    await cp(path.join(repo, 'healthy'), folder, { recursive: true });
+    await writeFile(path.join(folder, 'package.json'), JSON.stringify({
+      name: '@firstpick/pi-skill-example', version: '1.0.0', publishConfig: { registry: 'https://registry.npmjs.org/' },
+    }));
+    // Force registry access through the local fake npm client.
+    const publication = f.run(['--publish', '--target', 'pi-skill-example', '--json'], {
+      wrapper: path.join(repo, 'dev/scripts/release-workflow.sh'),
+      env: { ...noRoot, npm_config_proxy: 'http://127.0.0.1:1' },
+    });
+    assert.equal(publication.status, 0, publication.stderr);
+    const { forgeBatch } = JSON.parse(publication.stdout);
+    const batch = JSON.parse(await readFile(path.join(repo, forgeBatch), 'utf8'));
+    assert.equal(batch.packages[0].name, '@firstpick/pi-skill-example');
+    assert.equal(batch.packages[0].previous, null);
   } finally { await f.close(); }
 });
 

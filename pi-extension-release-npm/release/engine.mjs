@@ -513,6 +513,7 @@ export async function runRelease(options = {}) {
       const receipt = await readUploadReceipt(record.receiptFile, registry, record.name);
       if (receipt) {
         record.version = receipt.version; record.action = receipt.action;
+        record.oldVersion = receipt.oldVersion ?? null;
         emit(record, 'verify', 'Checking a previous upload; it will not be submitted again');
         startMonitoring(record, receipt, performance.now(), true);
         return;
@@ -773,6 +774,9 @@ export async function runRelease(options = {}) {
       try {
         if (!await monitor(record, receipt, submittedAt)) { verificationExpired(record); return; }
         record.published = true;
+        if (receipt.access === 'public' && directRegistryOrigin(receipt.registry)) {
+          record.publicNpmIntegrity = receipt.integrity;
+        }
         if (resumed && receipt.postHooks?.length) record.warnings.push('Earlier upload is verified; deferred post-publication hooks require manual review');
         emit(record, 'verify', resumed ? 'Previous upload is now published and artifact-verified' : 'Published and verified via npm', 'published');
         if (!resumed) queueHooks(record);
@@ -797,6 +801,7 @@ export async function runRelease(options = {}) {
       if (source.version !== record.version) await writeFile(path.join(record.directory, 'package.json'), `${JSON.stringify({ ...source, version: record.version }, null, 2)}\n`);
       const args = ['publish', record.prepared.file, '--ignore-scripts', '--json', '--auth-type', 'web', '--access', accessLevel, ...registryOptions(record)];
       const receipt = { registry: record.registry, name: record.name, version: record.version,
+        oldVersion: record.oldVersion, access: accessLevel,
         action: record.action, integrity: record.prepared.integrity, createdAt: new Date().toISOString(),
         postHooks: ['publish', 'postpublish'].filter(hook => record.manifest.scripts?.[hook]?.trim()) };
       const upload = async extraEnv => {

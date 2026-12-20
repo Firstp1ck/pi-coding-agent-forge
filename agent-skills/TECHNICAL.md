@@ -13,6 +13,14 @@ The project needs npm and Node.js 22.20 or newer for the examples. Use a trusted
 
 In local checks of the initial bundle on Linux, Codex 0.177.3 and Claude Code 2.1.346 listed all 123 names during discovery. The installer populated the shared directory for Antigravity, Cursor and OpenCode. Discovery by those clients and execution of every workflow remain unverified.
 
+## Manual installation
+
+Choose a [Forge release](https://github.com/Firstp1ck/pi-coding-agent-forge/releases) with a skills ZIP. Download both the ZIP and the matching `.zip.sha256` file. The source archives contain the entire repository. On Linux, run `sha256sum -c firstpick-agent-skills-VERSION.zip.sha256` in the download directory, replacing `VERSION` with the listed version. On macOS, use `shasum -a 256 -c` with the same file. Stop if the check fails.
+
+Extract the ZIP outside your project. Inspect `skills/architecture-review/SKILL.md` and any scripts, then copy the entire `architecture-review` folder into your project’s `.agents/skills/` for Codex or Antigravity, or `.claude/skills/` for Claude Code. Keep the license and helpers. Restart the agent and ask for an architecture review. The npm commands below apply only to managed installations.
+
+Manual copies receive no automatic updates. Back up local edits and replace the whole folder to update or roll back. Remove only your copy to uninstall. Avoid enabling the same skill twice. The download can be installed offline, but individual workflows may still need network access, tools or credentials.
+
 ## Select and inspect
 
 The installed package includes `dist/catalog.json` if you want to trace a workflow back to its original package. Each release contains a snapshot. Edits in a Pi or OMP checkout do not update your installed npm dependency.

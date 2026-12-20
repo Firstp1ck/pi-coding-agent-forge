@@ -6,7 +6,7 @@ import { source } from '../agent-skills/catalog.mjs';
 import { emitArtwork, glyph, packageIcon } from './artwork.mjs';
 import { catalog } from './catalog.mjs';
 import { catalogSections } from './client.js';
-import { downloadRanking } from './downloads.mjs';
+import { downloadRanking, skillsDownload } from './downloads.mjs';
 import { guides } from './guides.mjs';
 
 const repo = 'https://github.com/Firstp1ck/pi-coding-agent-forge';
@@ -275,6 +275,17 @@ function safety(entry, guide) {
   </section>`;
 }
 
+function portableDownload(download) {
+  const url = download && repo + '/releases/download/' + download.tag + '/' + download.file;
+  return `<aside class="portable-notice" id="download">
+    <strong>Install without npm</strong>
+    <p>Extract the ZIP outside your project. Review one skill and its scripts, then copy its entire folder to your agent’s skills directory.</p>
+    ${url ? `<a href="${url}">Download ZIP · ${download.version}</a> · <a href="${url}.sha256">SHA-256</a>`
+      : `<a href="${repo}/releases">Check GitHub Releases for a skills ZIP ${arrow}</a>`}
+    · <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#manual-installation">Installation guide</a>
+  </aside>`;
+}
+
 function detail(entry, ranking, assets) {
   const {title, description, name, id, type, features, hosts, skills} = entry;
   const guide = guides.find(g => g.pkg === id);
@@ -298,6 +309,7 @@ function detail(entry, ranking, assets) {
       ${safety(entry, guide)}
       <div class="detail-main">
         ${id === webUI ? screenshot(assets) : ''}
+        ${id === bundle ? portableDownload(assets.download) : ''}
         ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
         ${skills.length ? `<aside class="portable-notice"><strong>Codex, Claude Code and Antigravity</strong>
           <p>Only these workflows are portable through <a href="../agent-skills/index.html">Firstpick Agent Skills</a>. Native commands and interfaces still need their original host.</p>
@@ -354,7 +366,7 @@ function tutorial(guide, entry, assets) {
   </article>`;
 }
 
-export async function build(verification = '', fetcher) {
+export async function build(verification = '', fetcher, releaseFetcher) {
   const entries = catalog();
   const ranking = fetcher ? await downloadRanking(entries, fetcher) : undefined;
   const out = mkdtempSync(join(tmpdir(), 'forge-pages-'));
@@ -364,6 +376,7 @@ export async function build(verification = '', fetcher) {
     return `${file}?v=${version}`;
   }
   const assets = {
+    download: releaseFetcher && await skillsDownload(releaseFetcher),
     artwork: emitArtwork(entries, out, versionedAsset),
     style: versionedAsset('style.css'), client: versionedAsset('client.js'),
     logo: versionedAsset('forge.svg'), layers: versionedAsset('layers.svg'),
@@ -391,5 +404,5 @@ ${paths.map(path => `  <url><loc>${origin}${path}</loc></url>`).join('\n')}
 
 if (import.meta.main) {
   const fetcher = process.argv.includes('--with-downloads') ? fetch : undefined;
-  console.log(await build(process.env.GOOGLE_SITE_VERIFICATION, fetcher));
+  console.log(await build(process.env.GOOGLE_SITE_VERIFICATION, fetcher, fetcher));
 }
