@@ -19,6 +19,7 @@ export function emitArtwork(entries, out) {
 }
 
 const paths = {
+  zoom: 'M16 16l5 5M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0M7 10h6m-3-3v6',
   publish: 'M12 16V3m-5 5 5-5 5 5M3 14v5q0 2 2 2h14q2 0 2-2v-5',
   code: 'm7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
   git: 'M6 8v8m0 0c0-6 12-1 12-8M3 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M3 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0M15 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0',

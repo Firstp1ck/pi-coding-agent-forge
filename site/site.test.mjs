@@ -55,9 +55,16 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.equal(entries.length, ids.size);
   assert.deepEqual(cards(home).sort(), [...ids].sort());
   assert.equal((home.match(/<article class="listing"/g) || []).length, ids.size);
+  const previews = new Set(['pi-package-webui', ...readdirSync(join(out, 'images')).map(file => file.slice(0, -4))]);
+  assert.match(home, /<dialog class="lightbox" aria-labelledby="preview-title">/);
   for (const {id, name} of entries) {
     const item = listing(home, id);
-    assert.match(item, /class="art" aria-hidden="true"><(?:svg|img) /, id);
+    if (previews.has(id)) {
+      assert.match(item, /<a class="art" href="([^"]+)" data-preview="[^"]+" aria-label="Enlarge [^"]+ preview">\s*<img src="\1" alt="[^"]+"/, id);
+    } else {
+      assert.match(item, /<div class="art" aria-hidden="true"><svg /, id);
+      assert.doesNotMatch(item, /data-preview=/, id);
+    }
     assert.ok(item.includes(`href="https://www.npmjs.com/package/${name}"`), id);
     assert.ok(item.includes(`/tree/main/${id}"`), id);
     assert.ok(item.includes(`/issues/new?title=${encodeURIComponent(name + ': ')}"`), id);

@@ -137,12 +137,15 @@ function home(entries, ranking, assets) {
     if (e.skills.length) hosts.push(`<a href="${href}#portable">Portable skills</a>`);
     if (e.id === bundle) hosts.push('Portable skills');
     const report = `${repo}/issues/new?title=${encodeURIComponent(e.name + ': ')}`;
-    const icon = image
-      ? `<img src="${image}" alt="" loading="lazy">`
-      : packageIcon(e.id);
+    const art = image
+      ? `<a class="art" href="${image}" data-preview="${escape(e.title)}" aria-label="Enlarge ${escape(e.title)} preview">
+          <img src="${image}" alt="${escape(e.id === webUI ? previewAlt : e.imageAlt)}" loading="lazy">
+          <span class="zoom" aria-hidden="true">${glyph('zoom')}</span>
+        </a>`
+      : `<div class="art" aria-hidden="true">${packageIcon(e.id)}</div>`;
     return `<article class="listing" data-type="${e.type}" id="card-${e.id}">
       <div class="thumbnail">
-        <div class="art" aria-hidden="true">${icon}</div>
+        ${art}
         ${ranking ? `<span class="downloads">${total}</span>` : ''}
       </div>
       <div class="listing-body">
@@ -201,7 +204,17 @@ function home(entries, ranking, assets) {
       <p class="guides-sub">Follow each task from setup and safety checks to your first result.</p>
       <div class="guides-grid">${guides.map(guideCard).join('')}</div>
     </section>
-  </div><script type="application/json" id="index">${JSON.stringify(index).replaceAll('<', '\\u003c')}</script>`;
+  </div>
+  <dialog class="lightbox" aria-labelledby="preview-title">
+    <form method="dialog">
+      <h2 id="preview-title"></h2>
+      <a target="_blank" rel="noopener">Full size ${arrow}</a>
+      <button aria-label="Close preview" autofocus>×</button>
+    </form>
+    <img alt="">
+    <p role="status"></p>
+  </dialog>
+  <script type="application/json" id="index">${JSON.stringify(index).replaceAll('<', '\\u003c')}</script>`;
 }
 
 function command(text) {

@@ -115,6 +115,7 @@ function setupFilters(form) {
 
   document.addEventListener('keydown', event => {
     if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (document.querySelector('dialog[open]')) return;
     const active = document.activeElement;
     if (active?.matches('input, textarea, select') || active?.isContentEditable) return;
     event.preventDefault();
@@ -125,6 +126,47 @@ function setupFilters(form) {
   if (location.hash.includes('=')) restore();
   window.addEventListener('hashchange', () => {
     if (location.hash.includes('=') || location.hash === '#catalog' || !location.hash) restore();
+  });
+}
+
+function setupPreviews(dialog) {
+  if (!dialog?.showModal) return;
+  const title = dialog.querySelector('h2');
+  const fullSize = dialog.querySelector('a');
+  const image = dialog.querySelector('img');
+  const error = dialog.querySelector('[role=status]');
+
+  for (const link of document.querySelectorAll('a.art')) {
+    link.setAttribute('aria-haspopup', 'dialog');
+    link.addEventListener('click', event => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      title.textContent = link.dataset.preview;
+      image.alt = link.querySelector('img').alt;
+      image.hidden = false;
+      error.textContent = '';
+      image.src = fullSize.href = link.href;
+      link.focus({preventScroll: true});
+      dialog.showModal();
+    });
+  }
+  image.addEventListener('error', () => {
+    image.hidden = true;
+    error.textContent = 'The preview could not load. Close it and try again.';
+  });
+
+  // Backdrop events target the dialog itself, just like clicks on its padding.
+  function outside(event) {
+    const {left, right, top, bottom} = dialog.getBoundingClientRect();
+    return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+  }
+  let startedOutside = false;
+  dialog.addEventListener('pointerdown', event => {
+    startedOutside = event.isPrimary && event.button === 0 && outside(event);
+  });
+  dialog.addEventListener('click', event => {
+    if (startedOutside && event.target === dialog && outside(event)) dialog.close();
+    startedOutside = false;
   });
 }
 
@@ -170,7 +212,9 @@ function setupCopyButton(button) {
 if (typeof module === 'object') {
   module.exports = {catalogSections};
 } else {
+  // Restoring a shared search detaches nonmatching cards, so bind their controls first.
+  setupPreviews(document.querySelector('.lightbox'));
+  for (const button of document.querySelectorAll('.command button')) setupCopyButton(button);
   const form = document.getElementById('filters');
   if (form) setupFilters(form);
-  for (const button of document.querySelectorAll('.command button')) setupCopyButton(button);
 }

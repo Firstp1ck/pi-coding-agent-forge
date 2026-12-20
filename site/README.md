@@ -15,6 +15,10 @@ The build prints the path of a fresh temporary directory. Open its `index.html` 
 
 Each section previews up to six cards. The count beside a type or search heading includes collapsed cards. Use **Show all** and **Show fewer** to expand and collapse a section, even with JavaScript disabled. Search includes collapsed cards. With JavaScript enabled, the URL fragment keeps the query, filters and expanded sections for shared links and Back navigation. Changing the query or filters resets the previews.
 
+Open a screenshot from a filtered or expanded section. Check that Escape, the close button and a click outside the preview return focus to the same thumbnail without changing the results. Dragging from inside to outside should leave the preview open. With JavaScript disabled, the thumbnail links directly to the image. Category icons stay decorative.
+
+Reload the catalog with `#q=stats`, then clear the search. Open the Pi Web UI screenshot and copy its install command to verify that cards outside the initial results still work.
+
 The build adds a content hash to the stylesheet and script URLs so browsers fetch changed assets after deployment. Block the stylesheet and check that each disclosure still shows only the action available in its current state.
 
 ## Rank by npm downloads

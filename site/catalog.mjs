@@ -70,6 +70,8 @@ export function catalog() {
       const features = section(readme, /^(What you can do|Helpful when)$/)
         .split('\n').filter(line => line.startsWith('- ')).slice(0, 5).map(line => plain(line.slice(2)));
       const search = [entry.title, entry.description, name, id, ...hosts, ...skills, ...(keywords || []), plain(readme.split(/^## Related packages$/m)[0])].join(' ');
-      return {...entry, name, image: pi?.image, hosts, skills, features, notes: plain(notes), search, commands: installSteps(id, name, readme)};
+      const imageAlt = [...readme.matchAll(/^!\[([^\]]+)\]\(([^)]+)\)/gm)]
+        .find(([, , path]) => path === pi?.image || pi?.image?.endsWith('/' + path))?.[1] ?? entry.title;
+      return {...entry, name, image: pi?.image, imageAlt, hosts, skills, features, notes: plain(notes), search, commands: installSteps(id, name, readme)};
     });
 }
