@@ -59,7 +59,17 @@ button:hover { text-decoration: underline }
 .ranking, .downloads { font-size: .88rem; color: var(--muted); font-variant-numeric: tabular-nums }
 .ranking strong { color: var(--ink) }
 .results { flex-wrap: wrap; gap: .4rem; justify-content: space-between; border-top: 1px solid var(--line); padding-block: 1rem; margin-top: 1.5rem; min-height: 78px }
-.results h2 { font-size: 1rem; font-weight: 580; color: var(--muted) }
+#count { font-weight: 580; color: var(--muted) }
+[data-group]:not([hidden]) ~ [data-group] { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 1.5rem }
+.section-title { display: flex; align-items: baseline; gap: .8rem; margin-bottom: 1rem }
+.section-title h2 { letter-spacing: -.035em; line-height: 1.2 }
+.total { color: var(--muted); font: 1rem var(--mono) }
+[data-group] summary {
+  width: fit-content; margin: 1rem auto; padding: .65rem 1rem; border-radius: .65rem;
+  border: 1px solid var(--edge); font-size: .95rem;
+}
+[data-group] summary:hover { background: var(--raised); border-color: var(--indigo) }
+details[open] .show-all, details:not([open]) .show-fewer { display: none }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem }
 .entry { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 1rem; padding: 1.45rem; background: var(--panel); color: inherit; text-decoration: none }
 .entry:hover, .entry:focus-visible { border-color: var(--indigo); background: var(--raised) }

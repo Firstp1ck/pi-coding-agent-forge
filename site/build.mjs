@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { source } from '../agent-skills/catalog.mjs';
 import { catalog } from './catalog.mjs';
+import { catalogSections } from './client.js';
 import { downloadRanking } from './downloads.mjs';
 import { guides } from './guides.mjs';
 
@@ -51,7 +52,7 @@ function home(entries, ranking) {
     const {counts, date} = ranking;
     const count = entry => counts.get(entry.name) ?? -1;
     entries = [...entries].sort((a, b) => count(b) - count(a) || a.name.localeCompare(b.name, 'en'));
-    summary = `<p class="ranking"><strong id="order">Most downloaded on npm</strong> · Weekly totals as of ${date} UTC${counts.size === entries.length ? '' : ' · Data for ' + counts.size + ' of ' + entries.length + ' packages'}</p>`;
+    summary = `<p class="ranking"><strong id="order">npm downloads</strong> · Weekly totals as of ${date} UTC${counts.size === entries.length ? '' : ' · Data for ' + counts.size + ' of ' + entries.length + ' packages'}</p>`;
   } else if (ranking === null) {
     summary = '<p class="ranking">npm downloads unavailable</p>';
   }
@@ -62,7 +63,24 @@ function home(entries, ranking) {
       count.toLocaleString('en-US') + (count === 1 ? ' download' : ' downloads');
     return `<span class="downloads">${label}</span>`;
   }
-  const index = entries.map(({title, id, name, type, hosts, search}) => ({title, id, name, type, hosts, search}));
+  function card(e) {
+    return `<a class="entry" href="packages/${e.id}/index.html" id="card-${e.id}">
+        <div class="kind"><i class="${e.type}" aria-hidden="true"></i>${e.type}${arrow}</div>
+        <h3>${escape(e.title)}</h3><p>${escape(e.description)}</p>
+        <div class="support"><span>${e.hosts.filter(h => h === 'Pi' || h === 'OMP').join(' · ')}${e.skills.length ? ' · Portable skills' : e.id === bundle ? 'Portable skills' : ''}</span>${downloads(e)}</div>
+      </a>`;
+  }
+  entries = entries.map(entry => ({...entry, ranked: ranking?.counts.has(entry.name)}));
+  const index = entries.map(({title, id, name, type, hosts, search, ranked}) => ({title, id, name, type, hosts, search, ranked}));
+  const sections = catalogSections(entries).map(group => `
+    <section data-group="${group.id}" aria-labelledby="title-${group.id}"${group.count ? '' : ' hidden'}>
+      <div class="section-title"><h2 id="title-${group.id}">${group.title}</h2><span class="total">${group.count}</span></div>
+      <div class="grid">${group.preview.map(card).join('')}</div>
+      <details${group.extra.length ? '' : ' hidden'}>
+        <summary><span class="show-all">${group.showAll}</span><span class="show-fewer">${group.showFewer}</span></summary>
+        <div class="grid">${group.extra.map(card).join('')}</div>
+      </details>
+    </section>`).join('');
   return `<div class="mast"><div class="wrap">
     <h1>Tools for your<br>coding agent<span>.</span></h1>
     <p>Find Pi extensions, skills and packages by task.<br>See what works in OMP, Codex, Claude Code and Antigravity.</p>
@@ -78,13 +96,8 @@ function home(entries, ranking) {
       ${filters('host', 'Agent', ['Pi', 'OMP', 'Codex', 'Claude Code', 'Antigravity'])}
     </form>
     <noscript>Browse the full catalog below. Enable JavaScript for search and filters.</noscript>
-    <div class="results"><div><h2 role="status" id="count">${entries.length} results</h2>${summary}</div><button id="reset" hidden>Clear search and filters</button></div>
-    <section class="grid" aria-label="Package results">${entries.map(e =>
-      `<a class="entry" href="packages/${e.id}/index.html">
-        <div class="kind"><i class="${e.type}" aria-hidden="true"></i>${e.type}${arrow}</div>
-        <h3>${escape(e.title)}</h3><p>${escape(e.description)}</p>
-        <div class="support"><span>${e.hosts.filter(h => h === 'Pi' || h === 'OMP').join(' · ')}${e.skills.length ? ' · Portable skills' : e.id === bundle ? 'Portable skills' : ''}</span>${downloads(e)}</div>
-      </a>`).join('')}</section>
+    <div class="results"><div><p role="status" id="count">${entries.length} results</p>${summary}</div><button id="reset" hidden>Clear search and filters</button></div>
+    ${sections}
     <p id="empty" hidden>Try fewer words or clear the filters to browse all packages.</p>
     <section id="guides"><h2>Practical guides</h2>
       ${guides.map(g => `<a href="guides/${g.id}/index.html">${escape(g.title)}${arrow}</a>`).join('')}

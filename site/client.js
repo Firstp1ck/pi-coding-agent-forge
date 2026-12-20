@@ -1,18 +1,41 @@
-const form = document.getElementById('filters');
+const previewSize = 6;
+const tokens = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-if (form) {
+function catalogSections(matches, {query, type} = {}) {
+  const popular = query || type ? [] : matches.filter(row => row.ranked).slice(0, previewSize);
+  const groups = [
+    ['popular', 'Most downloaded on npm', popular],
+    ...['Package', 'Extension', 'Skill'].map(kind => {
+      const more = popular.some(row => row.type === kind);
+      const title = more ? 'More ' + kind.toLowerCase() + 's' : kind + 's';
+      return [kind, title, query ? [] : matches.filter(row => row.type === kind && !popular.includes(row))];
+    }),
+    ['search', 'Search results', query ? matches : []],
+  ];
+  return groups.map(([id, title, rows]) => {
+    const noun = id === 'search' ? 'results' : id.toLowerCase() + 's';
+    const extra = rows.slice(previewSize);
+    return {
+      id, title: rows.length ? title : '', count: rows.length,
+      preview: rows.slice(0, previewSize), extra,
+      showAll: extra.length ? `Show all ${rows.length} ${noun}` : '',
+      showFewer: extra.length ? 'Show fewer ' + noun : '',
+    };
+  });
+}
+
+function setupFilters(form) {
   const reset = document.getElementById('reset');
   const order = document.getElementById('order');
   const defaultOrder = order?.textContent;
-  const grid = document.querySelector('.grid');
-  const tokens = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const rows = JSON.parse(document.getElementById('index').textContent).map((item, i) => ({
-    ...item, element: grid.children[i], text: tokens(item.search),
+  const sections = [...document.querySelectorAll('section[data-group]')];
+  const rows = JSON.parse(document.getElementById('index').textContent).map(item => ({
+    ...item, element: document.getElementById('card-' + item.id), text: tokens(item.search),
     labels: [item.title, item.id, item.name, item.id.replace(/^pi-(skill|package|extension)-/, '')].map(tokens),
   }));
   const inputs = form.elements;
 
-  function render() {
+  function render(open = []) {
     const data = new FormData(form);
     const query = tokens(data.get('q'));
     const terms = query.split(' ');
@@ -20,9 +43,8 @@ if (form) {
     const type = data.get('type');
     const matches = [];
     for (const row of rows) {
-      row.element.hidden = Boolean((host && !row.hosts.includes(host)) || (type && row.type !== type)
-        || !terms.every(term => row.text.includes(term)));
-      if (row.element.hidden) continue;
+      if ((host && !row.hosts.includes(host)) || (type && row.type !== type)
+        || !terms.every(term => row.text.includes(term))) continue;
       row.score = row.labels.includes(query) ? 100 :
         terms.filter(term => row.labels.some(label => label.includes(term))).length;
       matches.push(row);
@@ -30,12 +52,31 @@ if (form) {
     // Stable sorting preserves the build's npm ranking within each relevance score.
     if (order) order.textContent = query ? 'Best matches · npm downloads' : defaultOrder;
     matches.sort((a, b) => b.score - a.score);
-    for (const row of matches) grid.append(row.element);
+    for (const group of catalogSections(matches, {query, type})) {
+      const section = sections.find(node => node.dataset.group === group.id);
+      const details = section.querySelector('details');
+      section.hidden = !group.count;
+      section.querySelector('h2').textContent = group.title;
+      section.querySelector('.total').textContent = group.count;
+      section.querySelector('.grid').replaceChildren(...group.preview.map(row => row.element));
+      details.querySelector('.grid').replaceChildren(...group.extra.map(row => row.element));
+      details.hidden = !group.extra.length;
+      details.open = !details.hidden && open.includes(group.id);
+      details.querySelector('.show-all').textContent = group.showAll;
+      details.querySelector('.show-fewer').textContent = group.showFewer;
+    }
     document.getElementById('count').textContent = matches.length + (matches.length === 1 ? ' result' : ' results');
     document.getElementById('empty').hidden = matches.length !== 0;
     reset.hidden = !(data.get('q') || type || host);
+    saveState();
+  }
+
+  function saveState() {
     // Fragments keep searches out of requests and referrer headers.
-    const state = new URLSearchParams([...data].filter(([, value]) => value));
+    const state = new URLSearchParams([...new FormData(form)].filter(([, value]) => value));
+    for (const section of sections) {
+      if (section.querySelector('details').open) state.append('open', section.dataset.group);
+    }
     const hash = state.size ? '#' + state : '#catalog';
     if (location.hash !== hash) {
       try { history.replaceState(null, '', hash); } catch { /* Some local file viewers block same-document updates. */ }
@@ -49,15 +90,17 @@ if (form) {
     for (const key of ['type', 'host']) {
       if (state.has(key)) inputs[key].value = state.get(key);
     }
-    render();
+    render(state.getAll('open'));
   }
 
   form.hidden = false;
-  form.addEventListener('input', render);
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    render();
-  });
+  // A reload can precede the queued toggle event. Save as soon as the open attribute changes.
+  const expansion = new MutationObserver(saveState);
+  for (const section of sections) {
+    expansion.observe(section.querySelector('details'), {attributeFilter: ['open']});
+  }
+  form.addEventListener('input', () => render());
+  form.addEventListener('submit', event => event.preventDefault());
   reset.addEventListener('click', () => {
     form.reset();
     render();
@@ -69,7 +112,7 @@ if (form) {
   });
 }
 
-for (const button of document.querySelectorAll('.command button')) {
+function setupCopyButton(button) {
   button.hidden = false;
   const code = button.previousElementSibling;
   const feedback = button.parentElement.nextElementSibling;
@@ -88,4 +131,13 @@ for (const button of document.querySelectorAll('.command button')) {
       feedback.textContent = 'Clipboard blocked. Copy the selected command manually.';
     }
   });
+}
+
+// Keep the local file preview usable without a module server.
+if (typeof module === 'object') {
+  module.exports = {catalogSections};
+} else {
+  const form = document.getElementById('filters');
+  if (form) setupFilters(form);
+  for (const button of document.querySelectorAll('.command button')) setupCopyButton(button);
 }

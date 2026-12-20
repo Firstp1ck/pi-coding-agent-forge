@@ -3,6 +3,34 @@ import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { build } from './build.mjs';
+import { catalogSections } from './client.js';
+
+function cards(html) {
+  return [...html.matchAll(/class="entry" href="packages\/([^/]+)\//g)].map(m => m[1]);
+}
+
+test('highlight six ranked matches once and preserve all results across views', () => {
+  const matches = ['Skill', 'Extension', 'Skill', 'Extension', 'Extension', 'Skill', 'Package', 'Skill']
+    .map((type, id) => ({id, type, ranked: id < 7}));
+  const visible = options => catalogSections(matches, options).filter(group => group.count);
+  const groups = visible();
+  assert.deepEqual(groups.map(group => group.title),
+    ['Most downloaded on npm', 'Packages', 'More skills']);
+  assert.deepEqual(groups.map(group => group.preview.map(row => row.id)), [[0, 1, 2, 3, 4, 5], [6], [7]]);
+  assert.ok(groups.every(group => group.extra.length === 0));
+
+  const skills = matches.filter(row => row.type === 'Skill');
+  const filtered = catalogSections(skills, {type: 'Skill'}).filter(group => group.count);
+  assert.deepEqual(filtered.map(group => group.title), ['Skills']);
+  assert.deepEqual(filtered[0].preview, skills);
+
+  const results = visible({query: 'editor'});
+  assert.deepEqual(results.map(group => group.title), ['Search results']);
+  assert.deepEqual(results[0].preview, matches.slice(0, 6));
+  assert.deepEqual(results[0].extra, matches.slice(6));
+  assert.equal(results[0].showAll, 'Show all 8 results');
+  assert.ok(catalogSections([], {query: 'absent'}).every(group => !group.count));
+});
 
 test('publish only the maintained catalog, guides and explicit assets', async t => {
   const out = await build('test" data-extra="invalid');
@@ -18,6 +46,22 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
     .filter(id => /^pi-(skill|package|extension)-/.test(id) && !skipped.has(id));
   assert.deepEqual(ids, new Set([...packages, 'agent-skills']));
   assert.equal(entries.length, ids.size);
+  assert.deepEqual(cards(home).sort(), [...ids].sort());
+  for (const type of ['Package', 'Extension', 'Skill']) {
+    const section = home.split(`<section data-group="${type}"`)[1].split('</section>')[0];
+    const expected = entries.filter(entry => entry.type === type).map(entry => entry.id);
+    const [preview, extra] = section.split('<details');
+    assert.deepEqual(cards(preview), expected.slice(0, 6));
+    assert.deepEqual(cards(extra), expected.slice(6));
+    assert.ok(preview.includes(`<span class="total">${expected.length}</span>`));
+    if (expected.length > 6) {
+      assert.ok(extra.startsWith('>'), 'disclosure available and closed without JavaScript');
+      assert.ok(extra.includes(`Show all ${expected.length} ${type.toLowerCase()}s`));
+      assert.ok(extra.includes(`Show fewer ${type.toLowerCase()}s`));
+    } else {
+      assert.ok(extra.startsWith(' hidden>'));
+    }
+  }
   assert.deepEqual(readdirSync(out).sort(), ['client.js', 'forge.svg', 'guides', 'index.html', 'layers.svg', 'packages', 'sitemap.xml', 'style.css', 'web-ui.png']);
   assert.ok(!/#find-what-you-need|\/home\/firstpick\/|\/mnt\/SSD_/.test(home), 'Unexpected catalog footer or local path');
 
@@ -80,11 +124,13 @@ test('rank weekly npm totals by exact catalog name, separating zero from missing
   });
   t.after(() => rmSync(out, {recursive: true, force: true}));
   const html = readFileSync(join(out, 'index.html'), 'utf8');
-  const ids = [...html.matchAll(/class="entry" href="packages\/([^/]+)\//g)].map(m => m[1]);
+  const ids = cards(html);
   assert.deepEqual(requested, ['https://registry.npmjs.org/-/v1/search?text=%40firstpick&size=250']);
   assert.ok(!ids.includes('pi-utils'));
   assert.match(html, /Data for 4 of /);
   assert.deepEqual(ids.slice(0, 4), ['pi-extension-docx', 'agent-skills', 'pi-package-webui', 'pi-extension-grill-me']);
+  assert.deepEqual(cards(html.split('</section>')[0]), ids.slice(0, 4));
+  assert.equal(new Set(ids).size, ids.length);
   assert.match(html, /Most downloaded on npm/);
   assert.match(html, /Weekly totals as of 19 Dec 2026 UTC/);
   assert.match(html, /1,245 downloads/);

@@ -13,11 +13,15 @@ node site/build.mjs
 
 The build prints the path of a fresh temporary directory. Open its `index.html` locally. Search for `/webui-start`, open Pi Web UI and return with Back. Combine an agent and type filter, search for a nonexistent name and clear the filters. Check the mobile view and keyboard focus. Copy a command on a secure origin and confirm that blocked clipboard access leaves it selected for manual copying.
 
+Each section previews up to six cards. Use **Show all** and **Show fewer** to expand and collapse one section at a time, even with JavaScript disabled. Search includes collapsed cards. With JavaScript enabled, the URL fragment keeps the query, filters and expanded sections for shared links and Back navigation. Changing the query or filters resets the previews.
+
 ## Rank by npm downloads
 
 The default local build works offline. Run `node site/build.mjs --with-downloads` to build the same ranking as Pages. The build makes one request to the [public npm registry](https://registry.npmjs.org/-/v1/search?text=%40firstpick&size=250) with a 12-second timeout. It matches the first 250 search results to the catalog by exact npm package name. No credentials or private traffic data are needed.
 
-The catalog lists weekly download totals first, with ties in npm name order. The date is the UTC time of the registry snapshot. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded. Filters preserve the order. A text search prioritizes relevance and uses downloads to break ties.
+The catalog highlights up to six packages with the most weekly downloads for the selected agent. The remaining packages, extensions and skills appear once each, grouped by type and ordered by downloads, with ties in npm name order. Selecting a type brings all its matches together. A text search puts all matches in one section by relevance and uses downloads to break ties.
+
+The date is the UTC time of the registry snapshot. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded.
 
 The page flags partial coverage. Missing or invalid totals appear last as unavailable. If no counts are available, the page keeps the usual catalog order until the next build. Check the build log for the coverage or failure reason.
 
@@ -27,7 +31,7 @@ The page flags partial coverage. Missing or invalid totals appear last as unavai
 - Public package manifests and README files supply the searchable text, features, setup reminders and Pi commands. Commands describe the documented setup, without a live registry check. Review new publication caveats before exposing copy controls.
 - The [OMP declaration table](../omp.md#package-declarations) supplies local compatibility evidence. The later acceptance records for Qt WebUI and Skill Lifecycle supersede their original rows. Merged skills awaiting fresh OMP verification stay out of this filter. Consult the linked package guides for current version and setup limits.
 - The [portable catalog](../agent-skills/catalog.mjs) supplies individual workflows for Codex, Claude Code and Antigravity. A portable workflow does not add native tools. If the build flags a changed adapter, follow the [adapter review process](../agent-skills/DEVELOPMENT.md).
-- Update [the guides](guides.mjs) alongside command changes. The generator copies only the selected screenshot and site assets into the fresh output directory. Search runs in the browser. The URL fragment holds the query and filters, so shared links can contain search terms.
+- Update [the guides](guides.mjs) alongside command changes. The generator copies only the selected screenshot and site assets into the fresh output directory. Search runs in the browser.
 
 ## Publish and verify
 
