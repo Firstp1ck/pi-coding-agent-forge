@@ -1490,15 +1490,15 @@ code {
 
 .more-guides-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: .85rem;
+  gap: .55rem;
 }
 
 .more-guides-grid a {
   display: flex;
-  flex-direction: column;
-  gap: .35rem;
-  padding: 1rem 1.05rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  padding: .75rem .9rem;
   border-radius: .8rem;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -1507,11 +1507,7 @@ code {
   font-size: .92rem;
   font-weight: 620;
 }
-.more-guides-grid a span {
-  font-size: .82rem;
-  font-weight: 450;
-  color: var(--muted);
-}
+.more-guides-grid .arrow { color: var(--accent) }
 .more-guides-grid a:hover {
   border-color: var(--accent);
   background: var(--surface-hi);

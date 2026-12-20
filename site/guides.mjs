@@ -40,4 +40,48 @@ export const guides = [
       'Review the changed text and rendered layout. Ask Pi to validate the change and save report-reviewed.docx, leaving the original intact.',
     ],
   },
+  {
+    id: 'connect-from-a-phone', pkg: 'pi-package-remote-webui', title: 'Connect from a phone',
+    intro: 'Open Pi Web UI on your phone, then close network access while keeping Pi available on your computer.',
+    caution: 'Use only a trusted local network. Connected browsers can run tools with your permissions. Keep the QR code private because it can include the PIN.',
+    steps: [
+      'Use Node.js 22.19 or newer. Install Pi Web UI (0.11.6 or newer in the 0.x series), then Remote Web UI in the same Pi environment. Restart Pi.',
+      'Connect your phone and computer to the same trusted network. Run /remote in Pi, review the network warning and enable PIN protection when prompted.',
+      'Scan the QR code with your phone. Enter the displayed PIN if asked. The browser opens its own conversation, separate from your terminal chat.',
+      'When you finish, run /remote close in Pi. Use /remote status to confirm that network access is closed and the local server is still running.',
+    ],
+  },
+  {
+    id: 'question-a-plan', pkg: 'pi-extension-grill-me', title: 'Question a plan before coding',
+    intro: 'Turn an idea into a written record of what you’ve decided and what still needs an answer.',
+    caution: 'Pi saves your answers in the project and the agent session. Leave out secrets. Before starting again, save the previous interview under a different name such as GRILL-ME-previous.md. A new save can replace GRILL-ME.md.',
+    steps: [
+      'Install Grill Me and restart Pi in your project. Use the interactive terminal so you can answer the questionnaires.',
+      'Enter /grill-me Add offline editing to our notes app. Ask about conflicts when two people edit the same note.',
+      'Review each recommendation. Use Other to give your own answer, such as “Keep both versions until the author chooses one.” Ask for clarification if a choice is unclear.',
+      'Finish the interview or ask Pi to save a partial result. Open GRILL-ME.md and check that it separates your decisions from unresolved questions.',
+    ],
+  },
+  {
+    id: 'design-a-web-interface', pkg: 'pi-skill-frontend-design', title: 'Design a web interface',
+    intro: 'Redesign a notification form so people can retry a failed save without losing their choices.',
+    caution: 'Use a test account and test data. A mockup cannot prove that settings persist. Keep real notifications off during testing.',
+    steps: [
+      'Install Frontend Design and enable skill commands in Pi. Show Pi your current notification settings page and the code that saves changes.',
+      'Enter /skill:frontend-design Redesign the email frequency form for mobile readers. Keep the existing save service and brand. Show me the layout and error message before coding.',
+      'Check that the layout makes the selected frequency and Save button easy to find. Ask Pi to implement the form and report which browser checks it could run.',
+      'In a narrow browser window, use the keyboard to change Weekly to Daily. Simulate a failed save and check that Daily stays selected. Retry successfully and reload to confirm the change.',
+    ],
+  },
+  {
+    id: 'change-pi-colors', pkg: 'pi-package-themes-bundle', title: 'Change Pi’s colors',
+    intro: 'Compare a light and a dark theme in your terminal and switch back if either is hard to read.',
+    caution: 'These steps use Pi. OMP needs a separate palette installer and uses names such as firstpick-tokyo-night.',
+    steps: [
+      'Install the theme bundle and run /reload in Pi to load the new palettes.',
+      'Open /settings and note your current theme so you can return to it. Choose tokyo-night for a dark palette.',
+      'Check how easily you can read a reply and spot the selected item in /settings. Try solarized-light and compare the same text.',
+      'Return to /settings and choose the palette you prefer or restore your original theme.',
+    ],
+  },
 ];

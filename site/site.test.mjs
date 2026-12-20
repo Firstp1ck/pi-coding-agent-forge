@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { build } from './build.mjs';
 import { catalog } from './catalog.mjs';
 import { catalogSections } from './client.js';
+import { guides } from './guides.mjs';
 
 function cards(html) {
   return [...html.matchAll(/class="entry" href="packages\/([^/]+)\//g)].map(m => m[1]);
@@ -127,7 +128,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
 
   const sitemap = read('sitemap.xml');
   const pages = readdirSync(out, {recursive: true}).filter(f => f.endsWith('index.html'));
-  assert.equal(pages.length, ids.size + 5);
+  assert.equal(pages.length, ids.size + guides.length + 1);
   assert.equal((sitemap.match(/<loc>/g) || []).length, pages.length);
   const version = file => createHash('sha256').update(readFileSync(join(out, file))).digest('hex').slice(0, 12);
   const css = version('style.css');
@@ -149,6 +150,34 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       if (fragment) assert.ok(readFileSync(target, 'utf8').includes(`id="${fragment}"`), file + ' → ' + link);
     }
   }
+});
+
+test('each practical guide is reachable from its package and includes a verified first task', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const read = file => readFileSync(join(out, file, 'index.html'), 'utf8');
+  const home = read('');
+  const tasks = {
+    'connect-from-a-phone': ['pi-package-remote-webui', '/remote close'],
+    'question-a-plan': ['pi-extension-grill-me', '/grill-me'],
+    'design-a-web-interface': ['pi-skill-frontend-design', '/skill:frontend-design'],
+    'change-pi-colors': ['pi-package-themes-bundle', '/settings'],
+  };
+  assert.equal(new Set(guides.map(g => g.id)).size, guides.length);
+  assert.equal((home.match(/class="guide-card"/g) || []).length, guides.length);
+  for (const {id, pkg} of guides) {
+    const path = 'guides/' + id;
+    const html = read(path);
+    assert.ok(home.includes(`class="guide-card" href="${path}/index.html"`));
+    assert.ok(read('packages/' + pkg).includes(`href="../../${path}/index.html"`));
+    assert.ok(html.includes(`href="../../packages/${pkg}/index.html"`));
+    assert.match(html, /class="safety-banner">[^<]+<\/aside>[\s\S]*class="command"[\s\S]*class="guide-steps"/);
+    if (tasks[id]) {
+      assert.equal(pkg, tasks[id][0]);
+      assert.ok(html.includes(tasks[id][1]));
+    }
+  }
+  for (const id of Object.keys(tasks)) assert.ok(guides.some(g => g.id === id));
 });
 
 test('rank weekly npm totals by exact catalog name, separating zero from missing', async t => {

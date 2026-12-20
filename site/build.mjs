@@ -104,10 +104,13 @@ function guideCard(guide) {
     'save-a-fix': '<path d="M5 4h11l3 3v13H5zM9 4v5h6V4M9 15h6"/>',
     'search-the-web': '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2M7.5 11h7M11 7.5a5.2 5.2 0 0 1 0 7"/>',
     'edit-word-documents': '<path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h4"/>',
+    'connect-from-a-phone': '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
+    'question-a-plan': '<path d="M8 18H3V4h18v14h-8l-5 4zM9.5 9a2.5 2.5 0 1 1 4 2L12 12v.5M12 15h.01"/>',
+    'design-a-web-interface': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M13 13h4M13 16h2"/>',
   };
   return `<a class="guide-card" href="guides/${guide.id}/index.html">
     <div class="guide-card-top">
-      <span class="guide-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${icons[guide.id] ?? icons['edit-word-documents']}</svg></span>${arrow}
+      <span class="guide-icon">${icons[guide.id] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[guide.id]}</svg>` : packageIcon(guide.pkg)}</span>${arrow}
     </div>
     <span class="guide-card-title">${escape(guide.title)}</span>
     <span class="guide-card-desc">${escape(guide.intro)}</span>
@@ -344,7 +347,7 @@ function tutorial(guide, entry, assets) {
       <nav class="panel-card more-guides" aria-label="More practical guides">
         <h2>More practical guides</h2>
         <div class="more-guides-grid">
-          ${related.map(g => `<a href="../${g.id}/index.html">${escape(g.title)}<span>${escape(g.intro)}</span></a>`).join('')}
+          ${related.map(g => `<a href="../${g.id}/index.html">${escape(g.title)}${arrow}</a>`).join('')}
         </div>
       </nav>
     </div>
