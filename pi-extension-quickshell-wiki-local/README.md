@@ -52,3 +52,7 @@ QML can execute programs. Downloading these docs never launches examples or chan
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for version selection, download limits, offline transfer, rollback, migration from the guide-only package and troubleshooting.
+
+## Related packages
+
+[Desktop Visual Design](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-desktop-visual-design/README.md) · [Local Hyprland Wiki search](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-hyprland-wiki-local/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

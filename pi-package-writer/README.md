@@ -78,3 +78,7 @@ Manga support produces text scripts and storyboards, not finished artwork. Nothi
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for all commands, the skill catalog, saved-project locations, compatibility, privacy, and troubleshooting.
+
+## Related packages
+
+[Unslop prose editing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-unslop/README.md) · [OpenRouter image generation](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-image-generation/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

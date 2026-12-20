@@ -39,3 +39,7 @@ Start with `/talk setup`. It walks through microphone, speech-to-text, text-to-s
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-natural-conversation/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[BTW side questions](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-btw/README.md) · [Local notes and rules](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-notes/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

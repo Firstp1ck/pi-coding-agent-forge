@@ -47,3 +47,7 @@ This bundle supplies instructions and selected helpers. Native Pi and OMP comman
 ## Technical details
 
 See the [advanced user reference](TECHNICAL.md) for selection, updates, compatibility and removal, or the [development guide](DEVELOPMENT.md) for local packaging and contributor details.
+
+## Related packages
+
+[Architecture Review](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-architecture-review/README.md) · [Git and PR skills](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-prompts-git-pr/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

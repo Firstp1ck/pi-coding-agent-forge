@@ -47,3 +47,7 @@ The link is user-level and works across projects. In OMP, ask for a security rev
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-code-security/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Vulnerability Scanner](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-vulnerability-scanner/README.md) · [Shoo Google sign-in](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-shoo-auth/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

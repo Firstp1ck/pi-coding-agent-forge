@@ -52,3 +52,7 @@ Checkpoints are validated handoffs only: this Pi host cannot replace or compress
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for commands, configuration, storage, compatibility, safety controls, and limits.
+
+## Related packages
+
+[Todo Progress](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-todo-progress/README.md) · [Subagent governance](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-subagent-governance/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

@@ -49,3 +49,7 @@ Start a fresh OMP session and ask it to check readiness using the example above.
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Test Plan Generator](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-test-plan-generator/README.md) · [Specification checks](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-spec-vs-impl-checker/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

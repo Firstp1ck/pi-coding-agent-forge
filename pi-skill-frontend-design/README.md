@@ -67,3 +67,7 @@ Adapted from Anthropic's [`frontend-design` skill](https://github.com/anthropics
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for activation, workflow, compatibility, safety, and limitations.
+
+## Related packages
+
+[UI Comparison](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-ui-comparison/README.md) · [Extended GUI review](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-review-extended/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

@@ -55,3 +55,7 @@ Open the generated HTML file from the assistant's final link. Review its evidenc
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Research Orchestration](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-research-orchestration/README.md) · [Lab QC presentations](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-lab-qc-presentation-theme/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

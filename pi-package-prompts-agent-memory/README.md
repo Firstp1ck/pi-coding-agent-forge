@@ -57,3 +57,7 @@ The skills read and write your Pi memory files under `~/.pi/agent/`, on every ho
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, host support, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Local notes and rules](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-notes/README.md) · [Troubleshooting history](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-learnings/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

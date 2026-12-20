@@ -53,3 +53,7 @@ Saving runs, retrying individual steps, importing workflows, and worktree handli
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-workflows/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Plan Executor](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-plan-executor/README.md) · [Code workflow skills](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-prompts-code-workflows/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

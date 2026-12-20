@@ -51,3 +51,7 @@ The skill includes Python scaffold and validation helpers. Review the generated 
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Desktop Visual Design](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-desktop-visual-design/README.md) · [Frontend Design](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-frontend-design/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

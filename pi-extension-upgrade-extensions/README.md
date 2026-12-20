@@ -40,3 +40,7 @@ Pi supports string-form `npm:` entries in its agent settings. OMP checks registr
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for commands, requirements, compatibility, security and troubleshooting.
+
+## Related packages
+
+[Skill selection](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-setup-skills/README.md) · [Tool selection](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-tools/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

@@ -34,3 +34,7 @@ Fish must be installed and available as `fish`. You can use the technical config
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-fish-user-bash/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Shell command autocomplete](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-bang-command-autocomplete/README.md) · [Directory shortcuts](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-cd/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

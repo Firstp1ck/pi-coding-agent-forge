@@ -47,3 +47,7 @@ Keep the checkout available; the user-level link works across projects. Start OM
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-competitor-analysis/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Open-source app discovery](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-discover-software/README.md) · [Deep Research](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-deep-research/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

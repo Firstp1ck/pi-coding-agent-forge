@@ -51,3 +51,7 @@ See [TECHNICAL.md](TECHNICAL.md) for runtime inputs, compatibility, configuratio
 ## Inspiration
 
 This skill was inspired by [Omarchy](https://omarchy.org/) and its cohesive desktop visual language.
+
+## Related packages
+
+[Local Quickshell and Qt docs](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-quickshell-wiki-local/README.md) · [Tauri, Django and React apps](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-tauri-django-react/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

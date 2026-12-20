@@ -55,3 +55,7 @@ In the parent session, share the migration example above before any delegation. 
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Reviewer diversity](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-subagent-minimum-fanout/README.md) · [Small Model Reliability](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-small-modal-reliability/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

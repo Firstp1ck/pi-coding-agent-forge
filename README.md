@@ -1,46 +1,43 @@
 # Pi Coding Agent Forge
 
-A collection of practical add-ons for the [Pi coding agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent).
+Choose extensions, skills and themes for the [Pi coding agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent). Each package has its own install command and first steps.
 
-You can add a browser interface, safer workflows, local documentation search, reusable skills, prompts, themes, and small quality-of-life tools. Install only the pieces that are useful to you.
+[Full catalog](#find-what-you-need) · [Oh My Pi (OMP)](#use-this-checkout-with-omp) · [Codex, Claude Code and Antigravity](#use-skills-in-codex-claude-code-and-antigravity)
+
+## What would you like to do?
+
+| I want to… | Open the guide |
+| --- | --- |
+| Use Pi in a browser | [Pi Web UI](pi-package-webui/README.md) |
+| Connect from a phone on a trusted network | [Remote Web UI](pi-package-remote-webui/README.md) |
+| Remember how I fixed a problem | [Learnings](pi-package-learnings/README.md) |
+| Search the web from Pi | [Brave Search](pi-extension-brave-search/README.md) |
+| Question a plan before writing code | [Grill Me](pi-extension-grill-me/README.md) |
+| Edit a Word document | [DOCX](pi-extension-docx/README.md) |
+| Design a web interface | [Frontend Design](pi-skill-frontend-design/README.md) |
+| Change Pi's colors | [Theme bundle](pi-package-themes-bundle/README.md) |
 
 ## Start here
 
-Most packages can be installed directly through Pi:
+To try Pi Web UI, first [check your Node.js version](TECHNICAL.md#compatibility) and configure a model and credentials in Pi.
+
+> **Keep the Web UI local.** Anyone who can reach it can read saved sessions, change files and run commands with your agent's permissions. Keep the default address (`127.0.0.1`). Never expose it directly to an untrusted network.
+
+Install the package from your shell.
+
+```bash
+pi install npm:@firstpick/pi-package-webui
+```
+
+Restart Pi and enter `/webui-start` at the Pi prompt. Your browser should open the chat. If it stays closed, run `/webui-status` and open the local address it shows.
+
+For another task, choose a package in the catalog and open its guide for the exact install command. Most packages use this pattern, with `<package-name>` replaced by the name from the guide.
 
 ```bash
 pi install npm:@firstpick/<package-name>
 ```
 
-Open a package below for its exact install command and a short usage guide.
-
-## Use skills in Codex, Claude Code and Antigravity
-
-[Firstpick Agent Skills](agent-skills/README.md) bundles portable workflows for project-local npm installation. Start with one skill and inspect it before enabling it. The bundle is available as a local archive pending publication.
-
-You can also use an already published, self-contained skill directly. From a project with a package.json, these commands install the architecture review skill and link it for the three agents.
-
-```bash
-npm install -D --ignore-scripts skills@1.10.1 @firstpick/pi-skill-architecture-review
-npx --offline skills sync -a codex claude-code antigravity --include '@firstpick/pi-skill-architecture-review' --no-remote --no-cleanup -y
-```
-
-Restart the agent in the project and ask it to use `architecture-review` to check one design decision. Agents that share the project skills directory may also discover it. Skip this step if you already use the same skill through Pi or OMP. Native extension tools and session controls still need their supported host.
-
-## Use this checkout with OMP
-
-Pi and Oh My Pi maintain separate package links. Linking a package in Pi does not make it available in OMP. From this repository root, link each package that documents OMP support. For example:
-
-```bash
-omp plugin link "$PWD/pi-skill-acceptance-tester"
-omp read skill://acceptance-tester
-```
-
-The second command displays the installed skill instructions. Start a fresh OMP session to use the skill in a conversation. OMP 19.2.1 stores this link for your user, so it works across projects. Keep the checkout at the linked path.
-
-Stock OMP 19.2.1 support covers 86 of the 100 declared packages. Follow each package's README for its supported commands and limitations. The [theme bundle](pi-package-themes-bundle/README.md) requires an explicit palette installation; linking it alone does not install OMP themes. The [compatibility and readiness report](omp.md) records current verification limits and preserves the original probe as historical evidence.
-
-Eleven packages are excluded from stock OMP 19.2.1 support because required behavior depends on missing or broken public host capabilities. Their Pi packages remain in the catalog. See the [documented exclusions](omp.md#documented-stock-host-exclusions) for the affected features and limits. The user also excluded the unfinished Image Generation, Small Model Reliability and Workflows adaptations from this OMP release. These three are scope exclusions, without a claim that changing OMP source is necessary. All fourteen packages remain in the Pi regression inventory.
+Install only the packages you need.
 
 ## Find what you need
 
@@ -173,6 +170,49 @@ These packages stay available for existing installs but are no longer maintained
 These are building blocks for package authors and are usually installed indirectly.
 
 - **[Shared Pi extension utilities](pi-utils/README.md)** — Shared building blocks used by Firstpick’s Pi extensions. Most users do not need to install this package directly.
+
+## Use skills in Codex, Claude Code and Antigravity
+
+[Firstpick Agent Skills](agent-skills/README.md) is [available on npm](https://www.npmjs.com/package/@firstpick/agent-skills). It includes portable workflows and selected helpers. Native extension tools, approvals and session controls still require their original host.
+
+Start in a trusted project with a `package.json`, npm and [a supported, patched Node.js version](TECHNICAL.md#compatibility). Skip this setup if you already use the same skill through Pi or OMP.
+
+Install the bundle in the project and inspect Architecture Review before enabling it.
+
+```bash
+npm install -D --ignore-scripts skills @firstpick/agent-skills
+npx --offline firstpick-skills --show architecture-review
+```
+
+Review any scripts the skill uses. Skills run with your agent's permissions and some can change files or use paid services. Other agents that read the same project directory may also discover these skills. Keep the `--include` filter so you only enable the skill you chose.
+
+```bash
+npx --offline skills sync -a codex claude-code antigravity --include '@firstpick/agent-skills#architecture-review' --no-remote --no-cleanup -y
+```
+
+Open a fresh session in the project and ask your agent to use `architecture-review` to check one design decision. See the [compatibility notes](agent-skills/TECHNICAL.md#scope-and-requirements) for shared directories and which agents have been verified.
+
+If you prefer to install only the self-contained Architecture Review package, use these commands instead of the bundle setup.
+
+```bash
+npm install -D --ignore-scripts skills@1.10.1 @firstpick/pi-skill-architecture-review
+npx --offline skills sync -a codex claude-code antigravity --include '@firstpick/pi-skill-architecture-review' --no-remote --no-cleanup -y
+```
+
+## Use this checkout with OMP
+
+Pi and Oh My Pi (OMP) keep separate package links. Check the package guide for OMP support and any setup it needs. For example, the [theme bundle](pi-package-themes-bundle/README.md) needs a separate palette installation.
+
+On OMP 19.2.1, the link applies to your user across projects. Keep the checkout at its current path. To try Acceptance Tester, run these commands from the repository root.
+
+```bash
+omp plugin link "$PWD/pi-skill-acceptance-tester"
+omp read skill://acceptance-tester
+```
+
+The second command displays the skill instructions. Start a fresh OMP session to use the skill in a conversation.
+
+The [compatibility report](omp.md) records support for 86 of 100 package declarations on stock OMP 19.2.1 on Linux. Check the report for version limits and later changes, including merged skills that still need verification. Eleven packages require [features missing or broken in that version](omp.md#documented-stock-host-exclusions). The unfinished OMP versions of Image Generation, Small Model Reliability and Workflows were left out of this release separately. All fourteen remain in the Pi catalog and its regression inventory.
 
 ## Technical and contributor information
 

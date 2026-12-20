@@ -34,3 +34,7 @@ OMP's plugin installer does not discover theme-only packages in 19.2.1. Use the 
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for the full theme list, installation locations, updates, compatibility, and troubleshooting.
+
+## Related packages
+
+[Git and token status](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-git-footer-status/README.md) · [Desktop Visual Design](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-desktop-visual-design/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

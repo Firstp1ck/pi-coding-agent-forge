@@ -35,3 +35,7 @@ pi install npm:@firstpick/pi-skill-ui-comparison
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for viewing controls, review limits, privacy and troubleshooting.
+
+## Related packages
+
+[Extended GUI review](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-review-extended/README.md) · [Frontend Design](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-frontend-design/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

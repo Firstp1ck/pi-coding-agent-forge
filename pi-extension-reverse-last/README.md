@@ -34,3 +34,7 @@ Undo history contains the previous file contents in plain text. Keep its directo
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for commands, storage, compatibility, limitations, and troubleshooting.
+
+## Related packages
+
+[Safety Guard for Pi](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-safety-guard/README.md) · [Git snapshot review](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-review/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

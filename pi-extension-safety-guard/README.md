@@ -71,3 +71,7 @@ Safety Guard is a pattern checker, not a sandbox. Scripts, imported modules, and
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-safety-guard/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Undo recent file edits](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-reverse-last/README.md) · [Tool selection](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-tools/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

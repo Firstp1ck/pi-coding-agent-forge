@@ -68,3 +68,7 @@ The skill provides the same guidance in either host. Pi's optional questionnaire
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, compatibility, privacy, and limitations.
+
+## Related packages
+
+[Grill Me design interviews](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-grill-me/README.md) · [Specification checks](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-spec-vs-impl-checker/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

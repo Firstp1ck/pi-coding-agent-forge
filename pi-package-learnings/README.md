@@ -46,3 +46,7 @@ Without `--no-timer`, setup defaults to a daily systemd user timer at 20:00. Dis
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for commands, configuration, storage, safety, and troubleshooting. Contributors can use [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Related packages
+
+[Local notes and rules](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-notes/README.md) · [Agent memory skills](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-prompts-agent-memory/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

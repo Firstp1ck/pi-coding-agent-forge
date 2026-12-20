@@ -43,3 +43,7 @@ Start a fresh session, then ask for a search like the example above. Installatio
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for requirements, source coverage, filters, gallery details, privacy, and troubleshooting. Contributors can use [DEVELOPMENT.md](DEVELOPMENT.md) for implementation, testing, and release checks.
+
+## Related packages
+
+[Competitor Analysis](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-competitor-analysis/README.md) · [UI Comparison](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-ui-comparison/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

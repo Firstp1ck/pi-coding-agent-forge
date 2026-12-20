@@ -55,3 +55,7 @@ Review the requirement mapping, both evidence dimensions, and any unresolved dec
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Requirements engineering](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-requirements-engineering/README.md) · [Test Plan Generator](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-test-plan-generator/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

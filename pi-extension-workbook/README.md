@@ -60,3 +60,7 @@ Run `/workbook-vba status` to see whether editing is allowed, `/workbook-vba ena
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Word document editing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-docx/README.md) · [Lab QC presentations](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-lab-qc-presentation-theme/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

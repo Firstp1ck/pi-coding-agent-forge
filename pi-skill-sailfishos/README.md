@@ -51,3 +51,7 @@ The link belongs to your OMP user account and works across projects. Keep the ch
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, compatibility, safety, and troubleshooting. Contributors can use [DEVELOPMENT.md](DEVELOPMENT.md).
 
 [MIT license](LICENSE)
+
+## Related packages
+
+[Network Diagnostics](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-network-diagnostics/README.md) · [Backup Manager](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-backup-manager/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

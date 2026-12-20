@@ -1,0 +1,129 @@
+* { box-sizing: border-box }
+:root {
+  color-scheme: dark;
+  --canvas: #0d101a;
+  --panel: #171c2b;
+  --raised: #21283e;
+  --ink: #f0f2ff;
+  --muted: #b3bdd6;
+  --indigo: #afaaff;
+  --line: #333c54;
+  --edge: #727e9f;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+body { margin: 0; background: var(--canvas); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; overflow-wrap: anywhere }
+[hidden] { display: none !important }
+:focus-visible, input[type=radio]:focus-visible + span { outline: 3px solid var(--indigo); outline-offset: 4px }
+.skip { position: absolute; left: 1rem; top: -8rem; background: var(--raised); padding: .75rem; z-index: 2 }
+.skip:focus { top: .75rem }
+a { color: var(--indigo); text-underline-offset: .2em }
+a:hover { text-decoration-thickness: 2px }
+.wrap { width: min(1160px, 90%); margin-inline: auto }
+header { border-bottom: 1px solid var(--line) }
+nav, .brand, footer, .results, .kind, .search, .command { display: flex; align-items: center }
+nav { gap: clamp(1rem, 4vw, 2.5rem); min-height: 74px; font-weight: 580 }
+nav a, footer a { color: var(--ink); text-decoration: none }
+nav a:hover, footer a:hover { color: var(--indigo); text-decoration: underline }
+.brand { margin-right: auto; gap: .55rem; font-size: 1.4rem; font-weight: 760; letter-spacing: -.055em }
+.arrow { font: 1.1rem/1 system-ui, sans-serif }
+.mast {
+  background: radial-gradient(circle, #393f6c 1px, transparent 1.2px) center/21px 21px,
+    radial-gradient(ellipse 45% 100% at 76% 52%, #272759, transparent), #131932;
+  color: white;
+}
+.mast .wrap { position: relative; padding-block: 3rem 4.8rem; isolation: isolate }
+.mast img { position: absolute; right: 1%; top: 5%; width: 40%; height: 86%; z-index: -1 }
+h1, h2, h3, p { margin: 0 }
+h1 { font-size: clamp(2.6rem, 5.45vw, 4.7rem); line-height: 1.02; letter-spacing: -.065em; font-weight: 760 }
+.mast h1 span { color: var(--indigo) }
+.mast p { margin-top: 1.25rem; color: #e2e4fc; max-width: 59%; font-size: clamp(1rem, 1.45vw, 1.17rem) }
+#catalog { position: relative; margin-top: -2rem; scroll-margin: 3rem }
+noscript { display: block; padding: 1rem; background: var(--raised); border-radius: .6rem }
+form { display: flex; gap: 1.5rem 2.25rem; flex-wrap: wrap }
+.search {
+  width: 100%; min-height: 4.2rem; gap: 1rem; padding: 0 1.45rem; background: var(--raised); color: var(--indigo);
+  border-radius: 1rem; border: 1px solid var(--edge); box-shadow: 0 9px 24px #06071366;
+}
+.search:focus-within { outline: 3px solid var(--indigo); outline-offset: 2px }
+.search svg { stroke: currentColor; fill: none; stroke-width: 2; flex-shrink: 0 }
+input[type=search] { flex: 1; min-width: 0; padding-block: .8rem; color: var(--ink); background: transparent; border: 0; outline: 0; font: inherit; font-size: 1.125rem }
+input::placeholder { color: var(--muted); opacity: 1 }
+fieldset { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; border: 0; margin: 0; padding: 0; font-size: .9rem }
+legend { float: left; margin-right: .4rem; padding-block: .55rem; font-weight: 680 }
+input[type=radio] { position: absolute; opacity: 0; width: 1px; height: 1px }
+fieldset span, button { display: inline-block; padding: .54rem .85rem; border-radius: .65rem; cursor: pointer; color: var(--muted); font-weight: 540 }
+fieldset span:hover { background: var(--raised); color: var(--ink) }
+input:checked + span { background: var(--indigo); color: var(--canvas) }
+button { background: none; border: none; font: inherit; color: var(--indigo); font-size: .93rem }
+button:hover { text-decoration: underline }
+.ranking, .downloads { font-size: .88rem; color: var(--muted); font-variant-numeric: tabular-nums }
+.ranking strong { color: var(--ink) }
+.results { flex-wrap: wrap; gap: .4rem; justify-content: space-between; border-top: 1px solid var(--line); padding-block: 1rem; margin-top: 1.5rem; min-height: 78px }
+.results h2 { font-size: 1rem; font-weight: 580; color: var(--muted) }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem }
+.entry { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 1rem; padding: 1.45rem; background: var(--panel); color: inherit; text-decoration: none }
+.entry:hover, .entry:focus-visible { border-color: var(--indigo); background: var(--raised) }
+.kind { gap: .55rem; font: .85rem var(--mono); color: var(--muted) }
+.kind .arrow { margin-left: auto; font-size: 1.3rem }
+.entry:hover .arrow, .entry:hover h3 { color: var(--indigo) }
+.kind i { width: 15px; height: 15px; background: var(--indigo) }
+.Package { clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%) }
+.Extension { clip-path: polygon(32% 0%, 68% 0%, 68% 32%, 100% 32%, 100% 68%, 68% 68%, 68% 100%, 32% 100%, 32% 68%, 0% 68%, 0% 32%, 32% 32%) }
+.Skill { clip-path: polygon(50% 0%, 66% 34%, 100% 50%, 66% 66%, 50% 100%, 34% 66%, 0% 50%, 34% 34%) }
+h3 { font-size: 1.4rem; letter-spacing: -.04em; margin: 1.1rem 0 .45rem; line-height: 1.18 }
+.entry p { color: var(--muted); margin-bottom: 1.6rem }
+.support { display: flex; flex-wrap: wrap; gap: .3rem .75rem; justify-content: space-between; margin-top: auto; font-size: .855rem; font-weight: 560 }
+#guides { padding-top: 3rem }
+#guides a { display: flex; justify-content: space-between; align-items: center; padding-block: 1rem; border-bottom: 1px solid var(--line); text-decoration: none; font-size: 1.12rem }
+#guides a:hover { text-decoration: underline }
+article.wrap { max-width: 760px; padding-block: 3rem; line-height: 1.7 }
+article h1 { margin-block: 2rem 1rem; font-size: clamp(2.4rem, 6vw, 4rem) }
+article h2 { margin-top: 2rem; line-height: 1.2; letter-spacing: -.035em }
+article p { margin-block: .85rem }
+article li { margin-bottom: .45rem }
+summary { color: var(--indigo); cursor: pointer; padding-block: .55rem; font-weight: 600 }
+article ul, article ol { padding-left: 1.35rem }
+.intro { font-size: 1.2rem; color: var(--muted) }
+aside { margin-top: 1.5rem; padding: 1.3rem; background: var(--raised); border-left: 4px solid var(--indigo) }
+.notes { white-space: pre-line }
+code { font: .94rem/1.6 var(--mono) }
+.command { justify-content: space-between; gap: 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: .85rem; padding: 1rem }
+.command button { color: var(--ink); border: 1px solid var(--edge); flex-shrink: 0 }
+.command button:hover { background: var(--raised); border-color: var(--indigo) }
+.feedback { font-size: .9rem; min-height: 1.65rem; color: var(--indigo) }
+.preview { width: 100%; margin-top: 1.75rem; border-radius: .65rem }
+footer { gap: 1.25rem; flex-wrap: wrap; border-top: 1px solid var(--line); padding-block: 2.25rem; margin-top: 3rem; font-size: .92rem }
+footer a:first-child { margin-right: auto; font-weight: 680 }
+@media (max-width: 1050px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  form { gap: .7rem }
+  fieldset { width: 100% }
+  legend { width: 3rem }
+  .search { margin-bottom: .8rem }
+}
+@media (max-width: 700px) {
+  nav { gap: .85rem; font-size: .9rem; min-height: 64px; flex-wrap: wrap; padding-block: .6rem }
+  .brand { gap: .25rem; font-size: 1.15rem }
+  .brand img { width: 28px; height: 28px }
+  nav .arrow { display: none }
+  .mast .wrap { padding-block: 2rem 4rem }
+  .mast img { width: 33%; right: -2%; height: 5.6rem; top: 1.2rem }
+  .mast h1 { font-size: clamp(1.85rem, 8vw, 3rem); max-width: 70% }
+  .mast p { max-width: none; font-size: .96rem; margin-top: 1rem }
+  .grid { grid-template-columns: minmax(0, 1fr) }
+  .search { min-height: 3.8rem; padding-inline: .85rem; gap: .6rem }
+  input[type=search] { font-size: 1rem }
+  fieldset { gap: .18rem; font-size: .875rem }
+  legend { float: none; padding-block: 0 .2rem }
+  fieldset span { padding-inline: .6rem }
+  .results { margin-top: 1rem; min-height: 64px; padding-block: .7rem }
+  .results button { padding-right: 0 }
+  .entry { padding: 1.1rem }
+  .entry p { margin-bottom: 1rem }
+  article.wrap { padding-block: 1.5rem }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .entry, .arrow { transition: transform .16s ease, border-color .16s ease }
+  .entry:hover { transform: translateY(-2px) }
+  .entry:hover .arrow { transform: translate(2px, -2px) }
+}

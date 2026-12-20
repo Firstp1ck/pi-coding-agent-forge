@@ -44,3 +44,7 @@ Shell history indexing is off by default. Submitted bang commands, including `!!
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information. Contributor contracts and checks are in [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Related packages
+
+[Fish shell commands](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-fish-user-bash/README.md) · [Directory shortcuts](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-cd/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

@@ -45,3 +45,7 @@ Restart your host after installation. Ask it to use the `patch-md` skill to insp
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Git snapshot review](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-review/README.md) · [Acceptance Tester](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-acceptance-tester/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

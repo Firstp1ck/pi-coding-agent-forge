@@ -68,3 +68,7 @@ These skills ask the agent to inspect your repository. Some also ask it to write
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, input behavior, installation scope, security, and troubleshooting information.
+
+## Related packages
+
+[Project README](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-project-readme/README.md) · [npm publishing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-release-npm/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

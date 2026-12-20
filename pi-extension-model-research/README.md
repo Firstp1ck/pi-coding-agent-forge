@@ -67,3 +67,7 @@ T3 children use approval-required mode, but their inherited tools are **not sand
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, limits, storage, compatibility, security, and troubleshooting.
+
+## Related packages
+
+[Brave Search](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-brave-search/README.md) · [Research Orchestration](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-research-orchestration/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

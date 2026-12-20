@@ -1,0 +1,75 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { catalogFromSources, source } from '../agent-skills/catalog.mjs';
+
+const read = name => readFileSync(join(import.meta.dirname, '..', name), 'utf8');
+const portableHosts = ['Codex', 'Claude Code', 'Antigravity'];
+const bundle = 'agent-skills';
+
+function section(markdown, heading) {
+  return markdown.split(/^## /m).slice(1)
+    .find(part => heading.test(part.split('\n')[0]))?.split('\n').slice(1).join('\n').trim() || '';
+}
+
+// Present the documented instructions as text, never executable markup.
+function plain(text) {
+  return text.replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\*\*|`|^> ?|^### /gm, '').replace(/^-(?= )/gm, '•').trim();
+}
+
+function installSteps(id, name, readme) {
+  if (id === bundle) return ['npm install -D --ignore-scripts skills @firstpick/agent-skills'];
+  if (/Once published|After publication/.test(readme)) return [];
+  const commands = readme.split('\n').filter(line => /^pi install npm:@firstpick\/[a-z0-9-]+$/.test(line));
+  if (!commands.includes('pi install npm:' + name)) throw Error('Check the install command for ' + id);
+  return [...new Set(commands)];
+}
+
+function ompSupport() {
+  const rows = read('omp.md').split('## Package declarations\n')[1].split('\n## ')[0];
+  const accepted = new Set([...rows.matchAll(/^\| (@firstpick\/[^ ]+) \| [^ ]+ \| accepted-local-evidence \|/gm)].map(m => m[1]));
+  // Later records in omp.md supersede the table for these two packages.
+  accepted.add('@firstpick/pi-package-qt-webui');
+  accepted.add('@firstpick/pi-package-skill-lifecycle');
+  // The December mergers in omp.md supersede the original acceptance results.
+  for (const skill of ['architecture-review', 'code-quality', 'research-orchestration', 'performance-boost']) {
+    accepted.delete('@firstpick/pi-skill-' + skill);
+  }
+  return accepted;
+}
+
+export function catalog() {
+  const portable = catalogFromSources();
+  const omp = ompSupport();
+  const active = read('README.md').split('### Deprecated skills')[0];
+  const entries = [...active.matchAll(/^- \*\*\[([^\]]+)\]\((pi-(?:skill|package|extension)-[a-z0-9-]+)\/README.md\)\*\* (.+)$/gm)]
+    .map(([, title, id, description]) => ({
+      id, title: title.replace(/ for Pi(?: and OMP)?$/, ''),
+      description: plain(description.replace(/^— /, '').replace(/^[a-z]/, c => c.toUpperCase())),
+      type: {skill: 'Skill', extension: 'Extension', package: 'Package'}[id.split('-')[1]],
+    }));
+  entries.unshift({
+    id: bundle, title: 'Firstpick Agent Skills', type: 'Package',
+    description: 'Choose project-local workflows for Codex, Claude Code, Antigravity and other agents that read Agent Skills.',
+  });
+  const priority = ['pi-package-webui', 'pi-extension-grill-me', 'pi-skill-frontend-design', bundle, 'pi-extension-docx', 'pi-package-learnings'];
+  const rank = id => priority.includes(id) ? priority.indexOf(id) : priority.length;
+  return entries.filter(({id}) => id !== 'pi-extension-gui-testing')
+    .sort((a, b) => rank(a.id) - rank(b.id) || a.title.localeCompare(b.title, 'en'))
+    .map(entry => {
+      const {id} = entry;
+      const file = path => id === bundle ? read(id + '/' + path) : source(id + '/' + path).toString();
+      const readme = file('README.md');
+      const {name, keywords, private: internal} = JSON.parse(file('package.json'));
+      if (internal || !/^@firstpick\/[a-z0-9-]+$/.test(name)) throw Error('Check public package ' + id);
+      const skills = portable[id] || [];
+      const hosts = id === bundle ? [...portableHosts] : ['Pi'];
+      if (omp.has(name)) hosts.push('OMP');
+      if (skills.length) hosts.push(...portableHosts);
+      const notes = section(readme, /^(Before you start|Keep in mind|Keep it private)$/);
+      const features = section(readme, /^(What you can do|Helpful when)$/)
+        .split('\n').filter(line => line.startsWith('- ')).slice(0, 5).map(line => plain(line.slice(2)));
+      const search = [entry.title, entry.description, name, id, ...hosts, ...skills, ...(keywords || []), plain(readme.split(/^## Related packages$/m)[0])].join(' ');
+      return {...entry, name, hosts, skills, features, notes: plain(notes), search, commands: installSteps(id, name, readme)};
+    });
+}

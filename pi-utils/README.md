@@ -29,3 +29,7 @@ Global and model defaults are shared with Pi/WebUI by default. Saving them can a
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for host requirements, storage, compatibility and troubleshooting.
+
+## Related packages
+
+[Tool selection](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-tools/README.md) · [Skill selection](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-setup-skills/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

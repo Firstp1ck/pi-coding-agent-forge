@@ -59,3 +59,7 @@ omp read skill://performance-optimizer
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Performance Boost](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-performance-boost/README.md) · [Code Quality](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-code-quality/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

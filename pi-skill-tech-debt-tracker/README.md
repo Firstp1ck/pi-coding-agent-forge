@@ -59,3 +59,7 @@ Check the evidence and proposed order before authorizing follow-up work.
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Code Quality](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-code-quality/README.md) · [Repository Explorer](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-repo-explorer/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

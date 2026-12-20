@@ -46,3 +46,7 @@ Planning can update `PKGBUILD` and `.SRCINFO` from upstream releases and run loc
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Manual Git review](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-aur-review/README.md) · [Local ArchWiki search](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-archwiki-local/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

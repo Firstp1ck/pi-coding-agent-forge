@@ -40,3 +40,7 @@ The visibility screen lets you change the terminal and Web UI separately. Comman
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-git-footer-status/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Token and cost statistics](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-stats/README.md) · [Terminal themes](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-themes-bundle/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

@@ -54,3 +54,7 @@ The read command displays the instructions without contacting a model. Summarizi
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Deep Research](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-deep-research/README.md) · [HTML reports](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-html-report/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

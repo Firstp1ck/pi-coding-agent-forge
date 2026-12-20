@@ -43,3 +43,7 @@ The tools read the English `arch-wiki-docs` corpus at `/usr/share/doc/arch-wiki/
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Local Hyprland Wiki search](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-hyprland-wiki-local/README.md) · [AUR publishing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-release-aur/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

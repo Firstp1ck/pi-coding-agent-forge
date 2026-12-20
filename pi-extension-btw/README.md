@@ -56,3 +56,7 @@ OMP support covers its native terminal. OMP browser integration requires support
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Local notes and rules](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-notes/README.md) · [Natural Conversation Mode](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-natural-conversation/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

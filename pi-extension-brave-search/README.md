@@ -35,3 +35,7 @@ You need a Brave Search API key. If none is configured, an interactive session o
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Deep Research](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-deep-research/README.md) · [Tech News](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-tech-news/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

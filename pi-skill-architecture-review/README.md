@@ -49,3 +49,7 @@ This skill now includes the pattern catalogue from the retired Design Patterns s
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Repository Explorer](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-repo-explorer/README.md) · [Code Quality](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-code-quality/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

@@ -46,3 +46,7 @@ You need Git and an interactive UI to approve or decline. The extension records 
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Guided Git commits and pushes](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-git-guided-workflow/README.md) · [AUR publishing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-release-aur/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

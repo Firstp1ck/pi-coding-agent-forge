@@ -47,3 +47,7 @@ Removing or emptying a rule file outside the host can leave its cached text in l
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security and troubleshooting information.
+
+## Related packages
+
+[Troubleshooting history](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-learnings/README.md) · [Agent memory skills](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-prompts-agent-memory/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

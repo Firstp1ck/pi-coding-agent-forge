@@ -67,3 +67,7 @@ This skill is adapted from Lauren Tan's [`unslop` skill in Cursor's `pstack` plu
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Prose style checks](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-stop-slop/README.md) · [Fiction and script writing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-writer/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

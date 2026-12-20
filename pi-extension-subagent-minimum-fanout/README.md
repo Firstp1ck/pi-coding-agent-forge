@@ -40,3 +40,7 @@ This is guidance, not an availability detector or a hard review gate. Start a fr
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, compatibility, security, and troubleshooting information.
+
+## Related packages
+
+[Subagent governance](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-subagent-governance/README.md) · [Model Research](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-model-research/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

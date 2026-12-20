@@ -43,3 +43,7 @@ The OMP entry requires a host fix for cross-directory session switching. Stock O
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for commands, configuration, compatibility, privacy, and troubleshooting.
+
+## Related packages
+
+[Shell command autocomplete](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-bang-command-autocomplete/README.md) · [Git and token status](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-git-footer-status/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

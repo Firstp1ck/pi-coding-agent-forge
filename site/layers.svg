@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 320" fill="none" stroke-linejoin="round">
+  <defs>
+    <g id="plate" stroke="#abb2ff" stroke-width="1.5">
+      <path fill="#212269" d="M74 90 220 168l146-78v18l-146 78-146-78z"/>
+      <path fill="#3735a2" d="M220 168 366 90v18l-146 78z"/>
+      <path fill="#504ad9" d="M74 90 220 12l146 78-146 78z"/>
+    </g>
+    <g id="tick" stroke="#a2afff" stroke-width="2"><path d="M0-5V5M-5 0H5"/></g>
+  </defs>
+  <path stroke="#6269b4" stroke-dasharray="4 5" d="m0 52 440 234M0 286 440 52M220 0v320M74 48v190M366 48v190"/>
+  <use href="#tick" x="29" y="67"/><use href="#tick" x="411" y="67"/><use href="#tick" x="29" y="271"/><use href="#tick" x="411" y="271"/>
+  <use href="#plate" y="126"/>
+  <use href="#plate" y="70"/>
+  <use href="#plate" y="14"/>
+  <path fill="#746ff5" stroke="#bfc4ff" d="m74 104 146-78 146 78-146 78Z"/>
+  <path transform="matrix(1 .535 -1 .535 220 55)" fill="#fff" d="M0 12h92v18H80v51H59V30H33v51H12V30H0z"/>
+  <path stroke="#e2e4ff" stroke-width="3" d="m93 125 17 9m-17 47 17 9m-17 47 17 9"/>
+</svg>

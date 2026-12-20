@@ -48,3 +48,7 @@ The link applies to your user account across projects. Keep the checkout availab
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Frontend Design](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-frontend-design/README.md) · [Code Security](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-code-security/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

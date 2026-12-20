@@ -47,3 +47,7 @@ This package replaces the retired Performance Optimizer skill (`@firstpick/pi-sk
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for both modes, host support, model requirements, safety limits, and troubleshooting.
+
+## Related packages
+
+[Code Quality](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-code-quality/README.md) · [Rewrite in Rust](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-rust-rewrite/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

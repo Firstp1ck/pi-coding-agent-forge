@@ -51,3 +51,7 @@ Ask Pi to stop or save whenever you want a partial result. The saved document ke
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for complete commands, requirements, storage, compatibility, privacy, and troubleshooting information.
+
+## Related packages
+
+[Questionnaires](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-questionnaire/README.md) · [Requirements engineering](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-requirements-engineering/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)

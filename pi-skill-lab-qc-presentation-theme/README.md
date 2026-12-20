@@ -61,3 +61,7 @@ Reading the skill confirms that OMP can deliver its instructions; you still need
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+
+## Related packages
+
+[Excel workbook editing](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-workbook/README.md) · [HTML reports](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-html-report/README.md) · [Pi Coding Agent Forge catalog](https://github.com/Firstp1ck/pi-coding-agent-forge#find-what-you-need)
