@@ -157,17 +157,6 @@ h1, h2, h3, h4, p { margin: 0 }
   border-bottom: 1px solid var(--line);
 }
 
-.mast-blueprint {
-  position: absolute;
-  right: max(-3rem, calc(50% - 760px));
-  top: -1rem;
-  width: min(560px, 48vw);
-  height: auto;
-  opacity: .36;
-  pointer-events: none;
-  z-index: 0;
-}
-
 .mast .wrap {
   position: relative;
   z-index: 1;
@@ -180,9 +169,25 @@ h1, h2, h3, h4, p { margin: 0 }
 
 .mast-copy { position: relative; z-index: 2 }
 
+.mast-heading {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  font-size: clamp(2.55rem, 5.1vw, 4.45rem);
+}
+
+.mast-blueprint {
+  flex: 1;
+  min-width: 0;
+  max-width: 3em;
+  height: 1.96em;
+  object-fit: contain;
+  pointer-events: none;
+}
+
 .mast h1 {
   font-family: var(--font-display);
-  font-size: clamp(2.55rem, 5.1vw, 4.45rem);
+  font-size: inherit;
   line-height: .98;
   letter-spacing: -.048em;
   font-weight: 820;
@@ -1480,7 +1485,6 @@ footer a:first-child {
     grid-template-columns: minmax(0, 1fr);
     padding-block: 2.5rem 4.25rem;
   }
-  .mast-blueprint { width: 380px; opacity: .22; top: 0 }
   .hero-specimen { display: none }
 }
 
@@ -1500,7 +1504,7 @@ footer a:first-child {
   header nav .arrow { display: none }
 
   .mast .wrap { padding-block: 1.75rem 3.8rem; gap: 1.5rem }
-  .mast h1 { font-size: clamp(2rem, 9.2vw, 2.75rem) }
+  .mast-heading { font-size: clamp(2rem, 9.2vw, 2.75rem) }
   .mast .lead { font-size: .96rem; margin-top: .9rem }
   .hero-actions { margin-top: 1.25rem }
   .btn-primary, .btn-secondary { width: 100%; justify-content: center }
