@@ -23,7 +23,7 @@ The default local build works offline. Run `node site/build.mjs --with-downloads
 
 The catalog highlights up to six packages with the most weekly downloads for the selected agent. The remaining packages, extensions and skills appear once each, grouped by type and ordered by downloads, with ties in npm name order. Selecting a type brings all its matches together. A text search puts all matches in one section by relevance and uses downloads to break ties.
 
-The date is the UTC time of the registry snapshot. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded.
+The date is the UTC time of the registry snapshot. Cards also show the npm publisher, monthly downloads and time since publication at that snapshot. Only weekly downloads affect the ranking. If metadata is missing, the card uses the npm scope and omits unavailable monthly counts or dates. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded.
 
 The page flags partial coverage. Missing or invalid totals appear last as unavailable. If no counts are available, the page keeps the usual catalog order until the next build. Check the build log for the coverage or failure reason.
 
@@ -33,7 +33,8 @@ The page flags partial coverage. Missing or invalid totals appear last as unavai
 - Public package manifests and README files supply the searchable text, features, setup reminders and Pi commands. Commands describe the documented setup, without a live registry check. Review new publication caveats before exposing copy controls.
 - The [OMP declaration table](../omp.md#package-declarations) supplies local compatibility evidence. The later acceptance records for Qt WebUI and Skill Lifecycle supersede their original rows. Merged skills awaiting fresh OMP verification stay out of this filter. Consult the linked package guides for current version and setup limits.
 - The [portable catalog](../agent-skills/catalog.mjs) supplies individual workflows for Codex, Claude Code and Antigravity. A portable workflow does not add native tools. If the build flags a changed adapter, follow the [adapter review process](../agent-skills/DEVELOPMENT.md).
-- Update [the guides](guides.mjs) alongside command changes. The generator copies only the selected screenshot and site assets into the fresh output directory. Search runs in the browser.
+- The [artwork helper](artwork.mjs) copies tracked PNGs from each package’s own images directory when the manifest points there through unpkg. Pi Web UI reuses the compact preview. Other cards use inline icons by category. The browser loads all artwork locally.
+- Update [the guides](guides.mjs) alongside command changes. Verify that the safety reminder precedes installation and that the steps follow it. Search runs in the browser.
 
 ## Publish and verify
 

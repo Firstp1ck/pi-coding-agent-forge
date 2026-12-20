@@ -1,18 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 320" fill="none" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 360" fill="none" stroke-linejoin="round">
   <defs>
-    <g id="plate" stroke="#abb2ff" stroke-width="1.5">
-      <path fill="#212269" d="M74 90 220 168l146-78v18l-146 78-146-78z"/>
-      <path fill="#3735a2" d="M220 168 366 90v18l-146 78z"/>
-      <path fill="#504ad9" d="M74 90 220 12l146 78-146 78z"/>
+    <radialGradient id="glow" cx="55%" cy="46%" r="48%">
+      <stop offset="0" stop-color="#f4a259" stop-opacity=".22"/>
+      <stop offset="0.55" stop-color="#f4a259" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#0b0d11" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="topPlate" x1="120" y1="44" x2="400" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2c3547"/>
+      <stop offset="1" stop-color="#1a202c"/>
+    </linearGradient>
+    <linearGradient id="amberEdge" x1="120" y1="115" x2="400" y2="115" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f4a259" stop-opacity=".75"/>
+      <stop offset="0.5" stop-color="#ffd09a" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#d97736" stop-opacity=".6"/>
+    </linearGradient>
+    <g id="plate">
+      <path d="M116 96 260 172l144-76v16l-144 76-144-76Z" fill="#12161f" stroke="#2d3748" stroke-width="1.2"/>
+      <path d="M260 172 404 96v16l-144 76Z" fill="#181e29" stroke="#364257" stroke-width="1.2"/>
+      <path d="M116 96 260 20l144 76-144 76Z" fill="url(#topPlate)" stroke="#3e4c64" stroke-width="1.2"/>
     </g>
-    <g id="tick" stroke="#a2afff" stroke-width="2"><path d="M0-5V5M-5 0H5"/></g>
+    <g id="reticle" stroke="#53637d" stroke-width="1.5">
+      <path d="M0-6V6M-6 0H6"/>
+    </g>
   </defs>
-  <path stroke="#6269b4" stroke-dasharray="4 5" d="m0 52 440 234M0 286 440 52M220 0v320M74 48v190M366 48v190"/>
-  <use href="#tick" x="29" y="67"/><use href="#tick" x="411" y="67"/><use href="#tick" x="29" y="271"/><use href="#tick" x="411" y="271"/>
-  <use href="#plate" y="126"/>
-  <use href="#plate" y="70"/>
+  <rect width="520" height="360" fill="url(#glow)"/>
+  <g stroke="#293243" stroke-dasharray="3 6" stroke-width="1">
+    <path d="M24 58 496 306M24 306 496 58M260 8v344M116 44v264M404 44v264"/>
+  </g>
+  <use href="#reticle" x="48" y="72"/>
+  <use href="#reticle" x="472" y="72"/>
+  <use href="#reticle" x="48" y="294"/>
+  <use href="#reticle" x="472" y="294"/>
+  <use href="#plate" y="138"/>
+  <path d="M138 242l18 9.5" stroke="#88d498" stroke-width="3" stroke-linecap="round"/>
+  <use href="#plate" y="76"/>
+  <path d="M138 180l18 9.5" stroke="#5ec8d8" stroke-width="3" stroke-linecap="round"/>
   <use href="#plate" y="14"/>
-  <path fill="#746ff5" stroke="#bfc4ff" d="m74 104 146-78 146 78-146 78Z"/>
-  <path transform="matrix(1 .535 -1 .535 220 55)" fill="#fff" d="M0 12h92v18H80v51H59V30H33v51H12V30H0z"/>
-  <path stroke="#e2e4ff" stroke-width="3" d="m93 125 17 9m-17 47 17 9m-17 47 17 9"/>
+  <path d="M116 110 260 34l144 76-144 76Z" fill="#202736" stroke="url(#amberEdge)" stroke-width="1.6"/>
+  <path d="M138 118l18 9.5" stroke="#f4a259" stroke-width="3" stroke-linecap="round"/>
+  <path transform="matrix(1 .528 -1 .528 260 64)" fill="#f4a259" d="M0 10h84v16H73v47H54V26H30v47H11V26H0Z"/>
+  <path transform="matrix(1 .528 -1 .528 260 64)" stroke="#ffd5a6" stroke-opacity=".65" stroke-width="1.2" d="M0 10h84v16H73v47H54V26H30v47H11V26H0Z"/>
 </svg>

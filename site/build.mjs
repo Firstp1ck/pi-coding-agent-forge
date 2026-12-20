@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { source } from '../agent-skills/catalog.mjs';
+import { emitArtwork, glyph, packageIcon } from './artwork.mjs';
 import { catalog } from './catalog.mjs';
 import { catalogSections } from './client.js';
 import { downloadRanking } from './downloads.mjs';
@@ -11,6 +12,8 @@ import { guides } from './guides.mjs';
 const repo = 'https://github.com/Firstp1ck/pi-coding-agent-forge';
 const origin = 'https://firstp1ck.github.io/pi-coding-agent-forge/';
 const bundle = 'agent-skills';
+const webUI = 'pi-package-webui';
+const previewAlt = 'Pi Web UI showing project threads, a conversation and changed files in the Inspector';
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const arrow = '<span class="arrow" aria-hidden="true">↗</span>';
 
@@ -26,14 +29,14 @@ function page(path, title, description, content, verification, assets) {
 ${!path && verification ? `<meta name="google-site-verification" content="${escape(verification)}">` : ''}
 ${path ? '' : '<style>details[open] .show-all, details:not([open]) .show-fewer { display: none }</style>'}
 <link rel="stylesheet" href="${root}${assets.style}">
-<link rel="icon" href="${root}forge.svg">
+<link rel="icon" href="${root}${assets.logo}">
 <script src="${root}${assets.client}" defer></script>
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
 <header><nav class="wrap" aria-label="Main">
-<a class="brand" href="${root}index.html"><img src="${root}forge.svg" alt="" width="38" height="38">Pi Forge</a>
+<a class="brand" href="${root}index.html"><img src="${root}${assets.logo}" alt="" width="34" height="34">Pi Forge</a>
 <a href="${root}index.html#catalog">Catalog</a><a href="${root}index.html#guides">Guides</a>
-<a href="${repo}">GitHub ${arrow}</a>
+<a class="nav-external" href="${repo}">GitHub ${arrow}</a>
 </nav></header>
 <main id="main">${content}</main>
 <footer class="wrap"><a href="${root}index.html">Pi Coding Agent Forge</a>
@@ -48,7 +51,70 @@ function filters(name, label, choices) {
   ).join('')}</fieldset>`;
 }
 
-function home(entries, ranking) {
+function specimenBar(badge) {
+  return `<div class="specimen-bar">
+    <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="specimen-title">127.0.0.1:31415</span>
+    ${badge ? `<span class="specimen-badge">${escape(badge)}</span>` : ''}
+  </div>`;
+}
+
+function hero(entries, ranking, assets) {
+  const featured = entries.find(e => e.id === webUI);
+  const guide = guides.find(g => g.pkg === webUI);
+  const count = featured && ranking?.counts.get(featured.name);
+  let badge = '';
+  if (count !== undefined && ranking.counts.size === entries.length) {
+    const higher = entries.filter(e => ranking.counts.get(e.name) > count);
+    badge = `#${higher.length + 1} in catalog · ${count.toLocaleString('en-US')} npm ${count === 1 ? 'download' : 'downloads'}/wk`;
+  }
+  const inventory = [['Package', 'pkg'], ['Extension', 'ext'], ['Skill', 'skill']].map(([type, key]) => {
+    const total = entries.filter(e => e.type === type).length;
+    return `<span><i class="dot-${key}" aria-hidden="true"></i>${total} ${type.toLowerCase()}${total === 1 ? '' : 's'}</span>`;
+  });
+  return `<div class="mast">
+    <img class="mast-blueprint" src="./${assets.layers}" alt="">
+    <div class="wrap">
+      <div class="mast-copy">
+        <h1>Tools for your<br>coding agent<span>.</span></h1>
+        <p class="lead">Find Pi extensions, skills and packages by task.<br>See what works in OMP, Codex, Claude Code and Antigravity.</p>
+        <div class="hero-actions">
+          <a class="btn-primary" href="#catalog">Browse ${entries.length} tools <span aria-hidden="true">↓</span></a>
+          ${guide ? `<a class="btn-secondary" href="guides/${guide.id}/index.html">${escape(guide.title)} <span aria-hidden="true">→</span></a>` : ''}
+        </div>
+        <div class="hero-inventory">${inventory.join('')}<span>${guides.length} guides</span></div>
+      </div>
+      ${featured ? `<div class="hero-specimen">
+        ${specimenBar(badge)}
+        <a class="specimen-shot" href="packages/${featured.id}/index.html">
+          <img src="./${assets.preview}" alt="${previewAlt}">
+          <span class="specimen-shot-cap"><span>${escape(featured.title)}</span><span>Inspect package →</span></span>
+        </a>
+        ${featured.commands.length ? `<div class="specimen-foot">
+          <a href="packages/${featured.id}/index.html">Check setup and local access before installing</a>
+          ${featured.commands.map(command).join('')}</div>` : ''}
+      </div>` : ''}
+    </div>
+  </div>`;
+}
+
+function guideCard(guide) {
+  const icons = {
+    'pi-in-a-browser': '<rect x="3" y="4" width="18" height="15" rx="2"/><path d="M3 9h18M8 6.5h.01M11 6.5h.01"/>',
+    'save-a-fix': '<path d="M5 4h11l3 3v13H5zM9 4v5h6V4M9 15h6"/>',
+    'search-the-web': '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2M7.5 11h7M11 7.5a5.2 5.2 0 0 1 0 7"/>',
+    'edit-word-documents': '<path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h4"/>',
+  };
+  return `<a class="guide-card" href="guides/${guide.id}/index.html">
+    <div class="guide-card-top">
+      <span class="guide-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${icons[guide.id] ?? icons['edit-word-documents']}</svg></span>${arrow}
+    </div>
+    <span class="guide-card-title">${escape(guide.title)}</span>
+    <span class="guide-card-desc">${escape(guide.intro)}</span>
+  </a>`;
+}
+
+function home(entries, ranking, assets) {
   let summary = '';
   if (ranking) {
     const {counts, date} = ranking;
@@ -58,19 +124,46 @@ function home(entries, ranking) {
   } else if (ranking === null) {
     summary = '<p class="ranking">npm downloads unavailable</p>';
   }
-  function downloads(entry) {
-    if (!ranking) return '';
-    const count = ranking.counts.get(entry.name);
-    const label = count === undefined ? 'Downloads unavailable' :
-      count.toLocaleString('en-US') + (count === 1 ? ' download' : ' downloads');
-    return `<span class="downloads">${label}</span>`;
-  }
   function card(e) {
-    return `<a class="entry" href="packages/${e.id}/index.html" id="card-${e.id}">
-        <div class="kind"><i class="${e.type}" aria-hidden="true"></i>${e.type}${arrow}</div>
-        <h3>${escape(e.title)}</h3><p>${escape(e.description)}</p>
-        <div class="support"><span>${e.hosts.filter(h => h === 'Pi' || h === 'OMP').join(' · ')}${e.skills.length ? ' · Portable skills' : e.id === bundle ? 'Portable skills' : ''}</span>${downloads(e)}</div>
-      </a>`;
+    const href = `packages/${e.id}/index.html`;
+    const meta = ranking?.metadata.get(e.name);
+    const weekly = ranking?.counts.get(e.name);
+    const total = weekly === undefined ? 'Downloads unavailable' :
+      `<strong>${weekly.toLocaleString('en-US')}</strong> ${weekly === 1 ? 'download' : 'downloads'} / wk`;
+    const monthly = meta?.monthly;
+    const age = meta?.release;
+    const image = e.id === webUI ? assets.preview : assets.artwork.get(e.id);
+    const hosts = e.hosts.filter(host => host === 'Pi' || host === 'OMP');
+    if (e.skills.length) hosts.push(`<a href="${href}#portable">Portable skills</a>`);
+    if (e.id === bundle) hosts.push('Portable skills');
+    const report = `${repo}/issues/new?title=${encodeURIComponent(e.name + ': ')}`;
+    const icon = image
+      ? `<img src="${image}" alt="" loading="lazy">`
+      : packageIcon(e.id);
+    return `<article class="listing" data-type="${e.type}" id="card-${e.id}">
+      <div class="thumbnail">
+        <div class="art" aria-hidden="true">${icon}</div>
+        ${ranking ? `<span class="downloads">${total}</span>` : ''}
+      </div>
+      <div class="listing-body">
+        <h3><a class="entry" href="${href}" title="${escape(e.name)}">${escape(e.title)}${arrow}</a></h3>
+        <p class="description">${escape(e.description)}</p>
+        <div class="metadata">
+          <span>${escape(meta?.publisher || e.name.split('/')[0])}</span>
+          ${monthly === undefined ? '' : `<span title="Monthly npm downloads">${monthly.toLocaleString('en-US')}/mo</span>`}
+          ${age ? `<time datetime="${age.date}" title="Published ${age.date} UTC">${age.days ? age.days + 'd ago' : '&lt;1d ago'}</time>` : ''}
+        </div>
+        <div class="compatibility"><span class="kind">${e.type}</span> ${hosts.join(' · ')}</div>
+        <div class="resources">
+          <a href="https://www.npmjs.com/package/${e.name}">${glyph('npm')}npm</a>
+          <a href="${repo}/tree/main/${e.id}">${glyph('repo')}repo</a>
+          <a href="${report}">${glyph('flag')}report</a>
+          ${e.commands.length ? `<a class="requirements" href="${href}">Setup &amp; safety</a>` : ''}
+        </div>
+        ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6+ and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
+        <div class="quick-install">${e.commands.length ? e.commands.map(command).join('') : `<a href="${href}">Check installation requirements →</a>`}</div>
+      </div>
+    </article>`;
   }
   entries = entries.map(entry => ({...entry, ranked: ranking?.counts.has(entry.name)}));
   const index = entries.map(({title, id, name, type, hosts, search, ranked}) => ({title, id, name, type, hosts, search, ranked}));
@@ -85,26 +178,28 @@ function home(entries, ranking) {
         <div class="grid">${group.extra.map(card).join('')}</div>
       </details>
     </section>`).join('');
-  return `<div class="mast"><div class="wrap">
-    <h1>Tools for your<br>coding agent<span>.</span></h1>
-    <p>Find Pi extensions, skills and packages by task.<br>See what works in OMP, Codex, Claude Code and Antigravity.</p>
-    <img src="layers.svg" alt="">
-  </div></div>
+  return `${hero(entries, ranking, assets)}
   <div class="wrap" id="catalog">
     <form id="filters" role="search" hidden>
       <label class="search">
-        <svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l7 7"/></svg>
-        <input type="search" aria-label="Search packages and documentation" placeholder="Search packages or tasks…" name="q" autocomplete="off">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l7 7"/></svg>
+        <input type="search" aria-label="Search packages and documentation" aria-keyshortcuts="/" placeholder="Search packages or tasks…" name="q" autocomplete="off">
+        <kbd class="kbd" aria-hidden="true">/</kbd>
+        <span class="dock-count" id="dock-count" aria-hidden="true">${entries.length} results</span>
       </label>
-      ${filters('type', 'Type', ['Extension', 'Skill', 'Package'])}
-      ${filters('host', 'Agent', ['Pi', 'OMP', 'Codex', 'Claude Code', 'Antigravity'])}
+      <div class="filter-controls">
+        ${filters('type', 'Type', ['Extension', 'Skill', 'Package'])}
+        ${filters('host', 'Agent', ['Pi', 'OMP', 'Codex', 'Claude Code', 'Antigravity'])}
+      </div>
     </form>
     <noscript>Browse the full catalog below. Enable JavaScript for search and filters.</noscript>
     <div class="results"><div><p role="status" id="count">${entries.length} results</p>${summary}</div><button id="reset" hidden>Clear search and filters</button></div>
     ${sections}
     <p id="empty" hidden>Try fewer words or clear the filters to browse all packages.</p>
-    <section id="guides"><h2>Practical guides</h2>
-      ${guides.map(g => `<a href="guides/${g.id}/index.html">${escape(g.title)}${arrow}</a>`).join('')}
+    <section id="guides" aria-labelledby="guides-heading">
+      <h2 id="guides-heading">Practical guides</h2>
+      <p class="guides-sub">Follow each task from setup and safety checks to your first result.</p>
+      <div class="guides-grid">${guides.map(guideCard).join('')}</div>
     </section>
   </div><script type="application/json" id="index">${JSON.stringify(index).replaceAll('<', '\\u003c')}</script>`;
 }
@@ -120,63 +215,126 @@ function skillCommands(skill) {
 }
 
 function portableSetup(skills) {
-  return `<h2 id="portable">Use with Codex, Claude Code or Antigravity</h2>
+  return `<section class="panel-card portable-section" id="portable">
+    <h2>Use with Codex, Claude Code or Antigravity</h2>
     <p>In a trusted project with a package.json, install the bundle once. Inspect a skill and its scripts before enabling it. Skills use your agent’s permissions.</p>
     ${command('npm install -D --ignore-scripts skills @firstpick/agent-skills')}
     <p>Keep the include filter and remove any agents you don’t use from the sync command. Restart your agent after syncing.</p>
-    ${skills.map(skill => `<details${skills.length === 1 ? ' open' : ''}><summary>${escape(skill)}</summary>${skillCommands(skill)}</details>`).join('')}`;
+    ${skills.map(skill => `<details${skills.length === 1 ? ' open' : ''}><summary>${escape(skill)}</summary>${skillCommands(skill)}</details>`).join('')}
+  </section>`;
 }
 
 function setup(entry) {
   const isBundle = entry.id === bundle;
   const url = `${repo}/blob/main/${entry.id}/README.md`;
-  return `<h2>${isBundle ? 'Install in a project' : 'Install in Pi'}</h2>
+  return `<section class="rail-card">
+    <h2>${isBundle ? 'Install in a project' : 'Install in Pi'}</h2>
     <p>Use a <a href="${repo}/blob/main/TECHNICAL.md#compatibility">supported, patched Node.js release</a>${isBundle ? ' and a project with a package.json' : ''}.
     Read the <a href="${url}">setup instructions and limitations ${arrow}</a> before running commands.
     ${!entry.commands.length ? 'The package guide describes npm installation after publication.' : ''}</p>
     ${entry.commands.map(command).join('')}
-    ${isBundle ? `<h2>Enable one skill</h2><p>Read the instructions and review any scripts before enabling a skill. Keep the filter to avoid enabling every skill in the project.</p>
+    ${isBundle ? `<hr class="rail-divider"><h2>Enable one skill</h2><p>Read the instructions and review any scripts before enabling a skill. Keep the filter to avoid enabling every skill in the project.</p>
       ${skillCommands('architecture-review')}
       <p>Restart your agent in the project and ask Architecture Review to trace one design decision.</p>` : ''}
-  `;
+  </section>`;
 }
 
-function detail(entry) {
-  const {title, description, name, id, notes, features, hosts, skills} = entry;
+function screenshot(assets) {
+  return `<figure class="preview-frame">
+    ${specimenBar('Local workspace')}
+    <img class="preview" src="../../${assets.preview}" alt="${previewAlt}" loading="lazy">
+    <figcaption>${previewAlt}</figcaption>
+  </figure>`;
+}
+
+function safety(entry, guide) {
+  const {notes, id} = entry;
+  if (!notes && !guide) return '';
+  return `<section class="safety-card">
+    <h2><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 3 4 6.5v5.2c0 4.8 3.4 8.3 8 9.8 4.6-1.5 8-5 8-9.8V6.5Z"/><path d="M12 8.5v4.5M12 16h.01"/>
+    </svg>Before you start</h2>
+    ${guide && (!notes || id === webUI) ? `<p>${escape(guide.caution)}</p>` : ''}
+    ${notes ? `<p class="notes">${escape(notes)}</p>` : ''}
+  </section>`;
+}
+
+function detail(entry, ranking, assets) {
+  const {title, description, name, id, type, features, hosts, skills} = entry;
   const guide = guides.find(g => g.pkg === id);
   const docs = `${repo}/blob/main/${id}/`;
-  return `<article class="wrap">
-    <a href="../../index.html#catalog">← Catalog</a>
-    <h1>${escape(title)}</h1><p class="intro">${escape(description)}</p>
-    <code>${escape(name)}</code>
-    <p>${id === bundle ? hosts.join(' · ') : 'Pi'}${hosts.includes('OMP') ? ` · <a href="${docs}README.md${['pi-package-webui', 'pi-package-qt-webui'].includes(id) ? '#use-omp' : ''}">OMP setup and limits ${arrow}</a> (local compatibility evidence)` : ''}</p>
-    ${skills.length ? `<aside><strong>Codex, Claude Code and Antigravity</strong>
-      <p>Only these workflows are portable through <a href="../agent-skills/index.html">Firstpick Agent Skills</a>. Native commands and interfaces still need their original host.</p>
-      <a href="#portable">Set up ${skills.length === 1 ? escape(skills[0]) : 'a portable workflow'} ↓</a></aside>` : ''}
-    ${features.length ? `<h2>${entry.type === 'Skill' ? 'Helpful when' : 'What you can do'}</h2>
-      <ul>${features.map(f => `<li>${escape(f)}</li>`).join('')}</ul>` : ''}
-    ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
-    ${notes || guide ? `<h2>Before you start</h2>${guide && (!notes || id === 'pi-package-webui') ? `<p>${escape(guide.caution)}</p>` : ''}
-      ${notes ? `<p class="notes">${escape(notes)}</p>` : ''}` : ''}
-    ${setup(entry)}
-    ${skills.length ? portableSetup(skills) : ''}
-    <h2>Documentation</h2><p><a href="${docs}README.md">Full usage guide ${arrow}</a> · <a href="${docs}TECHNICAL.md">Technical reference ${arrow}</a></p>
-    ${id === 'pi-package-webui' ? screenshot : ''}
+  const count = ranking?.counts.get(name);
+  const omp = [webUI, 'pi-package-qt-webui'].includes(id) ? '#use-omp' : '';
+  return `<article>
+    <div class="detail-hero"><div class="wrap">
+      <div class="crumb-row">
+        <a class="back-link" href="../../index.html#catalog">← Catalog</a>
+        <span class="type-pill"><i class="${type}" aria-hidden="true"></i>${type}</span>
+        ${count !== undefined ? `<span class="metric-pill">${count.toLocaleString('en-US')} weekly npm ${count === 1 ? 'download' : 'downloads'} · ${ranking.date} UTC</span>` : ''}
+      </div>
+      <h1>${escape(title)}</h1><p class="intro">${escape(description)}</p>
+      <div class="meta-strip">
+        <code class="pkg-slug">${escape(name)}</code>
+        <p class="compat-line">${id === bundle ? hosts.join(' · ') : 'Pi'}${hosts.includes('OMP') ? ` · <a href="${docs}README.md${omp}">OMP setup and limits ${arrow}</a> (local compatibility evidence)` : ''}</p>
+      </div>
+    </div></div>
+    <div class="wrap detail-body detail-layout">
+      ${safety(entry, guide)}
+      <div class="detail-main">
+        ${id === webUI ? screenshot(assets) : ''}
+        ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
+        ${skills.length ? `<aside class="portable-notice"><strong>Codex, Claude Code and Antigravity</strong>
+          <p>Only these workflows are portable through <a href="../agent-skills/index.html">Firstpick Agent Skills</a>. Native commands and interfaces still need their original host.</p>
+          <a href="#portable">Set up ${skills.length === 1 ? escape(skills[0]) : 'a portable workflow'} ↓</a></aside>` : ''}
+        ${features.length ? `<section class="panel-card">
+          <h2>${type === 'Skill' ? 'Helpful when' : 'What you can do'}</h2>
+          <ul class="cap-list">${features.map(f => `<li>${escape(f)}</li>`).join('')}</ul>
+        </section>` : ''}
+        ${skills.length ? portableSetup(skills) : ''}
+      </div>
+      <aside class="detail-rail" aria-label="Installation and documentation">
+        ${setup(entry)}
+        <section class="rail-card"><h2>Documentation</h2>
+          <div class="docs-links">
+            <a href="${docs}README.md">Full usage guide ${arrow}</a>
+            <a href="${docs}TECHNICAL.md">Technical reference ${arrow}</a>
+          </div>
+        </section>
+      </aside>
+    </div>
   </article>`;
 }
 
-const screenshot = '<img class="preview" src="../../web-ui.png" alt="Pi Web UI showing project threads, a conversation and changed files in the Inspector" loading="lazy">';
-
-function tutorial(guide, entry) {
-  return `<article class="wrap">
-    <a href="../../index.html#guides">← All guides</a>
-    <h1>${escape(guide.title)}</h1><p class="intro">${escape(guide.intro)}</p>
-    <aside>${escape(guide.caution)}</aside>
-    <p><a href="../../packages/${entry.id}/index.html">Check ${escape(entry.title)} requirements →</a></p>
-    ${setup(entry)}
-    <h2>Try it in Pi</h2>
-    <ol>${guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>
-    ${entry.id === 'pi-package-webui' ? screenshot : ''}
+function tutorial(guide, entry, assets) {
+  const related = guides.filter(other => other.id !== guide.id);
+  return `<article>
+    <div class="detail-hero"><div class="wrap">
+      <div class="crumb-row">
+        <a class="back-link" href="../../index.html#guides">← All guides</a>
+        <span class="type-pill">Practical guide</span>
+      </div>
+      <h1>${escape(guide.title)}</h1><p class="intro">${escape(guide.intro)}</p>
+      <div class="meta-strip">
+        <a class="btn-secondary" href="../../packages/${entry.id}/index.html">Check ${escape(entry.title)} requirements →</a>
+      </div>
+    </div></div>
+    <div class="wrap detail-body guide-layout">
+      <aside class="safety-banner">${escape(guide.caution)}</aside>
+      ${setup(entry)}
+      <div class="guide-main">
+        ${entry.id === webUI ? screenshot(assets) : ''}
+        <section class="panel-card">
+          <h2>Try it in Pi</h2>
+          <ol class="guide-steps">${guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>
+        </section>
+      </div>
+      <nav class="panel-card more-guides" aria-label="More practical guides">
+        <h2>More practical guides</h2>
+        <div class="more-guides-grid">
+          ${related.map(g => `<a href="../${g.id}/index.html">${escape(g.title)}<span>${escape(g.intro)}</span></a>`).join('')}
+        </div>
+      </nav>
+    </div>
   </article>`;
 }
 
@@ -184,30 +342,30 @@ export async function build(verification = '', fetcher) {
   const entries = catalog();
   const ranking = fetcher ? await downloadRanking(entries, fetcher) : undefined;
   const out = mkdtempSync(join(tmpdir(), 'forge-pages-'));
-  function versionedAsset(file) {
-    const bytes = readFileSync(join(import.meta.dirname, file));
+  function versionedAsset(file, bytes = readFileSync(join(import.meta.dirname, file))) {
     writeFileSync(join(out, file), bytes);
     const version = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
     return `${file}?v=${version}`;
   }
-  const assets = {style: versionedAsset('style.css'), client: versionedAsset('client.js')};
+  const assets = {
+    artwork: emitArtwork(entries, out),
+    style: versionedAsset('style.css'), client: versionedAsset('client.js'),
+    logo: versionedAsset('forge.svg'), layers: versionedAsset('layers.svg'),
+    preview: versionedAsset('web-ui.png', source('pi-package-webui/images/compact/main-window.png')),
+  };
   const paths = [];
   function emit(path, title, description, body) {
     mkdirSync(join(out, path), {recursive: true});
     writeFileSync(join(out, path, 'index.html'), page(path, title, description, body, verification, assets));
     paths.push(path);
   }
-  emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills and packages by task. Find install commands and check agent compatibility.', home(entries, ranking));
+  emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills and packages by task. Find install commands and check agent compatibility.', home(entries, ranking, assets));
   for (const entry of entries) {
-    emit(`packages/${entry.id}/`, entry.title, entry.description, detail(entry));
+    emit(`packages/${entry.id}/`, entry.title, entry.description, detail(entry, ranking, assets));
   }
   for (const guide of guides) {
-    emit(`guides/${guide.id}/`, guide.title, guide.intro, tutorial(guide, entries.find(e => e.id === guide.pkg)));
+    emit(`guides/${guide.id}/`, guide.title, guide.intro, tutorial(guide, entries.find(e => e.id === guide.pkg), assets));
   }
-  for (const file of ['forge.svg', 'layers.svg']) {
-    copyFileSync(join(import.meta.dirname, file), join(out, file));
-  }
-  writeFileSync(join(out, 'web-ui.png'), source('pi-package-webui/images/compact/main-window.png'));
   writeFileSync(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${paths.map(path => `  <url><loc>${origin}${path}</loc></url>`).join('\n')}

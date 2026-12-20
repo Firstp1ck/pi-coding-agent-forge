@@ -26,6 +26,7 @@ function catalogSections(matches, {query, type} = {}) {
 
 function setupFilters(form) {
   const reset = document.getElementById('reset');
+  const dockCount = document.getElementById('dock-count');
   const order = document.getElementById('order');
   const defaultOrder = order?.textContent;
   const sections = [...document.querySelectorAll('section[data-group]')];
@@ -68,7 +69,9 @@ function setupFilters(form) {
       details.querySelector('.show-all').textContent = group.showAll;
       details.querySelector('.show-fewer').textContent = group.showFewer;
     }
-    document.getElementById('count').textContent = matches.length + (matches.length === 1 ? ' result' : ' results');
+    const label = matches.length + (matches.length === 1 ? ' result' : ' results');
+    document.getElementById('count').textContent = label;
+    if (dockCount) dockCount.textContent = label;
     document.getElementById('empty').hidden = matches.length !== 0;
     reset.hidden = !(data.get('q') || type || host);
     saveState();
@@ -109,6 +112,16 @@ function setupFilters(form) {
     render();
     inputs.q.focus();
   });
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    const active = document.activeElement;
+    if (active?.matches('input, textarea, select') || active?.isContentEditable) return;
+    event.preventDefault();
+    inputs.q.focus();
+    inputs.q.select();
+  });
+
   if (location.hash.includes('=')) restore();
   window.addEventListener('hashchange', () => {
     if (location.hash.includes('=') || location.hash === '#catalog' || !location.hash) restore();
@@ -119,12 +132,26 @@ function setupCopyButton(button) {
   button.hidden = false;
   const code = button.previousElementSibling;
   const feedback = button.parentElement.nextElementSibling;
+  const idleLabel = button.textContent;
+  let timer;
   button.setAttribute('aria-label', 'Copy ' + code.textContent);
   button.addEventListener('click', async () => {
+    if (button.ariaBusy === 'true') return;
+    button.ariaBusy = 'true';
+    clearTimeout(timer);
+    delete button.dataset.copied;
+    button.textContent = idleLabel;
     feedback.textContent = '';
     try {
       await navigator.clipboard.writeText(code.textContent);
       feedback.textContent = 'Copied';
+      button.dataset.copied = 'true';
+      button.textContent = 'Copied';
+      timer = setTimeout(() => {
+        delete button.dataset.copied;
+        button.textContent = idleLabel;
+        feedback.textContent = '';
+      }, 1800);
     } catch {
       const range = document.createRange();
       range.selectNodeContents(code);
@@ -132,6 +159,8 @@ function setupCopyButton(button) {
       selection.removeAllRanges();
       selection.addRange(range);
       feedback.textContent = 'Clipboard blocked. Copy the selected command manually.';
+    } finally {
+      button.ariaBusy = 'false';
     }
   });
 }

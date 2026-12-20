@@ -1,4 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <path fill="#4c45e6" d="M24 0 46 12v24L24 48 2 36V12Z"/>
-  <path fill="white" d="M11 14h26v6h-4v14h-6V20h-6v14h-6V20h-4z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="6" y1="2" x2="42" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#222a39"/>
+      <stop offset="1" stop-color="#10141c"/>
+    </linearGradient>
+    <linearGradient id="molten" x1="12" y1="13" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffd09a"/>
+      <stop offset="0.5" stop-color="#f4a259"/>
+      <stop offset="1" stop-color="#d97736"/>
+    </linearGradient>
+  </defs>
+  <path d="M24 2 44 13.5v21L24 46 4 34.5v-21Z" fill="url(#bg)" stroke="#3d4a61" stroke-width="2"/>
+  <path d="M24 5.5 41 15.2v17.6L24 42.5 7 32.8V15.2Z" stroke="#f4a259" stroke-opacity=".28" stroke-width="1"/>
+  <path d="M12.5 14.5h23v5h-4v14.5h-5.2V19.5h-4.6V34H16.5V19.5h-4Z" fill="url(#molten)"/>
 </svg>

@@ -2,7 +2,7 @@
 
 Choose extensions, skills and themes for the [Pi coding agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent). Each package has its own install command and first steps.
 
-**[Search the live catalog](https://firstp1ck.github.io/pi-coding-agent-forge/)** by task, package name or command, then filter by agent.
+**[Search the live catalog](https://firstp1ck.github.io/pi-coding-agent-forge/)** by task, package name or command, then filter by agent. Open **Setup & safety** on a card to check requirements before copying the install command.
 
 [Full catalog](#find-what-you-need) · [Oh My Pi (OMP)](#use-this-checkout-with-omp) · [Codex, Claude Code and Antigravity](#use-skills-in-codex-claude-code-and-antigravity)
 

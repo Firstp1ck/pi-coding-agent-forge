@@ -60,7 +60,7 @@ export function catalog() {
       const {id} = entry;
       const file = path => id === bundle ? read(id + '/' + path) : source(id + '/' + path).toString();
       const readme = file('README.md');
-      const {name, keywords, private: internal} = JSON.parse(file('package.json'));
+      const {name, keywords, pi, private: internal} = JSON.parse(file('package.json'));
       if (internal || !/^@firstpick\/[a-z0-9-]+$/.test(name)) throw Error('Check public package ' + id);
       const skills = portable[id] || [];
       const hosts = id === bundle ? [...portableHosts] : ['Pi'];
@@ -70,6 +70,6 @@ export function catalog() {
       const features = section(readme, /^(What you can do|Helpful when)$/)
         .split('\n').filter(line => line.startsWith('- ')).slice(0, 5).map(line => plain(line.slice(2)));
       const search = [entry.title, entry.description, name, id, ...hosts, ...skills, ...(keywords || []), plain(readme.split(/^## Related packages$/m)[0])].join(' ');
-      return {...entry, name, hosts, skills, features, notes: plain(notes), search, commands: installSteps(id, name, readme)};
+      return {...entry, name, image: pi?.image, hosts, skills, features, notes: plain(notes), search, commands: installSteps(id, name, readme)};
     });
 }

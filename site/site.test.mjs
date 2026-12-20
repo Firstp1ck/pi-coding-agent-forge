@@ -4,10 +4,15 @@ import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { build } from './build.mjs';
+import { catalog } from './catalog.mjs';
 import { catalogSections } from './client.js';
 
 function cards(html) {
   return [...html.matchAll(/class="entry" href="packages\/([^/]+)\//g)].map(m => m[1]);
+}
+
+function listing(html, id) {
+  return html.split(`id="card-${id}">`)[1].split('</article>')[0];
 }
 
 test('highlight six ranked matches once and preserve all results across views', () => {
@@ -49,6 +54,21 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.deepEqual(ids, new Set([...packages, 'agent-skills']));
   assert.equal(entries.length, ids.size);
   assert.deepEqual(cards(home).sort(), [...ids].sort());
+  assert.equal((home.match(/<article class="listing"/g) || []).length, ids.size);
+  for (const {id, name} of entries) {
+    const item = listing(home, id);
+    assert.match(item, /class="art" aria-hidden="true"><(?:svg|img) /, id);
+    assert.ok(item.includes(`href="https://www.npmjs.com/package/${name}"`), id);
+    assert.ok(item.includes(`/tree/main/${id}"`), id);
+    assert.ok(item.includes(`/issues/new?title=${encodeURIComponent(name + ': ')}"`), id);
+    assert.doesNotMatch(item, /<a [^>]*>(?:(?!<\/a>)[\s\S])*?<(?:a |button )/, id);
+  }
+  assert.match(listing(home, 'pi-extension-git-footer-status'), /src="images\/pi-extension-git-footer-status.png"/);
+  assert.match(listing(home, 'pi-package-webui'), /src="web-ui.png\?v=[a-f0-9]{12}"/);
+  assert.match(listing(home, 'agent-skills'), /npm install -D --ignore-scripts skills @firstpick\/agent-skills/);
+  assert.deepEqual([...listing(home, 'pi-package-remote-webui').matchAll(/<code>(.*?)<\/code>/g)].map(m => m[1]),
+    ['pi install npm:@firstpick/pi-package-webui', 'pi install npm:@firstpick/pi-package-remote-webui']);
+  assert.doesNotMatch(listing(home, 'pi-skill-sailfishos'), /<button|pi install npm:/);
   const inline = home.match(/<style>(.*?)<\/style>/s)?.[1] ?? '';
   assert.match(inline, /details\[open\] \.show-all,\s*details:not\(\[open\]\) \.show-fewer\s*\{\s*display:\s*none/,
     'the active disclosure label must work without the external stylesheet');
@@ -69,7 +89,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       assert.ok(extra.startsWith(' hidden>'));
     }
   }
-  assert.deepEqual(readdirSync(out).sort(), ['client.js', 'forge.svg', 'guides', 'index.html', 'layers.svg', 'packages', 'sitemap.xml', 'style.css', 'web-ui.png']);
+  assert.deepEqual(readdirSync(out).sort(), ['client.js', 'forge.svg', 'guides', 'images', 'index.html', 'layers.svg', 'packages', 'sitemap.xml', 'style.css', 'web-ui.png']);
   assert.ok(!/#find-what-you-need|\/home\/firstpick\/|\/mnt\/SSD_/.test(home), 'Unexpected catalog footer or local path');
 
   const byId = id => entries.find(e => e.id === id);
@@ -81,7 +101,9 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.match(read('packages/pi-skill-frontend-design/index.html'), /Only these workflows are portable/);
   assert.match(read('packages/pi-package-themes-bundle/index.html'), /<code>pi install npm:@firstpick\/pi-themes-bundle<\/code>/);
   assert.doesNotMatch(read('packages/pi-skill-sailfishos/index.html'), /pi install npm:/);
-  assert.match(read('guides/pi-in-a-browser/index.html'), /127\.0\.0\.1/);
+  assert.match(read('guides/pi-in-a-browser/index.html'), /127\.0\.0\.1[\s\S]*Install in Pi[\s\S]*Try it in Pi/);
+  assert.match(read('packages/pi-package-remote-webui/index.html'), /trusted network[\s\S]*Install in Pi/);
+  assert.match(listing(home, 'pi-package-remote-webui'), /Setup &amp; safety[\s\S]*trusted network[\s\S]*<code>/);
 
   for (const id of ['architecture-review', 'code-quality', 'research-orchestration', 'performance-boost']) {
     assert.ok(!byId('pi-skill-' + id).hosts.includes('OMP'), id);
@@ -131,8 +153,11 @@ test('rank weekly npm totals by exact catalog name, separating zero from missing
     const row = (name, weekly) => ({package: {name}, downloads: {weekly}});
     return Response.json({time: '2026-12-19T23:45:50.843Z', objects: [
       row('@firstpick/pi-utils', 70000), row('@other/pi-extension-docx', 9000),
-      row('@firstpick/pi-extension-docx', 1245), row('@firstpick/pi-package-webui', 8),
-      row('@firstpick/agent-skills', 8), row('@firstpick/pi-extension-grill-me', 0),
+      {package: {name: '@firstpick/pi-extension-docx', publisher: {username: 'test<user>'}, date: '2026-12-06T18:30:00Z'},
+        downloads: {weekly: 1245, monthly: 6123}},
+      {package: {name: '@firstpick/pi-package-webui', date: 'invalid'}, downloads: {weekly: 8, monthly: -1}},
+      {package: {name: '@firstpick/agent-skills', date: '2026-12-18T23:55:00Z'}, downloads: {weekly: 8}},
+      row('@firstpick/pi-extension-grill-me', 0),
       row('@firstpick/pi-extension-notes', -4), row('@firstpick/pi-extension-brave-search', '70000'),
     ]});
   });
@@ -148,10 +173,29 @@ test('rank weekly npm totals by exact catalog name, separating zero from missing
   assert.match(html, /Most downloaded on npm/);
   assert.ok(!html.split('</section>')[0].includes('class="total"'), 'the highlights have no count badge');
   assert.match(html, /Weekly totals as of 19 Dec 2026 UTC/);
-  assert.match(html, /1,245 downloads/);
-  assert.match(html, />0 downloads</);
+  const docx = listing(html, 'pi-extension-docx');
+  assert.match(docx, /test&lt;user&gt;/);
+  assert.match(docx, /6,123\/mo/);
+  assert.match(docx, /datetime="2026-12-06".*13d ago/);
+  assert.match(listing(html, 'agent-skills'), /&lt;1d ago/);
+  assert.doesNotMatch(listing(html, 'pi-package-webui'), /\/mo|<time/);
+  assert.doesNotMatch(html, /class="specimen-badge"/, 'partial data cannot establish the overall rank');
+  assert.match(docx, />1,245<\/strong> downloads \/ wk/);
+  assert.match(listing(html, 'pi-extension-grill-me'), />0<\/strong> downloads \/ wk</);
   assert.match(html, /Downloads unavailable/);
-  assert.doesNotMatch(html, /70,000 downloads|9,000 downloads/);
+  assert.doesNotMatch(html, /70,000|9,000/);
+});
+
+test('the Web UI preview reflects the actual weekly ranking, independently of monthly counts', async t => {
+  const out = await build('', async () => {
+    return Response.json({time: '2026-12-19T23:45:50Z', objects: catalog().map(({name}) => ({
+      package: {name}, downloads: {weekly: name === '@firstpick/agent-skills' ? 5 : 1, monthly: 0},
+    }))});
+  });
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const html = readFileSync(join(out, 'index.html'), 'utf8');
+  assert.match(html, /#2 in catalog · 1 npm download\/wk/);
+  assert.match(listing(html, 'pi-package-webui'), />0\/mo</);
 });
 
 test('a public npm outage retains the catalog without claiming a ranking', async t => {
@@ -159,6 +203,6 @@ test('a public npm outage retains the catalog without claiming a ranking', async
   t.after(() => rmSync(out, {recursive: true, force: true}));
   const html = readFileSync(join(out, 'index.html'), 'utf8');
   assert.match(html, /npm downloads unavailable/);
-  assert.doesNotMatch(html, /Most downloaded on npm|>0 downloads</);
+  assert.doesNotMatch(html, /Most downloaded on npm|class="downloads"/);
   assert.match(html, /class="entry" href="packages\/pi-package-webui\//);
 });
