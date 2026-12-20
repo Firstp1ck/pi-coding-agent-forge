@@ -134,6 +134,7 @@ function setupCopyButton(button) {
   const feedback = button.parentElement.nextElementSibling;
   const idleLabel = button.textContent;
   let timer;
+  if (code.closest('.quick-install, .specimen-foot')) code.title = code.textContent;
   button.setAttribute('aria-label', 'Copy ' + code.textContent);
   button.addEventListener('click', async () => {
     if (button.ariaBusy === 'true') return;

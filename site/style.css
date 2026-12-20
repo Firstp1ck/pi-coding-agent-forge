@@ -753,8 +753,12 @@ button {
 }
 .quick-install .command code {
   font: .79rem/1.48 var(--font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+.quick-install .command code,
+.specimen-foot .command code {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .quick-install .command button { width: auto; padding-inline: .72rem }
 @media (min-width: 431px) {
