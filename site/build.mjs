@@ -75,10 +75,8 @@ function hero(entries, ranking, assets) {
   return `<div class="mast">
     <div class="wrap">
       <div class="mast-copy">
-        <div class="mast-heading">
-          <h1>Tools for your<br>coding agent<span>.</span></h1>
-          <img class="mast-blueprint" src="./${assets.layers}" alt="">
-        </div>
+        <img class="mast-blueprint" src="./${assets.layers}" alt="">
+        <h1>Tools for your<br>coding agent<span>.</span></h1>
         <p class="lead">Find Pi extensions, skills and packages by task.<br>See what works in OMP, Codex, Claude Code and Antigravity.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="#catalog">Browse ${entries.length} tools <span aria-hidden="true">↓</span></a>

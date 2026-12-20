@@ -167,27 +167,23 @@ h1, h2, h3, h4, p { margin: 0 }
   align-items: center;
 }
 
-.mast-copy { position: relative; z-index: 2 }
-
-.mast-heading {
-  display: flex;
-  align-items: center;
-  gap: .75rem;
-  font-size: clamp(2.55rem, 5.1vw, 4.45rem);
-}
+.mast-copy { position: relative; isolation: isolate }
 
 .mast-blueprint {
-  flex: 1;
-  min-width: 0;
-  max-width: 3em;
-  height: 1.96em;
-  object-fit: contain;
+  position: absolute;
+  z-index: -1;
+  top: 12%;
+  right: -19%;
+  width: 80%;
+  transform: translateY(-50%);
+  opacity: .36;
+  mask-image: linear-gradient(to right, transparent 18%, black 56%, black 77%, transparent 81%);
   pointer-events: none;
 }
 
 .mast h1 {
   font-family: var(--font-display);
-  font-size: inherit;
+  font-size: clamp(2.55rem, 5.1vw, 4.45rem);
   line-height: .98;
   letter-spacing: -.048em;
   font-weight: 820;
@@ -1485,6 +1481,7 @@ footer a:first-child {
     grid-template-columns: minmax(0, 1fr);
     padding-block: 2.5rem 4.25rem;
   }
+  .mast-blueprint { width: 60%; right: -7%; top: 45% }
   .hero-specimen { display: none }
 }
 
@@ -1504,7 +1501,7 @@ footer a:first-child {
   header nav .arrow { display: none }
 
   .mast .wrap { padding-block: 1.75rem 3.8rem; gap: 1.5rem }
-  .mast-heading { font-size: clamp(2rem, 9.2vw, 2.75rem) }
+  .mast h1 { font-size: clamp(2rem, 9.2vw, 2.75rem) }
   .mast .lead { font-size: .96rem; margin-top: .9rem }
   .hero-actions { margin-top: 1.25rem }
   .btn-primary, .btn-secondary { width: 100%; justify-content: center }
