@@ -1,0 +1,23 @@
+{
+  "packages": [
+    {
+      "directory": "agent-skills",
+      "name": "@firstpick/agent-skills",
+      "version": "0.1.4",
+      "previous": "0.1.3",
+      "integrity": "sha512-PjHtfqQQuKRMRrf4Y9YlzHUpBEdGHaUa5yQvuCgQSNquMa5UFxda1ttRc3UD3wToOIsYRmPAZa/Jo2B4P3ZwjQ=="
+    },
+    {
+      "directory": "pi-extension-release-npm",
+      "name": "@firstpick/pi-extension-release-npm",
+      "version": "0.6.0",
+      "previous": "0.5.9",
+      "integrity": "sha512-WV/ofn8Cnzb/MoNtLByY96UgJTg/A77xhsGiH9J+zyATCDAk845dGXYra5gpZ0tKbiC26fzQZVbdnxkgJLQ3Ug=="
+    }
+  ],
+  "changes": [
+    "feat: Install any of 123 skills without npm. Verify the ZIP with the SHA-256 file, extract it outside your project and copy the complete folder for each skill you want. Review its scripts before enabling it.",
+    "feat: Browse [Pi Coding Agent Forge](https://firstp1ck.github.io/pi-coding-agent-forge/) and open a package preview to see how to use it.",
+    "feat: Follow Forge releases on GitHub to see which npm packages changed, compare versions and find the portable skills download."
+  ]
+}
