@@ -60,15 +60,34 @@ button:hover { text-decoration: underline }
 .ranking strong { color: var(--ink) }
 .results { flex-wrap: wrap; gap: .4rem; justify-content: space-between; border-top: 1px solid var(--line); padding-block: 1rem; margin-top: 1.5rem; min-height: 78px }
 #count { font-weight: 580; color: var(--muted) }
-[data-group]:not([hidden]) ~ [data-group] { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 1.5rem }
-.section-title { display: flex; align-items: baseline; gap: .8rem; margin-bottom: 1rem }
-.section-title h2 { letter-spacing: -.035em; line-height: 1.2 }
-.total { color: var(--muted); font: 1rem var(--mono) }
-[data-group] summary {
-  width: fit-content; margin: 1rem auto; padding: .65rem 1rem; border-radius: .65rem;
-  border: 1px solid var(--edge); font-size: .95rem;
+[data-group] { padding-top: .75rem }
+[data-group]:not([hidden]) ~ [data-group] {
+  border-top: 1px solid var(--line); margin-top: clamp(2rem, 4vw, 3rem); padding-top: clamp(1.5rem, 3vw, 2.25rem);
 }
-[data-group] summary:hover { background: var(--raised); border-color: var(--indigo) }
+.section-title {
+  display: flex; align-items: center; gap: .75rem; margin-bottom: 1.25rem;
+  font-size: clamp(1.55rem, 2.5vw, 2rem); line-height: 1.15; letter-spacing: -.04em; text-wrap: balance;
+}
+.total {
+  flex: none; min-width: 2rem; padding: .3rem .55rem; border-radius: 1rem; text-align: center;
+  background: var(--raised); color: var(--muted); font: 600 .875rem/1.2 var(--mono); letter-spacing: normal;
+}
+[data-group] summary {
+  display: flex; align-items: center; justify-content: center; gap: .8rem; list-style: none;
+  width: fit-content; min-width: min(15rem, 100%); min-height: 2.875rem; margin: 1.25rem auto;
+  padding: .65rem 1.25rem; border-radius: .75rem; border: 1px solid var(--edge); background: var(--raised);
+  font-size: .95rem; text-align: center;
+}
+[data-group] summary::-webkit-details-marker { display: none }
+[data-group] summary::after {
+  content: ""; flex: none; width: .6rem; height: .6rem; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: translateY(-.13rem) rotate(45deg);
+}
+[data-group] details[open] summary::after { transform: translateY(.13rem) rotate(225deg) }
+[data-group] summary:hover, [data-group] summary:focus-visible {
+  background: #30365a; border-color: var(--indigo); color: var(--ink);
+}
+/* Cached pages from before asset versioning lack the inline label rule. */
 details[open] .show-all, details:not([open]) .show-fewer { display: none }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem }
 .entry { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 1rem; padding: 1.45rem; background: var(--panel); color: inherit; text-decoration: none }
@@ -133,6 +152,8 @@ footer a:first-child { margin-right: auto; font-weight: 680 }
   article.wrap { padding-block: 1.5rem }
 }
 @media (prefers-reduced-motion: no-preference) {
+  [data-group] summary { transition: background-color .16s ease, border-color .16s ease, color .16s ease }
+  [data-group] summary::after { transition: transform .16s ease }
   .entry, .arrow { transition: transform .16s ease, border-color .16s ease }
   .entry:hover { transform: translateY(-2px) }
   .entry:hover .arrow { transform: translate(2px, -2px) }

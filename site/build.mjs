@@ -1,4 +1,5 @@
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { source } from '../agent-skills/catalog.mjs';
@@ -13,7 +14,7 @@ const bundle = 'agent-skills';
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const arrow = '<span class="arrow" aria-hidden="true">↗</span>';
 
-function page(path, title, description, content, verification) {
+function page(path, title, description, content, verification, assets) {
   const root = path ? '../../' : './';
   return `<!doctype html>
 <html lang="en"><head>
@@ -23,9 +24,10 @@ function page(path, title, description, content, verification) {
 <meta name="description" content="${escape(description)}">
 <link rel="canonical" href="${origin}${path}">
 ${!path && verification ? `<meta name="google-site-verification" content="${escape(verification)}">` : ''}
-<link rel="stylesheet" href="${root}style.css">
+${path ? '' : '<style>details[open] .show-all, details:not([open]) .show-fewer { display: none }</style>'}
+<link rel="stylesheet" href="${root}${assets.style}">
 <link rel="icon" href="${root}forge.svg">
-<script src="${root}client.js" defer></script>
+<script src="${root}${assets.client}" defer></script>
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
 <header><nav class="wrap" aria-label="Main">
@@ -74,7 +76,9 @@ function home(entries, ranking) {
   const index = entries.map(({title, id, name, type, hosts, search, ranked}) => ({title, id, name, type, hosts, search, ranked}));
   const sections = catalogSections(entries).map(group => `
     <section data-group="${group.id}" aria-labelledby="title-${group.id}"${group.count ? '' : ' hidden'}>
-      <div class="section-title"><h2 id="title-${group.id}">${group.title}</h2><span class="total">${group.count}</span></div>
+      <h2 class="section-title" id="title-${group.id}">
+        <span class="group-name">${group.title}</span>${group.id === 'popular' ? '' : ` <span class="total">${group.count}</span>`}
+      </h2>
       <div class="grid">${group.preview.map(card).join('')}</div>
       <details${group.extra.length ? '' : ' hidden'}>
         <summary><span class="show-all">${group.showAll}</span><span class="show-fewer">${group.showFewer}</span></summary>
@@ -180,10 +184,17 @@ export async function build(verification = '', fetcher) {
   const entries = catalog();
   const ranking = fetcher ? await downloadRanking(entries, fetcher) : undefined;
   const out = mkdtempSync(join(tmpdir(), 'forge-pages-'));
+  function versionedAsset(file) {
+    const bytes = readFileSync(join(import.meta.dirname, file));
+    writeFileSync(join(out, file), bytes);
+    const version = createHash('sha256').update(bytes).digest('hex').slice(0, 12);
+    return `${file}?v=${version}`;
+  }
+  const assets = {style: versionedAsset('style.css'), client: versionedAsset('client.js')};
   const paths = [];
   function emit(path, title, description, body) {
     mkdirSync(join(out, path), {recursive: true});
-    writeFileSync(join(out, path, 'index.html'), page(path, title, description, body, verification));
+    writeFileSync(join(out, path, 'index.html'), page(path, title, description, body, verification, assets));
     paths.push(path);
   }
   emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills and packages by task. Find install commands and check agent compatibility.', home(entries, ranking));
@@ -193,7 +204,7 @@ export async function build(verification = '', fetcher) {
   for (const guide of guides) {
     emit(`guides/${guide.id}/`, guide.title, guide.intro, tutorial(guide, entries.find(e => e.id === guide.pkg)));
   }
-  for (const file of ['client.js', 'style.css', 'forge.svg', 'layers.svg']) {
+  for (const file of ['forge.svg', 'layers.svg']) {
     copyFileSync(join(import.meta.dirname, file), join(out, file));
   }
   writeFileSync(join(out, 'web-ui.png'), source('pi-package-webui/images/compact/main-window.png'));

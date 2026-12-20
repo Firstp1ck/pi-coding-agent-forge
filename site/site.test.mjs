@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -29,6 +30,7 @@ test('highlight six ranked matches once and preserve all results across views', 
   assert.deepEqual(results[0].preview, matches.slice(0, 6));
   assert.deepEqual(results[0].extra, matches.slice(6));
   assert.equal(results[0].showAll, 'Show all 8 results');
+  assert.equal(results[0].showFewer, 'Show fewer results');
   assert.ok(catalogSections([], {query: 'absent'}).every(group => !group.count));
 });
 
@@ -47,17 +49,22 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.deepEqual(ids, new Set([...packages, 'agent-skills']));
   assert.equal(entries.length, ids.size);
   assert.deepEqual(cards(home).sort(), [...ids].sort());
+  const inline = home.match(/<style>(.*?)<\/style>/s)?.[1] ?? '';
+  assert.match(inline, /details\[open\] \.show-all,\s*details:not\(\[open\]\) \.show-fewer\s*\{\s*display:\s*none/,
+    'the active disclosure label must work without the external stylesheet');
   for (const type of ['Package', 'Extension', 'Skill']) {
     const section = home.split(`<section data-group="${type}"`)[1].split('</section>')[0];
     const expected = entries.filter(entry => entry.type === type).map(entry => entry.id);
     const [preview, extra] = section.split('<details');
     assert.deepEqual(cards(preview), expected.slice(0, 6));
     assert.deepEqual(cards(extra), expected.slice(6));
-    assert.ok(preview.includes(`<span class="total">${expected.length}</span>`));
+    const heading = preview.match(/<h2[^>]*>(.*?)<\/h2>/s)[1];
+    assert.ok(heading.includes(`<span class="total">${expected.length}</span>`));
     if (expected.length > 6) {
       assert.ok(extra.startsWith('>'), 'disclosure available and closed without JavaScript');
-      assert.ok(extra.includes(`Show all ${expected.length} ${type.toLowerCase()}s`));
-      assert.ok(extra.includes(`Show fewer ${type.toLowerCase()}s`));
+      const summary = extra.match(/<summary>(.*?)<\/summary>/s)[1];
+      assert.ok(summary.includes(`class="show-all">Show all ${expected.length} ${type.toLowerCase()}s`));
+      assert.ok(summary.includes(`class="show-fewer">Show fewer ${type.toLowerCase()}s`));
     } else {
       assert.ok(extra.startsWith(' hidden>'));
     }
@@ -93,14 +100,21 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   const pages = readdirSync(out, {recursive: true}).filter(f => f.endsWith('index.html'));
   assert.equal(pages.length, ids.size + 5);
   assert.equal((sitemap.match(/<loc>/g) || []).length, pages.length);
+  const version = file => createHash('sha256').update(readFileSync(join(out, file))).digest('hex').slice(0, 12);
+  const css = version('style.css');
+  const js = version('client.js');
   for (const file of pages) {
     const html = read(file);
+    const root = file === 'index.html' ? './' : '../../';
+    assert.ok(html.includes(`href="${root}style.css?v=${css}"`), file);
+    assert.ok(html.includes(`src="${root}client.js?v=${js}"`), file);
     const url = 'https://firstp1ck.github.io/pi-coding-agent-forge/' + file.replaceAll('\\', '/').replace(/index.html$/, '');
     assert.ok(sitemap.includes(`<loc>${url}</loc>`), file);
     assert.ok(html.includes(`rel="canonical" href="${url}"`), file);
     for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
       if (link.startsWith('https://')) continue;
-      const [path, fragment] = link.split('#');
+      const [resource, fragment] = link.split('#');
+      const [path] = resource.split('?');
       const target = path ? resolve(dirname(join(out, file)), path) : join(out, file);
       assert.ok(target.startsWith(out) && existsSync(target), file + ' → ' + link);
       if (fragment) assert.ok(readFileSync(target, 'utf8').includes(`id="${fragment}"`), file + ' → ' + link);
@@ -132,6 +146,7 @@ test('rank weekly npm totals by exact catalog name, separating zero from missing
   assert.deepEqual(cards(html.split('</section>')[0]), ids.slice(0, 4));
   assert.equal(new Set(ids).size, ids.length);
   assert.match(html, /Most downloaded on npm/);
+  assert.ok(!html.split('</section>')[0].includes('class="total"'), 'the highlights have no count badge');
   assert.match(html, /Weekly totals as of 19 Dec 2026 UTC/);
   assert.match(html, /1,245 downloads/);
   assert.match(html, />0 downloads</);

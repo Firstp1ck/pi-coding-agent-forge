@@ -56,8 +56,11 @@ function setupFilters(form) {
       const section = sections.find(node => node.dataset.group === group.id);
       const details = section.querySelector('details');
       section.hidden = !group.count;
-      section.querySelector('h2').textContent = group.title;
-      section.querySelector('.total').textContent = group.count;
+      // Cached pages from before asset versioning put the title directly in the h2.
+      const title = section.querySelector('.group-name') ?? section.querySelector('h2');
+      title.textContent = group.title;
+      const total = section.querySelector('.total');
+      if (total) total.textContent = group.count;
       section.querySelector('.grid').replaceChildren(...group.preview.map(row => row.element));
       details.querySelector('.grid').replaceChildren(...group.extra.map(row => row.element));
       details.hidden = !group.extra.length;
