@@ -20,11 +20,13 @@ Turn a confusing problem into a clear report that someone can reproduce and fix.
 
 ## What you’ll get
 
-- A clear title and severity
-- Repeatable steps and supporting evidence
-- Environment, likely-cause analysis, and any known workaround
+- A title and opening that say what breaks and for whom
+- The shortest steps that reproduce it, with expected and actual results
+- Evidence with secrets and personal data removed, and a suspected cause marked as unconfirmed
 
 ## Keep in mind
+
+You get a draft. An issue is created or changed only when you ask for that. Check the evidence before you post it, because automatic removal of private data can miss something.
 
 The report will separate confirmed facts from guesses. If the problem cannot be reproduced, that uncertainty will remain visible.
 
