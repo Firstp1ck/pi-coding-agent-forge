@@ -47,4 +47,15 @@ three arms on the same tasks: no skill, the current skill and the updated skill.
 
 ## Problems
 
-None yet.
+- **Ceiling effect (found before any updated skill ran on a holdout case).** The first dev runs scored
+  about 88% without a skill and about 95% with the current one. The fixed target cannot be reached or
+  missed meaningfully on such cases. Decision: run every holdout case once without a skill. Cases at 90%
+  or more get a harder replacement from an author who sees neither the updated skills nor the scores of
+  the other arms. The first set stays in the report as "original cases". The final runs are fresh. The
+  comparison with "none" then describes tasks the model struggles with, not average tasks, and the
+  report must say so. The comparison of current and updated is not affected by this selection.
+- **Host environment in the sandbox.** TMPDIR, locale and session variables reached the agent. Fixed
+  with a cleared environment before the baseline runs. The first pilot ran before the baseline and only
+  tested the pipeline.
+- **`unslop` exposure.** A case author's report described grader details of both `unslop` cases to the
+  orchestrator after that skill was already rewritten. The skill is not edited again before the holdout.
