@@ -8,7 +8,7 @@ Advanced user commands, storage, compatibility, and operational limits.
 
 The package retains its Pi entry and provides a separate OMP entry. Local fixture verification covers Linux, Pi 1.6.0, and stock OMP 19.2.1. Other platforms and real model compliance are unverified. Execution uses the current session's agent, model, tools, and permissions; it does not select research workers or depend on Plan Mode's model-scope accessor.
 
-The local dependency is `@firstpick/pi-utils` 0.3.3 or later. Version 0.3.3 is currently unpublished, so a fresh registry installation of this package version is not yet verified. Local OMP use requires a prepared dependency graph containing the utility package; plugin linking does not install that dependency. Publication must wait for the utility dependency.
+The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series. Linking alone does not install dependencies.
 
 ## Commands and plan resolution
 

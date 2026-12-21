@@ -28,7 +28,7 @@ For OMP 19.2.1, link a prepared local package and start a fresh session:
 omp plugin link /absolute/path/to/pi-extension-todo-progress
 ```
 
-Keep the linked directory available. This OMP update requires the local `@firstpick/pi-utils` 0.3.3 dependency, which is not published yet. A fresh npm installation of this update is not verified.
+Keep the linked directory available. The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series.
 
 ## How to use it
 

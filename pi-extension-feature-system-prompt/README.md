@@ -26,7 +26,7 @@ For OMP 19.2.1, link a local checkout and start a fresh session:
 omp plugin link /path/to/pi-extension-feature-system-prompt
 ```
 
-The OMP checkout requires local `@firstpick/pi-utils` 0.3.3, which is not yet published. See the [compatibility reference](TECHNICAL.md#compatibility).
+The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series. See the [compatibility reference](TECHNICAL.md#compatibility).
 
 ## How to use it
 

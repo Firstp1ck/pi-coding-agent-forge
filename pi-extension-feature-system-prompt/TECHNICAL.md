@@ -53,7 +53,7 @@ The extension routes guidance; it does not grant permission, make product decisi
 
 Pi retains its existing installation, request classification and child-session behavior. The OMP entry supports OMP 19.2.1. OMP plugin links are user-level and apply across projects; keep the linked checkout and start a fresh session after updates. Remove the link through OMP's plugin controls to roll back to an earlier checkout.
 
-This version requires `@firstpick/pi-utils` 0.3.3 or newer. Version 0.3.3 is currently a local repository prerequisite and is not published. A fresh registry installation and dependent publication remain blocked until that version is published. No additional classifier service or fallback model is configured.
+This version requires `@firstpick/pi-utils` 0.3.3 or newer. No additional classifier service or fallback model is configured.
 
 ## OMP skill selection
 

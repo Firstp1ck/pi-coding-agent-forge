@@ -10,7 +10,7 @@ Pi extension + skill for creating local wiki/documentation extension packages fr
 
 The native adapter targets OMP 19.2.1; Pi retains its existing commands and package entry. Linux verification uses Pi 1.6.0. Other platforms are unverified. Package tooling requires Node.js 22.18 or newer. OMP itself runs through its own runtime.
 
-Use `omp plugin link /absolute/path/to/pi-extension-wiki-tools` for a local checkout with dependencies available. The link is user-level across projects. Retain the directory and start a fresh session after linking or changing resources. The required shared utility version is 0.3.3, which is not yet published; a fresh registry installation of this candidate is not verified.
+Use `omp plugin link /absolute/path/to/pi-extension-wiki-tools` for a local checkout with dependencies available. The link is user-level across projects. Retain the directory and start a fresh session after linking or changing resources. The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series.
 
 Generated packages keep both host entries and their skill resources. Link the generated folder with `omp plugin link /absolute/generated/folder` or install it with `pi install /absolute/generated/folder`, then start a fresh session. Existing generated packages need an explicit template update to gain OMP support. Preview first and preserve customizations before applying.
 

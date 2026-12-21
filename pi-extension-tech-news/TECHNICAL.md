@@ -45,7 +45,7 @@ omp plugin link /absolute/path/to/pi-extension-tech-news
 
 Restart OMP after linking. This is a user-level link across projects. All five slash commands and both news tools keep their Pi names. Collapsed native output includes source labels; Ctrl+O expands the full result. Cancelling setup or changing sessions closes native dialogs and discards unfinished answers. Secret inputs are masked by OMP's native TUI; other frontends may have different masking support.
 
-This version requires `@firstpick/pi-utils` 0.3.3, which is not yet published. The verified local dependency graph does not establish a fresh npm install; dependent publication must wait for that release. Other host versions and platforms remain unverified.
+This version requires `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series. Other host versions and platforms remain unverified.
 
 ## Sources
 

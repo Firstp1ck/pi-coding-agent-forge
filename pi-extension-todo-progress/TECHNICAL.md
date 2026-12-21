@@ -17,7 +17,7 @@ The native OMP entry supports OMP 19.2.1. Pi retains its existing commands, tool
 
 OMP's native `/goal` command and `goal` tool remain separate. Package commands do not operate on native goal-mode state. Use one goal controller for a task to avoid independent controllers scheduling work.
 
-Link a prepared local package with `omp plugin link /absolute/path/to/pi-extension-todo-progress` and start a fresh OMP session. The link is user-wide across projects. Retain the linked directory and its dependencies. Local verification uses `@firstpick/pi-utils` 0.3.3; that version is unpublished, so dependency publication must precede a fresh registry installation of this update.
+Link a prepared local package with `omp plugin link /absolute/path/to/pi-extension-todo-progress` and start a fresh OMP session. The link is user-wide across projects. Retain the linked directory and its dependencies. The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series.
 
 OMP renders the same five-row native checklist widget and uses its own input dialog for `/firstpick-goal` without arguments. Escape cancels the dialog. Shortcuts and the status/pause/resume commands work as listed below. OMP print/RPC sessions have no terminal widget; structured checklist results and session persistence still apply. Supply an explicit goal argument when a command transport is available, or use the goal tools. No new T3 Tasks adapter is included or verified for OMP.
 

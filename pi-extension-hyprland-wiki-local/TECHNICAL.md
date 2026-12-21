@@ -34,7 +34,7 @@ OMP installation uses a local package directory with its dependencies installed:
 omp plugin link /absolute/path/to/pi-extension-hyprland-wiki-local
 ```
 
-The link is user-level and available across projects. Retain the linked checkout and dependencies. Start a fresh session after linking or updating the package. Removing or moving that directory breaks the link. Pi retains its npm installation flow. This version requires `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series. That local utility version is not yet published, so a fresh registry installation of this release has not been verified.
+The link is user-level and available across projects. Retain the linked checkout and dependencies. Start a fresh session after linking or updating the package. Removing or moving that directory breaks the link. Pi retains its npm installation flow. This version requires `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series. A fresh registry installation of this release has not been verified.
 
 ## Setup
 

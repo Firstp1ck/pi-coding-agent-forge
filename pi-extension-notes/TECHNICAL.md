@@ -6,7 +6,7 @@
 
 Runtime verification covers Linux with Pi 1.6.0 and OMP 19.2.1. Other platforms are unverified. Pi uses `pi install npm:@firstpick/pi-extension-notes`. OMP uses `omp plugin link /absolute/path/to/pi-extension-notes`, which creates a user-level link across projects. Retain the checkout and start a fresh OMP session. Linking with project scope does not isolate the plugin to that project in OMP 19.2.1.
 
-`@firstpick/pi-utils` must be at least 0.3.3. That version remains unpublished; local verification uses a private copy. A fresh registry dependency installation has not been verified.
+`@firstpick/pi-utils` must be at least 0.3.3. A fresh registry dependency installation has not been verified.
 
 ## Storage and configuration
 

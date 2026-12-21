@@ -20,7 +20,7 @@ omp plugin link /absolute/path/to/pi-extension-bang-command-autocomplete
 
 This creates a user-level link, available across projects. Keep the directory and its dependencies in place. Start a fresh session after linking or updating. Do not start OMP with `--no-extensions` when you want linked packages loaded.
 
-The package requires `@firstpick/pi-utils` 0.3.3 or later in the 0.3 range. Version 0.3.3 must be published before a fresh registry install of this release can work. Verification uses a private local dependency graph; it does not establish fresh registry installation.
+The package requires `@firstpick/pi-utils` 0.3.3 or later in the 0.3 range. Verification uses a private local dependency graph; it does not establish fresh registry installation.
 
 ## Completion
 
