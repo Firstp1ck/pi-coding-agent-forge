@@ -8,7 +8,7 @@ import { catalog } from './catalog.mjs';
 import { catalogSections } from './client.js';
 import { downloadRanking, skillsDownload } from './downloads.mjs';
 import { guides } from './guides.mjs';
-import { agents, installBundle, invocation, syncSkill } from './agents.mjs';
+import { agents, installBundle, invocation, linkSkill, syncSkill } from './agents.mjs';
 import { portableArguments, portableExamples } from './portable-examples.mjs';
 
 const repo = 'https://github.com/Firstp1ck/pi-coding-agent-forge';
@@ -170,6 +170,7 @@ function home(entries, ranking, assets) {
           ${e.commands.length ? `<a class="requirements" href="${href}">Setup &amp; safety</a>` : ''}
         </div>
         ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6+ and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
+        ${e.id === bundle ? '<p class="install-note">Downloads the bundle only. Choose one agent or share a skill in the setup guide.</p>' : ''}
         ${e.skills.length ? `<a class="host-setup" href="${href}#portable" hidden></a>` : ''}
         <div class="quick-install">${e.commands.length ? e.commands.map(command).join('') : `<a href="${href}">Check installation requirements →</a>`}</div>
       </div>
@@ -236,17 +237,31 @@ function agentLinks(root) {
   </section>`;
 }
 
+function sharingWarning(agent) {
+  return `<aside class="safety-banner">
+    <strong>Choose one setup method.</strong>
+    All three guides use the same <code>npm install</code> command. It downloads the bundle for this project without enabling any skills.
+    Use <code>${agent.folder}/</code> for ${agent.name} or share a skill through <code>.agents/skills/</code>.
+    Other agents can discover shared skills. Existing links stay in place.
+  </aside>`;
+}
+
 function projectSetup() {
   return `<p>Use Node.js 22.20 or newer in a trusted project with a <code>package.json</code>. Install the bundle once per project.</p>
     ${command(installBundle)}
-    <p>Inspect the instructions and scripts before enabling a skill. Keep the <code>--include</code> filter to select just one. Review each example before sending it. Skills can change files or use paid services with your agent’s permissions.</p>`;
+    <p>Review the instructions and scripts before enabling a skill. Skills can change files or use paid services with your agent’s permissions.</p>`;
 }
 
 function trySkill(agent, skill) {
   const args = portableArguments[skill];
-  return `<h3>Inspect and enable ${escape(skill)}</h3>
+  return `<h3>Inspect ${escape(skill)}</h3>
     ${command('npx --offline firstpick-skills --show ' + skill)}
-    ${command(syncSkill(agent, skill))}
+    <h3>Link in the ${agent.name} folder only</h3>
+    <p>${escape(agent.support)} Run from the project root in a POSIX shell. If the bundle is missing from <code>node_modules</code> or the destination folders are symlinks, the command stops without creating a link.</p>
+    ${command(linkSkill(agent, skill))}
+    <h3>Or share with all three agents</h3>
+    <p>Run this instead to enable the skill for Codex, Claude Code and Antigravity. Other agents can read <code>.agents/skills/</code> too. Keep <code>--include</code> to select just this skill.</p>
+    ${command(syncSkill(skill))}
     <h3>Try it in ${agent.name}</h3>
     <p>Start a new session in this project.${args ? ' ' + escape(portableExamples[skill]) + ' Replace the sample arguments with your own.' : ''}</p>
     ${command(invocation(agent, skill))}`;
@@ -255,13 +270,15 @@ function trySkill(agent, skill) {
 function portableSetup(skills) {
   return `<section class="panel-card portable-section" id="portable">
     <h2>Use a portable skill</h2>
-    <p>Choose an agent for project setup and a sample request. Other agents can also read skills in the shared <code>.agents/skills</code> folder.</p>
+    <p>Choose an agent for project setup and a sample request.</p>
     ${agents.map(agent => `<details id="portable-${agent.id}" name="agent">
       <summary>${agent.name}</summary>
+      ${sharingWarning(agent)}
       ${projectSetup()}
       ${skills.map(skill => skills.length === 1 ? trySkill(agent, skill) :
         `<details id="portable-${agent.id}-${skill}"><summary>${escape(skill)}</summary>
-          <a href="#portable-${agent.id}">Install the bundle for ${agent.name} first ↑</a>
+          <a href="#portable-${agent.id}">Install the bundle first ↑</a>
+          <p class="install-note">Choose one method below. Skip shared sync to keep this skill out of <code>.agents/skills/</code>.</p>
           ${trySkill(agent, skill)}</details>`).join('')}
       <a href="../../agents/${agent.id}/index.html">More skills for ${agent.name} →</a>
     </details>`).join('')}
@@ -285,9 +302,10 @@ function agentPage(agent, entries) {
       <p class="intro">${escape(agent.intro)}</p>
     </div></div>
     <div class="wrap detail-body detail-layout">
+      ${sharingWarning(agent)}
       <div class="detail-main">
         <section class="panel-card agent-start">
-          <h2>Install one skill for ${agent.name}</h2>
+          <h2>Install the bundle and enable one skill</h2>
           ${projectSetup()}
           ${trySkill(agent, agent.start)}
         </section>
@@ -300,7 +318,7 @@ function agentPage(agent, entries) {
         <section class="rail-card">
           <h2>Check your setup</h2>
           <p>${escape(agent.tip)}</p>
-          <p>Look for <code>${agent.folder}/${agent.start}/SKILL.md</code>. Keep project dependencies installed. Other agents may also read the shared <code>.agents/skills</code> directory.</p>
+          <p>For the ${agent.name} link, look for <code>${agent.folder}/${agent.start}/SKILL.md</code>. For shared sync, check <code>.agents/skills/${agent.start}/SKILL.md</code>. Keep project dependencies installed.</p>
           <a href="../../packages/agent-skills/index.html#download">Install from the ZIP without npm →</a>
         </section>
         <section class="rail-card"><h2>More ${agent.name} skills</h2>
@@ -348,7 +366,7 @@ function portableDownload(download) {
   const url = download && repo + '/releases/download/' + download.tag + '/' + download.file;
   return `<aside class="portable-notice" id="download">
     <strong>Install without npm</strong>
-    <p>Extract the ZIP outside your project. Review one skill and its scripts, then copy its entire folder to your agent’s skills directory.</p>
+    <p>Extract the ZIP outside your project. Review one skill and its scripts. Choose a <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">folder for one agent</a> or share the skill in <code>.agents/skills/</code>.</p>
     ${url ? `<a href="${url}">Download ZIP · ${download.version}</a> · <a href="${url}.sha256">SHA-256</a>`
       : `<a href="${repo}/releases">Check GitHub Releases for a skills ZIP ${arrow}</a>`}
     · <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#manual-installation">Installation guide</a>

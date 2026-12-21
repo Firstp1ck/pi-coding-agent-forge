@@ -182,32 +182,51 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
   const read = path => readFileSync(join(out, path, 'index.html'), 'utf8');
   const home = read('.');
   const bundle = read('packages/agent-skills');
+  assert.match(listing(home, 'agent-skills'), /Choose one agent[\s\S]*npm install/);
+  assert.match(bundle, /Other agents in this project[\s\S]*npm install/);
   const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '../agent-skills/package.json'), 'utf8'));
   assert.equal(manifest.homepage, 'https://firstp1ck.github.io/pi-coding-agent-forge/packages/agent-skills/');
   assert.match(home, /<h1>[^]*?Pi coding agent[^]*?Browse \d+ tools[^]*?<h2>Portable skills<\/h2>/);
   const entries = catalog();
   assert.deepEqual(Object.keys(portableExamples).sort(), entries.flatMap(entry => entry.skills).sort());
   for (const skill of Object.keys(portableArguments)) assert.ok(portableExamples[skill], skill);
-  for (const [id, name, start, prefix] of [
-    ['codex', 'Codex', 'architecture-review', '$'],
-    ['claude-code', 'Claude Code', 'code-quality', '/'],
-    ['antigravity', 'Antigravity', 'frontend-design', 'Use the '],
+  function checkWarning(html, folder) {
+    const warning = html.split('class="safety-banner">')[1]?.split('</aside>')[0];
+    assert.ok(warning?.includes('without enabling any skills'), folder);
+    assert.ok(warning.includes(folder + '/') && warning.includes('.agents/skills/'), folder);
+    assert.ok(html.indexOf(warning) < html.indexOf('<code>npm install -D --ignore-scripts skills @firstpick/agent-skills</code>'), folder);
+  }
+  function checkChoices(html, folder, skill) {
+    const local = html.match(/<code>\(src=([^<]+)<\/code>/)?.[1];
+    const shared = `npx --offline skills sync -a codex claude-code antigravity --include '@firstpick/agent-skills#${skill}' --no-remote --no-cleanup -y`;
+    assert.ok(local?.startsWith(`node_modules/@firstpick/agent-skills/dist/skills/${skill} `), skill);
+    assert.ok(local.includes(`test ! -L ${folder} `) && local.endsWith(`ln -s &quot;../../$src&quot; ${folder}/)`), skill);
+    assert.ok(html.includes(`<code>${shared}</code>`), skill);
+    assert.ok(html.indexOf(local) < html.indexOf(shared), skill);
+    assert.ok(html.indexOf('.agents/skills/') >= 0 && html.indexOf('.agents/skills/') < html.indexOf(shared), skill);
+  }
+  for (const [id, name, start, prefix, folder] of [
+    ['codex', 'Codex', 'architecture-review', '$', '.codex/skills'],
+    ['claude-code', 'Claude Code', 'code-quality', '/', '.claude/skills'],
+    ['antigravity', 'Antigravity', 'frontend-design', 'Use the ', '.agent/skills'],
   ]) {
     assert.ok(manifest.keywords.includes(id + '-skills'));
     for (const html of [home, bundle]) assert.ok(html.includes(`agents/${id}/index.html`));
     const guide = read('agents/' + id);
+    checkWarning(guide, folder);
+    checkChoices(guide, folder, start);
     assert.ok(guide.includes(`<h1>${name} skills</h1>`));
     assert.ok(guide.includes(`<code>${prefix}${start} `));
-    assert.ok(guide.includes(`sync -a ${id} --include '@firstpick/agent-skills#${start}'`));
     for (const entry of entries) {
       const detail = read('packages/' + entry.id);
       assert.equal(detail.includes(`id="portable-${id}"`), entry.skills.length > 0, entry.id);
+      if (entry.skills.length) checkWarning(detail.split(`id="portable-${id}"`)[1].split('</details>')[0], folder);
       for (const skill of entry.skills) {
         const fragment = 'portable-' + id + (entry.skills.length > 1 ? '-' + skill : '');
         assert.ok(guide.includes(`packages/${entry.id}/index.html#${fragment}">${skill}</a>`), skill);
         const panel = detail.split(`id="${fragment}"`)[1].split('</details>')[0];
+        checkChoices(panel, folder, skill);
         assert.ok(panel.includes(`npx --offline firstpick-skills --show ${skill}</code>`), skill);
-        assert.ok(panel.includes(`npx --offline skills sync -a ${id} --include '@firstpick/agent-skills#${skill}' --no-remote --no-cleanup -y</code>`), skill);
         assert.ok(panel.includes(`<code>${prefix}${skill} `), skill);
         if (skill === 'recomended') assert.ok(panel.includes('2, 3</code>'), id);
       }
