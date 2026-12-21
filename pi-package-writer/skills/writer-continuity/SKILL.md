@@ -1,6 +1,6 @@
 ---
 name: writer-continuity
-description: Check a story for contradictions in time, place, objects, injuries, rules and who knows what, with cited passages. Also keeps the continuity notes of a novel or series up to date.
+description: Check a story for contradictions in chronology, place, objects, injuries, world rules and who knows what, with cited passages. Also keeps the continuity notes of a novel or series up to date.
 license: MIT
 ---
 
