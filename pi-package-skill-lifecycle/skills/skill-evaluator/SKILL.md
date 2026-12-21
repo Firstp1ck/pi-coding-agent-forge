@@ -1,85 +1,48 @@
 ---
 name: skill-evaluator
-description: Evaluate Pi and Agent Skills packages for frontmatter validity, routing description quality, required workflow/safety/verification sections, referenced scripts, destructive-command safeguards, optional routing fixtures, and runnable tests. Use when reviewing, enabling, publishing, or quality-gating skills.
+description: Evaluate Agent Skills for valid frontmatter, clear routing, working references and scripts, safe commands and real usefulness. Use when reviewing, enabling, publishing or quality-gating a skill. Not for auditing a whole installed collection for overlap.
 ---
 
 # Skill Evaluator
 
-## When to Use
-
-Use this skill when a user asks to review, validate, publish, enable, or quality-gate Pi skills or Agent Skills-compatible `SKILL.md` directories.
-
-Good triggers include:
-
-- "Evaluate this skill before I enable it."
-- "Run a quality gate on all enabled skills."
-- "Check whether this skill has valid frontmatter, safety language, scripts, and tests."
-- "Add or review routing fixtures for skills."
-
-## Lifecycle policy
-
-When evaluation informs skill enablement, publishing, pruning, or merge/update decisions, read the bundled package policy at `references/SKILL-LIFECYCLE-POLICY.md` when available.
+Say whether a skill is ready, and what must change first. The bundled checker finds structural faults. Whether the skill helps an agent is your judgment from reading it, and a green report does not replace that.
 
 ## Workflow
 
-1. Resolve the target skill path. For one skill, use a `SKILL.md` file or its parent directory.
-2. Prefer the native Pi tools when available:
+1. **Decide about test execution first.** The checker runs the target's `tests/` by default, with your permissions. Use `--skip-tests` until you have read those tests and the user's request covers running them. For a third-party skill, always start with it.
 
-   - `skill_eval_run` for one skill.
-   - `skill_eval_all` for discovered or enabled skills.
-
-3. Otherwise run the CLI evaluator:
+2. **Run the checker on the named skill.** From this skill's directory, Python 3.10 or newer:
 
    ```bash
-   skill_eval_run /path/to/skill/SKILL.md --json-output /tmp/skill-eval.json --markdown-output /tmp/skill-eval.md
+   python3 scripts/skill_eval.py run /path/to/skill --skip-tests --format json
    ```
 
-4. For all skills in an explicit root without reading user Pi settings, run:
+   In Pi, the tool `skill_eval_run` does the same with `skipTests: true`. Exit 0 means no blocking failure, warnings are possible. Exit 1 means blocking failures, but only if a JSON report came out. No report means the evaluation did not happen.
 
-   ```bash
-   skill_eval_all --no-settings --skill-root /path/to/skills --json-output /tmp/skill-eval-all.json --markdown-output /tmp/skill-eval-all.md
-   ```
+3. **For several skills, run it once per skill.** `skill_eval.py all` always adds the global and project skill folders, also with `--no-settings --skill-root DIR`, and would run their tests too. Use it only for "check everything installed", with `--skip-tests`, and name packages listed in `discovery_warnings` as not checked.
 
-For active-environment coverage, pass the target Pi agent directory explicitly:
+4. **Check the findings against the files.** The checker matches patterns:
+   - A destructive command passes when a word such as "ask before" stands nearby, even if it refers to something else. Read each one.
+   - A path named as an example is reported as a missing reference.
+   - Missing "Workflow", "Verification" or "Safety" headings are style hints. Do not recommend empty sections to silence them.
 
-   ```bash
-   skill_eval_all --enabled-only --agent-dir /path/to/pi-agent-dir --json-output /tmp/skill-eval-all.json --markdown-output /tmp/skill-eval-all.md
-   ```
+5. **Read the skill as the agent that must follow it.** Look for:
+   - **Routing:** one request that should start it, and one near miss that should not. Does the description separate them? Does it collide with a sibling skill?
+   - **Truth:** do the commands, flags, paths and tool names exist? Run the harmless ones, such as `--help`.
+   - **Value:** what does it say that a capable model would not do anyway? Generic advice costs context and changes nothing.
+   - **Authority:** can following it literally publish, delete, install or expose something without the user's approval?
+   - **Contradictions:** two rules that cannot both hold, or a step that needs a file which an earlier step made optional.
 
-5. Treat JSON as the machine-readable source of truth and Markdown as the human review report.
-6. Fix blocking failures before enabling, publishing, or depending on the skill. Warnings are not blocking but should be reviewed.
-7. If the user asks for test conventions, read `references/TEST-CONVENTIONS.md`.
+Read `references/SKILL-LIFECYCLE-POLICY.md` if the decision is about enabling, publishing, merging or retiring, and `references/TEST-CONVENTIONS.md` if tests or routing fixtures are to be written.
 
-## Verification
+## Report
 
-Use the package test suite after modifying the evaluator:
+Start with the verdict: ready, ready after named fixes, or not ready. Then list findings by severity:
 
-```bash
-cd <lifecycle-package-root>/vendor/pi-skill-skill-evaluator
-npm test
-```
+> **High, `SKILL.md:34`:** "Clean up with `git clean -fdx`" deletes ignored files such as `.env` and has no approval step. The checker missed it because "ask before" stands two lines above, about publishing. Fix: `git clean -ndx`, show the list, then ask.
 
-Pilot checks against fixture or installed skills:
+Close with what ran and what did not: static check, target tests, commands you tried, behavior with a real model. Skipped tests are "not run", never "passed".
 
-```bash
-skill_eval_run /path/to/skills/repo-explorer/SKILL.md
-skill_eval_run /path/to/skills/patch-md/SKILL.md
-skill_eval_run /path/to/skills/learnings/SKILL.md
-```
+## Safety
 
-## Safety and Failure Modes
-
-- The evaluator is read-only for skill source files.
-- Running bundled skill tests can execute code from the target skill. Use `--skip-tests` for untrusted third-party skills or inspect tests first.
-- Destructive command checks are heuristic. Treat failures as review gates, not proof of malicious intent.
-- Pi allows skill names to differ from parent directories; the evaluator warns instead of failing on that Agent Skills portability issue.
-- Git or remote package discovery may be incomplete if a package source cannot be resolved to a local install path.
-
-## Output Expectations
-
-A successful run returns:
-
-- JSON with `summary`, per-skill `status`, `failures`, `warnings`, and `info`.
-- Markdown with a summary table and per-skill issue details.
-- Exit code `0` when there are no blocking failures.
-- Exit code `1` when one or more blocking failures are present.
+Evaluating changes nothing in the target and gives no permission to fix, enable or publish it. Report files are written only where the user wants them, and they overwrite an existing file.

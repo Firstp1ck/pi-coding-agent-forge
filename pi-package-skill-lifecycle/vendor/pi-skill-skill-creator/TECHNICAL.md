@@ -88,6 +88,8 @@ Reusability evidence is a required input, not an independent verification of suc
 
 Source artifacts, references, and fixtures stay on disk in your selected destination. Tool arguments/results can be retained in host sessions or sent to your configured provider. Do not include secrets, tokens, credentials, or private customer data. Sanitization covers the current home path and common `/home/<name>` and `/Users/<name>` prefixes only.
 
+The generated body is a scaffold: source lines become steps and the remaining sections are general text. The bundled skill tells the agent to replace them. The generated contract test checks only for the scaffold's headings, so replace it when you rewrite the body.
+
 The draft command does not execute the source notes. `--run-evaluator` invokes an external command if installed. Review that evaluator's execution policy before use. It is optional; a missing evaluator is reported as unavailable rather than blocking draft generation.
 
 Output consists of multiple files, not a transaction. A later write failure can leave an earlier file created. Refusal never authorizes cleanup or overwrite; inspect the reported destination before retrying. Output checks do not provide an adversarial filesystem sandbox against another process changing symlinks during a write.
