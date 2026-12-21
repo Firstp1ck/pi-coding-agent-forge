@@ -1,41 +1,25 @@
 ---
 name: writer-serial
-description: Plan and continue web novels or serialized fiction with installment payoffs, long-range continuity, earned hooks, and controlled recaps.
+description: Plan or continue web novels and other serial fiction with a payoff in each installment, earned hooks, short recaps and long-running threads.
 license: MIT
 ---
 
 # Serial fiction
 
-## When to use
+Each installment gives the reader something and leaves them wanting something.
 
-Use for web novels, episodic prose, multi-volume continuity, or an installment whose ending needs stronger forward interest.
+- Read the previous installment itself and the checkpoint before you continue. Match the last position, injuries, time and mood.
+- **One real change** for each installment: a decision, a loss, an answer, a new fact. Status reports, training and travel are not a change.
+- **Payoff first, hook second.** Close one question before you open the next. Do not answer the previous cliffhanger with "it was only the cat".
+- **Vary the endings** across the next installments: a decision, a reveal, a quiet consequence, a threat. Danger at the end of every chapter soon means nothing.
+- **Recap** in one or two sentences inside the action, through what a character has to deal with now. Readers who follow weekly need less than you think.
+- **Power and stakes** need a cost. If each opponent is only stronger, change the kind of problem.
+- **Threads.** Keep a list with where it was planted, its state and the planned payoff. Name threads that rested for a long time and either use or close them.
 
-## Inputs and assumptions
+> Ep. 14: She wins the hearing (payoff). The judge thanks her by her old name (hook). Thread "who sold the archive": planted ep. 6, silent since ep. 9, returns in ep. 15.
 
-Identify the installment length, current arc, open promises, reader knowledge, and any explicitly named platform constraints. Do not assume a commercial platform or scraping requirement.
-
-## Portable workflow
-
-1. Read the latest checkpoint and the actual preceding installment.
-2. Identify what this installment gives the reader and what it asks them to anticipate.
-3. Advance at least one meaningful line of change. Do not replace progress with repeated status descriptions or recap.
-4. Choose an ending appropriate to the scene: decision, revelation, reversal, partial resolution, or earned cliffhanger.
-5. Track unresolved threads by setup, current state, and intended payoff. Keep future plans separate from events.
-6. For a new arc or volume, carry over only relevant state and reintroduce it through current pressure.
-7. Save the installment and accurate continuation notes using [the project workflow](../../references/project-workflow.md).
-
-## Safety and side effects
-
-No automatic publishing, schedule creation, market scraping, or chapter spamming. The author approves major arc changes.
-
-## Scripts, references, and dependencies
-
-Use [formats](../../references/formats.md) and continuity guidance. No mandatory external services.
-
-## Verification
-
-Check local payoff, non-repetitive progression, earned hooks, and consistency of abilities, injuries, relationships, timelines, and knowledge.
+Ask before you start or end a main arc. Follow platform rules only for a platform the author names. Do not publish, schedule or scrape anything. See [format guidance](../../references/formats.md) for the form and the [project workflow](../../references/project-workflow.md) for saving.
 
 ## Pi adapter
 
-Use `/writer new book "The Ninth Gate" --format web-novel`, then `/writer new chapter` or `/writer continue`.
+`/writer new book "The Ninth Gate" --format web-novel`, then `/writer new chapter` or `/writer continue`

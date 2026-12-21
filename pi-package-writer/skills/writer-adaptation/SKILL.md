@@ -1,41 +1,23 @@
 ---
 name: writer-adaptation
-description: Adapt fiction between novels, light novels, serial prose, manga, and webtoon scripts while preserving causal and emotional progression and documenting necessary changes.
+description: Adapt a story to another medium or length, such as prose to manga, webtoon script or short story. Keeps cause and emotion, and lists what was cut or changed.
 license: MIT
 ---
 
 # Fiction adaptation
 
-## When to use
+Deliver a new file in the target form plus a short change list. The source stays untouched.
 
-Use for changing the medium or scope of an existing story, especially converting prose into visual scripts.
+1. Fix the target: medium, length in pages, episodes or words, language, and what must not change. Read [format guidance](../../references/formats.md) for the target.
+2. List the beats the story cannot lose: who learns what and when, each decision, each turn in feeling. Keep the order in which the reader learns things unless the author accepts a change.
+3. Count before you draft. A manga page holds about four to six panels and a webtoon episode has its own rhythm. If the beats do not fit the budget, name the cuts instead of squeezing.
+4. Rebuild each beat with the tools of the target. A thought can become a look, an object, a silence or one caption. Do not move narration into speech bubbles, and do not follow the source paragraph by paragraph.
+5. Ask before a cut, merger or new event that changes the meaning. Smaller changes go on the list.
 
-## Inputs and assumptions
+Example change list entry: "Her two-page memory of the fire is now one panel of the scorched door frame. The reader learns the cause in scene 4 instead of here."
 
-Read the source, identify its status and permitted use, confirm destination format, language, budget, and elements that must remain unchanged.
-
-## Portable workflow
-
-1. Identify the source's essential events, motives, information sequence, and emotional turns.
-2. Read [format guidance](../../references/formats.md) for both source and destination.
-3. Map each essential beat to the destination's tools. Prose interiority may become action, silence, imagery, dialogue, or captions.
-4. Propose cuts, mergers, or order changes before making changes that alter the story's meaning.
-5. Draft the adaptation to a new file, keeping the source intact.
-6. Check pacing and readability in the destination medium rather than preserving source paragraph boundaries.
-7. Provide a brief change map and update progress under [the project workflow](../../references/project-workflow.md).
-
-## Safety and side effects
-
-Do not assume permission to publish or distribute supplied material. No image generation, external upload, or source replacement is automatic.
-
-## Scripts, references, and dependencies
-
-No rendering services required. Use the manga skill for panels and scroll beats, or prose guidance for a prose destination.
-
-## Verification
-
-Trace essential causal and emotional beats to the adaptation. Check the requested page, episode, or word budget and disclose deliberate omissions.
+Check every beat from step 2 against the draft and check the real page or word count. The result is text. Do not generate images or publish. Save the script as the [project workflow](../../references/project-workflow.md) describes.
 
 ## Pi adapter
 
-Use `/writer adapt --target "chapters/chapter-0001.md" --format manga --brief "A 20-page episode with two silent pages"`.
+`/writer adapt --target "chapters/chapter-0001.md" --format manga --brief "A 20-page episode with two silent pages"`

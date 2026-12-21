@@ -35,16 +35,14 @@ test("package declares the complete self-contained skill suite and extension", a
   assert.deepEqual((await readdir(join(ROOT, "skills"))).sort(), [...SKILLS].sort());
 });
 
-test("skills follow the portable profile and include specific workflows and verification", async () => {
+test("skills follow the portable profile and keep Pi commands in the adapter section", async () => {
   for (const name of SKILLS) {
     const content = await readFile(join(ROOT, "skills", name, "SKILL.md"), "utf8");
     assert.match(content, new RegExp(`^---\nname: ${name}\n`));
     const description = content.match(/^description: (.+)$/m)?.[1];
     assert.ok(description && description.length <= 1024, name);
     assert.match(content, /^license: MIT$/m);
-    for (const heading of ["When to use", "Inputs and assumptions", "Portable workflow", "Safety and side effects", "Scripts, references, and dependencies", "Verification", "Pi adapter"]) {
-      assert.ok(content.includes(`## ${heading}\n`), `${name}: ${heading}`);
-    }
+    assert.equal(content.split("\n## Pi adapter\n").length, 2, `${name}: host commands belong in one final section`);
     const core = content.split("## Pi adapter")[0];
     // Sibling skill links such as ../writer-beginner/SKILL.md are portable.
     assert.doesNotMatch(core, /\/writer(?=$|[\s`])|\/skill:|~\/\.pi/m, name);

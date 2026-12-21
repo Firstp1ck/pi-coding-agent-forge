@@ -1,40 +1,25 @@
 ---
 name: writer-style
-description: Calibrate and preserve fiction voices such as emotional, epic, intimate, lyrical, dark, humorous, or restrained, including blends and style profiles from authorized samples.
+description: Find, describe or match a fiction voice, such as restrained, epic, humorous or lyrical, or build a style profile from the author's samples.
 license: MIT
 ---
 
 # Style and voice
 
-## When to use
+Turn a word like "melancholic" into choices a writer can repeat, and prove them with a short sample.
 
-Use for changing tone, comparing voices, building a reusable style profile, or revising prose that lost the author's voice.
+**From a sample:** read enough of it, then describe what the text does, with quotes: sentence length and its breaks, distance to the viewpoint character, what the narrator notices first, kind of images, how dialogue is tagged, what is never said. Tell habits apart from accidents, and ask when you cannot. "Vivid and engaging" describes nothing. "Short main clauses, and the joke comes in the subordinate clause at the end" does.
 
-## Inputs and assumptions
+**From a wish:** write the same small event in two versions of about 100 words that differ in technique, such as distance, order or what is left out, not in the number of adjectives. Keep the facts identical. Let the author choose.
 
-Identify the desired reader effect, format, narrator, audience, language, and any author-provided or authorized samples. Style references are not sources of plot facts.
+**For a blend:** say which effect leads and when the other one takes over. "Intimate, and wide only when the city is in view" can be followed. "60 percent epic" cannot.
 
-## Portable workflow
+A usable profile fits on one page: five to eight rules, two short examples in the voice, one counterexample, and exceptions for certain scenes.
 
-1. Read [style choices](../../references/styles.md) and the project's existing profile.
-2. Translate labels into choices about viewpoint, distance, rhythm, vocabulary, imagery, dialogue, and emotional expression.
-3. For a blend, specify where each effect leads. Epic stakes need not imply ornate narration.
-4. Produce a short original calibration sample. If needed, compare two versions that differ in technique, not just adjective density.
-5. Extract a concise profile from the author's chosen version. Preserve scene-specific exceptions.
-6. For revisions, keep facts and intent fixed while changing expression. Identify changes that would require author approval.
+When you apply a voice to existing text, change expression only. Facts, motives and events stay. Say where the voice would need a change of content. Do not apply general cleanup rules that remove deliberate repetition, fragments or formal language.
 
-## Safety and side effects
-
-Do not copy distinctive passages from reference works or infer authorization to reuse supplied material beyond the task. Ask before replacing an established voice profile. Do not apply blanket cleanup rules that erase deliberate style.
-
-## Scripts, references, and dependencies
-
-No scripts. [The project workflow](../../references/project-workflow.md) defines approval and saving conventions.
-
-## Verification
-
-Check the result against the actual requested reader effect and samples. Confirm that canon did not change as a side effect of stylistic revision.
+Describe influences through technique, and do not copy distinctive passages. Ask before you replace a saved profile. [Style choices](../../references/styles.md) lists common tones with their traps, and the [project workflow](../../references/project-workflow.md) names the profile file.
 
 ## Pi adapter
 
-Use `/writer style --style "emotional, restrained" --brief "Compare two voices for the reunion scene"`.
+`/writer style --style "emotional, restrained" --brief "Compare two voices for the reunion scene"`

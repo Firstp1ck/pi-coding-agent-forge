@@ -135,6 +135,16 @@ A reserved chapter is not a completed chapter. `/writer status` counts reserved 
 
 Keep the whole project when making backups. There is no destructive reset or delete command. To archive a project, move its directory while Pi is idle, then select another project with `/writer open`.
 
+### Check a project yourself
+
+With Node installed, you can list every unit with its word count and find checkpoint entries that point to missing files. Run this from the `writer-workflow` skill folder:
+
+```bash
+node scripts/check-project.mjs /path/to/writing/<project-id>
+```
+
+A single text file works too and returns its word count. The check changes nothing. It does not judge plot continuity. Reserved placeholders count as zero words.
+
 ## Privacy and safety
 
 The extension itself makes no network requests and does not inspect projects at startup. Project access begins only when a command needs it and Pi trusts the workspace.
