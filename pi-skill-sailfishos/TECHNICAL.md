@@ -34,6 +34,8 @@ Examples:
 
 ## Optional read-only diagnostics
 
+If the phone is already set up in your SSH configuration, Pi can run the same inventory from your computer without copying a file to the phone.
+
 Ask Pi to run the bundled inventory on the confirmed device as the normal user. It reports capabilities, repository URLs with credential components redacted, storage, and selected service states. It does not inspect private app data, dump logs, elevate, or restart services. It refuses non-Sailfish hosts; a host-side invocation is not remote-phone inspection.
 
 Package availability checks validate exact names and query cached non-source metadata only. Their result is:
