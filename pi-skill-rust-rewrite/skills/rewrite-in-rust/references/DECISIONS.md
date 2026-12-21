@@ -1,6 +1,6 @@
 # User decision catalogue
 
-The decisions in this file belong to the user, not to the agent. Step 2 of [SKILL.md](../SKILL.md) collects round one once after the assessment; step 5 collects round two once after the pilot. Every entry has a stable ID, a recommended answer, and the record it lands in. Use the IDs in the contract, the rulebook, and the manifest so a later session can see which choice governs a unit.
+The decisions in this file belong to the user, not to the agent. For a large migration, step 2 of [SKILL.md](../SKILL.md) collects round one once after the assessment and step 5 collects round two once after the pilot. A small port uses the recommended answers and asks only what changes public behavior or scope, or has no default. Every entry has a stable ID, a recommended answer, and the record it lands in. Use the IDs in the contract, the rulebook, and the manifest so a later session can see which choice governs a unit.
 
 ## How to run a round
 

@@ -29,7 +29,7 @@
     ]
   },
   "scripts": {
-    "test": "node --test tests/package.test.mjs"
+    "test": "node --test tests/package.test.mjs tests/check-migration.test.mjs"
   },
   "files": [
     "skills/rewrite-in-rust/SKILL.md",
@@ -37,7 +37,9 @@
     "skills/rewrite-in-rust/references/EXAMPLES.md",
     "skills/rewrite-in-rust/references/LARGE-SCALE.md",
     "skills/rewrite-in-rust/references/RECORDS.md",
+    "skills/rewrite-in-rust/references/RUST-DESIGN.md",
     "skills/rewrite-in-rust/references/SOURCE-LANGUAGES.md",
+    "skills/rewrite-in-rust/scripts/check-migration.mjs",
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",
