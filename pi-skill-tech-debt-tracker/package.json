@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-tech-debt-tracker",
   "version": "0.1.8",
-  "description": "Assess and prioritize technical debt from recurring maintenance friction, defects, reviews, or deferred work. Use evidence, affected change paths, cost of delay, and effort uncertainty to maintain a project-owned backlog without duplicating its tracker.",
+  "description": "Find, assess and prioritize technical debt, or update a project's existing debt backlog. Use when asked what to clean up first, whether something is worth fixing, or which deferred work still matters. Not for fixing the code itself.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-tech-debt-tracker#readme",
   "repository": {
