@@ -4,19 +4,14 @@ description: "Summarize latest repository changes with context, impact, and unre
 disable-model-invocation: true
 ---
 
-Summarize the latest work done in this branch/repo.
+Summarize the latest work for someone who was not there. This is read-only.
 
-Process:
-1. Inspect recent commits and changed files.
-2. Explain what changed and why it matters.
-3. Note risks, follow-ups, or unresolved items.
+**Scope.** On a feature branch, take everything since the default branch. On the default branch, take the work since the last release or the last connected group of commits. Include uncommitted changes and label them. State the range you chose in one line.
 
-Output format:
-- `## What Changed`
-- `## Why It Matters`
-- `## Risks / Follow-Ups`
+Read the diffs, not only the commit messages. Describe the end result: work that was reverted or replaced on the way does not belong in it, unless it explains an open question.
 
-Constraints:
-- keep concise
-- grounded in actual code changes
-- avoid generic statements
+- `## What Changed`: start with the most important result in one sentence. Then group by effect, not by file or commit.
+- `## Why It Matters`: the problem it solves, and for whom. If the reason is not in the commits, issue or plan, say that instead of guessing.
+- `## Risks / Follow-Ups`: failing or missing checks, unfinished steps, TODOs added in this range, decisions that are waiting. Say which checks you saw pass and which were not run. Write "None found." when that is the case.
+
+Keep it short enough to read in a minute.

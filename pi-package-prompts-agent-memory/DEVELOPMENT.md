@@ -13,7 +13,7 @@ Each skill lives in `skills/<name>/` with two files:
 
 `package.json` declares `"pi": {"skills": ["./skills"]}` and ships `skills` in `files`. There is no runtime extension or dependency. The npm name still contains `prompts` for continuity with the 0.1.x prompt-template releases.
 
-Skills do not substitute placeholders. Each `SKILL.md` that takes input tells the agent to read "the invocation input": the text after the command, or the request in the invoking message. Do not reintroduce `$ARGUMENTS`, `$@`, `$1`, or `${...}` placeholders.
+Skills do not substitute placeholders. Each `SKILL.md` that takes input says in one line that the input is the text after the command, or the request in the invoking message. Do not reintroduce `$ARGUMENTS`, `$@`, `$1`, or `${...}` placeholders.
 
 ## Validation
 

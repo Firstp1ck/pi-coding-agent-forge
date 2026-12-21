@@ -15,9 +15,9 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Input contract
 
-Skills do not substitute placeholders. `announce-version`, `release-new`, and `ship` tell the agent to read "the invocation input": the text after the command, or the request in the invoking message. The two version skills name it `<version>` and use it, without a leading `v`, at every place the old `$1` appeared. The other four canonical skills have no input field; hosts still deliver trailing text alongside the skill. Do not reintroduce `$ARGUMENTS`, `$@`, `$1`, or `${...}` placeholders.
+Skills do not substitute placeholders. `announce-version`, `release-new`, and `ship` take the text after the command, or the request in the invoking message. The two version skills name it `<version>` and use it, without a leading `v`, at every place the old `$1` appeared. The other four canonical skills have no input field; hosts still deliver trailing text alongside the skill. Do not reintroduce `$ARGUMENTS`, `$@`, `$1`, or `${...}` placeholders.
 
-Preserve all other text, including the 800-character announcement limits, output paths, category rules, and instructions against invented changes. Keep existing skill names and policies intact when changing host documentation.
+Preserve the contracts when you edit a skill: the 800-character announcement limits, output paths, headings, the rule that internal work stays out of announcements, and the instructions against invented changes. Keep existing skill names and policies intact when changing host documentation.
 
 ## Alias
 

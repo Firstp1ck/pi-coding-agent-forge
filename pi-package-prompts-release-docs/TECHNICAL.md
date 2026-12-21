@@ -10,7 +10,7 @@ You need Pi, OMP, Claude Code, Codex, or Antigravity with a configured model pro
 
 Skill delivery was checked on Linux on 2026-12-07. In each of the five hosts, `release-new 9.9.9` produced the path `dev/RELEASES/RELEASE_v9.9.9.md`, which shows that the host loaded the skill and passed its input. That check does not show that a model follows every instruction. Other operating systems were not checked.
 
-Run the agent in the repository you want to document. Git history, the default branch, and previous release tags or markers improve the result. Missing history limits what the agent can establish. The version announcement asks it to state assumptions if prior release data is absent.
+Run the agent in the repository you want to document. Git history, the default branch, and previous release tags or markers improve the result. Missing history limits what the agent can establish. The version announcement asks it to state assumptions about the previous release in its reply.
 
 ## Starting a skill
 
@@ -55,17 +55,17 @@ A link follows updates to your checkout or installed package. A copy stays at th
 | `announce-branch` | None | Compare against the default branch, group meaningful changes, and save an announcement of at most 800 characters to `dev/ANNOUNCEMENTS/branch_announcement_content.md`. |
 | `announce-version <version>` | Version | Compare against the previous release and save an announcement of at most 800 characters to `dev/ANNOUNCEMENTS/version_announcement_content.md`. |
 | `readme-update` | None | Update `README.md` from user-relevant branch changes while preserving its structure and style. |
-| `release-new <version>` | Version | Save notes to `dev/RELEASES/RELEASE_v<version>.md`, covering highlights, full changes, and any breaking changes or upgrade notes. |
-| `ship [change/context]` | Optional context | Verify checks and draft release notes, conventional commit messages, deployment risks, and rollback notes. |
+| `release-new <version>` | Version | Save notes to `dev/RELEASES/RELEASE_v<version>.md`, covering highlights, full changes, and any breaking changes or upgrade notes. The language and format of your existing notes take precedence. Notes of a published release stay unchanged unless you ask for that. |
+| `ship [change/context]` | Optional context | Say whether the change is ready, with check results, draft release notes and commit messages, risks, and the way back. |
 | `summary` | None | Summarize recent commits and changed files, their impact, risks, and follow-ups. |
 | `summary-prompt` | None | The same skill as `summary`, under its older alias name. |
-| `update-wiki` | None | Update existing wiki Markdown sections and summarize the pages or sections touched. |
+| `update-wiki` | None | Update existing wiki Markdown sections in local files and summarize the pages or sections touched. It does not push the wiki. |
 
 These are instructions to the agent. File creation, check execution, and correctness depend on the agent and its permissions. `ship` asks for commit message drafts; it does not instruct the agent to commit or publish.
 
 ## Input
 
-Use a single version token such as `/skill:release-new 1.2.0`. The skills use the version without a leading `v`, so `1.2.0` produces `dev/RELEASES/RELEASE_v1.2.0.md`. Without a version, the agent has nothing to name the file after, so provide one before requesting a real release document. For release notes, choose a version suitable for a filename.
+Use a single version token such as `/skill:release-new 1.2.0`. The skills use the version without a leading `v`, so `1.2.0` produces `dev/RELEASES/RELEASE_v1.2.0.md`. Without a version, the skill tells the agent to ask for one. For release notes, choose a version suitable for a filename.
 
 `/skill:ship documentation updates for the release` passes the whole text as context. With no input, the context is empty.
 

@@ -31,8 +31,8 @@ The skill reads its input from the text after the command, or from the request i
 | `work-on <outcome>` | Required | Start or update work; assess existing work with DROP or CONTINUE before proceeding. |
 | `implement <plan-doc>` | Required | Implement a complete plan and open a pull request ready to merge. |
 | `incident [issue/context]` | Optional | Triage impact, mitigation, and investigation. |
-| `issue-fix <issue>` | Required | Analyze an issue and save an implementation plan. |
-| `issue-new <request>` | Required | Draft an issue title and body. |
+| `issue-fix <issue>` | Required | Analyze an issue and save a plan in the repository's folder for active plans, or `dev/ISSUES/` without one. Each issue gets its own file. |
+| `issue-new <request>` | Required | Draft an issue title and body in the reply, using the repository's issue template if there is one. It does not post the issue. |
 | `land-page [context]` | Optional | Build five landing-page concepts. |
 | `recomended [exclusions]` | Optional | Implement the latest recommendations except supplied exclusions. |
 | `sum-issue [context]` | Optional | Get a read-only DROP or CONTINUE recommendation, verified status, and next action. Defaults to the active task. |
@@ -90,9 +90,11 @@ Version 0.2.0 moved `performance-boost` into its own package, `@firstpick/pi-ski
 | Edge-case search on the plan and on each diff | Gemini Neon |
 | Trying to break a GUI | GPT Terra and Claude Sonnet |
 
-Availability is checked first. A missing reviewer or worker is replaced by the matching model from the other provider; a missing Neon, Terra, or Sonnet slot is skipped. The final report lists every substitution and skipped slot.
+Availability is checked first. Your host's own guidance decides which model replaces a missing one. Without such guidance, a missing Neon, Terra, or Sonnet slot is skipped, and a missing worker or reviewer is reported as a blocker. The final report lists every substitution and skipped slot.
 
-Changes that cannot be checked safely on the host, such as installers or partitioning, are verified in a new headless minimal Arch Linux VM built for that run and deleted afterwards. GUI workflows are walked through in a preview with screenshots, never in a foreground window.
+Each wave gets at most two review rounds. A demonstrated defect in correctness, data, security, or required tests that is still open afterwards blocks the pull request and comes to you as a decision.
+
+Changes that cannot be checked safely on the host, such as installers or partitioning, are verified in a new headless VM of the plan's target system, built for that run and deleted afterwards. GUI workflows are walked through in a preview with screenshots, never in a foreground window. Dialogs that need your own decision are listed as manual checks.
 
 The run ends with a pushed branch and an open pull request that has passed local checks and two review passes. It does not merge, and it does not start or rerun hosted CI without your approval. A repository that forbids pull requests stops at the last step its rules allow.
 

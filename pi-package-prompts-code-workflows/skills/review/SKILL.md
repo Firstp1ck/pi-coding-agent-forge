@@ -5,19 +5,14 @@ argument-hint: "[files/context]"
 disable-model-invocation: true
 ---
 
-The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. It may be empty. Expected form: `[files/context]`.
+Review the files, selection or diff the user names after the command. Without a target, review the uncommitted changes, or ask if there are none. Do not edit anything.
 
-Review the selected code/files for:
+Follow the project's review criteria if it has some. Otherwise the order is wrong results, lost or invalid data, security, tests that pass while the behavior is broken, performance at realistic size, then maintainability.
 
-Files/context: the invocation input
+Report a finding only if you can name the input or state that triggers it. Read the callers before you call something a bug, because a check may already exist there. Try to disprove each finding. For a diff, keep weaknesses that existed before in a separate note.
 
-1. correctness bugs
-2. security risks
-3. performance issues
-4. maintainability/readability concerns
+Start with the verdict in one sentence. Then the findings, worst first:
 
-Return:
-- a short summary
-- prioritized findings (high -> low)
-- concrete fixes with file/line references when possible
-- optional quick patch plan
+> **High: a retry charges the customer twice** (`src/pay.ts:41`). When the response times out, `charge()` runs again without the idempotency key. Pass the key from the first attempt. Traced in code, not run.
+
+Finish with what you did not check. If nothing is wrong, say that and stop. Do not fill the list with style remarks.

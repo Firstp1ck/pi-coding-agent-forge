@@ -50,7 +50,7 @@ Start a fresh session in the repository you want to work on and try `/skill:revi
 - `/skill:implement <plan-doc>` — implement a whole plan with delegated workers, risk-based review, edge-case search, and VM or GUI verification, then open a pull request without merging it.
 - `/skill:incident` — triage incidents with impact, severity, mitigation, and investigation plan.
 - `/skill:issue-fix` — turn an issue into root-cause analysis and implementation plan.
-- `/skill:issue-new` — draft a clean maintainer-friendly issue.
+- `/skill:issue-new` — draft a clean maintainer-friendly issue. It returns the text and does not post it.
 - `/skill:land-page` — build five landing-page concepts for a second-brain note-taking app at `/1` through `/5`, with a switcher between them.
 - `/skill:recomended` — implement the agent's latest recommendations. Add recommendation numbers, labels, or short descriptions to exclude them.
 - `/skill:review` — review code for correctness, security, performance, and maintainability. `code-review-prompt` is a deprecated alias of the same skill. It still works, but prefer `review`; use the alias only when your host's own `/review` command takes that name first.
@@ -66,7 +66,7 @@ Upgrading from 0.1.x? The commands were prompt templates such as `/fix`. In Pi a
 
 ## Before you start
 
-`implement` creates a branch and worktree, starts several agents, may build and delete throwaway virtual machines, and pushes a branch and opens a pull request. It never merges. Models you do not have access to are skipped or replaced, and the final report names each change.
+`implement` creates a branch and worktree, starts several agents, may build and delete throwaway virtual machines, and pushes a branch and opens a pull request. It never merges. Models you do not have access to are skipped, replaced, or reported as a blocker, and the final report names each change.
 
 `land-page` edits the current frontend project. Commit or stash work you need to protect, and review all five routes before choosing a direction.
 

@@ -1,97 +1,55 @@
 ---
 name: skill-refinement-loop
-description: Use when a Pi skill receives a user correction, fails a test, produces unsafe/low-quality output, or should be improved from runtime feedback. Creates structured per-skill memory plus PATCH.md-style refinement proposals via skill_refinement_plan without mutating production skill behavior.
+description: Turn a skill's failure into a reviewed fix proposal with evidence, root cause and regression check. Use when a user corrects how a skill behaved, a skill test fails, or a skill routed wrongly or gave unsafe or poor output. Not for ordinary application bugs.
 ---
 
 # Skill Refinement Loop
 
-## When to use
-
-Use this skill when the issue is with a **Pi skill or skill routing/workflow**, for example:
-
-- The user says a skill should have behaved differently.
-- A skill-specific test, routing fixture, or evaluator check fails.
-- A skill omits required evidence, safety checks, verification, or citations.
-- Runtime feedback reveals a reusable failure pattern worth preserving.
-
-Do **not** use this for ordinary application bugs unless the bug is caused by a skill's instructions, scripts, routing, or validation behavior.
-
-## Lifecycle policy
-
-Before proposing production skill edits, enablement, pruning, publishing, or risky lifecycle changes, read the bundled package policy at `references/SKILL-LIFECYCLE-POLICY.md` when available.
-
-## Critical implementation notes
-
-The original MUSE task recommends Task 2 (per-skill memory tools) and Task 3 (skill evaluator) as dependencies. Those may not exist yet. This package deliberately handles that inconsistency with safe fallbacks:
-
-- Per-skill memory is appended directly to `~/.pi/agent/memory/skills/<skill>.md`.
-- `skill_eval_run` is treated as optional; include it in verification when available, otherwise use package tests plus hand-inspected routing checks.
-- Production skill files are never edited by the tool. The tool writes a proposal file and memory only.
+Produce a proposal that would have prevented this failure. Do not edit the skill, its scripts or its tests here. The user decides on the proposal first.
 
 ## Workflow
 
-1. Identify the affected skill and the exact correction/failure.
-2. Collect evidence: user quote, failing command/test output, prompt, file path, or observed behavior.
-3. Call `skill_refinement_plan` with the skill name, failure, evidence, root-cause hypothesis if known, and a regression test proposal.
-4. Review the generated PATCH.md-style proposal.
-5. Add/update regression coverage if possible; if not possible, document why.
-6. Run the skill evaluator if installed; otherwise run the package's tests and inspect routing/contract behavior by hand.
-7. Apply source changes only after validation and user approval for risky edits.
+1. **Find the version that ran.** Resolve links and compare with the source: an installed copy can be older than the repository, and then the fix is an update. Read the whole skill, not only the line in question.
 
-## Tool usage
+2. **Fix the evidence.** Quote the request, what the agent did and what it should have done. Remove secrets, names and private paths, because the proposal and the memory entry keep the text as you give it.
 
-Prefer the tool for repeatable, structured output:
+3. **Find the cause.** Each one has a different fix:
 
-```text
-skill_refinement_plan(
-  skill="repo-explorer",
-  failure="The skill should have used includeEvidence=true because exact code citations were requested.",
-  evidence=["User correction after repo-explorer compact output omitted exact snippets."],
-  rootCauseHypothesis="The workflow does not explicitly escalate includeEvidence when exact citations are requested.",
-  patchSummary="Update repo-explorer SKILL.md to require includeEvidence=true for exact code citation requests.",
-  regressionTest="Add a routing/contract fixture asserting citation-heavy prompts require includeEvidence=true."
-)
-```
+   | Cause | Sign | Fix |
+   | --- | --- | --- |
+   | Routing | The skill did not load, or loaded for the wrong task | The description, not the body |
+   | Missing or vague instruction | The skill does not say it | One concrete rule or a better example |
+   | Contradiction | Two passages allow different things | Remove one |
+   | Buried instruction | It says it, and the agent missed it | Move it to the step where it applies, or cut the text around it. Do not repeat it louder |
+   | Tool or host | The script failed or a tool was missing | The script or the fallback |
+   | Not the skill | The skill was right, or the wish is new or personal | No skill change; say where it belongs |
 
-By default the tool:
+   If the evidence does not separate two causes, name the check that would.
 
-- Appends memory to `~/.pi/agent/memory/skills/<skill>.md`.
-- Writes the proposal to a unique `/tmp/skill-refinement-<skill>-<timestamp>.md` file.
-- Refuses to overwrite an explicit `outputPath` unless `overwrite=true`.
+4. **Draft the smallest change** as exact text before and after. Generalize from the one case to its class, but do not forbid what works in other cases. Name one request that must still behave as before.
 
-Use `dryRun=true` to preview without writing files.
+5. **Propose a regression check** that fails with the current skill: a routing example, a contract test, or a prompt with the expected behavior. A test that only looks for your new sentence proves nothing about behavior.
 
-## Required proposal content
+Example of a change:
 
-Every refinement plan should include:
+> **Cause:** missing instruction. The user asked for "the exact lines", and the skill's search returns a summary by default.
+> **Before:** "Run the search and report the matches."
+> **After:** "Run the search and report the matches. If the user wants exact lines or citations, set `includeEvidence=true`."
+> **Must stay:** "Where is login handled?" still gets the short summary.
+> **Check:** the prompt "cite the exact lines that validate the token" has to produce file and line quotes.
 
-- Evidence.
-- Root cause hypothesis.
-- Patch summary.
-- Regression test proposal or explicit "not applicable" rationale.
-- Verification steps.
-- Safety note that production skill behavior is not changed automatically.
+## Write the proposal
 
-## Safety boundaries
+In Pi, call `skill_refinement_plan` with `skill`, `failure`, `evidence`, `rootCauseHypothesis`, `patchSummary` and `regressionTest`. By default it writes twice: a proposal in the temporary directory and an entry in `~/.pi/agent/memory/skills/<skill>.md`.
 
-- Do not edit `SKILL.md`, scripts, tests, or package metadata as part of refinement planning.
-- Do not treat a generated proposal as approval to apply it.
-- Ask before risky/destructive edits, publishing, package enablement, or changing global Pi runtime installs.
-- Keep per-skill memory short and avoid secrets.
+- `dryRun=true` shows the result and writes nothing. Use it if the user only asked for an assessment.
+- `writeMemory=false` skips the memory entry. Use it if the user did not want one, and on a second call for the same failure, which would append a duplicate.
+- Pass `skillPackagePath` if the skill is not in Pi's own skill folder. Otherwise the proposal names a guessed path.
 
-## Verification
+Use `outputPath` and `memoryUpdated` from the result, and read that file. Without the tool, give the proposal in the reply and write no memory.
 
-After creating a plan, verify:
+## Finish
 
-```bash
-# Proposal exists and is reviewable
-ls -l /tmp/skill-refinement-*.md
+Reply with the cause and your confidence, the change before and after, the regression check, the file written, and what is not tested. Then ask whether to apply it.
 
-# Per-skill memory was appended
-ls ~/.pi/agent/memory/skills
-
-# If available
-skill_eval_run <skill-package>/skills/<skill>/SKILL.md
-```
-
-If `skill_eval_run` is unavailable, run the package's own tests (for example `npm test`, `bun test`, or package-specific mock tests) and inspect the skill's routing/workflow language by hand.
+After approval, change the source of the skill and not an installed or generated copy, run the regression check and the package's tests, and report the results. Enabling, publishing or retiring a skill needs its own approval; the rules are in `references/SKILL-LIFECYCLE-POLICY.md`.

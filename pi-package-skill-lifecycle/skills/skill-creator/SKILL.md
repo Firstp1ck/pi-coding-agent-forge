@@ -1,155 +1,64 @@
 ---
 name: skill-creator
-description: Draft reusable Pi/Agent Skills from successful workflows, notes, or PATCH.md files, including project-specific application verification recipes. Checks reusability and leaves drafts disabled for review before enablement.
+description: Draft a reusable Agent Skill from a workflow that worked, notes or a PATCH.md file, or a recipe for verifying a specific application. Checks that a skill is worth having and leaves the draft disabled for review.
 ---
 
 # Skill Creator
 
-Create Pi-native Agent Skills from successful repeated work without prematurely enabling unreviewed drafts.
+Write a skill that makes a capable agent do measurably better than it would without it. If you cannot name what it would otherwise get wrong, do not write the skill.
 
-## Critical Correction to the Original Plan
+## Is it worth a skill?
 
-Do **not** write drafts under `~/.pi/agent/skills/drafts/` by default. Pi recursively discovers `SKILL.md` files under `~/.pi/agent/skills/`, so that path can accidentally expose drafts as available skills. Use this package's safe default instead:
+Accept one of these: the workflow succeeded three times, it is expensive or risky enough that repeating the mistakes costs more than the skill, or it will clearly recur across projects. Then look at existing skills, because extending one beats adding a near-duplicate.
 
-```text
-~/.pi/agent/drafts/skills/<skill-name>/SKILL.md
-```
+Otherwise say so and propose the right place: a short note, a troubleshooting entry, or the project's own documentation. For enabling, moving or publishing, the rules are in `references/SKILL-LIFECYCLE-POLICY.md`.
 
-Only write under an auto-discovered skill root after explicit user approval and a review decision.
-
-## Lifecycle policy
-
-Before drafting, enabling, publishing, or moving skills, read the bundled package policy at `references/SKILL-LIFECYCLE-POLICY.md` when available. Use `references/SKILL-PORTABILITY.md` for portable skill authoring rules and `references/SKILL-QUALITY-GUIDE.md` for predictable, low-sprawl skill design. For the full upstream vocabulary and rationale, consult the vendored `references/writing-great-skills/SKILL.md` and `references/writing-great-skills/GLOSSARY.md` reference.
-
-## When to Use
-
-Use this skill when the user wants to create a new skill from:
-
-- A repeated workflow that succeeded at least three times.
-- An expensive or high-risk workflow worth standardizing after one strong success.
-- Troubleshooting notes, LEARNINGS notes, or a `PATCH.md` that describe a reusable procedure.
-- A Pi package maintenance workflow that should become a portable Agent Skill.
-- A project's recurring application checks that should become a reusable verification skill.
-
-Do **not** create a skill when the task is one-off, vague, unverified, or better captured as a short memory note. The project verification mode below may retain blocked procedures as explicitly incomplete drafts, without claiming they worked.
-
-## Reusability Gate
-
-Before drafting, confirm one of these is true:
-
-1. The workflow has been reused successfully at least three times.
-2. The workflow is expensive/risky enough that standardizing it prevents meaningful future cost.
-3. The workflow is strategically likely to recur across packages/projects.
-
-If none is true, recommend a note or LEARNINGS entry instead of a skill.
-
-## Project verification skills
-
-When asked to create or update a reusable verification skill for an application, read [references/PROJECT-VERIFICATION.md](references/PROJECT-VERIFICATION.md). Inspect the project, establish a working journey, and capture its procedure as a disabled draft using the workflow below. Existing repository tests and scripts remain the source of truth.
-
-This mode authors a reusable recipe. A request to test the app once or assess release readiness does not by itself request skill creation.
+For a skill that verifies one application, follow [references/PROJECT-VERIFICATION.md](references/PROJECT-VERIFICATION.md) as well. Only in this mode may a blocked, unproven procedure become a draft, clearly marked as incomplete. A request to test the app once is not a request for a skill.
 
 ## Workflow
 
-1. **Collect source evidence**
-   - Read the successful trajectory, notes, `PATCH.md`, or relevant files.
-   - Verify the source describes an outcome that actually worked.
-2. **Confirm reusability**
-   - Record the reusability class and concise evidence.
-   - Stop if the workflow is not reusable enough.
-   - For portable skills, follow `references/SKILL-PORTABILITY.md`.
-3. **Design for predictability**
-   - Decide whether the draft should be model-invoked or user-invoked.
-   - Identify leading words, trigger branches, should-trigger examples, and should-not-trigger examples.
-   - Keep ordered actions inline; disclose long or branch-specific reference through `references/*.md`.
-   - Ensure each workflow step has a checkable completion criterion.
-   - Prune no-ops, duplicated meanings, stale source sediment, and sprawl using `references/SKILL-QUALITY-GUIDE.md`; consult `references/writing-great-skills/` when the concise guide is insufficient.
-4. **Draft the skill**
-   - Prefer the `skill_create_draft` tool when available.
-   - Otherwise run `node ./scripts/skill_create_draft.mjs` from this skill directory.
-   - Default to `~/.pi/agent/drafts/skills/<skill-name>/`.
-5. **Add fixtures/tests when possible**
-   - Use `--with-tests` or tool parameter `withTests: true` for a basic contract test.
-   - Include only sanitized, non-secret source snippets as fixtures.
-6. **Validate**
-   - Run the generated contract test.
-   - Run `skill_eval_run <draft>/SKILL.md` if the skill evaluator is installed.
-   - If the evaluator is absent, use the built-in draft validation output and clearly report that the external evaluator is unavailable.
-7. **Review before enabling**
-   - Do not symlink, install, or add the draft to settings automatically.
-   - Ask the user before moving a draft into `~/.pi/agent/skills/` or enabling a package.
+1. **Collect what worked.** Read the session, notes or patch. Separate what was observed to work from what was only planned, and ask if no successful run is visible. Note each correction by the user and each dead end: those are the parts a model does not know.
 
-## Tool Usage
+2. **Decide how it starts.** Let the agent load it on its own if it must notice the situation. Set `disable-model-invocation: true` if only the user should start it, for example because it publishes or deletes. Write two requests that should load it and one near miss that should not.
 
-### Draft from notes
+3. **Write it.** Order: the result and its format, the steps, one short worked example, limits.
+   - **Keep:** exact commands and paths, contracts other tools rely on, defaults, the trap together with its reason, where approval is needed, what counts as proof.
+   - **Cut:** what a good engineer does anyway, the history of how the workflow was found, "when to use" lists that repeat the description, empty templates, the same rule twice.
+   - The description names the task and the words users say for it. The agent sees nothing else before loading.
+   - Move detail that only some runs need to `references/`, and say when to open it.
+   - Add a script only for a step that has one right answer and runs often.
+
+   For example, "Validate the archive carefully before uploading" changes nothing. "Run `tar -tzf bundle.tgz | head`: the first entry must be `release/`. The uploader accepts a wrong root and fails only on the server." does.
+
+4. **Check it.** Run every command in the draft that is safe to run, from the skill's directory. Follow the draft on one real case without using what you know from this conversation. Fix what you had to add from memory. If you cannot do this, report the draft as untested.
+
+Open `references/SKILL-PORTABILITY.md` if the skill should work in several agents, and `references/SKILL-QUALITY-GUIDE.md` to review a draft that is long or triggers badly. The full vocabulary is in `references/writing-great-skills/SKILL.md`.
+
+## Where the draft goes
+
+Default: `~/.pi/agent/drafts/skills/<skill-name>/SKILL.md`, or a folder the user names. **Never draft under `~/.pi/agent/skills/`, `~/.claude/skills/` or another folder that an agent scans.** A `SKILL.md` there is active immediately, also in a subfolder called `drafts`. Folder name and `name` must match, in lowercase with hyphens.
+
+## The draft generator
+
+`skill_create_draft` in Pi, or the script below, writes a scaffold to a safe folder and refuses scanned ones. It saves typing the frontmatter; it does not write the skill. It turns source lines into steps and fills the rest with general text, so replace the body with yours.
 
 ```bash
 node ./scripts/skill_create_draft.mjs \
-  --name example-repeatable-workflow \
-  --source-notes /tmp/example-successful-trajectory.md \
+  --name rotate-log-bundle \
+  --source-notes ./notes.md \
   --reusability repeated-3-plus \
-  --reusability-evidence "Used successfully for three similar tasks." \
-  --invocation model \
-  --leading-word repeatable \
-  --branch "successful workflow reuse" \
-  --with-tests
+  --reusability-evidence "Used for three releases since May." \
+  --invocation user \
+  --json
 ```
 
-### Draft package skeleton
+- `--reusability` also takes `expensive`, `strategic-reuse` and `confirmed`. State the evidence as it is; it is not checked.
+- Remove secrets, names and customer data from the source first. The generator replaces only home paths.
+- `--with-tests` copies the source into a fixture and adds a test that checks only for the scaffold's headings. After you rewrite the body, replace that test with one for what the skill promises, or leave the option out.
+- `--package-skeleton --output <dir>` creates an npm package around the skill. `--help` lists the rest.
 
-```bash
-node ./scripts/skill_create_draft.mjs \
-  --name example-repeatable-workflow \
-  --source-notes /tmp/example-successful-trajectory.md \
-  --reusability strategic-reuse \
-  --reusability-evidence "Expected to recur across Pi package maintenance work." \
-  --package-skeleton \
-  --output /tmp/pi-skill-example-repeatable-workflow \
-  --with-tests
-```
+If the `skill-evaluator` skill is available, run its check on the draft. It covers structure, not usefulness.
 
-## Draft Quality Contract
+## Finish
 
-Every generated `SKILL.md` must include:
-
-- Valid frontmatter with lowercase hyphenated `name` and a specific `description`.
-- Deliberate invocation mode, including `disable-model-invocation: true` for user-invoked drafts.
-- `## When to Use` with concrete trigger and non-trigger guidance.
-- `## Invocation Design` with leading words, branches, and trigger examples.
-- `## Workflow` with checkable completion criteria for each step.
-- `## References` for progressive disclosure decisions.
-- `## Verification`.
-- `## Quality Review` covering no-ops, duplication, sediment, and sprawl.
-- `## Safety and Failure Modes`.
-- No hardcoded private home paths unless the draft is explicitly marked Pi-local.
-- A clear note that the draft is not enabled automatically.
-
-## Verification
-
-For this package:
-
-```bash
-cd <package-root>
-npm test
-```
-
-For a generated draft with tests:
-
-```bash
-python3 -m unittest discover -s <draft-dir>/tests -p 'test_*.py'
-```
-
-If the skill evaluator is installed:
-
-```bash
-skill_eval_run <draft-dir>/SKILL.md
-```
-
-## Safety and Failure Modes
-
-- Never auto-enable a generated draft.
-- Never write drafts into Pi's discovered skill roots without explicit approval.
-- Do not store secrets in fixtures, generated skills, or source excerpts.
-- Sanitize private paths such as `/home/<user>/...` to `~/...` for portable drafts.
-- Stop and ask for clarification when the source artifact does not contain a clear, successful workflow.
-- Prefer a memory note or LEARNINGS note when a workflow is not reusable enough.
+Reply with the draft's path, what an agent would do differently with it, the requests that should and should not load it, what you ran with the result, and what is untested. The draft stays disabled: installing, linking, moving it into a skill folder or publishing it needs the user's approval.

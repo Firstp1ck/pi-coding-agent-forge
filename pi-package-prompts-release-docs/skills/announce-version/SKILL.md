@@ -5,32 +5,35 @@ argument-hint: "<version>"
 disable-model-invocation: true
 ---
 
-The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. It may be empty. Expected form: `<version>`.
+Write a short announcement that tells users what they can do now or what works again. Save it locally. Do not post it.
 
-Create a version announcement for the version given in the invocation input (`<version>` below, without a leading `v`).
+Input is the version, without a leading `v` (`<version>` below). If it is missing, ask.
 
-Do this first:
-1. Detect changes since the previous release tag (or nearest prior release marker).
-2. Group meaningful changes: Features, Fixes, Improvements, Chores, Refactors.
-3. Exclude internal-only noise unless it affects users.
+**Range.** Compare the previous release with this one:
 
-Output constraints:
-- Max 800 characters total
-- User-friendly release wording
-- Do not invent changes
+- `v<version>` is tagged: from `git describe --tags --abbrev=0 v<version>^` to the tag. Otherwise from `git describe --tags --abbrev=0` to `HEAD`.
+- A stable version compares with the last stable one, not with its own beta or release candidate.
+- Check that the found tag belongs to this product. A repository can hold tags for several packages.
+- Without a tag, use the changelog or the last release commit.
 
-Save to:
-- `dev/ANNOUNCEMENTS/version_announcement_content.md`
+If `dev/RELEASES/RELEASE_v<version>.md` exists, use it for selection and wording, and check it against the diff.
 
-Use exactly:
+**File.** Write `dev/ANNOUNCEMENTS/version_announcement_content.md`, at most **800 characters** in total, in this format:
+
 ```markdown
 ## What's New in v<version>
 
 - Feature: ...
 - Fix: ...
 - Improvement: ...
-- Chore: ...
-- Refactor: ...
 ```
 
-If prior release data is missing, state assumptions briefly at the end.
+- Most important change first. Leave out categories without content and merge commits that serve one result.
+- Each bullet is a result in the user's words: `- Fix: Drafts survive a reload`, not `- Fix: Refactor draft store`.
+- Skip internal work. Use `Chore:` or `Refactor:` only for something users notice, such as a new minimum version.
+- A breaking change or required action always gets a place, before smaller features.
+- Take facts from the diff, not only from commit titles. A change that was reverted before the release is not in it. No "faster" without a measurement.
+
+Check with `wc -m < dev/ANNOUNCEMENTS/version_announcement_content.md`. If it is too long, drop the least important bullet instead of cutting words out of every line.
+
+Reply with the path, the character count, the range you compared, and any assumption about the previous release.

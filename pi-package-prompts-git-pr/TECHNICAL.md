@@ -23,13 +23,15 @@ The skill reads its input from the text after the command, or from the request i
 
 | Skill | Input | Requested result |
 | --- | --- | --- |
-| `check-pr` | Author, PR branch, or PR URL | Commit walkthrough, critical findings, and suggested fixes in the conversation; no code changes |
+| `check-pr` | Author, PR branch, or PR URL | A verdict, commit walkthrough, critical findings, and suggested fixes in the conversation; no code changes |
 | `git-staged-msg` | Optional language `en` or `de`, then scope `auto`, `never`, or `required` | `dev/COMMIT/staged-commit-short.txt` and `dev/COMMIT/staged-commit-long.txt` at the repository root |
 | `git-branch-name` | None | `dev/COMMIT/staged-branch-name.txt` containing one `type/feature-name` |
-| `pr` | Optional language `en` or `de` | `dev/PR/<current-branch>.md`; no publication |
-| `pr-review-branch` | None | `dev/PR/review-<current-branch>.md`; no code changes |
-| `pr-review-implement` | Optional review file path; otherwise the latest review in `dev/PR/` | Code changes and `dev/PR/review-implementation-summary.md` |
-| `pr-update` | None | Append missing updates to `dev/PR/<current-branch>.md`, preserving existing entries |
+| `pr` | Optional language `en` or `de` | `dev/PR/<branch>.md` and a proposed title in the reply; no publication |
+| `pr-review-branch` | None | `dev/PR/review-<branch>.md` with the reviewed commit and an ID per finding; no code changes |
+| `pr-review-implement` | Optional review file path; otherwise the review of the current branch | Code changes and `dev/PR/review-implementation-summary.md` with a decision of `apply`, `reject`, or `open` per suggestion |
+| `pr-update` | None | Append missing updates to `dev/PR/<branch>.md`, preserving existing entries. Stops when there is no draft |
+
+File names under `dev/PR/` use the branch as one encoded name, so `feat/example` becomes `dev/PR/feat%2Fexample.md`. Guided Git Workflow and the Web UI use the same name. `pr-update` also finds older drafts saved as `dev/PR/feat/example.md`.
 
 `check-pr`, `git-staged-msg`, and `pr` read whitespace-separated arguments in order and keep quoted phrases together. Quote a file path containing spaces, for example `/skill:pr-review-implement "dev/PR/review feature.md"`. Text you add after a skill without an input field still reaches the agent as extra context.
 
@@ -84,9 +86,9 @@ No package settings or environment variables are required. Your host still needs
 
 This package's `pr` skill defaults to English. It follows the repository's contribution guidance and required PR template. Otherwise, it uses a few short paragraphs without mandatory headings or bullet lists. Small changes usually need no more than 100 to 200 words. Verification notes distinguish actual results from tests that were merely added or not run; relevant risks and limitations stay in the draft.
 
-The PR body is saved to `dev/PR/<current-branch>.md` under the repository root. `pr` does not publish it and replies with the saved path. Review the draft before posting, including any required AI-assistance disclosure.
+The PR body is saved to `dev/PR/<branch>.md` under the repository root. `pr` does not publish it. It replies with the saved path, a proposed title, and claims that still need evidence. Review the draft before posting, including any required AI-assistance disclosure.
 
-`git-staged-msg` defaults to English with automatic scope selection. It resolves the Git repository root before reading staged changes and always writes its output under the root-level `dev/COMMIT` directory, including when started from a nested subdirectory.
+`git-staged-msg` defaults to English with automatic scope selection. It resolves the Git repository root before reading staged changes and always writes its output under the root-level `dev/COMMIT` directory, including when started from a nested subdirectory. With nothing staged, it stops and leaves existing message files unchanged.
 
 ## Guided Git Workflow
 

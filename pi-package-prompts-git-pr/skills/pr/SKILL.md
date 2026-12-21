@@ -5,14 +5,27 @@ argument-hint: "[language: en|de]"
 disable-model-invocation: true
 ---
 
-The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. It may be empty. Read whitespace-separated arguments in order and keep quoted phrases together. Expected form: `[language: en|de]`.
+Write the description for the current branch's pull request and save it as a local draft. Do not push, open or edit a PR.
 
-Create a PR description for the current branch in the language given by the first invocation argument (default `en` for English, `de` for German).
+Input is the text after the command, or the request in the invoking message. The first argument is the language, `en` (default) or `de`.
 
-Read the commits and combined diff against the intended PR base. Use the existing PR's target or the base the user named. Fall back to the target repository's default branch when neither is known. Follow its contribution rules, required template headings, and attribution format. Use the `pr-writing` skill for the wording when available.
+## Find the change
 
-Open with the trigger, what happened, and what should happen. Explain how the patch changes that path and why any cross-component edits belong together. Where the format is open, a couple of short paragraphs usually cover a small fix. Link the issue or request when known. Use a closing keyword only for an issue this PR resolves.
+- **Base:** the target of an existing PR (`gh pr view --json baseRefName,url`), then a base the user named, then the default branch. A stacked branch often targets another feature branch. If two bases are plausible, ask.
+- **Diff:** `git diff <remote>/<base>...HEAD` and `git log <remote>/<base>..HEAD`. The local base branch may be old, so use the remote ref. Uncommitted work is not in the PR. Mention it in your reply.
+- **Rules:** the repository's PR template, contribution guide and attribution format win over this skill. Keep required headings and delete template comments.
 
-Give the focused command or manual action and its observed result. Include the base result when available. Say which part ran in the app and which part a fixture simulated if that affects the claim. Credit supplied results to their source and name material checks that are still missing.
+## Write the body
 
-Save only the PR body to `dev/PR/<current-branch>.md` under the repository root. Do not publish it. Reply with the saved path rather than repeating the draft.
+Use the `pr-writing` skill for the wording if it is available. Otherwise:
+
+- Open with the problem: what triggers it, what happens, what should happen. Then say how the patch changes that. A reviewer must understand this without the chat. For a small fix, two short paragraphs are enough, with no invented headings.
+- Describe the final result, not the history of commits. Say why edits in different components belong together, if they do.
+- Name the check that was run and what it showed, including the result on the base if known. A test in the diff was added, not passed. Say who supplied a result you did not observe, and which important path was not checked.
+- Use `Fixes #N` only when this PR resolves the issue. Otherwise link it.
+
+## Save
+
+Write only the body, without a title line, to `dev/PR/<branch>.md` under the repository root. Encode the branch as one file name, with `/` as `%2F`: `feat/example` becomes `dev/PR/feat%2Fexample.md`. The Git workflow tools read that name. On a detached HEAD, stop and ask for the branch.
+
+Reply with the path, a proposed title and any claim that still needs evidence. Do not repeat the draft.
