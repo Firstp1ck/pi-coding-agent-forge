@@ -12,7 +12,7 @@ The project needs npm and Node.js 22.20 or newer for the examples. Use a trusted
 - The standalone Pi and OMP installation paths are unchanged. Avoid selecting the same workflow here and in an existing installation. Some hosts display duplicate names.
 - Host support for explicit invocation varies. A manual skill's instructions and metadata guide selection. They cannot enforce permissions. Use the host's access controls.
 
-In local checks of the initial bundle on Linux, Codex CLI and Claude Code listed all 123 names during discovery. The installer populated the shared directory for Antigravity, Cursor and OpenCode. Discovery by those clients and execution of every workflow remain unverified.
+In Linux checks, Codex CLI and Claude Code listed all 123 skills in the initial bundle. Antigravity CLI listed all 123 skills from the published package through dedicated links in `.agent/skills/`. In separate checks, it found `frontend-design` through the dedicated folder and through the shared `.agents/skills/` folder. The installer populated the shared folder for Cursor and OpenCode, but discovery in those clients remains unverified. These checks did not run any workflows.
 
 ## Agent-specific links
 
@@ -22,7 +22,7 @@ The [single-agent commands](README.md#link-in-one-agents-folder) link one workfl
 | --- | --- | --- |
 | Codex CLI | `.codex/skills/` | Codex CLI found the skill in a trusted Git repository. Other clients may require the [documented shared location](https://developers.openai.com/codex/skills/). |
 | Claude Code | `.claude/skills/` | [Claude Code project skills](https://code.claude.com/docs/en/skills) use this folder. |
-| Antigravity | `.agent/skills/` | [Antigravity](https://antigravity.google/docs/skills/) supports this older spelling for compatibility. Check discovery in your client. |
+| Antigravity | `.agent/skills/` | [Antigravity](https://antigravity.google/docs/skills/) supports this older spelling for compatibility. Antigravity CLI also reads `.agents/skills/`. |
 | GitHub Copilot | `.github/skills/` | [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) also checks `.agents/skills/` and `.claude/skills/`. |
 | Cursor | `.cursor/skills/` | The [Grok Build Agents Window](https://docs.grok.com/build/agents-window/skills) (formerly Cursor) also reads `.agents/skills/`. |
 | OpenCode | `.opencode/skills/` | [OpenCode](https://opencode.ai/docs/skills/) also checks the shared and Claude folders in parent directories. |

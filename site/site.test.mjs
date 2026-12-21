@@ -234,7 +234,7 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
     assert.ok(home.includes(`data-guide="${id}">${name}</option>`));
     const row = matrix.split(`href="${id}/index.html">${name} →`)[1].split('</tr>')[0];
     assert.ok(row.includes(folder + '/') && row.includes('data-label="Installation">Verified'));
-    assert.equal(row.includes('data-label="Client discovery">Verified'), ['codex', 'claude-code'].includes(id));
+    assert.equal(row.includes('data-label="Client discovery">Verified'), ['codex', 'claude-code', 'antigravity'].includes(id), id);
     assert.ok(row.includes('data-label="Workflow test">Unverified'));
     const guide = read('agents/' + id);
     assert.ok(guide.includes('aria-label="Search skills"'));
@@ -243,6 +243,11 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
     assert.doesNotMatch(setup, /\b\d+\.\d+\.\d+\b/, id);
     if (id === 'codex') assert.ok(guide.includes('Discovery verified in Codex CLI.'));
     if (id === 'claude-code') assert.ok(guide.includes('Discovery verified in Claude Code.'));
+    if (id === 'antigravity') {
+      assert.ok(matrix.includes('Antigravity CLI'));
+      assert.ok(guide.includes('Discovery verified in Antigravity CLI. Workflow execution unverified.'));
+      assert.match(setup, /Antigravity CLI reads both \.agent\/skills and \.agents\/skills/);
+    }
     if (id === 'kiro-cli') assert.match(setup, /Kiro CLI reads .*?\.agents\/skills\/.*?dedicated link/);
     if (id === 'cursor') {
       assert.ok(guide.includes('Grok Build Agents Window (formerly Cursor)'));

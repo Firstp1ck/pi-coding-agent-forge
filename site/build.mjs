@@ -266,7 +266,7 @@ function compatibilityPage() {
           <td data-label="Workflow test">Unverified</td>
         </tr>`).join('')}</tbody>
       </table>
-      <p>Checks cover the starter skill in each guide on Linux. Earlier discovery checks covered the bundle in Codex CLI and Claude Code. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${arrow}</a></p>
+      <p>Installation checks cover each guide’s starter skill on Linux. Codex CLI, Claude Code and Antigravity CLI listed the full bundle during discovery checks. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${arrow}</a></p>
       <p>Other tools may read the same folders. Choose Cursor for the Grok Build Agents Window. Grok Build CLI needs its own project link even when you share skills. <a href="../packages/agent-skills/index.html#download">Install from a ZIP →</a></p>
     </div>
   </article>`;

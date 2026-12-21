@@ -26,12 +26,13 @@ export const agents = [
   },
   {
     id: 'antigravity', name: 'Antigravity', folder: '.agent/skills',
+    discovery: 'Antigravity CLI',
     docs: 'https://antigravity.google/docs/skills/',
-    support: 'Antigravity supports this older folder name for compatibility. Check that your client discovers the skill.',
+    support: 'Antigravity CLI reads both .agent/skills and .agents/skills. Use one folder to avoid duplicate entries.',
     intro: 'Use Frontend Design to plan a screen and its interactions in Antigravity. Try a concrete request, then compare the result at desktop and phone sizes.',
     start: 'frontend-design',
     next: ['ui-comparison', 'desktop-visual-design', 'acceptance-tester'],
-    tip: 'Open your workspace in Antigravity and ask for the skill by name. The singular .agent folder is intentional.',
+    tip: 'Open the project in Antigravity and look for frontend-design. In separate Linux checks, Antigravity CLI listed it from both the dedicated and shared folders.',
   },
   {
     id: 'github-copilot', name: 'GitHub Copilot', folder: '.github/skills',
