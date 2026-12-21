@@ -32,7 +32,7 @@ These reads are non-destructive. The skill must identify which source owns each 
 - Hyprland settings can provide optional corner radius and gap values through `hyprctl`.
 - Other compositors and desktop environments are supported when the project exposes equivalent settings or visual references.
 - The bundled token profile is a fallback and starting point. Existing project tokens take priority.
-- With no project-owned visual contract, the fallback is Omarchy-inspired: monospace UI text, flat opaque surfaces, square or minimally rounded geometry, solid 1px borders, one cool structural accent family, sparse functional landmarks, selective display scale, and no positional hover motion.
+- An app without its own tokens uses its toolkit's native palette and controls first. Only custom-drawn UI without any visual contract uses the fallback, which is Omarchy-inspired: monospace UI text, flat opaque surfaces, square or minimally rounded geometry, solid 1px borders, one cool structural accent family, sparse functional landmarks, selective display scale, and no positional hover motion.
 
 ## Configuration
 
