@@ -50,11 +50,11 @@ Install only the packages you need.
 Packages bundle larger features, skill collections, themes, or related tools.
 
 - **[Troubleshooting learnings for Pi](pi-package-learnings/README.md)** — Save troubleshooting fixes in a searchable record so Pi can reuse them later.
-- **[Natural Conversation Mode for Pi](pi-package-natural-conversation/README.md)** — Talk to Pi by voice in a safe mode that restricts what tools can run while it listens.
-- **[Agent memory skills](pi-package-prompts-agent-memory/README.md)** — Run user-started skills to prune, search and update long-term agent memory in Pi, OMP, Claude Code, Codex and Antigravity.
-- **[Code workflow skills](pi-package-prompts-code-workflows/README.md)** — Run user-started skills for code reviews, bug fixes, full plan runs, issue work, incident triage and comparing five landing-page concepts in Pi, OMP, Claude Code, Codex and Antigravity.
-- **[Git and PR skills](pi-package-prompts-git-pr/README.md)** — Run user-started skills to draft commits, branch names, pull requests and PR reviews in Pi, OMP, Claude Code, Codex and Antigravity.
-- **[Release and documentation skills](pi-package-prompts-release-docs/README.md)** — Run user-started skills to draft release notes, announcements, README edits and wiki updates in Pi, OMP, Claude Code, Codex and Antigravity.
+- **[Natural Conversation Mode for Pi](pi-package-natural-conversation/README.md)** — Talk to Pi and hear its replies. Pi limits which tools it can use while listening.
+- **[Agent memory skills](pi-package-prompts-agent-memory/README.md)** — Search, prune and update long-term agent memory on request in Pi, OMP, Claude Code, Codex and Antigravity.
+- **[Code workflow skills](pi-package-prompts-code-workflows/README.md)** — Start a code review, work through a plan, fix an issue or compare five landing page designs. You choose when each skill runs.
+- **[Git and PR skills](pi-package-prompts-git-pr/README.md)** — Turn a staged diff into a commit message, suggest a branch name or draft a pull request for review.
+- **[Release and documentation skills](pi-package-prompts-release-docs/README.md)** — Draft release notes and announcements from your changes, then update the README or wiki when you ask.
 - **[Questionnaires for Pi](pi-package-questionnaire/README.md)** — Answer single- and multiple-choice questions from Pi in the terminal and Web UI.
 - **[Remote access for Pi Web UI](pi-package-remote-webui/README.md)** — Share a running Pi Web UI with phones and other devices on a trusted local network.
 - **[Skill lifecycle tools for Pi](pi-package-skill-lifecycle/README.md)** — Audit, evaluate, draft and refine Pi skills without enabling new drafts automatically.
@@ -83,9 +83,9 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 - **[Git Footer Status for Pi](pi-extension-git-footer-status/README.md)** — Show Git status, token counts, context usage and the active model in Pi's footer.
 - **[Guided Git workflow for Pi](pi-extension-git-guided-workflow/README.md)** — Walk staged changes through commit message, commit and push with safety checks and explicit confirmation.
 - **[Grill Me for Pi](pi-extension-grill-me/README.md)** — Stress-test an early idea with a design interview so you settle key decisions before coding.
-- **[GUI Testing for Pi](pi-extension-gui-testing/README.md)** — Run a desktop app in a private container, SSH host or cloud sandbox and check screenshots without touching your desktop. Still in development.
+- **[GUI Testing for Pi](pi-extension-gui-testing/README.md)** — Planned support for testing desktop apps in a private container, on an SSH host or in a cloud sandbox. The extension is still in development.
 - **[Hyprland Wiki Local for Pi and OMP](pi-extension-hyprland-wiki-local/README.md)** — Search a local copy of the Hyprland Wiki before reaching for the web.
-- **[Image generation for Pi](pi-extension-image-generation/README.md)** — Generate local images through OpenRouter after setting privacy defaults, picking a model and confirming the prompt.
+- **[Image generation for Pi](pi-extension-image-generation/README.md)** — Send an approved prompt to OpenRouter and save the generated image locally. Check the model, cost and preview settings first.
 - **[Model Research for Pi](pi-extension-model-research/README.md)** — Compare any two model names with configured workers, cross-check their evidence and save an uninstalled model-selection skill draft in Pi TUI or T3 Code.
 - **[NixOS Wiki Local for Pi and OMP](pi-extension-nixos-wiki-local/README.md)** — Search local NixOS and Nix docs before falling back to the web.
 - **[Notes for Pi](pi-extension-notes/README.md)** — Keep short local notes inside Pi and turn selected notes into operating rules when you want.
@@ -98,7 +98,7 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 - **[Deterministic review for Pi](pi-extension-review/README.md)** — Track which frozen file versions and line ranges a reviewer read, resume unfinished reviews and save findings with coverage reports.
 - **[Reverse Last for Pi](pi-extension-reverse-last/README.md)** — Undo the most recent changes made by Pi's write and edit tools.
 - **[Safety Guard for Pi](pi-extension-safety-guard/README.md)** — Prompt before risky shell commands and protect key files from unapproved edits. Unsupported on stock OMP 19.2.1.
-- **[Setup Skills for Pi](pi-extension-setup-skills/README.md)** — Enable or disable local Pi skills from one interactive list.
+- **[Setup Skills for Pi](pi-extension-setup-skills/README.md)** — Choose which skills Pi or OMP can use for this session, by default or with a specific model.
 - **[Small Model Reliability for Pi](pi-extension-small-modal-reliability/README.md)** — Keep smaller models within a declared scope using evidence logs, explicit confirmations, verification gates and saved checkpoints.
 - **[Stats for Pi and OMP](pi-extension-stats/README.md)** — Track session token usage and model costs over time.
 - **[Subagent Review Diversity for Pi and OMP](pi-extension-subagent-minimum-fanout/README.md)** — Guide delegated reviews toward separate model providers when available without dropping existing prompt context or blocking fallbacks.
@@ -135,7 +135,7 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 - **[Network Diagnostics](pi-skill-network-diagnostics/README.md)** — Diagnose DNS, routing, port, firewall, TLS and connectivity failures.
 - **[Paper Summarizer](pi-skill-paper-summarizer/README.md)** — Read a technical or academic paper and pull out its findings, methodology limits and practical takeaways.
 - **[Patch MD](pi-skill-patch-md/README.md)** — Create and apply reproducible PATCH.md packages with checksum checks and rollback steps.
-- **[Performance Boost](pi-skill-performance-boost/README.md)** — Profile slow or resource-heavy code, weigh fixes with their trade-offs and pursue a measured multi-x speedup when asked.
+- **[Performance Boost](pi-skill-performance-boost/README.md)** — Profile slow code, compare possible fixes and measure the result on the same workload.
 - **[Project README](pi-skill-project-readme/README.md)** — Write, update or review a project README grounded in verified local files and commands.
 - **[PR Writing](pi-skill-pr-writing/README.md)** — Write short pull request titles and descriptions with concrete verification results and stated limits.
 - **[Repo Explorer](pi-skill-repo-explorer/README.md)** — Map an unfamiliar repository and return the exact files, symbols and risks you need next.

@@ -148,7 +148,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.deepEqual(byId('agent-skills').hosts, agentGuides.map(([, name]) => name));
   assert.ok(read('packages/agent-skills/index.html').includes('/releases">Check GitHub Releases'));
   assert.ok(byId('pi-skill-frontend-design').hosts.includes('Codex'));
-  assert.match(read('packages/pi-skill-frontend-design/index.html'), /Only these workflows are portable/);
+  assert.match(read('packages/pi-skill-frontend-design/index.html'), /You can use the skills listed below with/);
   assert.match(read('packages/pi-package-themes-bundle/index.html'), /<code>pi install npm:@firstpick\/pi-themes-bundle<\/code>/);
   assert.match(read('guides/pi-in-a-browser/index.html'), /127\.0\.0\.1[\s\S]*Install in Pi[\s\S]*Try it in Pi/);
   assert.match(read('packages/pi-package-remote-webui/index.html'), /trusted network[\s\S]*Install in Pi/);
@@ -177,7 +177,10 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       assert.ok(skill && existsSync(join(import.meta.dirname, '..', entry.id, 'skills', skill, 'SKILL.md')), entry.id);
     }
   }
-  assert.match(read('packages/pi-package-qt-webui/index.html'), /0\.2\.7 with OMP 19\.2\.1\. This page describes 0\.2\.6/);
+  const qt = read('packages/pi-package-qt-webui/index.html');
+  assert.match(qt, /0\.2\.7 with OMP 19\.2\.1/);
+  const qtVersion = JSON.parse(readFileSync(join(import.meta.dirname, '../pi-package-qt-webui/package.json'), 'utf8')).version;
+  if (qtVersion !== '0.2.7') assert.ok(qt.includes('This page describes ' + qtVersion));
   assert.match(read('packages/pi-package-learnings/index.html'), /earlier OMP check covered prompt templates/);
   assert.match(read('packages/pi-package-remote-webui/index.html'), /TECHNICAL.md#omp-setup/);
   assert.equal(setupLink('pi-skill-unslop', 'Codex', 'codex'), 'packages/pi-skill-unslop/index.html#portable-codex');

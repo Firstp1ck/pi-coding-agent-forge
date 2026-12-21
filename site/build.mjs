@@ -169,7 +169,7 @@ function home(entries, ranking, assets) {
           <a href="${report}">${glyph('flag')}report</a>
           ${e.commands.length ? `<a class="requirements" href="${href}">Setup &amp; safety</a>` : ''}
         </div>
-        ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6+ and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
+        ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6 or later in the 0.x series and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
         ${e.id === bundle ? '<p class="install-note">Downloads the bundle only. Choose one agent or share a skill in the setup guide.</p>' : ''}
         ${e.skills.length || e.id === bundle || e.ompVersion ? '<a class="host-setup" hidden></a>' : ''}
         <div class="quick-install">${e.commands.length ? e.commands.map(command).join('') : `<a href="${href}">Check installation requirements →</a>`}</div>
@@ -256,7 +256,7 @@ function compatibilityPage() {
         <a href="../index.html#host=OMP"><strong>Oh My Pi →</strong><span>See OMP setup steps and tested versions</span></a>
       </div>
       <h2>Portable skills</h2>
-      <p>Installation means the skill files landed in the right folder. Client discovery means the agent listed a skill. A workflow test runs the skill on a real task, and none of the agents below have one yet.</p>
+      <p>Installation checks where the files went. Client discovery checks whether the agent listed the skill. A workflow test runs it on a task.</p>
       <table class="agent-matrix" aria-label="Portable skill compatibility">
         <thead><tr class="matrix-head"><th scope="col">Setup guide</th><th scope="col">Project folder</th><th scope="col">Installation</th><th scope="col">Client discovery</th><th scope="col">Workflow test</th></tr></thead>
         <tbody>${agents.map(agent => `<tr class="matrix-row">
@@ -266,7 +266,7 @@ function compatibilityPage() {
           <td data-label="Workflow test">Unverified</td>
         </tr>`).join('')}</tbody>
       </table>
-      <p>Linux install checks covered each guide's starter skill. In previous checks, Codex CLI, Claude Code and Antigravity CLI listed skills from the bundle, while client discovery for the other seven agents is unverified. None of those checks ran a workflow, and they don't guarantee that current versions load every skill. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${arrow}</a></p>
+      <p>Each starter installed on Linux. Codex CLI, Claude Code and Antigravity CLI listed skills in earlier checks. We haven't verified discovery in the other clients or run the workflows. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${arrow}</a></p>
       <p>Other tools may read the same folders. Use the Cursor guide for the Grok Build Agents Window, and keep in mind that Grok Build CLI still needs its own project link even when you share skills. <a href="../packages/agent-skills/index.html#download">Install from a ZIP →</a></p>
     </div>
   </article>`;
@@ -300,7 +300,7 @@ function trySkill(agent, skill) {
     <p>Review the skill and its helper scripts in <code>node_modules/@firstpick/agent-skills/dist/skills/${escape(skill)}/</code>. Skills can change files or use paid services with your agent’s permissions.</p>
     ${command('npx --offline firstpick-skills --show ' + skill)}
     <h3>Link in the ${agent.name} folder</h3>
-    <p>${escape(agent.support)} Use a POSIX shell that supports symbolic links.</p>
+    <p>${escape(agent.support)} Run this in a POSIX shell on a filesystem that supports symbolic links.</p>
     ${command(linkSkill(agent, skill))}
     <p>If the command stops, check for the bundle in this project’s <code>node_modules</code>, symbolic links in the destination path, or an existing skill. Inspect any existing copy before choosing which one to keep.</p>
     <h3>${agent.needsProjectLink ? 'Optional · share with other agents' : 'Or share with other agents'}</h3>
@@ -476,7 +476,7 @@ function detail(entry, ranking, assets) {
         ${id === bundle ? portableDownload(assets.download) : ''}
         ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
         ${skills.length ? `<aside class="portable-notice"><strong><a href="../../agents/index.html">Portable skills for ${agents.length} agents</a></strong>
-          <p>Only these workflows are portable through <a href="../agent-skills/index.html">Firstpick Agent Skills</a>. Native commands and interfaces still need their original host.</p>
+          <p>You can use the skills listed below with <a href="../agent-skills/index.html">Firstpick Agent Skills</a>. Native commands and interfaces still need their original host.</p>
           <a href="#portable">Set up ${skills.length === 1 ? escape(skills[0]) : 'a portable workflow'} ↓</a></aside>` : ''}
         ${features.length ? `<section class="panel-card">
           <h2>${type === 'Skill' ? 'Helpful when' : 'What you can do'}</h2>
