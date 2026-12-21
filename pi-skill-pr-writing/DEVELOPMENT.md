@@ -6,7 +6,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Layout
 
-- `skills/pr-writing/SKILL.md`: title format, body size, standard and optional sections, attribution, voice, and the final checklist agents load.
+- `skills/pr-writing/SKILL.md`: title format, body size, sections, evidence rules, a short example, and attribution.
 - `skills/pr-writing/references/examples.md`: short annotated excerpts from merged PRs, with links to the source PRs. Agents can read these for a model to follow.
 
 ## Refreshing the research
@@ -19,7 +19,7 @@ gh pr list -R pingdotgg/t3code --state merged --author t3dotgg --limit 50 --json
 gh search prs --author badlogic --merged --owner earendil-works --json repository,number,title
 ```
 
-Also re-read `CONTRIBUTING.md`, `AGENTS.md`, and `.github/pull_request_template.md` in both repos. When the template headings change, update the "The four sections" part of `SKILL.md` and the Precedence notes in `TECHNICAL.md`.
+Also re-read `CONTRIBUTING.md`, `AGENTS.md`, and `.github/pull_request_template.md` in both repos. When the template headings change, update the "Body" part of `SKILL.md` and the Precedence notes in `TECHNICAL.md`.
 
 Keep excerpts in `examples.md` short and linked. Do not paste whole PR bodies.
 
