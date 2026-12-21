@@ -18,7 +18,7 @@ export const examples = {
   ],
   'pi-package-prompts-code-workflows': [
     '/skill:test-audit src/storage.ts',
-    'Find missing storage tests and see which checks run slow.',
+    'Find gaps in storage tests and see which checks take longest.',
   ],
   'pi-package-prompts-git-pr': [
     '/skill:git-staged-msg en auto',
@@ -82,7 +82,7 @@ export const examples = {
     'See which Cursor models are available for your next task.',
   ],
   'pi-extension-docx': [
-    'Preview replacing Draft with Reviewed in report.docx.',
+    'Stage a copy of report.docx with Draft changed to Reviewed.',
     'Check the diff and layout before saving a new copy.',
   ],
   'pi-extension-feature-system-prompt': [
@@ -200,7 +200,7 @@ export const examples = {
   ],
   'pi-skill-code-security': [
     'Check this sign-in change for security bugs and suggest a fix.',
-    'See the real risk, who is affected and how to verify the fix.',
+    'See who is affected and how to verify the fix.',
   ],
   'pi-skill-competitor-analysis': [
     'Compare these three tools for our five-person team.',

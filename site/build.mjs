@@ -289,6 +289,12 @@ function projectSetup() {
 }
 
 function trySkill(agent, skill) {
+  if (agent.id === 'claude-code' && skill === 'ship') {
+    return `<p>Claude Code reserves <code>/ship</code> when its built-in workflow is available.
+      That command can commit and push changes. To draft release notes, use
+      <a href="#portable-claude-code-release-new">release-new</a> instead.
+      <a href="https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name">How Claude Code handles duplicate names ${arrow}</a></p>`;
+  }
   const args = portableArguments[skill];
   return `<h3>Inspect ${escape(skill)}</h3>
     <p>Review the skill and its helper scripts in <code>node_modules/@firstpick/agent-skills/dist/skills/${escape(skill)}/</code>. Skills can change files or use paid services with your agent’s permissions.</p>
@@ -306,7 +312,7 @@ function trySkill(agent, skill) {
     <p>Apply the previewed selection to <code>.agents/skills/</code> and <code>.claude/skills/</code>. Keep <code>--include</code> to select this skill. Sync records the selection in <code>skills-lock.json</code>.</p>
     ${command(syncSkill(skill))}
     <h3>Try it in ${agent.name}</h3>
-    <p>Start a new session in this project.${args ? ' ' + escape(portableExamples[skill]) + ' Replace the sample arguments with your own.' : ''}</p>
+    <p>Start a new session in this project.${agent.id === 'cline' ? ' Type <code>/</code> and select the skill in chat before adding your request.' : ''}${args ? ' ' + escape(portableExamples[skill]) + ' Replace the sample arguments with your own.' : ''}</p>
     ${command(invocation(agent, skill))}`;
 }
 

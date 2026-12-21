@@ -12,7 +12,7 @@ export const guides = [
   },
   {
     id: 'save-a-fix', pkg: 'pi-package-learnings', title: 'Give Pi a memory for fixes',
-    intro: 'Write down a verified fix once so you and Pi can pull it back up the next time the same bug shows up.',
+    intro: 'Save a fix after you verify it. The next time you see the same error, ask Pi to find the original note.',
     caution: 'Pick a private folder and keep credentials, personal details and customer data out of notes, because retrieved notes can be sent to your model provider. Setup needs Bash and Python 3.9 or newer.',
     steps: [
       'Install Learnings and restart Pi. Run /learnings-setup --dir ~/LEARNINGS --no-timer, check the paths shown, and press Ctrl+S to save. Skipping the timer avoids creating a daily 20:00 systemd job.',
@@ -22,7 +22,7 @@ export const guides = [
   },
   {
     id: 'search-the-web', pkg: 'pi-extension-brave-search', title: 'Search the web from Pi',
-    intro: 'Look up current docs from inside Pi and get the source links you can check yourself.',
+    intro: 'Find the latest Node.js release notes and check which version they cover.',
     caution: 'You need a Brave Search API key, and queries go to Brave where they can incur charges. Setup saves the key in plain text to .env, so keep .env files out of version control and avoid screen sharing while you enter the key.',
     steps: [
       'Install Brave Search and restart Pi. Run /brave-search-setup and paste your API key into the prompt.',
@@ -35,8 +35,8 @@ export const guides = [
     intro: 'Preview a change to a Word document, check the diff and layout, and save the result to a new file without touching the original.',
     caution: 'Editing needs Node.js 24 or newer and the built .NET 8 document engine. Page previews also need ONLYOFFICE Desktop Editors or LibreOffice. Work on a separate copy, and keep local preview files private because they can hold document text.',
     steps: [
-      'Check the DOCX setup requirements, install the package and restart Pi. Run /docx-doctor first so you know the engine, renderer and fonts are working.',
-      'Ask "Inspect report.docx. Preview replacing Draft with Reviewed, and show me the differences without saving."',
+      'Check the DOCX setup requirements, install the package and restart Pi. Run /docx-doctor to check the engine, renderer and fonts.',
+      'Ask "Inspect report.docx. Stage a private copy with Draft replaced by Reviewed. Show me the text changes and compare the page layouts. Wait for my approval before saving the output."',
       'Check the text diff and rendered preview. If everything looks right, ask Pi to validate the document and save report-reviewed.docx while leaving report.docx untouched.',
     ],
   },
@@ -64,7 +64,7 @@ export const guides = [
   },
   {
     id: 'design-a-web-interface', pkg: 'pi-skill-frontend-design', title: 'Design a web interface',
-    intro: 'Redesign a real screen with your existing rules intact, so users can recover from a failed save without losing what they picked.',
+    intro: 'Let people retry a failed save without losing their notification settings.',
     caution: 'Use a test account and test data, and keep real notifications turned off while testing. A static mockup can\'t prove that settings really save on the backend.',
     steps: [
       'Install Frontend Design and enable skill commands in Pi. Point Pi to your current notification settings page and the code that saves changes.',

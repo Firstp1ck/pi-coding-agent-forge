@@ -25,7 +25,7 @@ export const agents = [
     tip: 'Open Claude Code in the project and type / to find the skill. If the name is already in use, check for another copy before enabling it again.',
   },
   {
-    id: 'antigravity', name: 'Antigravity', folder: '.agent/skills',
+    id: 'antigravity', name: 'Antigravity', prefix: '/', folder: '.agent/skills',
     discovery: 'Antigravity CLI',
     docs: 'https://antigravity.google/docs/skills/',
     support: 'Antigravity CLI reads both .agent/skills and .agents/skills. Use one folder to avoid duplicate entries.',
@@ -35,7 +35,7 @@ export const agents = [
     tip: 'Open the project in Antigravity and look for frontend-design. In separate Linux checks, Antigravity CLI listed it from both the dedicated and shared folders.',
   },
   {
-    id: 'github-copilot', name: 'GitHub Copilot', folder: '.github/skills',
+    id: 'github-copilot', name: 'GitHub Copilot', prefix: '/', folder: '.github/skills',
     docs: 'https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills',
     support: 'Copilot CLI also reads project skills from .agents/skills and .claude/skills. Check those folders for an existing copy.',
     intro: 'Check whether a branch meets the retry rules in a GitHub issue. Give Copilot the issue number or paste the rules so it can compare them with the code and tests.',
@@ -53,7 +53,7 @@ export const agents = [
     tip: 'Open the project in the Agents Window and type / to look for version-aware-docs.',
   },
   {
-    id: 'opencode', name: 'OpenCode', folder: '.opencode/skills',
+    id: 'opencode', name: 'OpenCode', prefix: '@', folder: '.opencode/skills',
     docs: 'https://opencode.ai/docs/skills/',
     support: 'OpenCode also checks .agents/skills and .claude/skills in the current directory and its parents.',
     intro: 'Trace a missing export in OpenCode. Give it the failing import and limit the search to five files and ten minutes.',
@@ -62,7 +62,7 @@ export const agents = [
     tip: 'If OpenCode loads an unexpected copy, check parent folders and the skill paths in your OpenCode configuration.',
   },
   {
-    id: 'cline', name: 'Cline', folder: '.cline/skills',
+    id: 'cline', name: 'Cline', prefix: '/', folder: '.cline/skills',
     sharedFolder: '.claude/skills',
     docs: 'https://docs.cline.bot/customization/skills',
     support: 'Cline recommends .cline/skills for workspace skills. It also reads .clinerules/skills and .claude/skills.',
@@ -121,8 +121,5 @@ export function invocation(agent, skill) {
   const request = portableExamples[skill];
   if (!request) throw Error('Missing portable example for ' + skill);
   const args = portableArguments[skill];
-  if (!agent.prefix) return args
-    ? `Use the ${skill} skill with this exact input.\n${args}`
-    : `Use the ${skill} skill. ${request}`;
   return `${agent.prefix}${skill} ${args ?? request}`;
 }

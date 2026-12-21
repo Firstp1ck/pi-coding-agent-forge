@@ -13,11 +13,11 @@ import { portableArguments, portableExamples } from './portable-examples.mjs';
 const agentGuides = [
   ['codex', 'Codex', 'architecture-review', '$', '.codex/skills'],
   ['claude-code', 'Claude Code', 'code-quality', '/', '.claude/skills'],
-  ['antigravity', 'Antigravity', 'frontend-design', 'Use the ', '.agent/skills'],
-  ['github-copilot', 'GitHub Copilot', 'spec-vs-impl-checker', 'Use the ', '.github/skills'],
+  ['antigravity', 'Antigravity', 'frontend-design', '/', '.agent/skills'],
+  ['github-copilot', 'GitHub Copilot', 'spec-vs-impl-checker', '/', '.github/skills'],
   ['cursor', 'Cursor', 'version-aware-docs', '/', '.cursor/skills'],
-  ['opencode', 'OpenCode', 'bounded-agent-execution', 'Use the ', '.opencode/skills'],
-  ['cline', 'Cline', 'validated-structured-output', 'Use the ', '.cline/skills'],
+  ['opencode', 'OpenCode', 'bounded-agent-execution', '@', '.opencode/skills'],
+  ['cline', 'Cline', 'validated-structured-output', '/', '.cline/skills'],
   ['kiro-cli', 'Kiro CLI', 'requirements-engineering', '/', '.kiro/skills'],
   ['qwen-code', 'Qwen Code', 'performance-boost', '/', '.qwen/skills'],
   ['grok', 'Grok Build CLI', 'acceptance-tester', '/', '.grok/skills'],
@@ -289,6 +289,11 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
         const fragment = 'portable-' + id + (entry.skills.length > 1 ? '-' + skill : '');
         assert.ok(guide.includes(`packages/${entry.id}/index.html#${fragment}">${skill}</a>`), skill);
         const panel = detail.split(`id="${fragment}"`)[1].split('</details>')[0];
+        if (id === 'claude-code' && skill === 'ship') {
+          assert.match(panel, /reserves .*?ship/);
+          assert.doesNotMatch(panel, /class="command"|--show ship|--include/);
+          continue;
+        }
         checkChoices(panel, folder, skill);
         assert.ok(panel.includes(`npx --offline firstpick-skills --show ${skill}</code>`), skill);
         assert.ok(panel.includes(`<code>${prefix}${skill} `), skill);
