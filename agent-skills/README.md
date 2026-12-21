@@ -63,7 +63,7 @@ For another client, open its [setup guide](https://firstp1ck.github.io/pi-coding
 
 ### Share with other agents
 
-Run this instead to make Architecture Review available through the shared project folders. Grok Build CLI needs its [own project link](https://firstp1ck.github.io/pi-coding-agent-forge/agents/grok/) even if you also share the skill. Keep the filter each time you sync. An unfiltered sync can enable every skill from your dependencies.
+Run this instead to make Architecture Review available through the shared project folders. The [Grok Build Agents Window (formerly Cursor)](https://firstp1ck.github.io/pi-coding-agent-forge/agents/cursor/) reads the shared folder. Grok Build CLI needs its [own project link](https://firstp1ck.github.io/pi-coding-agent-forge/agents/grok/) even if you also share the skill. Keep the filter each time you sync. An unfiltered sync can enable every skill from your dependencies.
 
 ```sh
 npx --offline skills sync -a codex claude-code antigravity github-copilot cursor opencode cline kiro-cli qwen-code --include '@firstpick/agent-skills#architecture-review' --no-remote --no-cleanup -y

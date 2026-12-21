@@ -5,9 +5,9 @@ export const installBundle = 'npm install -D --ignore-scripts skills @firstpick/
 export const agents = [
   {
     id: 'codex', name: 'Codex', prefix: '$', folder: '.codex/skills',
-    discovery: 'Codex CLI 0.179.0',
+    discovery: 'Codex CLI',
     docs: 'https://developers.openai.com/codex/skills/',
-    support: 'Tested with Codex CLI 0.179.0 in a trusted Git repository. Other Codex clients may require the shared folder.',
+    support: 'Codex CLI found the skill in a trusted Git repository. Other Codex clients may require the shared folder.',
     intro: 'Trace a design decision through a repository with Architecture Review. Add one skill to your project and call it by name in Codex.',
     start: 'architecture-review',
     next: ['repo-explorer', 'test-plan-generator', 'code-quality'],
@@ -15,7 +15,7 @@ export const agents = [
   },
   {
     id: 'claude-code', name: 'Claude Code', prefix: '/', folder: '.claude/skills',
-    discovery: 'Claude Code 2.1.346',
+    discovery: 'Claude Code',
     sharedFolder: '.claude/skills',
     docs: 'https://code.claude.com/docs/en/skills',
     support: 'Claude Code looks for project skills here. Check for an existing skill with the same name first.',
@@ -44,9 +44,9 @@ export const agents = [
   },
   {
     id: 'cursor', name: 'Cursor', folder: '.cursor/skills',
-    docs: 'https://cursor.com/docs/context/skills',
-    support: 'The Agents Window reads project skills from .cursor/skills and .agents/skills. Grok Build CLI uses a different project folder.',
-    intro: 'Check a Vite build option before editing your config. Point Cursor to the option and ask which version of Vite your project uses.',
+    docs: 'https://docs.grok.com/build/agents-window/skills',
+    support: 'The Grok Build Agents Window (formerly Cursor) reads project skills from .cursor/skills and .agents/skills. Grok Build CLI uses .grok/skills.',
+    intro: 'Check a Vite build option before editing your config. In the Grok Build Agents Window, point to the option and ask which version of Vite your project uses.',
     start: 'version-aware-docs',
     next: ['repo-explorer', 'code-quality', 'architecture-review'],
     tip: 'Open the project in the Agents Window and type / to look for version-aware-docs.',
@@ -73,7 +73,7 @@ export const agents = [
   {
     id: 'kiro-cli', name: 'Kiro CLI', folder: '.kiro/skills',
     docs: 'https://kiro.dev/docs/cli/skills/',
-    support: 'Kiro CLI reads .kiro/skills in trusted workspaces. Version 3.7.1 and later also read .agents/skills.',
+    support: 'Kiro CLI reads .kiro/skills in trusted workspaces.',
     intro: 'Prepare for a conversation with accounting about an Excel export. Ask Kiro CLI for questions that uncover how the team uses open invoices.',
     start: 'requirements-engineering',
     next: ['feature-development-workflow', 'spec-vs-impl-checker', 'test-plan-generator'],

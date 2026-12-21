@@ -239,7 +239,15 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
     const guide = read('agents/' + id);
     assert.ok(guide.includes('aria-label="Search skills"'));
     assert.match(guide, /data-task="[^"]*chronology[^"]*"><a [^>]+>writer-continuity<\/a>/);
-    if (id === 'kiro-cli') assert.ok(guide.includes('Use shared sync with Kiro CLI 3.7.1'));
+    const setup = guide.split('<h3>Link in the ')[1].split('<h3>Try it in ')[0];
+    assert.doesNotMatch(setup, /\b\d+\.\d+\.\d+\b/, id);
+    if (id === 'codex') assert.ok(guide.includes('Discovery verified in Codex CLI.'));
+    if (id === 'claude-code') assert.ok(guide.includes('Discovery verified in Claude Code.'));
+    if (id === 'kiro-cli') assert.match(setup, /Kiro CLI reads .*?\.agents\/skills\/.*?dedicated link/);
+    if (id === 'cursor') {
+      assert.ok(guide.includes('Grok Build Agents Window (formerly Cursor)'));
+      assert.ok(guide.includes('href="https://docs.grok.com/build/agents-window/skills"'));
+    }
     if (id === 'grok') assert.ok(guide.includes('Grok Build CLI needs its own link'));
     checkWarning(guide, folder);
     checkChoices(guide, folder, start);

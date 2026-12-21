@@ -266,8 +266,8 @@ function compatibilityPage() {
           <td data-label="Workflow test">Unverified</td>
         </tr>`).join('')}</tbody>
       </table>
-      <p>Checks cover the starter skill in each guide on Linux. Earlier discovery checks covered the bundle in Codex CLI and Claude Code. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Versions and limitations ${arrow}</a></p>
-      <p>Other tools may read the same folders. Grok Build CLI needs its own project link even when you share skills. <a href="../packages/agent-skills/index.html#download">Install from a ZIP →</a></p>
+      <p>Checks cover the starter skill in each guide on Linux. Earlier discovery checks covered the bundle in Codex CLI and Claude Code. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${arrow}</a></p>
+      <p>Other tools may read the same folders. Choose Cursor for the Grok Build Agents Window. Grok Build CLI needs its own project link even when you share skills. <a href="../packages/agent-skills/index.html#download">Install from a ZIP →</a></p>
     </div>
   </article>`;
 }
@@ -297,7 +297,7 @@ function trySkill(agent, skill) {
     ${command(linkSkill(agent, skill))}
     <h3>${agent.needsProjectLink ? 'Optional · share with other agents' : 'Or share with other agents'}</h3>
     <p>${agent.needsProjectLink ? 'Keep the Grok link above. Run this too if you use other agents.' :
-      agent.id === 'kiro-cli' ? 'Use shared sync with Kiro CLI 3.7.1 or newer. For older versions, keep the dedicated link above.' :
+      agent.id === 'kiro-cli' ? 'Use shared sync only if your Kiro CLI reads <code>.agents/skills/</code>. Otherwise, keep the dedicated link above.' :
       'Run this instead of the single link. Grok Build CLI needs its own link.'}
       This syncs to <code>.agents/skills/</code> and <code>.claude/skills/</code>. Keep <code>--include</code> to select just this skill.</p>
     ${command(syncSkill(skill))}
