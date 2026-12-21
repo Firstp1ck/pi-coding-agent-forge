@@ -20,7 +20,8 @@ Find out whether your backups are complete, current, and likely to work when you
 
 ## What you’ll get
 
-- A simple backup health summary
+- The data you could not restore today, listed first
+- For each copy, whether it only exists, is recent, was checked, or was restored
 - Missing coverage and restore risks
 - A prioritized improvement and restore-test plan
 

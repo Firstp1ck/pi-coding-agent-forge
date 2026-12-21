@@ -18,7 +18,7 @@ OMP 19.2.1 can link a local checkout with `omp plugin link /path/to/pi-skill-bac
 
 ## Requirements and safety
 
-Depending on the target, checks may require Git, `curl`, `jq`, SSH, GNU `find`/`date`, `shuf`, and checksum tools. Confirm availability before relying on the included examples.
+Depending on the target, checks may require Git, SSH, `rsync`, `sha256sum`, or your backup tool, such as restic or Borg. Confirm availability before relying on the included examples.
 
 Use HTTPS for API access and pass credentials through protected environment/configuration, never copied chat or command output. Inventory and checksum checks can be read-only; temporary-tree deletion, restore writes, remote pushes, and force pushes are mutating actions and require explicit approval. Perform restore tests in isolated storage and verify the restored result before replacing production data.
 
