@@ -1,44 +1,44 @@
 ---
 name: spec-vs-impl-checker
-description: Compare a specification, plan, issue, README promise, or acceptance requirement with implementation. Trace requirements to code and actual test evidence, identify scope drift and interface mismatches, and keep unknown or unexecuted checks explicit.
+description: Compare a specification, plan, issue or README promise with the code. Traces each requirement to the implementation and to checks that ran, and finds missing, deviating and unrequested behavior. Not for a release go/no-go decision, which acceptance-tester gives.
 ---
 
 # Specification versus implementation
 
-Check whether implemented behavior satisfies the requested contract. A comparison or review request is read-only and does not authorize fixes.
+The result tells the reader which promises the code breaks, which it keeps, and which nobody has shown yet. Reading code and running a check are different evidence, so they are reported separately. The comparison is read-only. It does not include fixes.
 
-## Establish sources
+## Fix the two sides first
 
-Read the supplied requirement source and relevant project instructions. Use the canonical tracker or repository document; preserve IDs and cite its version, section, or revision. No particular plan filename, layout, or named review agent is required.
+- **Requirements:** use the document the project treats as current, and cite its version or section. Keep existing requirement IDs. If two sources disagree, or the text allows two readings, that is an open decision for the owner. It is not a defect in the code.
+- **Target:** name the revision, and say whether staged, unstaged and untracked changes are included. A commit diff leaves out uncommitted work.
 
-Identify the target revision, worktree changes, and validation evidence. A committed diff alone excludes uncommitted work; state the scope. Conflicting sources or ambiguous intent are open decisions, not implementation defects until the intended contract is established.
+## Compare
 
-## Trace and verify
+1. Split the source into single, observable statements. Include the ones that hide in prose: limits, defaults, error behavior, ordering, permissions, compatibility, migration, "never" and "only". One sentence often holds three requirements, and the last one is the one that gets lost.
+2. For each statement, find the code that does it and follow it from the real entry point. Code that exists but is never called, sits behind a disabled flag, or covers only one of two callers does not implement the requirement. Compare exact values, units, names and boundary cases. Names, comments and commit messages prove nothing.
+3. Find the test and ask if it would fail when the requirement is broken. A test that repeats the code's own wrong assumption, or mocks the part in question, is inadequate.
+4. Run the relevant focused checks when the request allows running them. Record command, result and revision. A result from an older revision counts only if nothing relevant changed since.
+5. Go the other way too: behavior in the change that no requirement asks for, and constraints that were removed. Say whether each supports a requirement or needs approval.
 
-1. Extract observable requirements and constraints, including acceptance criteria, failures, compatibility, and migrations. Separate explicit requirements from inferred risks.
-2. Find the implementing code and callers. Read actual behavior rather than inferring implementation from names or comments.
-3. Inspect whether tests exercise the requirement through a suitable boundary and detect a wrong result. A passing assertion about an unrelated internal call is insufficient evidence for an external promise.
-4. Run authorized focused checks when needed. Record commands, outcomes, revision/environment, omissions, and baseline failures. Evidence from another revision is not automatically current.
-5. Compare interfaces: shapes and types, errors, ordering, state transitions, security constraints, cancellation, and cross-module interactions where applicable.
-6. Identify added behavior beyond scope and removed constraints. Distinguish justified supporting changes from unapproved expansion.
-
-## Evidence states
-
-Keep implementation assessment separate from verification:
+## States
 
 | Dimension | Values |
 | --- | --- |
 | Implementation | Matches on inspection / Partial / Missing / Deviated / Ambiguous / Not inspected / Inaccessible |
 | Validation | Relevant check passed / Failed / Not run / Inadequate test / Blocked / Inspection only |
 
-Use **verified** only when a relevant check actually passed against the target state and supports the requirement. Name the limits of manual or automated evidence; one passing example does not establish every case. No test and an inadequate test are different gaps.
+Say **verified** only when a relevant check passed against the target and would have caught the violation. Ambiguous means unclear intent. Not inspected means you know the code only from someone's description. Inaccessible means you tried to read it. Several validation gaps can apply at once: a test can be inadequate and also not run. List each, because each needs a different next step.
 
-Use Not inspected when implementation is only described by another source, and Inaccessible when inspection was attempted but access failed. Ambiguous describes unresolved intent, not missing code access. Validation gaps can coexist: an existing test can be both inadequate and not run while CI is blocked. Preserve each material limitation rather than forcing one label to hide the others.
+## Report
 
-## Findings and output
+Lead with the most consequential broken promise, or with the statement that none was found. Then findings, then the trace table. For three requirements or fewer, sentences are enough.
 
-For substantial work, use a table with requirement source, implementing files/symbols, evidence and limits, both assessment dimensions, and gaps. For a small task, concise findings suffice. Any percentage must identify its denominator and whether it describes mapping or executed checks.
+> **Retries are not capped** (spec 4.2: "at most 5 attempts, then the job is marked failed")
+> `worker/retry.ts:31` checks `attempt > 5` with `attempt` starting at 0, so a job runs 6 times and is then dropped without a status change. Deviated in both parts. `retry.test.ts` asserts 6 calls, so it confirms the bug. Fix: compare with `>=` and set the failed status in the same branch.
 
-Each finding names the location, source requirement or concrete failure scenario, consequence, and minimal remediation. Label inferred risks; do not present a preferred design as a violated requirement. Route unresolved decisions to the user or actual project owner, without assuming particular agents exist.
+| Requirement | Code | Implementation | Validation | Gap |
+| --- | --- | --- | --- | --- |
+| 4.2 attempt limit | `worker/retry.ts:31` | Deviated | Inadequate test, not run | Test expects 6 attempts |
+| 4.3 backoff doubles | `worker/retry.ts:44` | Matches on inspection | Not run | None in the code |
 
-Keep the result in chat unless an artifact was requested or required by the active workflow. Save only to the established authorized repository location or tracker. Report inaccessible sources and unrun checks rather than fabricating a complete trace.
+Keep risks you infer apart from violated requirements, and do not present a design you would prefer as a violation. List every requirement you could not check. If you give a percentage, say of what. Save a file only when asked or when the project's workflow requires it.
