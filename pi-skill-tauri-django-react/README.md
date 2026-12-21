@@ -26,7 +26,11 @@ Build and troubleshoot desktop apps that combine a Tauri shell, Django server, a
 
 ## Keep in mind
 
-Behavior can differ by operating system and package version. For projects it creates or updates, this workflow requires GitHub release automation; it also expects a local start script unless declined. React frontends that it creates or substantially updates default to light/dark theming and German/English text unless declined, while desktop update support requires a configurable filesystem path unless you choose only Tauri’s built-in updater. Its scaffold writes project files (`--force` overwrites), and its generated release helper can commit, push, and tag; review and approve those effects before running them.
+Behavior can differ by operating system and package version, so test an installed package on every platform you ship.
+
+New projects get German and English text, light and dark themes, a local start script, a release script with a GitHub workflow, and updates from a folder you choose. You can decline any of these. Fixes to an existing project keep that project's layout.
+
+The scaffold writes project files, and `--force` overwrites existing ones. The generated `scripts/release.sh` asks once, then commits, pushes and publishes a release.
 
 ## Install
 
