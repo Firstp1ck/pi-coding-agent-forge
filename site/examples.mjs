@@ -18,7 +18,7 @@ export const examples = {
   ],
   'pi-package-prompts-code-workflows': [
     '/skill:test-audit src/storage.ts',
-    'Spot gaps in storage tests and see which checks take time.',
+    'Find missing storage tests and see which checks run slow.',
   ],
   'pi-package-prompts-git-pr': [
     '/skill:git-staged-msg en auto',
@@ -82,8 +82,8 @@ export const examples = {
     'See which Cursor models are available for your next task.',
   ],
   'pi-extension-docx': [
-    'Preview changing “Draft” to “Reviewed” in report.docx.',
-    'Compare the text and layout before saving a separate copy.',
+    'Preview replacing Draft with Reviewed in report.docx.',
+    'Check the diff and layout before saving a new copy.',
   ],
   'pi-extension-feature-system-prompt': [
     'Add a command that copies the current selection.',
@@ -107,7 +107,7 @@ export const examples = {
   ],
   'pi-extension-model-research': [
     '/model-research',
-    'Compare two models by task and see what backs each verdict.',
+    'Compare two models by task and check the evidence behind each.',
   ],
   'pi-extension-nixos-wiki-local': [
     'How do I update just one flake input?',
@@ -135,7 +135,7 @@ export const examples = {
   ],
   'pi-extension-release-aur': [
     '/release-aur',
-    'Review package checks and a release plan before approval.',
+    'Check the package tests and release plan before you approve.',
   ],
   'pi-extension-release-npm': [
     '/release-npm',
@@ -147,7 +147,7 @@ export const examples = {
   ],
   'pi-extension-reverse-last': [
     '/reverse-last',
-    'In Pi’s terminal, inspect edits and press Escape to cancel.',
+    'In Pi\'s terminal, check the edits and press Escape to cancel.',
   ],
   'pi-extension-small-modal-reliability': [
     '/reliability approval status',
@@ -167,7 +167,7 @@ export const examples = {
   ],
   'pi-extension-wiki-tools': [
     '/wiki-templates',
-    'Compare templates for a new local documentation search tool.',
+    'Compare templates for a new local docs search tool.',
   ],
   'pi-extension-workbook': [
     'Preview corrected totals on the Summary sheet.',
@@ -188,7 +188,7 @@ export const examples = {
   ],
   'pi-skill-backup-manager': [
     'Could I restore my project from these backups today?',
-    'See coverage gaps and a plan for a trial restore.',
+    'Spot what is missing and get a plan for a trial restore.',
   ],
   'pi-skill-bug-reporter': [
     'Turn these notes about a frozen Save button into a bug report.',
@@ -199,8 +199,8 @@ export const examples = {
     'See which code handles retries and how to simplify it.',
   ],
   'pi-skill-code-security': [
-    'Suggest a fix for the sign-in issue in this review.',
-    'See who is affected and how to verify the proposed fix.',
+    'Check this sign-in change for security bugs and suggest a fix.',
+    'See the real risk, who is affected and how to verify the fix.',
   ],
   'pi-skill-competitor-analysis': [
     'Compare these three tools for our five-person team.',
@@ -247,8 +247,8 @@ export const examples = {
     'See what the log confirms and what still needs checking.',
   ],
   'pi-skill-paper-summarizer': [
-    'Explain this paper to our engineering team.',
-    'Weigh the findings against the limits of the study.',
+    'Summarize this paper for our engineering team.',
+    'See the main findings alongside the limits of the study.',
   ],
   'pi-skill-patch-md': [
     'Prepare a PATCH.md plan for these changes without applying it.',
@@ -272,7 +272,7 @@ export const examples = {
   ],
   'pi-skill-requirements-engineering': [
     'Why does accounting need an Excel export of open invoices?',
-    'Use a 30-minute interview guide to uncover the real need.',
+    'Get a 30-minute interview guide to find the real problem.',
   ],
   'pi-skill-research-orchestration': [
     'Compare SQLite and PostgreSQL for an offline desktop app.',
@@ -288,7 +288,7 @@ export const examples = {
   ],
   'pi-skill-sailfishos': [
     'Is curl available in my configured Sailfish repositories?',
-    'Distinguish a missing package from a failed lookup.',
+    'Tell a missing package apart from a failed repo lookup.',
   ],
   'pi-skill-server-audit': [
     'Prioritize the fixes in this server access report.',
@@ -336,6 +336,6 @@ export const examples = {
   ],
   'pi-skill-vulnerability-scanner': [
     'Prioritize updates from this dependency report.',
-    'Review affected versions and fixes where available.',
+    'See which versions are affected and what to update first.',
   ],
 };
