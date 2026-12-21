@@ -54,6 +54,11 @@ three arms on the same tasks: no skill, the current skill and the updated skill.
   the other arms. The first set stays in the report as "original cases". The final runs are fresh. The
   comparison with "none" then describes tasks the model struggles with, not average tasks, and the
   report must say so. The comparison of current and updated is not affected by this selection.
+  First screening result (81 cases): mean 0.88 without a skill, 50 cases at 90% or more. Replacements are
+  named `holdout-2`. Their authors may run them without a skill, at most twice per case, to measure the
+  difficulty; they never run or see the other arms. Final runs use `holdout-2` where it exists.
+- **JSON answers after another code block were missed by the shared grader.** Fixed in `gradelib.py`;
+  stored runs were regraded with `bench.py regrade`. Three screening scores changed.
 - **Host environment in the sandbox.** TMPDIR, locale and session variables reached the agent. Fixed
   with a cleared environment before the baseline runs. The first pilot ran before the baseline and only
   tested the pipeline.
