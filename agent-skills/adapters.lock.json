@@ -33,7 +33,7 @@
   },
   "model-research": {
     "source": "pi-extension-model-research",
-    "sha256": "e12dce23fcaf95af2dbf9f8cdf1f404008db69f78371e39bb192e864d6f323b3"
+    "sha256": "fbfd4aed4690f4ad59aa14ed825dba022da124dce63be209a0ab10f8c3e0bcc6"
   },
   "nixos-local": {
     "source": "pi-extension-nixos-wiki-local/skills/nixos-local/SKILL.md",

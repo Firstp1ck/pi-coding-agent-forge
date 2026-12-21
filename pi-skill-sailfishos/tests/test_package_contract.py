@@ -12,7 +12,7 @@ class PackageContractTests(unittest.TestCase):
         self.assertTrue(manifest.is_file(), 'Missing publishable package manifest')
         data = json.loads(manifest.read_text())
         self.assertEqual(data['name'], '@firstpick/pi-skill-sailfishos')
-        self.assertEqual(data['version'], '0.1.1')
+        self.assertEqual(data['version'], '0.1.2')
         self.assertEqual(data['license'], 'MIT')
         self.assertFalse(data.get('private', False))
         self.assertEqual(data['pi']['skills'], ['./skills'])
@@ -70,7 +70,7 @@ class PackageContractTests(unittest.TestCase):
                     self.assertTrue((path.parent / target).is_file(), f'Broken link: {path}: {dest}')
         readme = (PACKAGE / 'README.md').read_text()
         self.assertIn('pi install npm:@firstpick/pi-skill-sailfishos', readme)
-        self.assertIn('not yet published', readme)
+        self.assertNotIn('not yet published', readme)
         for forbidden in ('npm test', 'npm publish', 'npm pack', 'tests/test_', 'scripts/inspect.sh'):
             self.assertNotIn(forbidden, readme)
         technical = (PACKAGE / 'TECHNICAL.md').read_text()

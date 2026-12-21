@@ -112,7 +112,12 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.match(listing(home, 'agent-skills'), /npm install -D --ignore-scripts skills @firstpick\/agent-skills/);
   assert.deepEqual([...listing(home, 'pi-package-remote-webui').matchAll(/<code>(.*?)<\/code>/g)].map(m => m[1]),
     ['pi install npm:@firstpick/pi-package-webui', 'pi install npm:@firstpick/pi-package-remote-webui']);
-  assert.doesNotMatch(listing(home, 'pi-skill-sailfishos'), /<button|pi install npm:/);
+  for (const id of ['pi-skill-sailfishos', 'pi-skill-t3-environment-setup', 'pi-extension-model-research',
+    'pi-package-writer', 'pi-extension-quickshell-wiki-local']) {
+    const install = '<code>pi install npm:@firstpick/' + id + '</code>';
+    assert.ok(listing(home, id).includes(install), id);
+    assert.ok(read('packages/' + id + '/index.html').includes(install), id);
+  }
   const inline = home.match(/<style>(.*?)<\/style>/s)?.[1] ?? '';
   assert.match(inline, /details\[open\] \.show-all,\s*details:not\(\[open\]\) \.show-fewer\s*\{\s*display:\s*none/,
     'the active disclosure label must work without the external stylesheet');
@@ -145,7 +150,6 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.ok(byId('pi-skill-frontend-design').hosts.includes('Codex'));
   assert.match(read('packages/pi-skill-frontend-design/index.html'), /Only these workflows are portable/);
   assert.match(read('packages/pi-package-themes-bundle/index.html'), /<code>pi install npm:@firstpick\/pi-themes-bundle<\/code>/);
-  assert.doesNotMatch(read('packages/pi-skill-sailfishos/index.html'), /pi install npm:/);
   assert.match(read('guides/pi-in-a-browser/index.html'), /127\.0\.0\.1[\s\S]*Install in Pi[\s\S]*Try it in Pi/);
   assert.match(read('packages/pi-package-remote-webui/index.html'), /trusted network[\s\S]*Install in Pi/);
   assert.match(listing(home, 'pi-package-remote-webui'), /Setup &amp; safety[\s\S]*trusted network[\s\S]*<code>/);

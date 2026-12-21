@@ -14,13 +14,11 @@ Plan, write, and resume novels, light novels, serial fiction, and manga scripts 
 
 ## Install
 
-Once published to npm:
-
 ```bash
 pi install npm:@firstpick/pi-package-writer
 ```
 
-The npm release is not published yet. For local setup, see [DEVELOPMENT.md](DEVELOPMENT.md).
+For local setup, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## How to use it
 

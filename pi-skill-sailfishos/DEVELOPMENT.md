@@ -53,7 +53,7 @@ Capture actual OMP delivery through a PTY. Retain raw terminal bytes, exact comm
 
 ## Release
 
-Version 0.1.1 adds documented OMP setup and local compatibility verification. The instruction metadata remains 0.1.0 because the skill policy is unchanged. The package is still awaiting its first publication. Verify registry availability, npm scope access/authentication, package contents, test results, and a clean scoped Git diff first. A dry run is not publication and does not prove credentials or registry acceptance.
+Version 0.1.1 adds documented OMP setup and local compatibility verification. The instruction metadata remains 0.1.0 because the skill policy is unchanged. Verify registry availability, npm scope access/authentication, package contents, test results, and a clean scoped Git diff first. A dry run is not publication and does not prove credentials or registry acceptance.
 
 With explicit release authorization, publish from this directory:
 
@@ -61,7 +61,7 @@ With explicit release authorization, publish from this directory:
 npm publish --access public
 ```
 
-Then verify the exact registry version and packed contents, and update the README's first-release status. Creating/pushing this package does not authorize publishing it. There is no automatic publication on install or Git push.
+Then verify the exact registry version and packed contents. Creating/pushing this package does not authorize publishing it. There is no automatic publication on install or Git push.
 
 ## Maintenance and provenance
 
