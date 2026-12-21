@@ -5,31 +5,25 @@ argument-hint: "[summary/context]"
 disable-model-invocation: true
 ---
 
-The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. It may be empty. Expected form: `[summary/context]`.
+Append a short note about this session to today's log, so that a later session can continue without this conversation. Text after the command says what to include or stress.
 
-Save an end-of-session note to today’s daily memory file.
+Target: `~/.pi/agent/memory/YYYY-MM-DD.md` with the local date. Take date and time from `date '+%F %H:%M'`, not from memory. Create the file if it is missing.
 
-Context: the invocation input
+Append one block. Never rewrite earlier text in the file, because other sessions write to it too. Only a mistake in the block you just wrote may be corrected.
 
-Target:
-- `~/.pi/agent/memory/YYYY-MM-DD.md` using today’s date
+```markdown
 
-Write only concise facts:
-- what changed or was decided
-- important files/packages touched
-- verification run or explicitly skipped
-- unresolved risks or next steps
+## 22:14 — invoice-export: dates in the CSV
 
-Do not store:
-- secrets, tokens, credentials, or private data
-- raw command dumps
-- routine chatter or low-signal details
+- Fixed: the export wrote dates in local time. Now UTC (`src/export.ts`, commit `3f2a91c`, not pushed).
+- Decided: old files are not converted, because customers already imported them.
+- Checked: export tests pass. Not run: import into the accounting tool.
+- Open: ask the customer about files from before October.
+```
 
-After writing:
-1. Re-read the appended note.
-2. Report the path, saved bullets, and confidence.
+- Three to six bullets. Name the project, and use full paths or names that make sense without this chat.
+- Keep done, decided, checked, not run and open apart. A plan is not a result.
+- Give the reason for a decision. It is the part nobody can find again in the code.
+- Leave out secrets, private data, command output, and what the commit already explains. The log is context for later, not a place for rules or lasting preferences.
 
-Rules:
-- Keep it short: usually 3-6 bullets.
-- Use append-only updates unless correcting the just-written note.
-- Explain anything below 95/100 confidence.
+Read the block again after writing. Reply with the path and anything you left out on purpose or are not sure about. If writing failed, say so and give the block in the reply.

@@ -5,31 +5,23 @@ argument-hint: "[section|topic]"
 disable-model-invocation: true
 ---
 
-The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. It may be empty. Expected form: `[section|topic]`.
+Propose which entries in `~/.pi/agent/MEMORY.md` to remove, shorten or move. Do not edit it. The user decides on the patch first. The text after the command limits the review to a section or topic.
 
-Review `~/.pi/agent/MEMORY.md` for pruning opportunities.
+An entry earns its place if it would change what an agent does in a future session. Candidates are:
 
-Scope: the invocation input
+- **Superseded:** a newer entry, rule or decision says otherwise. Name it.
+- **Duplicate:** the global instructions or a `rule-*` note in `~/.pi/agent/memory/notes/` already say it. Keep the one that agents actually follow.
+- **Transient:** versions, finished tasks, one-time problems, states of a machine.
+- **Wrong place:** an instruction belongs in a rule note, project knowledge in the project, a solved problem in the troubleshooting notes. Propose the move, and do not remove the entry before the new place has it.
 
-Read:
-1. `~/.pi/agent/MEMORY.md`
-2. Relevant daily/source files only when needed to verify an entry
+Old is not stale. A preference stays valid until something contradicts it. Before you call an entry outdated, check it: read the daily logs in `~/.pi/agent/memory/` and its `YYYY-MM/` folders, and look at the system when the entry is about it. A missing source is a reason to ask, not to delete. Blocks marked `AUTO-GENERATED` are no proof.
 
-Find entries that are:
-- stale or superseded
-- duplicated elsewhere
-- too specific or transient
-- unsupported by available evidence
-- better represented as a rule note or separate troubleshooting note
+Reply with:
 
-Return:
-- `## Keep`
-- `## Prune Candidates`
-- `## Merge / Rewrite Candidates`
-- `## Proposed Patch`
-- `## Confidence`
+- One sentence: how many entries you reviewed and how many you would change.
+- `## Prune Candidates` and `## Merge / Rewrite Candidates`: the entry shortened to what identifies it, the reason with its evidence, and a confidence. Below 90/100, say what is missing and leave it out of the patch.
+- `## Proposed Patch`: a unified diff of the confident changes.
 
-Rules:
-- Do not edit unless explicitly asked.
-- Be conservative; preserve useful durable preferences.
-- Include confidence per proposed change and explain anything below 90/100.
+Do not list the entries you keep. Do not repeat private details from them. If you find a secret, name its line without the value and put it first.
+
+If the user approves, apply exactly that patch, check that the file did not change in between, update `_Last updated: YYYY-MM-DD_` and read the result again.

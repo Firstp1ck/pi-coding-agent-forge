@@ -44,15 +44,15 @@ Start with `/skill:update-memory` in Pi when you want the agent to review and ti
 - `/skill:update-memory` — promote durable, general facts from daily memory into long-term memory.
 - `/skill:memory-summarize` — summarize recent daily memory into a concise context brief.
 - `/skill:memory-search-context deployment preferences` — search memory for facts about a topic, with sources and confidence.
-- `/skill:memory-prune` — review long-term memory for stale, duplicate, or low-signal entries.
-- `/skill:memory-rule-add` — draft a scoped rule note from a repeated preference or workflow.
+- `/skill:memory-prune` — propose a patch that removes stale, duplicate, or low-signal entries. Nothing changes until you approve it.
+- `/skill:memory-rule-add` — draft a scoped rule from a repeated preference or workflow. The rule becomes active only after you approve the wording.
 - `/skill:memory-session-save` — append a concise end-of-session note to daily memory.
 
 Upgrading from 0.1.x? The commands were prompt templates named `/update-memory` and so on. In Pi and OMP, use `/skill:update-memory` now.
 
 ## Before you start
 
-The skills read and write your Pi memory files under `~/.pi/agent/`, on every host. Saving and pruning change those files. Do not let secrets or private details enter long-term memory.
+The skills read and write your Pi memory files under `~/.pi/agent/`, on every host. `update-memory` and `memory-session-save` change those files directly. `memory-prune` and `memory-rule-add` show you the change first. Do not let secrets or private details enter long-term memory.
 
 ## Technical details
 
