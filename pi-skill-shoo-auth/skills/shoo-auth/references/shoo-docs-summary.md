@@ -1,209 +1,102 @@
-# Shoo Docs Summary
+# Shoo reference
 
-Snapshot date: 2026-05-31. Source: `https://docs.shoo.dev/docs` and linked Shoo docs pages. Refresh live docs before production/security-critical decisions.
+Snapshot: 2026-12-21, `@shoojs/auth` and `@shoojs/react` 0.3.0. Source: `https://docs.shoo.dev/docs`. The pages used are `how-it-works`, `identity`, `tokens-and-sessions`, `server-verification`, `server-sign-in`, `convex`, `api-reference/shoo-auth` and `api-reference/shoo-react`.
 
-## Core concept
+## Changed since older examples
 
-Shoo is documented as a minimal Google sign-in auth broker. It handles Google OAuth with PKCE and returns:
+- `createShooVerifier` from `@shoojs/auth/server` replaces a hand-written verifier.
+- Convex `applicationID` is required, not optional.
+- `returnToStorageKey` and `consumeReturnTo` have no effect. Remove them.
+- `useShooAuth()` returns `status`: `loading`, `signed_in`, `signed_out` or `expired`. Render from it.
+- A sign-in started with an older SDK cannot finish with 0.3.0.
 
-- `pairwise_sub`: stable, domain-scoped user identifier.
-- `id_token`: ES256-signed JWT for server verification.
-
-Shoo derives the client ID from the callback origin:
+## Flow
 
 ```text
-client_id = "origin:" + new URL(redirect_uri).origin
+client_id = aud = "origin:" + new URL(redirect_uri).origin
 ```
 
-This means no Google/OAuth client registration step for the app in the normal Shoo flow.
+Authorization code with PKCE, S256 only. The verifier is in `sessionStorage` of the tab that started. Codes are single use and expire after 2 minutes; a started sign-in expires after 10. The callback URL must use `https:`, or `http:` on localhost, `127.0.0.1` or `::1`, and has no query, fragment or credentials.
 
-## Client options
+| Method | Endpoint | Use |
+| --- | --- | --- |
+| GET | `/authorize` | Start sign-in |
+| POST | `/token` | Exchange a code for an `id_token` |
+| POST | `/session/check` | Ask whether the token and approval are still valid |
+| GET | `/.well-known/jwks.json` | Signing keys |
+| GET | `/.well-known/openid-configuration` | Discovery |
+| GET | `/me` | The user's connected apps, logout, deletion |
 
-### React: `@shoojs/react`
+Read-only check: `curl -fsS https://shoo.dev/.well-known/openid-configuration`.
 
-Install:
+## `@shoojs/react`
 
-```bash
-bun add @shoojs/react
-```
+`useShooAuth()` returns `status`, `identity`, `claims` (not verified), `sessionState`, `loading`, `error`, `signIn`, `clearIdentity`, `checkSession`, `handleCallback`, `refreshIdentity`, `authClient`.
 
-Main hook:
+Options: those of `createShooAuth`, plus `autoHandleCallback` (`true`), `autoSessionMonitor` (`true`) and `sessionMonitorIntervalMs` (`60000`). Each mounted hook runs its own monitor, so call it once and share the result. `signIn()` can reject, for example when `sessionStorage` is not writable; catch it and render `error`.
 
-```ts
-import { useShooAuth } from "@shoojs/react";
-```
+`createShooConvexAuth({ callbackPath })` returns `useAuth`, `signIn` and `signOut`. Pass `useAuth` to `ConvexProviderWithAuth`. In functions, `identity.subject` is the `pairwise_sub`. Set `APP_ORIGIN` in each Convex deployment before pushing the config. Convex checks tokens offline.
 
-`useShooAuth()` returns `identity`, `claims`, `sessionState`, `loading`, `error`, `signIn`, `handleCallback`, `checkSession`, `refreshIdentity`, `clearIdentity`, and `authClient`.
+## `@shoojs/auth` in the browser
 
-Important options:
+| Option | Default |
+| --- | --- |
+| `shooBaseUrl` | `https://shoo.dev` |
+| `callbackPath` | `/auth/callback` |
+| `requestPii` | `false` |
+| `storageKey` | `shoo_identity` (localStorage) |
+| `pkceStorageKey` | `shoo_pkce` (sessionStorage) |
+| `fallbackPath` | `/` |
 
-- `autoHandleCallback`: default `true`.
-- `autoSessionMonitor`: default `true`.
-- `sessionMonitorIntervalMs`: default `60000`.
+- `startSignIn({ requestPii?, returnTo? })`: `returnTo` is a same-origin path.
+- `handleCallback()`: exchanges, stores, cleans the URL and navigates. Returns `null` without callback parameters; throws on denial, wrong state or expiry.
+- `finishSignIn()`: the same without navigation.
+- `getIdentity()`, `subscribe(listener)`, `clearIdentity()`, `decodeIdentityClaims()` (display only).
+- `checkSession()`: `active`, `login_required` with `revoked`, `expired` or `invalid_token`, or `unsupported`.
+- `startSessionMonitor({ onLoginRequired })`.
 
-### Vanilla/browser client: `@shoojs/auth`
+The hosted script `https://shoo.dev/shoo.js` provides `window.Shoo.startSignIn()`, `getIdentity()` and `clearIdentity()`.
 
-Install:
+## Claims
 
-```bash
-bun add @shoojs/auth
-```
+Always: `iss`, `aud`, `sub`, `pairwise_sub`, `iat`, `exp`, `jti`. `jti` is not replay protection. After profile consent: `email`, `email_verified`, `name`, `picture`, `pii_sub`.
 
-Main entry point:
+`pairwise_sub` starts with `ps_`; treat it as opaque. It is stable per user and origin, and changes when the user deletes the Shoo account and signs up again. To move domains, link old and new IDs while the user is signed in on both. Do not link by email alone.
 
-```ts
-import { createShooAuth } from "@shoojs/auth";
+## Verify with `jose`
 
-const auth = createShooAuth({ shooBaseUrl: "https://shoo.dev" });
-```
-
-Useful client methods:
-
-- `startSignIn({ requestPii?, returnTo? })`
-- `handleCallback()`
-- `finishSignIn()`
-- `getIdentity()`
-- `clearIdentity()`
-- `decodeIdentityClaims()` — unverified; display only
-- `exchangeCode()`
-- `checkSession()`
-- `startSessionMonitor()`
-- `createPkceBundle()`
-- `createSignInUrl()`
-- `parseCallback()`
-- `clearCallbackParams()`
-
-Default options include:
-
-- `shooBaseUrl`: `https://shoo.dev`
-- `callbackPath`: `/auth/callback`
-- `storageKey`: `shoo_identity`
-- `pkceStorageKey`: `shoo_pkce`
-- `returnToStorageKey`: `shoo_return_to`
-- `fallbackPath`: `/`
-
-### Hosted script
-
-No-bundler path:
-
-```html
-<script src="https://shoo.dev/shoo.js"></script>
-```
-
-Typical globals:
-
-- `window.Shoo.startSignIn({ returnTo?, requestPii? })`
-- `window.Shoo.getIdentity()`
-- `window.Shoo.clearIdentity()`
-
-## Flow facts
-
-- Shoo uses Authorization Code + PKCE.
-- PKCE challenge method is S256; no plain challenge mode is documented.
-- The verifier is kept in browser `sessionStorage` during the flow.
-- Shoo redirects through Google, derives a pairwise subject, signs an `id_token`, then the client exchanges the Shoo code at `/token`.
-- Stored identity is kept in browser `localStorage` by default.
-
-## Token claims
-
-Always present according to docs:
-
-- `iss`
-- `aud`
-- `sub`
-- `pairwise_sub`
-- `iat`
-- `exp`
-- `jti`
-
-Optional with PII request/consent:
-
-- `email`
-- `email_verified`
-- `name`
-- `picture`
-
-## Server verification
-
-Production servers must verify the Shoo `id_token` before authorization. Required checks:
-
-| Check | Value |
-|---|---|
-| Issuer | `https://shoo.dev` |
-| Audience | `origin:{your_app_origin}` |
-| Signature | ES256 using Shoo JWKS |
-| Expiration | Future `exp` |
-| Core identity | `pairwise_sub` exists and is a string |
-
-Endpoints:
-
-- JWKS: `https://shoo.dev/.well-known/jwks.json`
-- OIDC discovery: `https://shoo.dev/.well-known/openid-configuration`
-
-`jose` sketch:
+For a JavaScript runtime that cannot use `@shoojs/auth/server`:
 
 ```ts
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
-const jwks = createRemoteJWKSet(
-  new URL("/.well-known/jwks.json", "https://shoo.dev"),
-);
+const jwks = createRemoteJWKSet(new URL("https://shoo.dev/.well-known/jwks.json"));
 
-export async function verifyShooToken(idToken: string, appOrigin: string) {
+export async function verifyShooToken(token: string, appOrigin: string) {
   const audience = `origin:${new URL(appOrigin).origin}`;
-  const { payload } = await jwtVerify(idToken, jwks, {
+  const { payload } = await jwtVerify(token, jwks, {
     issuer: "https://shoo.dev",
     audience,
+    algorithms: ["ES256"],
+    requiredClaims: ["sub", "pairwise_sub", "exp", "iat", "jti"],
   });
-  if (typeof payload.pairwise_sub !== "string") {
-    throw new Error("Shoo token missing pairwise_sub");
+  // jose also accepts an audience list that merely contains ours.
+  if (payload.aud !== audience || !payload.sub || payload.sub !== payload.pairwise_sub) {
+    throw new Error("Invalid Shoo claims");
+  }
+  if (payload.iat! > Date.now() / 1000 + 60 || payload.exp! <= payload.iat!) {
+    throw new Error("Invalid Shoo token times");
   }
   return payload;
 }
 ```
 
-## Convex
+## Online check without the helper
 
-Convex provider config:
-
-```ts
-export default {
-  providers: [
-    {
-      type: "customJwt",
-      issuer: "https://shoo.dev",
-      jwks: "https://shoo.dev/.well-known/jwks.json",
-      algorithm: "ES256",
-      // Optional/recommended audience check:
-      // applicationID: "origin:https://your-app-origin",
-    },
-  ],
-};
+```text
+POST https://shoo.dev/session/check
+Authorization: Bearer <token>
+Origin: https://app.example.com
 ```
 
-React adapter:
-
-```ts
-import { createShooConvexAuth } from "@shoojs/react";
-
-export const { useAuth, signIn, signOut } = createShooConvexAuth({
-  callbackPath: "/shoo/callback",
-});
-```
-
-In Convex functions, use `ctx.auth.getUserIdentity()` and `identity.subject` as the stable user ID.
-
-## Session/revocation
-
-Shoo exposes `POST /session/check` and client wrappers:
-
-- `checkSession()`
-- `startSessionMonitor()`
-
-Statuses:
-
-- `{ status: "active" }`
-- `{ status: "login_required", reason: "revoked" | "expired" | "invalid_token" }`
-- `{ status: "unsupported" }` for older Shoo servers
-
-On `login_required`, clear local identity and prompt sign-in.
+Allow only for status 200 with `{ "status": "active" }`. Deny on 401, on any other answer and on a timeout. Do not follow redirects with the token.

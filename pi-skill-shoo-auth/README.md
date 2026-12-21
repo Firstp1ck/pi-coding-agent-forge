@@ -26,7 +26,7 @@ Add or troubleshoot Google sign-in through Shoo in a browser application.
 
 ## Keep in mind
 
-The shipped workflow identifies itself as a draft. Review it before installing or linking it into an automatically discovered skill library. Verify current Shoo documentation and adoption risk before production use, and never paste passwords, private keys, or live access tokens into the request.
+Shoo is a young service. Verify its current documentation and your adoption risk before production use, and never paste passwords, private keys, or live access tokens into the request.
 
 ## Install
 
@@ -36,14 +36,14 @@ pi install npm:@firstpick/pi-skill-shoo-auth
 
 Start a fresh Pi session and ask it to use `shoo-auth` for the request above.
 
-For Oh My Pi, after reviewing the draft, link a local checkout:
+For Oh My Pi, link a local checkout:
 
 ```bash
 omp plugin link /path/to/pi-skill-shoo-auth
 omp read skill://shoo-auth
 ```
 
-The link applies to your user account across projects. Keep the checkout available and start a fresh OMP session. The read command displays the instructions without running sign-in. First ask for a fit and safety review before requesting auth changes.
+The link applies to your user account across projects. Keep the checkout available and start a fresh OMP session. The read command displays the instructions without running sign-in.
 
 ## Technical details
 
