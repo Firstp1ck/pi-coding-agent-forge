@@ -22,4 +22,4 @@ With OMP 19.2.1, link the checkout in an isolated user home and run `omp read sk
 - Adds the `dolt-database-version-control` skill to Pi's skill library.
 - Guides agents through how, when, why, and where to use Dolt for database branching, merging, diffs, rollback, audit history, and versioned MySQL replica workflows.
 - Includes a source-backed Dolt reference guide at `skills/dolt-database-version-control/references/dolt-guide.md`.
-- Bundles contract tests for frontmatter, required sections, and reference integrity.
+- Bundles contract tests for frontmatter, stated traps, and reference integrity.
