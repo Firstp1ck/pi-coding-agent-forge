@@ -1,70 +1,31 @@
 ---
 name: {{skillName}}
-description: Use automatically for {{topicName}} documentation, troubleshooting, configuration, commands, APIs, and ecosystem questions. Prefer local {{displayName}} evidence via {{extensionId}}_wiki tools before web sources.
+description: Answer {{topicName}} questions about setup, configuration, commands, APIs and troubleshooting from the local {{displayName}} documentation before using web sources.
 ---
 
 # {{displayName}} Local Wiki
 
-Use the local {{displayName}} documentation corpus before web sources. Optimize for source-backed answers with bounded tool output.
+Use the local {{displayName}} documentation in `{{docsPath}}` before web sources. Check which version the user has, and say when the documentation describes another one.
 
-## Confidence target
+## Find the passage
 
-Aim for **90-95/100 confidence** by combining local documentation evidence, exact section citations, read-only local evidence when relevant, and explicit caveats when docs/output are incomplete.
+1. Search with `{{extensionId}}_wiki_search({ query, limit: 5 })`.
+2. List headings with `{{extensionId}}_wiki_sections` when the page is large.
+3. Read the exact heading with `{{extensionId}}_wiki_extract({ page, section })`. Extracting by `query` is for exploring; add `requireAllTerms: true` when it returns too much.
 
-If confidence is below 90/100, improve it by searching a second wording, listing sections, extracting exact sections, checking related pages, or asking for missing environment details.
+Without these tools, search the files:
 
-## Setup requirement
-
-This skill requires the local documentation corpus at:
-
-```txt
-{{docsPath}}
+```bash
+rg -n -i '<term>' {{docsPath}}
 ```
 
-If the corpus is missing or empty, tell the user to run:
+If a search finds nothing, try the official name of the feature or an older name before saying that it is undocumented. An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial.
 
-```txt
-{{setupCommand}}
-```
+If the documentation is missing, name `{{setupCommand}}`, which downloads it, and use the official online documentation meanwhile. Run the setup only when the user agrees.
 
-If setup requires external downloads, package installation, or destructive changes, ask before proceeding unless the command is explicitly designed as safe/idempotent.
+## Compare with the system
 
-## Required workflow
-
-1. Start with compact `{{extensionId}}_wiki_search({ query, limit: 5 })` for {{topicName}} issues.
-2. Use `{{extensionId}}_wiki_sections({ page, maxSections })` when the right page is found but the relevant heading is unclear.
-3. Prefer exact section extraction for final evidence:
-   - `{{extensionId}}_wiki_extract({ page, section, maxChars: 4000-8000, maxSections: 3-6 })`
-4. Use query extraction for exploration only, then switch to exact headings when available.
-5. If query extraction over-selects broad sections, retry with `requireAllTerms: true` or `minTokenMatches`.
-6. Use `{{extensionId}}_wiki_read` only when broad page context is needed or no relevant heading can be identified.
-7. Use `{{extensionId}}_wiki_related` when the issue spans linked topics.
-8. Use `{{extensionId}}_wiki_smoke_test` when validating parser, heading, or link fidelity.
-9. Run read-only local diagnostics when system/project evidence is relevant.
-10. Compare documentation guidance with observed local state.
-11. Cite local paths and section names in final answers.
-12. Ask before destructive or user-facing changes.
-
-## Source priority
-
-1. Local {{displayName}} corpus via `{{extensionId}}_wiki_*` tools.
-2. Local project/system evidence relevant to the user's current environment.
-3. Official online {{displayName}} documentation only when local docs are missing, stale, or insufficient.
-4. Other sources only when necessary and clearly labeled.
-
-## Tool usage
-
-- `{{extensionId}}_wiki_search({ query, limit, includeSnippets, includeDetails })`: find candidate pages. Output is compact by default (`title`, `path`, `score`); request snippets/details only when needed.
-- `{{extensionId}}_wiki_sections({ page, maxSections })`: inspect headings before extracting from large pages.
-- `{{extensionId}}_wiki_extract({ page, section, maxChars, maxSections })`: retrieve focused exact sections; best for final answers.
-- `{{extensionId}}_wiki_extract({ page, query, maxChars, maxSections, minTokenMatches, requireAllTerms })`: retrieve query-relevant sections; best for exploration, with stricter filters for broad queries.
-- `{{extensionId}}_wiki_read({ page, maxChars })`: retrieve broad page text; use sparingly.
-- `{{extensionId}}_wiki_related({ page, limit })`: discover linked local pages.
-- `{{extensionId}}_wiki_smoke_test({ sampleSize })`: validate title/heading/link parser fidelity while tuning the package.
-
-## Diagnostics policy
-
-Prefer read-only commands first. Useful {{topicName}} diagnostics include:
+Documentation shows how something should work, not how this system is set up. Useful read-only checks:
 
 ```bash
 {{diagnosticsExamples}}
@@ -72,22 +33,10 @@ Prefer read-only commands first. Useful {{topicName}} diagnostics include:
 
 {{mutationWarnings}}
 
-## Token/output discipline
+## Answer
 
-- Keep search limits small (`limit: 5-10`) unless exploring broadly.
-- Keep search compact by default; set `includeSnippets` or `includeDetails` only when they improve selection confidence.
-- Prefer `search -> sections -> exact section extract` for final answers.
-- Use query extraction only to discover likely sections on large pages; use `requireAllTerms` or `minTokenMatches` when broad terms over-select.
-- Use `maxChars` around 4000-8000 and `maxSections` around 3-6 for focused answers.
-- Use `read` only when the relevant section cannot be identified.
-- If a tool reports `omittedSectionCount`, `omittedLinkCount`, `queryFilter`, or `truncated: true`, mention it when it affects confidence.
-
-## Citation format
-
-Use local source citations like:
+Give the answer first, then what was observed on the system and what was not tested, then the source:
 
 ```txt
-Sources:
-- {{docsPath}}/Path/To/Page.md — Relevant section
-- {{docsPath}}/Other/Page.html — Other section
+Source: {{docsPath}}/Path/To/Page.md - Relevant section
 ```

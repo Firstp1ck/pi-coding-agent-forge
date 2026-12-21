@@ -75,6 +75,16 @@ An update without `--apply` is a preview. Applying without `--overwrite` adds mi
 
 Generated packages default to `~/.<topic>wiki` for docs and `~/.cache/pi/<topic>-wiki-local` for their search cache in either host. Override the docs path during creation with `--docs-path`. Creation and validation do not clone or update upstream repositories. Generated setup is an explicit user command, and it uses Git only when a repository URL is configured. With no repository, populate the local docs path yourself.
 
+## Check cited pages
+
+Upstream projects reorganise their documentation, which leaves dead paths in a skill. With Python 3 installed, check a skill against the local copy:
+
+```bash
+python3 skills/wiki-tools/scripts/check_cited_paths.py ./pi-extension-example-wiki-local/skills/example-local/SKILL.md --base ~/.examplewiki
+```
+
+It only reads files and prints JSON. It exits with 0 when every page exists, 1 when a page is missing or no path was found, and 2 for a usage error.
+
 ## Troubleshooting
 
 If commands are absent in OMP, check the retained link and start a fresh session with extensions enabled. If lookup reports missing docs, populate the configured local folder or explicitly run the generated setup command. Validation checks package structure and placeholders; it does not establish search quality or agent compliance. Review corpus-specific queries and citations before relying on a generated package.

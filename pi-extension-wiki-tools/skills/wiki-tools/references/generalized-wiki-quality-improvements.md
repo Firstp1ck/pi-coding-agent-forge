@@ -2,10 +2,6 @@
 
 This note summarizes what should be generalized from the Raspberry Pi wiki evaluation into future Pi local wiki package creation.
 
-## Goal
-
-A generated wiki package should reach **90-95/100 confidence** for realistic domain prompts before it is considered complete. Confidence should be based on observed tool behavior, not just successful scaffolding.
-
 ## Generalizable lessons
 
 ### 1. Profile the corpus before tuning
@@ -74,7 +70,7 @@ A good target is:
 
 - search output under ~4 KB for routine `limit: 5`
 - focused extract under ~6 KB for final-answer evidence
-- explicit warning when omitted/truncated output affects confidence
+- explicit warning when omitted/truncated output affects the answer
 
 ### 6. Run multi-difficulty simulations
 
@@ -92,18 +88,9 @@ For each simulation, record:
 - selected page and why
 - sections output size and omitted count
 - extract output size, matched sections, omitted/truncated state
-- accuracy, effectiveness, token-output scores
-- changes needed if any score is below 90
+- whether the expected page was found, at which rank, and whether the section answers the question
 
-### 7. Confidence gates
-
-Use this gate before claiming 90-95 confidence:
-
-- **Accuracy >= 90**: top results include the canonical page; extracted text directly answers the prompt; title/heading/citation are correct.
-- **Effectiveness >= 90**: workflow is repeatable; setup/status/missing-docs behavior is clear; prompt routing is specific; safety diagnostics match the domain.
-- **Token output >= 90**: outputs are concise, bounded, and sufficient; omitted/truncated metadata is visible.
-
-If any category is below 90, continue tuning or document why confidence remains lower.
+Report hits and misses as counts. Keep the questions so they can be run again after a corpus update.
 
 ## Skill/tooling improvements to consider next
 
