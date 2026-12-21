@@ -15,12 +15,12 @@ const agentGuides = [
   ['claude-code', 'Claude Code', 'code-quality', '/', '.claude/skills'],
   ['antigravity', 'Antigravity', 'frontend-design', 'Use the ', '.agent/skills'],
   ['github-copilot', 'GitHub Copilot', 'spec-vs-impl-checker', 'Use the ', '.github/skills'],
-  ['cursor', 'Cursor', 'version-aware-docs', 'Use the ', '.cursor/skills'],
+  ['cursor', 'Cursor', 'version-aware-docs', '/', '.cursor/skills'],
   ['opencode', 'OpenCode', 'bounded-agent-execution', 'Use the ', '.opencode/skills'],
   ['cline', 'Cline', 'validated-structured-output', 'Use the ', '.cline/skills'],
-  ['kiro-cli', 'Kiro CLI', 'requirements-engineering', 'Use the ', '.kiro/skills'],
-  ['qwen-code', 'Qwen Code', 'performance-boost', 'Use the ', '.qwen/skills'],
-  ['grok', 'Grok Build CLI', 'acceptance-tester', 'Use the ', '.grok/skills'],
+  ['kiro-cli', 'Kiro CLI', 'requirements-engineering', '/', '.kiro/skills'],
+  ['qwen-code', 'Qwen Code', 'performance-boost', '/', '.qwen/skills'],
+  ['grok', 'Grok Build CLI', 'acceptance-tester', '/', '.grok/skills'],
 ];
 
 function cards(html) {
@@ -216,12 +216,15 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
   }
   function checkChoices(html, folder, skill) {
     const local = html.match(/<code>\(src=([^<]+)<\/code>/)?.[1];
-    const shared = `npx --offline skills sync -a codex claude-code antigravity github-copilot cursor opencode cline kiro-cli qwen-code --include '@firstpick/agent-skills#${skill}' --no-remote --no-cleanup -y`;
+    const shared = `npx --offline skills sync -a codex claude-code antigravity github-copilot cursor opencode cline kiro-cli qwen-code --include '@firstpick/agent-skills#${skill}' --symlink --no-remote --no-cleanup --no-gitignore --no-telemetry`;
     assert.ok(local?.startsWith(`node_modules/@firstpick/agent-skills/dist/skills/${skill} `), skill);
-    assert.ok(local.includes(`test ! -L ${folder} `) && local.endsWith(`ln -s &quot;../../$src&quot; ${folder}/)`), skill);
-    assert.ok(html.includes(`<code>${shared}</code>`), skill);
-    assert.ok(html.indexOf(local) < html.indexOf(shared), skill);
-    assert.ok(html.indexOf('.agents/skills/') >= 0 && html.indexOf('.agents/skills/') < html.indexOf(shared), skill);
+    assert.ok(local.includes('test -f package.json'), skill);
+    assert.ok(local.includes(`test ! -L ${folder} `) && local.includes(`test ! -L ${folder}/${skill} `), skill);
+    assert.ok(local.endsWith(`ln -s &quot;../../$src&quot; ${folder}/)`), skill);
+    const preview = html.indexOf(`<code>${shared} --dry-run</code>`);
+    const apply = html.indexOf(`<code>${shared} -y</code>`);
+    assert.ok(html.indexOf(local) < preview && preview < apply, skill);
+    assert.match(html.slice(preview, apply), /\.agents\/skills\/[\s\S]*\.claude\/skills\/[\s\S]*skills-lock\.json/);
   }
   const matrix = read('agents');
   assert.ok(matrix.includes('#host=Pi') && matrix.includes('#host=OMP'));
@@ -248,7 +251,8 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
       assert.ok(guide.includes('Discovery verified in Antigravity CLI. Workflow execution unverified.'));
       assert.match(setup, /Antigravity CLI reads both \.agent\/skills and \.agents\/skills/);
     }
-    if (id === 'kiro-cli') assert.match(setup, /Kiro CLI reads .*?\.agents\/skills\/.*?dedicated link/);
+    if (id === 'kiro-cli') assert.match(setup, /Kiro CLI reads .*?\.agents\/skills\/.*?Older releases need the dedicated link/);
+    if (id === 'qwen-code') assert.match(guide, /Open the project in normal mode and check \/skills/);
     if (id === 'cursor') {
       assert.ok(guide.includes('Grok Build Agents Window (formerly Cursor)'));
       assert.ok(guide.includes('href="https://docs.grok.com/build/agents-window/skills"'));

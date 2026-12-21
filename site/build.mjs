@@ -274,32 +274,36 @@ function compatibilityPage() {
 
 function sharingWarning(agent) {
   return `<aside class="safety-banner">
-    <strong>${agent.needsProjectLink ? 'Grok Build CLI needs its own link.' : 'Choose one setup method.'}</strong>
-    <code>npm install</code> downloads the bundle for this project without enabling any skills.
-    ${agent.needsProjectLink ? 'Link the skill in <code>.grok/skills/</code> even if you also sync it to <code>.agents/skills/</code>.' :
-      `Use <code>${agent.folder}/</code> for ${agent.name} or sync to <code>.agents/skills/</code> and <code>.claude/skills/</code> to share it.`}
-    Other agents may read either folder. Existing links stay in place.
+    <strong>${agent.needsProjectLink ? 'Grok Build CLI needs its own link.' : 'Choose where to link the skill.'}</strong>
+    <p><code>npm install</code> downloads the bundle for this project without enabling any skills.
+    ${agent.needsProjectLink ? 'Link the skill in <code>.grok/skills/</code> for the Terminal UI. Shared sync adds <code>.agents/skills/</code> and <code>.claude/skills/</code> for other agents.' :
+      `Link in <code>${agent.folder}/</code> for ${agent.name} or sync to <code>.agents/skills/</code> and <code>.claude/skills/</code> for shared setup.`}</p>
+    <p>Other agents can discover skills in these folders. Check for the same skill in your agent’s project and user folders before adding a link.</p>
   </aside>`;
 }
 
 function projectSetup() {
-  return `<p>Use Node.js 22.20 or newer in a trusted project with a <code>package.json</code>. Install the bundle once per project.</p>
+  return `<p>Use Node.js 22.20 or newer and npm. Run the setup commands in the root of a trusted project with a <code>package.json</code>. Install the bundle once per project.</p>
     ${command(installBundle)}
-    <p>Review the instructions and scripts before enabling a skill. Skills can change files or use paid services with your agent’s permissions.</p>`;
+    <p>Keep the project dependencies installed. The links point to the bundle in <code>node_modules</code>. If your workspace installs it in a parent folder, <a href="../../packages/agent-skills/index.html#download">use the ZIP</a>.</p>`;
 }
 
 function trySkill(agent, skill) {
   const args = portableArguments[skill];
   return `<h3>Inspect ${escape(skill)}</h3>
+    <p>Review the skill and its helper scripts in <code>node_modules/@firstpick/agent-skills/dist/skills/${escape(skill)}/</code>. Skills can change files or use paid services with your agent’s permissions.</p>
     ${command('npx --offline firstpick-skills --show ' + skill)}
-    <h3>Link in the ${agent.name} folder only</h3>
-    <p>${escape(agent.support)} Run from the project root in a POSIX shell. If the bundle is missing from <code>node_modules</code> or the destination folders are symlinks, the command stops without creating a link.</p>
+    <h3>Link in the ${agent.name} folder</h3>
+    <p>${escape(agent.support)} Use a POSIX shell that supports symbolic links.</p>
     ${command(linkSkill(agent, skill))}
+    <p>If the command stops, check for the bundle in this project’s <code>node_modules</code>, symbolic links in the destination path, or an existing skill. Inspect any existing copy before choosing which one to keep.</p>
     <h3>${agent.needsProjectLink ? 'Optional · share with other agents' : 'Or share with other agents'}</h3>
     <p>${agent.needsProjectLink ? 'Keep the Grok link above. Run this too if you use other agents.' :
-      agent.id === 'kiro-cli' ? 'Use shared sync only if your Kiro CLI reads <code>.agents/skills/</code>. Otherwise, keep the dedicated link above.' :
-      'Run this instead of the single link. Grok Build CLI needs its own link.'}
-      This syncs to <code>.agents/skills/</code> and <code>.claude/skills/</code>. Keep <code>--include</code> to select just this skill.</p>
+      agent.id === 'kiro-cli' ? 'Use shared sync if your Kiro CLI reads <code>.agents/skills/</code>. Older releases need the dedicated link above.' :
+      'Choose this option to let agents discover the skill in shared folders. Grok Build CLI needs a link in <code>.grok/skills/</code>.'}
+      Preview the links and check for skipped skills before applying.</p>
+    ${command(syncSkill(skill, { dryRun: true }))}
+    <p>Apply the previewed selection to <code>.agents/skills/</code> and <code>.claude/skills/</code>. Keep <code>--include</code> to select this skill. Sync records the selection in <code>skills-lock.json</code>.</p>
     ${command(syncSkill(skill))}
     <h3>Try it in ${agent.name}</h3>
     <p>Start a new session in this project.${args ? ' ' + escape(portableExamples[skill]) + ' Replace the sample arguments with your own.' : ''}</p>
@@ -317,7 +321,6 @@ function portableSetup(skills) {
       ${skills.map(skill => skills.length === 1 ? trySkill(agent, skill) :
         `<details id="portable-${agent.id}-${skill}"><summary>${escape(skill)}</summary>
           <a href="#portable-${agent.id}">Install the bundle first ↑</a>
-          <p class="install-note">Skip shared sync to keep this skill out of <code>.agents/skills/</code>.</p>
           ${trySkill(agent, skill)}</details>`).join('')}
       <a href="../../agents/${agent.id}/index.html">More skills for ${agent.name} →</a>
     </details>`).join('')}
@@ -359,7 +362,7 @@ function agentPage(agent, entries) {
         <section class="rail-card">
           <h2>Check your setup</h2>
           <p>${escape(agent.tip)}</p>
-          <p>Look for <code>${agent.folder}/${agent.start}/SKILL.md</code>.${agent.needsProjectLink ? '' : ` For shared sync, check <code>${agent.sharedFolder || '.agents/skills'}/</code>.`} Keep project dependencies installed.</p>
+          <p>Look for <code>${agent.folder}/${agent.start}/SKILL.md</code>.${agent.needsProjectLink ? '' : ` For shared sync, check <code>${agent.sharedFolder || '.agents/skills'}/${agent.start}/SKILL.md</code>.`}</p>
           <p>Installation verified on Linux. ${agent.discovery ? 'Discovery verified in ' + agent.discovery + '.' : 'Client discovery unverified.'} Workflow execution unverified.</p>
           <p><a href="${agent.docs}">${agent.name} documentation ${arrow}</a></p>
           <a href="../../packages/agent-skills/index.html#download">Install from the ZIP without npm →</a>
@@ -409,7 +412,7 @@ function portableDownload(download) {
   const url = download && repo + '/releases/download/' + download.tag + '/' + download.file;
   return `<aside class="portable-notice" id="download">
     <strong>Install without npm</strong>
-    <p>Extract the ZIP outside your project. Review one skill and its scripts. Choose a <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">folder for one agent</a> or share the skill in <code>.agents/skills/</code>.</p>
+    <p>Verify the ZIP against the matching SHA-256 file, then extract it outside your project. Review the skill and its scripts. Copy its entire folder into your <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">agent’s project skills folder</a> or into <code>.agents/skills/</code> and <code>.claude/skills/</code> for shared setup. Grok Build CLI uses <code>.grok/skills/</code>. Check for an existing copy first.</p>
     ${url ? `<a href="${url}">Download ZIP · ${download.version}</a> · <a href="${url}.sha256">SHA-256</a>`
       : `<a href="${repo}/releases">Check GitHub Releases for a skills ZIP ${arrow}</a>`}
     · <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#manual-installation">Installation guide</a>

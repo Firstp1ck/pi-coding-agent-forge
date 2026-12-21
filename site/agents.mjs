@@ -44,7 +44,7 @@ export const agents = [
     tip: 'Run copilot skill list from the repository root and look for spec-vs-impl-checker.',
   },
   {
-    id: 'cursor', name: 'Cursor', folder: '.cursor/skills',
+    id: 'cursor', name: 'Cursor', prefix: '/', folder: '.cursor/skills',
     docs: 'https://docs.grok.com/build/agents-window/skills',
     support: 'The Grok Build Agents Window (formerly Cursor) reads project skills from .cursor/skills and .agents/skills. Grok Build CLI uses .grok/skills.',
     intro: 'Check a Vite build option before editing your config. In the Grok Build Agents Window, point to the option and ask which version of Vite your project uses.',
@@ -72,7 +72,7 @@ export const agents = [
     tip: 'If Cline uses different instructions, check for a global skill with the same name. Global skills take priority in Cline.',
   },
   {
-    id: 'kiro-cli', name: 'Kiro CLI', folder: '.kiro/skills',
+    id: 'kiro-cli', name: 'Kiro CLI', prefix: '/', folder: '.kiro/skills',
     docs: 'https://kiro.dev/docs/cli/skills/',
     support: 'Kiro CLI reads .kiro/skills in trusted workspaces.',
     intro: 'Prepare for a conversation with accounting about an Excel export. Ask Kiro CLI for questions that uncover how the team uses open invoices.',
@@ -81,16 +81,16 @@ export const agents = [
     tip: 'Try the default agent first. Custom Kiro agents need the skill listed in their resources.',
   },
   {
-    id: 'qwen-code', name: 'Qwen Code', folder: '.qwen/skills',
+    id: 'qwen-code', name: 'Qwen Code', prefix: '/', folder: '.qwen/skills',
     docs: 'https://qwenlm.github.io/qwen-code-docs/en/users/features/skills/',
     support: 'Qwen Code prefers .qwen/skills when a skill with the same name also exists in .agents/skills.',
     intro: 'Find out where a slow CSV import spends its time. Share a performance profile with Qwen Code and include the row count and elapsed time.',
     start: 'performance-boost',
     next: ['architecture-review', 'code-quality', 'test-plan-generator'],
-    tip: 'Give Qwen Code a moment to refresh its skill list. If you use bare mode, restart the session after adding a skill.',
+    tip: 'Open the project in normal mode and check /skills. Bare mode skips discovery of project skills.',
   },
   {
-    id: 'grok', name: 'Grok Build CLI', folder: '.grok/skills',
+    id: 'grok', name: 'Grok Build CLI', prefix: '/', folder: '.grok/skills',
     needsProjectLink: true,
     docs: 'https://docs.grok.com/build/features/skills-plugins-marketplaces',
     support: 'Use .grok/skills for the Terminal UI. The project’s .agents/skills folder works in the Agents Window and is outside the CLI’s default search paths.',
@@ -104,12 +104,17 @@ export const agents = [
 export function linkSkill(agent, skill) {
   const folder = agent.folder;
   const parent = folder.split('/')[0];
-  return `(src=node_modules/@firstpick/agent-skills/dist/skills/${skill} && test -f "$src/SKILL.md" && test ! -L ${parent} && test ! -L ${folder} && mkdir -p ${folder} && ln -s "../../$src" ${folder}/)`;
+  const dest = folder + '/' + skill;
+  return `(src=node_modules/@firstpick/agent-skills/dist/skills/${skill} &&
+  test -f package.json && test -f "$src/SKILL.md" &&
+  test ! -L ${parent} && test ! -L ${folder} &&
+  test ! -e ${dest} && test ! -L ${dest} &&
+  mkdir -p ${folder} && ln -s "../../$src" ${folder}/)`;
 }
 
-export function syncSkill(skill) {
+export function syncSkill(skill, { dryRun = false } = {}) {
   const targets = agents.filter(agent => !agent.needsProjectLink).map(agent => agent.id);
-  return `npx --offline skills sync -a ${targets.join(' ')} --include '@firstpick/agent-skills#${skill}' --no-remote --no-cleanup -y`;
+  return `npx --offline skills sync -a ${targets.join(' ')} --include '@firstpick/agent-skills#${skill}' --symlink --no-remote --no-cleanup --no-gitignore --no-telemetry ${dryRun ? '--dry-run' : '-y'}`;
 }
 
 export function invocation(agent, skill) {
