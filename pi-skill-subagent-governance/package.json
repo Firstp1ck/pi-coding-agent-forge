@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-subagent-governance",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Portable Agent Skill with compact admissibility rules for a parent about to launch, replace, or accept delegated children: plan-backed workers, one-writer isolation, handoffs, retry safety, and reviewer finding disposition.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-subagent-governance#readme",

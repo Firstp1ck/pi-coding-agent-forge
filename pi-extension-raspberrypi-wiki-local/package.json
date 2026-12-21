@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-raspberrypi-wiki-local",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Local Raspberry Pi Documentation search and retrieval tools for Pi and OMP backed by a local documentation corpus.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-raspberrypi-wiki-local#readme",

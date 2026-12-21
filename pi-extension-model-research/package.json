@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-model-research",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Research two model providers, exchange evidence-based reviews, and draft a model-routing skill in Pi or T3 Code.",
   "type": "module",
   "license": "MIT",

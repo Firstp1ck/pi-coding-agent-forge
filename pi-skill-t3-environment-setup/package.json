@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-t3-environment-setup",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Set up saved T3 Code environments over SSH and Tailscale HTTPS, then pair a desktop client through Remote link.",
   "license": "MIT",
   "author": "Firstpick",

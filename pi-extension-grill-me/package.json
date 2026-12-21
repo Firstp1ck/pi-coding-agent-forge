@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-grill-me",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Questionnaire-guided design interviews and saved decisions for Pi and OMP.",
   "type": "module",
   "license": "MIT",

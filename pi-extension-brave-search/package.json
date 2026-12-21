@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-brave-search",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Brave Search tool for Pi and OMP with API key resolution from env and .env files.",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-feature-system-prompt",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "description": "Classify Pi and OMP requests and route feature work to the enabled feature workflow.",
   "type": "module",
   "license": "MIT",

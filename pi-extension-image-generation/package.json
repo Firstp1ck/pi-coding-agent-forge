@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-image-generation",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Choose an OpenRouter image model in Pi and generate images with user confirmation.",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-ui-comparison",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Compare rendered interfaces in an offline gallery, get an independent visual review and verify UI fixes against the original screenshots.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-ui-comparison#readme",
@@ -9,9 +9,24 @@
     "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
     "directory": "pi-skill-ui-comparison"
   },
-  "keywords": ["pi-package", "pi", "pi-coding-agent", "skill", "agent-skill", "ui-comparison", "screenshots", "visual-review"],
-  "pi": { "skills": ["./skills"] },
-  "scripts": { "test": "python3 -B -m unittest discover -s skills/ui-comparison/tests" },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "skill",
+    "agent-skill",
+    "ui-comparison",
+    "screenshots",
+    "visual-review"
+  ],
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  },
+  "scripts": {
+    "test": "python3 -B -m unittest discover -s skills/ui-comparison/tests"
+  },
   "files": [
     "skills",
     "tests/routing/ui-comparison.json",

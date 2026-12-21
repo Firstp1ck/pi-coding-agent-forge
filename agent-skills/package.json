@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/agent-skills",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Portable coding and writing skills from Pi Coding Agent Forge for Codex, Claude Code, Antigravity, GitHub Copilot, Cursor, OpenCode, Cline, Kiro CLI, Qwen Code and Grok Build CLI.",
   "license": "(MIT AND Apache-2.0)",
   "repository": {

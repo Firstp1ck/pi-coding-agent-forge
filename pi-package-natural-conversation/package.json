@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-package-natural-conversation",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Safe per-process Natural Conversation Mode for Pi, with /talk commands and read-only tool constraints.",
   "license": "MIT",
   "type": "module",

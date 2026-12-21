@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-package-writer",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Fiction writing skills and a guided /writer workflow for books, chapters, series, and manga scripts in Pi.",
   "type": "module",
   "license": "MIT",
