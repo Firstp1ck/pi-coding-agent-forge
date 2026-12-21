@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  EXAMPLE_SPEC,
+  checkGallerySpec,
   classifyCodeBlock,
   detectArchitectureHints,
   extractInstallBlocks,
@@ -338,5 +340,35 @@ describe("Interactive HTML gallery generator", () => {
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("gallery input check", () => {
+  it("runs through an installed symlink and accepts its own example once an image exists", () => {
+    const tmpDir = mkdtempSync(path.join(os.tmpdir(), "discover-check-"));
+    try {
+      const link = path.join(tmpDir, "discover.mjs");
+      symlinkSync(SCRIPT_PATH, link);
+      const example = execFileSync("node", [link, "example"], { encoding: "utf8", timeout: 20000 });
+      assert.deepEqual(JSON.parse(example), EXAMPLE_SPEC);
+      const input = path.join(tmpDir, "verified.json");
+      writeFileSync(input, example);
+      const good = spawnSync("node", [link, "check", "--in", input], { encoding: "utf8", timeout: 20000 });
+      assert.equal(good.status, 0, good.stdout + good.stderr);
+
+      writeFileSync(input, JSON.stringify({ candidates: [{ name: "Thin", url: "https://github.com/a/b" }] }));
+      const bad = spawnSync("node", [link, "check", "--in", input], { encoding: "utf8", timeout: 20000 });
+      assert.equal(bad.status, 1);
+      const fields = JSON.parse(bad.stdout).findings.map((finding) => finding.field);
+      for (const field of ["licenseUrl", "uiTier", "proofOfLife", "media", "installCommand"]) assert.ok(fields.includes(field), field);
+      assert.equal(spawnSync("node", [link, "check", "--in", path.join(tmpDir, "none.json")], { timeout: 20000 }).status, 2);
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("reports the same repository listed twice", () => {
+    const second = { ...EXAMPLE_SPEC.candidates[0], name: "Copy", url: "https://github.com/Example/App/" };
+    assert.deepEqual(checkGallerySpec({ candidates: [EXAMPLE_SPEC.candidates[0], second] }).map((finding) => finding.field), ["url"]);
   });
 });

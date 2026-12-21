@@ -6,6 +6,8 @@
  *   harvest  --query <q> [--query <q2> ...] [--native-pass] [--web-only] [--limit <n>] [--out <file>]
  *   inspect  [--in <leads.json> | --urls <u1,u2,...>] [--limit <n>] [--concurrency <n>]
  *            [--download-media <dir>] [--out <file>]
+ *   example  (prints a sample verified.json)
+ *   check    --in <verified.json>
  *   gallery  --in <verified.json> --out <gallery.html> [--no-embed]
  *
  * All retrieved READMEs, metadata, and URLs are treated as untrusted data.
@@ -14,7 +16,7 @@
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -1863,6 +1865,84 @@ lb.addEventListener("click", (e) => { if (e.target === lb) lb.close(); });
 }
 
 // ---------------------------------------------------------------------------
+// Gallery input contract
+// ---------------------------------------------------------------------------
+
+const ALLOWED_VALUES = {
+  uiTier: ["Standout UI", "Clean & Functional"],
+  architecture: ["Native", "Local server", "TUI"],
+  installType: ["CLI install", "Release binary/package", "Source build"],
+  proofOfLife: ["Shipped release", "Early prototype"],
+};
+
+export const EXAMPLE_SPEC = {
+  title: "Homebrew recipe tools",
+  categoryType: "niche",
+  targetMin: 5,
+  generatedAt: "2026-01-31",
+  summary: "One or two sentences about the result.",
+  candidates: [{
+    name: "Example App",
+    url: "https://github.com/example/app",
+    purpose: "Plans a brew day and stores recipes in a local file.",
+    fitNote: "Covers mash and fermentation. No water chemistry.",
+    uiTier: "Clean & Functional",
+    uiCritique: "What the viewed screen shows.",
+    architecture: "Native",
+    offlineStatus: "Works offline, local SQLite file",
+    platforms: ["Linux", "Windows"],
+    license: "MIT",
+    licenseUrl: "https://github.com/example/app/blob/main/LICENSE",
+    installType: "CLI install",
+    installCommand: "cargo install example-app",
+    installSourceUrl: "https://github.com/example/app#install",
+    installNotes: "Needs Rust 1.80 or newer.",
+    proofOfLife: "Shipped release",
+    latestRelease: "v0.4.1",
+    activityDate: "2026-01-12",
+    discoverySource: "Show HN",
+    media: [{
+      src: "/absolute/path/to/downloaded/screen.png",
+      remoteUrl: "https://raw.githubusercontent.com/example/app/main/docs/screen.png",
+      evidenceLabel: "Still screenshot inspected",
+      provenance: "README screenshot",
+      caption: "Recipe editor",
+    }],
+  }],
+  adjacent: [{ name: "Partial App", url: "https://example.org", architecture: "TUI", license: "GPL-3.0", reason: "Logs brews but cannot plan them." }],
+  exclusions: [{ reason: "No open-source license", items: [{ name: "Closed App", url: "https://example.org/closed", note: "No LICENSE file." }] }],
+  coverage: {
+    stoppingReason: "Two different searches in a row added nothing new.",
+    lanes: [{ lane: "Codeberg", status: "Indexed search", queries: "site:codeberg.org brewing", notes: "3 leads" }],
+  },
+};
+
+// The renderer fills gaps with friendly defaults, so a missing fact would look like a checked one.
+export function checkGallerySpec(spec) {
+  const findings = [];
+  if (!spec || typeof spec !== "object" || !Array.isArray(spec.candidates)) return [{ candidate: null, field: "candidates", problem: "must be a list" }];
+  const seen = new Map();
+  spec.candidates.forEach((c, index) => {
+    const candidate = typeof c?.name === "string" && c.name.trim() ? c.name : `#${index + 1}`;
+    const add = (field, problem) => findings.push({ candidate, field, problem });
+    for (const field of ["name", "purpose", "license", "offlineStatus", "activityDate", "discoverySource"]) {
+      if (typeof c?.[field] !== "string" || !c[field].trim()) add(field, "missing");
+    }
+    for (const field of ["url", "licenseUrl", "installSourceUrl"]) if (!isSafeHttpUrl(c?.[field])) add(field, "needs an http(s) link");
+    for (const [field, allowed] of Object.entries(ALLOWED_VALUES)) {
+      if (!allowed.includes(c?.[field])) add(field, `must be one of: ${allowed.join(", ")}`);
+    }
+    if (c?.installType !== "Release binary/package" && !(typeof c?.installCommand === "string" && c.installCommand.trim())) add("installCommand", "missing");
+    const media = Array.isArray(c?.media) ? c.media : [];
+    if (!media.some((m) => m && resolveGalleryImageSrc(m))) add("media", "needs a viewed image with a readable src or an http(s) remoteUrl");
+    const key = isSafeHttpUrl(c?.url) ? normalizeUrl(c.url).key : null;
+    if (key && seen.has(key)) add("url", `same project as ${seen.get(key)}`);
+    else if (key) seen.set(key, candidate);
+  });
+  return findings;
+}
+
+// ---------------------------------------------------------------------------
 // CLI entry point
 // ---------------------------------------------------------------------------
 
@@ -1898,6 +1978,11 @@ Commands:
            [--download-media <dir>] [--out <inspected.json>]
            Bulk-fetch LICENSE, full README, verbatim install/build blocks with section anchors,
            commit/release proof-of-life metadata, and resolved UI screenshot/GIF URLs.
+
+  example  Print a sample verified.json with every field the gallery reads.
+
+  check    --in <verified.json>
+           List missing or invalid facts as JSON. Exit 0 complete, 1 findings, 2 unreadable input.
 
   gallery  --in <verified.json> --out <gallery.html> [--no-embed]
            Generate a self-contained interactive HTML gallery from verified candidate JSON.
@@ -1959,6 +2044,26 @@ async function main() {
     return;
   }
 
+  if (cmd === "example") {
+    process.stdout.write(`${JSON.stringify(EXAMPLE_SPEC, null, 2)}\n`);
+    return;
+  }
+
+  if (cmd === "check") {
+    let spec;
+    try {
+      if (!flags.in) throw new Error("check requires --in <verified.json>");
+      spec = JSON.parse(readFileSync(flags.in, "utf8"));
+    } catch (err) {
+      console.error(err.message);
+      process.exit(2);
+    }
+    const findings = checkGallerySpec(spec);
+    process.stdout.write(`${JSON.stringify({ ok: findings.length === 0, candidates: Array.isArray(spec?.candidates) ? spec.candidates.length : 0, findings }, null, 2)}\n`);
+    process.exitCode = findings.length ? 1 : 0;
+    return;
+  }
+
   if (cmd === "gallery") {
     if (!flags.in || !flags.out) {
       console.error("gallery requires --in <verified.json> and --out <gallery.html>");
@@ -1977,8 +2082,15 @@ async function main() {
   process.exit(2);
 }
 
-const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isDirectRun) {
+// Node resolves symlinks for import.meta.url but not for argv, and skills are often installed as links.
+function isMainModule() {
+  try {
+    return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+if (isMainModule()) {
   main().catch((err) => {
     console.error(err?.stack || String(err));
     process.exit(1);

@@ -50,6 +50,8 @@ One top-level notice states that screenshots and demo frames show visible design
 - **Shortfalls stay honest:** If verified candidates fall short of the minimum, the output is labelled incomplete with the actual count, shortfall, and stopping reason. Filters are never loosened and broad categories are never reclassified to hide a gap.
 - **Default output:** A self-contained interactive HTML gallery (presented via your client's supported display or clickable link) paired with a concise ranked chat summary. The gallery supports side-by-side screenshot inspection with a full-size lightbox, interactive filtering (UI tier, architecture, install path, release status, text search), sorting, one-click verbatim install copying, and separate sections for adjacent tools, exclusions, and source coverage.
 
+Before rendering, the helper can check that every listed app has its license link, install source, labels and a usable image, and that no repository appears twice. Pi runs this check for you. An app with a gap is completed or left out.
+
 ## Source coverage
 
 Discovery uses a two-phase funnel: first harvesting 25–40 deduplicated leads before inspecting media, then bulk-fetching metadata, documentation, and screenshots for curation.

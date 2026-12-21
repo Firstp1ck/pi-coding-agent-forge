@@ -6,7 +6,7 @@ Contributor-only implementation, helper CLI contracts, testing, and package-main
 
 ## Package layout
 
-- `skills/discover-software/SKILL.md` — concise (~55 lines) skill contract covering the 2-phase funnel, defaults, built-in 3-tier UI bar, verbatim install rules, and gallery output.
+- `skills/discover-software/SKILL.md` — skill contract covering the search funnel, defaults, UI bar, install rules and gallery output.
 - `skills/discover-software/references/discovery-sources.md` — practical lane patterns, query rotation, helper CLI usage, and bounded X/Discord rules.
 - `skills/discover-software/scripts/discover.mjs` — zero-dependency Node.js (>=20) ESM helper CLI for mechanical discovery, bulk repo inspection, and interactive HTML gallery rendering.
 - `tests/discover.test.mjs` — automated `node:test` unit and smoke tests for `discover.mjs` (dev-only; excluded from the npm tarball via `package.json` `files`).
@@ -17,7 +17,7 @@ Keep credentials, probe transcripts, and local evaluation runs outside publishab
 
 ## Helper script (`scripts/discover.mjs`)
 
-`discover.mjs` exports pure helpers for unit testing and runs as a CLI with three subcommands:
+`discover.mjs` exports pure helpers for unit testing and runs as a CLI. `isMainModule()` compares real paths, because an installed skill is often a symlink. The subcommands are:
 
 1. **`harvest`** — Phase 1 structured lead discovery:
    - Queries GitHub via authenticated `gh search repos` (automatic fallback to `https://api.github.com/search/repositories` when `gh` is unavailable or unauthenticated) across star bands (`10..500`, `500..3000`), recent emerging repos (`stars:0..100` pushed within ~270 days), and a native/TUI pass (`desktop OR tui OR gtk OR qt OR tauri OR terminal`, disabled with `--web-only`).
@@ -34,6 +34,8 @@ Keep credentials, probe transcripts, and local evaluation runs outside publishab
    - Accepts `--in <verified.json>` and `--out <gallery.html>` (embeds readable local image files `<=5 MB` as base64 data URIs unless `--no-embed` is passed).
    - Renders side-by-side candidate cards with lightbox zoom, multi-frame thumbnail switcher, interactive filter/sort controls, one-click verbatim install copy, a single top-level visual/install disclaimer, and separate **Adjacent / Partial fit**, **Exclusions**, and **Search coverage** sections.
    - Escapes all untrusted text/attributes and restricts links to `http:` / `https:`.
+
+4. **`example`** and **`check`** — `example` prints `EXAMPLE_SPEC`, the documented input of the gallery. `check` runs `checkGallerySpec()` and reports missing facts, unknown labels and duplicate repositories (exit 0, 1 or 2). The renderer replaces missing labels with defaults, so run `check` before `gallery`. Add new gallery fields to `EXAMPLE_SPEC` as well.
 
 ## Validation
 
