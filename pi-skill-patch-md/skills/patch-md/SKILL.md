@@ -1,55 +1,42 @@
 ---
 name: patch-md
-description: Agents should invoke this skill to create, migrate, inspect, apply, verify, or roll back versioned PATCH.md v2 lifecycle packages with machine-readable manifests, deterministic plans, drift detection, and transactional safety.
+description: Create, migrate, inspect, apply, verify or roll back a stored PATCH.md package that changes an installed app or library, with a manifest, plan hash, drift detection and receipts. Also to check stored patches after an app update. Not for ordinary source changes in a repository.
 ---
 
 # Patch MD Skill
 
-## When to Use
+A local change to an installed app disappears or breaks with the next update. A patch package records what was changed and why, checks that the target is still the one it was written for, and can undo itself.
 
-Use this skill to:
+First ask whether the patch is needed. An upstream fix, a setting or a public extension API is better than editing installed `dist/` files, because nothing has to be reapplied.
 
-- create or update a patch package;
-- migrate a legacy prose-only `PATCH.md` to schema v2;
-- inspect patch status after package updates;
-- plan, apply, verify, or roll back a patch;
-- reapply a patch across machines or package layouts.
-
-## Required v2 Artifact
-
-A trusted patch package contains:
+## Package
 
 ```text
-PATCH.md
-patch.manifest.json
-scripts/<lifecycle-handler>.mjs
+PATCH.md                 purpose, scope, changes, verification, rollback
+patch.manifest.json      source of truth for targets, versions and risk
+scripts/<handler>.mjs    status, plan, apply, verify, rollback
 ```
 
-Tests and fixtures are required for package-version or layout-dependent patches.
-
-- `PATCH.md` explains intent, scope, transformations, verification, rollback, and limitations.
-- `patch.manifest.json` is the machine-readable source of truth.
-- The lifecycle handler discovers actual runtimes and implements semantic, idempotent transformations.
-
-Use `PATCH-TEMPLATE.md`, `TOOL-CALL-SPEC.md`, and `patch-manifest-v2.schema.json`.
+Start from `PATCH-TEMPLATE.md`. Read `TOOL-CALL-SPEC.md` before writing a manifest or handler: it has the required headings, a small manifest and the handler contract. The full schema is `patch-manifest-v2.schema.json`.
 
 ## App-specific package location
 
 For an app-specific patch, the app's verified configuration/home directory is the canonical package location, normally `<app-config>/patches/<patch-id>/`.
 
-- Resolve the actual config/home from the app's documented runtime settings, launch options, or verified environment overrides before assuming a default. Ask when the location cannot be established safely.
-- Save the complete reconstructable package there: `PATCH.md`, manifest, lifecycle handlers, transformation profiles/assets, documentation, and required tests/fixtures. Do not deliver only a note that depends on a checkout, temporary capture, or versioned app-install directory.
-- A repository may retain a development mirror, but report the app-config package as the canonical artifact. Keep runtime assets package-relative and verify the copied package independently.
-- For T3 Code, use its resolved T3 home (`T3CODE_HOME` when configured, otherwise the verified `~/.t3` default), for example `~/.t3/patches/<patch-id>/`. Keep patch artifacts outside live `userdata`; storing a patch never authorizes editing app settings or runtime state.
-- Do not silently move existing patches, receipts, or backups. Preserve their explicit state directory for rollback, and use `--state-dir` when a separately chosen config-local state directory is intended.
-- Patch storage is not patch application. After an app update, run fresh read-only status/plan and obtain plan-bound approval before any installed mutation; never silently reapply.
+- Resolve that directory from documented runtime settings, launch options, or verified environment overrides before using a default. Ask when the location cannot be established safely.
+- Save the complete reconstructable package there: `PATCH.md`, manifest, lifecycle handlers, transformation profiles/assets, documentation, and the tests/fixtures it needs. A note that depends on a checkout or a temporary folder cannot be applied later.
+- A repository may retain a development mirror. Keep runtime assets package-relative and verify the copied package independently.
+- For T3 Code, use its resolved home (`T3CODE_HOME`, otherwise the verified `~/.t3`), for example `~/.t3/patches/<patch-id>/`, outside live `userdata`. Storing a patch never authorizes editing app settings or runtime state.
+- Do not silently move existing patches, receipts, or backups. Preserve their explicit state directory for rollback, using `--state-dir`.
+- Patch storage is not patch application. After an app update, run fresh read-only status/plan and get approval for that plan; never silently reapply.
 
 ## Lifecycle Commands
 
-Resolve paths relative to this skill directory:
+Paths are relative to this skill's directory:
 
 ```bash
 node ./scripts/patch_md_extract.mjs --patch /path/to/PATCH.md --strict
+node ./scripts/patchctl.mjs status-all --dir <app-config>/patches
 node ./scripts/patchctl.mjs status --patch /path/to/PATCH.md
 node ./scripts/patchctl.mjs plan --patch /path/to/PATCH.md
 node ./scripts/patchctl.mjs apply --patch /path/to/PATCH.md --plan-hash <reviewed-hash>
@@ -57,103 +44,31 @@ node ./scripts/patchctl.mjs verify --patch /path/to/PATCH.md
 node ./scripts/patchctl.mjs rollback --patch /path/to/PATCH.md --confirm
 ```
 
-## Workflow
+They print JSON and exit 1 when the result is not ok. All of them run the package's handler, `status` included, so read the handler of a package you did not write before the first command.
 
-Choose the lifecycle mode below from the user's request and current patch state. Always enter through strict extraction, use read-only status/plan before mutation, and finish with verification or an explicit blocker report.
+## Create or migrate
 
-## Mode A — Create or Migrate
+1. Find the files the app really loads, starting from its executable. Several copies of a package can be installed; patching every match changes the wrong ones.
+2. Describe targets by logical name, supported version range and a fingerprint of the surrounding code, not by an absolute path or line number.
+3. Classify each target as applicable, already applied (or fixed upstream), or unsupported. An unknown layout is unsupported, never a guess.
+4. Make the change repeatable: a second apply writes nothing.
+5. Test on a copy of the target: apply, second apply, rollback, and one unsupported version that must be refused.
 
-1. Discover actual runtime entrypoints, package dependency graphs, and the verified app-config package destination when the target is an app.
-2. Define stable logical targets instead of user-specific absolute paths.
-3. Add package support ranges and semantic fingerprints.
-4. Implement three-way status: applicable, already-applied/upstreamed, or unsupported.
-5. Add idempotent transformation and postconditions.
-6. Add offline verification, receipt-based rollback, fixtures, and tests.
-7. Parse with strict mode and run the package test suite.
+Read a legacy document with `--no-strict` only to collect facts for the migration. Never apply from it.
 
-Legacy `--no-strict` parsing is allowed only to extract facts for migration. Never apply from legacy parser output.
+## Apply
 
-## Mode B — Status and Plan
+1. Run strict extraction, `status` and `plan`. Stop if a required target is unsupported or changed.
+2. Show the user the targets, versions, change, risk and plan hash. A request to create, check or plan a patch is not approval to apply it.
+3. Apply only with the exact fresh plan hash. If the hash changed, show the new plan. In Pi or OMP, `patch_apply_with_approval` asks the user and applies in one step.
+4. Run `verify`, then a new `plan`, which should report no writes. Say whether the app must be restarted, and leave the restart to the user.
 
-1. Run strict extraction; stop if `ok=false`.
-2. Run `patchctl status`.
-3. Run `patchctl plan` and review every required target, package version, path, before-hash, transformation, and risk.
-4. Do not proceed when a required target is unsupported or the plan reports drift.
+Checks that use the network, credentials or billing need their own approval.
 
-Status and plan must be read-only.
+## Roll back
 
-## Mode C — Apply
+`rollback --confirm` uses the receipt and refuses when a file no longer matches what was applied. That usually means the app was updated since. Do not force it: the backup belongs to the old version. Report the difference and make a new plan.
 
-1. Obtain explicit user approval for installed/global package mutation when not already requested.
-2. Apply only with the exact fresh plan hash.
-3. The handler must prepare and verify all target outputs before committing.
-4. Use sibling temporary files, restrictive backups, atomic rename, and automatic rollback on commit failure.
-5. Write a non-secret receipt with package versions and before/after hashes.
-6. Run offline verification against the exact runtime entrypoints.
+## Report
 
-Never silently reapply after an update.
-
-## Mode D — Verify
-
-Verification must include, where applicable:
-
-- syntax/type checks;
-- semantic postconditions;
-- actual runtime/package resolution checks;
-- no-secret local protocol capture;
-- native TUI and RPC/WebUI variants;
-- a second apply producing zero writes.
-
-Network, billing, credential, or live-provider checks must be separately identified and approved.
-
-## Mode E — Rollback
-
-1. Require `--confirm`.
-2. Load the apply receipt.
-3. Refuse rollback if a target no longer matches the recorded after-hash.
-4. Restore backups atomically.
-5. Verify restored before-hashes and archive the receipt.
-
-## Verification
-
-After changing this skill or its runner, execute:
-
-```bash
-npm run check --prefix <pi-skill-patch-md-package-root>
-```
-
-Before depending on a created or migrated patch, also run strict extraction, its fixture/unit tests, `patchctl status`, and offline `patchctl verify`. Run the Pi skill evaluator when available. Record any intentionally deferred network, billing, platform, or live-provider checks.
-
-## Parser and Manifest Requirements
-
-Strict v2 validation requires:
-
-- every fixed heading exactly once and in canonical order;
-- contiguous unique Change indexes;
-- complete scope-to-change mapping;
-- recursive variable resolution with cycle detection;
-- complete shell fences preserved as blocks;
-- contained manifest and lifecycle handler paths;
-- valid v2 manifest fields, risk metadata, verification, and rollback.
-
-## Guardrails
-
-- Prefer upstream fixes or public extension/provider APIs over installed `dist/` edits.
-- If `dist/` mutation is unavoidable, resolve from actual executable/runtime entrypoints and fail closed on unknown layouts.
-- Never patch every matching package directory blindly.
-- Never log credentials, authorization headers, request bodies containing user content, or secret environment values.
-- Never execute verification prose as shell commands; use manifest argv steps or reviewed handler code.
-- Never claim implementation or verification without file and command evidence.
-- Never modify paths outside the reviewed plan.
-
-## Output Contract
-
-Report:
-
-- patch ID/version and manifest path;
-- status or reviewed plan hash;
-- modified targets and before/after hashes;
-- verification results;
-- receipt or rollback archive path;
-- unsupported targets, deferred live checks, and restart requirements;
-- the canonical app-config package path and confirmation that all reconstruction files were saved and the copied package was verified (or the exact storage blocker).
+State the patch ID and version, the package location, what was only planned and what was applied, the changed files with the receipt path, the check results, and what is unsupported or untested. Never print credentials or user content from the patched app.

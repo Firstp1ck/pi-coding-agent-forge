@@ -8,12 +8,13 @@ import { spawnSync } from "node:child_process";
 import { isMainModule } from "./main_module.mjs";
 import { parsePatchFile } from "./patch_md_extract.mjs";
 
-const ACTIONS = new Set(["status", "plan", "apply", "verify", "rollback"]);
+const ACTIONS = new Set(["status", "status-all", "plan", "apply", "verify", "rollback"]);
 
 function parseArgs(argv) {
   const options = {
     action: "",
     patchPath: "",
+    dir: "",
     workspaceRoot: "",
     stateDir: process.env.PI_PATCH_STATE_DIR || path.join(process.env.PI_AGENT_DIR || path.join(os.homedir(), ".pi", "agent"), "patch-state"),
     planHash: "",
@@ -24,6 +25,7 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (!arg.startsWith("-") && !options.action) options.action = arg;
     else if (arg === "--patch") options.patchPath = argv[++i] ?? "";
+    else if (arg === "--dir") options.dir = argv[++i] ?? "";
     else if (arg === "--workspace") options.workspaceRoot = argv[++i] ?? "";
     else if (arg === "--state-dir") options.stateDir = argv[++i] ?? "";
     else if (arg === "--plan-hash") options.planHash = argv[++i] ?? "";
@@ -32,7 +34,9 @@ function parseArgs(argv) {
     else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!ACTIONS.has(options.action)) throw new Error(`Action must be one of: ${[...ACTIONS].join(", ")}`);
-  if (!options.patchPath) throw new Error("Missing --patch <PATCH.md>");
+  if (options.action === "status-all") {
+    if (!options.dir) throw new Error("status-all requires --dir <directory of patch packages>");
+  } else if (!options.patchPath) throw new Error("Missing --patch <PATCH.md>");
   if (!options.stateDir) throw new Error("Patch state directory cannot be empty");
   return options;
 }
@@ -166,7 +170,25 @@ function createPlan(context) {
   return plan;
 }
 
+function statusAll(options) {
+  const root = path.resolve(options.dir);
+  const packages = fs.readdirSync(root)
+    .sort()
+    .map((name) => path.join(root, name, "PATCH.md"))
+    .filter((patchPath) => fs.existsSync(patchPath))
+    .map((patchPath) => {
+      // One broken package must not hide the state of the others.
+      try {
+        return { patchPath, ...execute({ ...options, action: "status", patchPath }) };
+      } catch (error) {
+        return { patchPath, ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+  return { ok: packages.every((entry) => entry.ok === true), action: "status-all", dir: root, count: packages.length, packages };
+}
+
 function execute(options) {
+  if (options.action === "status-all") return statusAll(options);
   const parsed = parsePatchFile(options.patchPath, { strict: true, workspaceRoot: options.workspaceRoot });
   if (!parsed.ok) return { ok: false, action: options.action, errors: parsed.errors, warnings: parsed.warnings };
   const context = buildContext(parsed, options);

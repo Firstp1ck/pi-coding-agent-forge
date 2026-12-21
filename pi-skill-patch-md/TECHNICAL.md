@@ -19,6 +19,7 @@ The package supplies both its skill and approval tool to either host. OMP can ex
 ```bash
 PATCHCTL=skills/patch-md/scripts/patchctl.mjs
 node "$PATCHCTL" status   --patch /path/to/PATCH.md
+node "$PATCHCTL" status-all --dir <app-config>/patches
 node "$PATCHCTL" plan     --patch /path/to/PATCH.md
 node "$PATCHCTL" apply    --patch /path/to/PATCH.md --plan-hash <reviewed-hash>
 node "$PATCHCTL" verify   --patch /path/to/PATCH.md
@@ -46,7 +47,7 @@ For T3 Code, the default is `~/.t3/patches/<patch-id>/`; a configured T3 home ta
 
 Keep the complete package together, including its scripts, supporting files and tests. Existing receipts and backups must remain in their original state directory unless you explicitly arrange a migration. Use `--state-dir /path/to/secure-state` consistently if you choose a config-local state directory; creation alone does not move existing state.
 
-After each app update, inspect status and a fresh plan before approving another apply. An incompatible version or layout is a blocker, not permission to force the patch.
+After each app update, `status-all` shows every stored patch at once. It runs each package's own handler, so use it only on packages you trust. Then inspect status and a fresh plan before approving another apply. An incompatible version or layout is a blocker, not permission to force the patch.
 
 ## Native approval dialog
 
