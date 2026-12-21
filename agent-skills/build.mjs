@@ -59,9 +59,6 @@ function build(pkg, name) {
     text = source(prefix + 'SKILL.md').toString();
   }
 
-  if (name === 'vulnerability-scanner') {
-    text = text.replace('../workspace-devops/MEMORY.md', 'the approved local software inventory');
-  }
   if (pkg === 'pi-package-prompts-agent-memory') {
     text = text.replaceAll('Pi memory', 'agent memory').replaceAll('~/.pi/agent/', '<memory-root>/')
       .replace('\n---\n', '\n---\n\nUse only on explicit request. Resolve <memory-root> to the private directory the user selected for MEMORY.md and memory/. Ask if unknown. Never assume a Pi installation, access another agent’s store by default or activate a rule automatically.\n');

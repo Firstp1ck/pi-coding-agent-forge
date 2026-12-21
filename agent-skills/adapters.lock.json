@@ -1,7 +1,7 @@
 {
   "arch-linux-local": {
     "source": "pi-extension-archwiki-local/skills/arch-linux-local/SKILL.md",
-    "sha256": "1f6e49bbd6c2e1d27bdd2e506c452d09e54e7ada7c263cfa6702fb9f37071afc"
+    "sha256": "5f7749abdfceaa3585fab38905e1ea38ca222361768bb28ab498fe4ff295400a"
   },
   "aur-review": {
     "source": "pi-extension-aur-review",
@@ -25,11 +25,11 @@
   },
   "hyprland-local": {
     "source": "pi-extension-hyprland-wiki-local/skills/hyprland-local/SKILL.md",
-    "sha256": "b55a6cefb7460c0b1224c4ec097f5adbe99156c2b3ba01ea874a036f73835a38"
+    "sha256": "e6d8d4c41b6ed50f98ff7cae68157b1e0c0c5f76034456e0edd14baf81a5c6b0"
   },
   "learnings": {
     "source": "pi-package-learnings/skills/learnings/SKILL.md",
-    "sha256": "983463e3eee9483d025a5942525adce946ac860f84e9735fd48fb4426ab6603c"
+    "sha256": "e3a30bc6ea07228b8892ef61fe2b1966614396a339c233c955ceb03033a5d7d9"
   },
   "model-research": {
     "source": "pi-extension-model-research",
@@ -37,7 +37,7 @@
   },
   "nixos-local": {
     "source": "pi-extension-nixos-wiki-local/skills/nixos-local/SKILL.md",
-    "sha256": "075c030d8a54770fbb39cc792e4d00494881f14d1d96d620c97664002cca7ff6"
+    "sha256": "7eb6b8c3200a725656978a33baad85f4f5e17df0b822af336ffe5a99f92001b8"
   },
   "notes": {
     "source": "pi-extension-notes",
@@ -53,19 +53,19 @@
   },
   "questionnaire": {
     "source": "pi-package-questionnaire/skills/questionnaire/SKILL.md",
-    "sha256": "797aa14ad28084aee0e71780491832fb8fbcbfd4a7f4454771adf0612b6b4398"
+    "sha256": "9e0695d95295af4552d769650d486b6ec1fb9dd5fa97b8de3cccc00cb4a55cf5"
   },
   "quickshell-local": {
     "source": "pi-extension-quickshell-wiki-local/skills/quickshell-local/SKILL.md",
-    "sha256": "71d94542e9fd9bd33c7f5a856beea4e62f57f2e18959420b1634b4a6f71e9885"
+    "sha256": "4dde9836676020883936697ef6c141e73c8fd0d73cd8d3bc9e6b5f0b2370af64"
   },
   "raspberrypi-local": {
     "source": "pi-extension-raspberrypi-wiki-local/skills/raspberrypi-local/SKILL.md",
-    "sha256": "4acc7876aa1877dca616aa4b0bc7720a01a276aa27447c05a8f131d07a408d68"
+    "sha256": "67c44c49e895f375ffd40ffb2a322a0bbc112244aa0603fa75ce4c3c7d4b805b"
   },
   "release-aur": {
     "source": "pi-extension-release-aur/skills/release-aur/SKILL.md",
-    "sha256": "d41a23df8291621f9b39d091a510ae395ca6c8b30a584d2d6a829b04cc596f51"
+    "sha256": "16cb5c60a3d9e5ba34dcdb19bf560d21563a464ee4b170d2f8fad48c7f959d40"
   },
   "release-npm": {
     "source": "pi-extension-release-npm",
@@ -73,27 +73,27 @@
   },
   "repo-explorer": {
     "source": "pi-skill-repo-explorer/skills/repo-explorer/SKILL.md",
-    "sha256": "03315c59c712132948c4dff29ca54660006d1c3f5cf18e2aae2493276c771b35"
+    "sha256": "f61d1434a6599f8bb9dea88794435587221f807cf25a64aac419dd6d19484fc5"
   },
   "ret-learnings": {
     "source": "pi-package-learnings/skills/ret-learnings/SKILL.md",
-    "sha256": "4c509d51a1e77ad9fe08eb0d978797003c1aa73c53f863fd828c4f1aa1c47837"
+    "sha256": "0ea888c98d711f6a666e2a853d0df8f5b5909d407960d02ba971a215ed127431"
   },
   "skill-bank-manager": {
     "source": "pi-package-skill-lifecycle/skills/skill-bank-manager/SKILL.md",
-    "sha256": "4c0bc314843abc2b22b948c238900562b18c167890cce1d8775d774361269fa9"
+    "sha256": "c5d24b40d33a3a2c9a26854b005de6fe930446f4aca76f5848995a80bff4a54e"
   },
   "skill-creator": {
     "source": "pi-package-skill-lifecycle/skills/skill-creator/SKILL.md",
-    "sha256": "267cb104a4a7aa2567ba27cc5186a96d4791b0b18f9e616113254cb02c014caf"
+    "sha256": "41d7ff79b2fa9604e191c6c3474aee80e663e86b75fda0c869f788fed510fb58"
   },
   "skill-evaluator": {
     "source": "pi-package-skill-lifecycle/skills/skill-evaluator/SKILL.md",
-    "sha256": "1470d4310cab9a5203cc05632b9c05ec5989c14891c22cb5edcee7d5e8732fe4"
+    "sha256": "b74f5f933f3d354d2e82bd211ccbfaf1201422b32b423db8254d81df10e03e93"
   },
   "skill-refinement-loop": {
     "source": "pi-package-skill-lifecycle/skills/skill-refinement-loop/SKILL.md",
-    "sha256": "41a6d31760fc409cea326f4c1d78d9d624818a09fbba95e464a9b1795abf2f40"
+    "sha256": "8cb8802c88a3398888c75a4c07125fd3e7c93d8a610a521d93d77ce3ab9731e5"
   },
   "snapshot-review": {
     "source": "pi-extension-review",
@@ -101,7 +101,7 @@
   },
   "sum-learnings": {
     "source": "pi-package-learnings/skills/sum-learnings/SKILL.md",
-    "sha256": "70876796a380db53759771cabf0a9edc4eb8ae0b5aaf820de74c8e52e7be74df"
+    "sha256": "aae2fbf78cd51e1fab1482e89707e5b900702a56532f2d5912b50577b8978981"
   },
   "tech-news": {
     "source": "pi-extension-tech-news",
@@ -109,6 +109,6 @@
   },
   "wiki-tools": {
     "source": "pi-extension-wiki-tools/skills/wiki-tools/SKILL.md",
-    "sha256": "7ee16c206eb55bf8a51dd845a9038939912654a7ebde2d4f222947de98488ec1"
+    "sha256": "fd62cf7caed002ff9b90a99eb15c59b5411dcc3f6fa7cd9171c6fe6cba1629cb"
   }
 }
