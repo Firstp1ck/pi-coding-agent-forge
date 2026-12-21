@@ -79,7 +79,7 @@ function hero(entries, ranking, assets) {
       <div class="mast-copy">
         <img class="mast-blueprint" src="./${assets.layers}" alt="">
         <h1>Tools for your<br>Pi coding agent<span>.</span></h1>
-        <p class="lead">Find extensions, skills and packages for Pi by task.<br>Check OMP support and copy the install command.</p>
+        <p class="lead">Find Pi extensions, skills and packages by task.<br>Check OMP or portable skill setup, then copy the install command.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="#catalog">Browse ${entries.length} tools <span aria-hidden="true">↓</span></a>
           ${guide ? `<a class="btn-secondary" href="guides/${guide.id}/index.html">${escape(guide.title)} <span aria-hidden="true">→</span></a>` : ''}
@@ -214,7 +214,7 @@ function home(entries, ranking, assets) {
     <p id="empty" hidden>Try fewer words or clear the filters to browse all packages.</p>
     <section id="guides" aria-labelledby="guides-heading">
       <h2 id="guides-heading">Practical guides</h2>
-      <p class="guides-sub">Follow each task from setup and safety checks to your first result.</p>
+      <p class="guides-sub">Pick a task to walk through setup, safety checks and a first run in Pi.</p>
       <div class="guides-grid">${guides.map(guideCard).join('')}</div>
     </section>
   </div>
@@ -248,15 +248,15 @@ function compatibilityPage() {
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row"><a class="back-link" href="../index.html#catalog">← Pi catalog</a></div>
       <h1>Agent compatibility</h1>
-      <p class="intro">Start with Pi for native extensions and packages. For a portable skill, choose your agent below to see where it looks for skills and how to try one.</p>
+      <p class="intro">Use Pi for native extensions and packages. If you want a portable skill in another coding agent, pick it below to see which folder it reads and how to try a starter skill.</p>
     </div></div>
     <div class="wrap detail-body compatibility-page">
       <div class="native-links">
         <a href="../index.html#host=Pi"><strong>Pi coding agent →</strong><span>Browse extensions, skills and packages</span></a>
-        <a href="../index.html#host=OMP"><strong>Oh My Pi →</strong><span>Find OMP setup instructions and tested versions</span></a>
+        <a href="../index.html#host=OMP"><strong>Oh My Pi →</strong><span>See OMP setup steps and tested versions</span></a>
       </div>
       <h2>Portable skills</h2>
-      <p>Installation checks confirm the skill files landed in the right folder. Discovery means the client listed a skill. A workflow test runs the skill on a task.</p>
+      <p>Installation means the skill files landed in the right folder. Client discovery means the agent listed a skill. A workflow test runs the skill on a real task, and none of the agents below have one yet.</p>
       <table class="agent-matrix" aria-label="Portable skill compatibility">
         <thead><tr class="matrix-head"><th scope="col">Setup guide</th><th scope="col">Project folder</th><th scope="col">Installation</th><th scope="col">Client discovery</th><th scope="col">Workflow test</th></tr></thead>
         <tbody>${agents.map(agent => `<tr class="matrix-row">
@@ -266,8 +266,8 @@ function compatibilityPage() {
           <td data-label="Workflow test">Unverified</td>
         </tr>`).join('')}</tbody>
       </table>
-      <p>Installation checks cover each guide’s starter skill on Linux. Codex CLI, Claude Code and Antigravity CLI listed the full bundle during discovery checks. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${arrow}</a></p>
-      <p>Other tools may read the same folders. Choose Cursor for the Grok Build Agents Window. Grok Build CLI needs its own project link even when you share skills. <a href="../packages/agent-skills/index.html#download">Install from a ZIP →</a></p>
+      <p>Linux install checks covered each guide's starter skill. In previous checks, Codex CLI, Claude Code and Antigravity CLI listed skills from the bundle, while client discovery for the other seven agents is unverified. None of those checks ran a workflow, and they don't guarantee that current versions load every skill. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${arrow}</a></p>
+      <p>Other tools may read the same folders. Use the Cursor guide for the Grok Build Agents Window, and keep in mind that Grok Build CLI still needs its own project link even when you share skills. <a href="../packages/agent-skills/index.html#download">Install from a ZIP →</a></p>
     </div>
   </article>`;
 }
@@ -368,14 +368,14 @@ function agentPage(agent, entries) {
         <section class="rail-card">
           <h2>Check your setup</h2>
           <p>${escape(agent.tip)}</p>
-          <p>Look for <code>${agent.folder}/${agent.start}/SKILL.md</code>.${agent.needsProjectLink ? '' : ` For shared sync, check <code>${agent.sharedFolder || '.agents/skills'}/${agent.start}/SKILL.md</code>.`}</p>
-          <p>Installation verified on Linux. ${agent.discovery ? 'Discovery verified in ' + agent.discovery + '.' : 'Client discovery unverified.'} Workflow execution unverified.</p>
-          <p><a href="${agent.docs}">${agent.name} documentation ${arrow}</a></p>
+          <p>Confirm that <code>${agent.folder}/${agent.start}/SKILL.md</code> exists in your project.${agent.needsProjectLink ? '' : agent.sharedFolder === agent.folder ? ' Shared sync uses the same folder.' : ` If you used shared sync, check <code>${agent.sharedFolder || '.agents/skills'}/${agent.start}/SKILL.md</code>.`}</p>
+          <p>Previous Linux checks verified the starter skill install. ${agent.discovery ? 'Discovery verified in ' + agent.discovery + '.' : 'Client discovery is unverified.'} Workflow execution unverified.</p>
+          <p><a href="${agent.docs}">${agent.id === 'cursor' ? 'Grok Build Agents Window' : agent.name} documentation ${arrow}</a></p>
           <a href="../../packages/agent-skills/index.html#download">Install from the ZIP without npm →</a>
         </section>
         <section class="rail-card"><h2>More ${agent.name} skills</h2>
           <div class="docs-links">${agent.next.map(skill => skillLink(skill)).join('')}</div>
-          <p>Portable skills include instructions and helpers. Native Pi commands, tools and interfaces still require Pi.</p>
+          <p>Portable skills carry over the instructions and helper files. Native Pi commands, tools and interfaces still need Pi.</p>
         </section>
       </aside>
     </div>
