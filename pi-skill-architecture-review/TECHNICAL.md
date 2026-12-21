@@ -46,7 +46,7 @@ Where domain meaning affects a design, the review checks a concrete scenario aga
 
 ## Choosing patterns and abstractions
 
-You can ask which design pattern fits, how to shape traits, interfaces or components, where to draw an abstraction boundary or whether to use dependency injection or callbacks. It describes the problem first, presents two or three options with when to use or avoid each, recommends one, and states what change would make it worth revisiting. Its catalogue covers Rust (newtype, builder, typestate, trait objects versus generics, error handling), TypeScript/React (compound components, custom hooks, discriminated unions, state management), and Django/Python (service layer, custom managers, signals versus explicit calls), plus common anti-patterns.
+You can ask which design pattern fits, how to shape traits, interfaces or components, where to draw an abstraction boundary or whether to use dependency injection or callbacks. It starts from the problem, recommends one option for your callers, and says what it costs and when the strongest alternative would win. Ask for a comparison if you want several options side by side. The stack notes cover when common Rust, TypeScript/React and Django choices pay off and where they go wrong. They are not a pattern tutorial.
 
 Version 0.1.8 merged the retired Design Patterns skill (`@firstpick/pi-skill-design-patterns`) into this skill. Its old instruction to log pattern decisions to `MEMORY.md` and its "wait for three instances before extracting" rule were removed. Consider extraction when callers share the same contract and reason to change. Uninstall the old package after updating.
 

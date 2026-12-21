@@ -43,9 +43,11 @@ The 0.1.7 guidance was reviewed for wording and content by GPT Astra 6, Gemini 4
 
 Before claiming improved behavior, compare old and new guidance on realistic scoped and unscoped reviews, a justified thin wrapper, useful internal algorithm tests, a substitute that differs from the real dependency, and conflicting domain expectations. Retaining a healthy design must remain a valid result. Do not replace these evaluations with tests that merely match instruction wording.
 
-## Merged design-patterns catalogue (0.1.8)
+## Pattern guidance
 
-`skills/architecture-review/references/design-patterns.md` holds the catalogue from `pi-skill-design-patterns` (kept in the repository as deprecated): the Rust, TypeScript/React, and Django/Python patterns, the anti-pattern table, and the selection guide including "when to revisit". `SKILL.md` links it from the "Choosing patterns and abstractions" section. Dropped on purpose: the `MEMORY.md` logging, the cross-references to the retired refactoring-advisor, the footer, and the "wait for 3 instances before extracting" fix in the anti-pattern table, which now defers to a shared contract and reason to change. That matches this skill's rule that a second implementation is not a universal prerequisite.
+`skills/architecture-review/references/design-patterns.md` started as the catalogue from `pi-skill-design-patterns`, which stays in the repository as deprecated. The textbook definitions and code samples were removed because current models know them, and the old service-layer sample sent mail without a transaction. The file now holds only when a choice pays off and its trap. Add an entry when a model gets a choice wrong in practice, not to complete a list.
+
+`MEMORY.md` logging and the "wait for 3 instances before extracting" rule stay out. Extraction depends on a shared contract and reason to change.
 
 ## Package verification
 
