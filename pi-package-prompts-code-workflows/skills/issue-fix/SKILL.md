@@ -5,26 +5,24 @@ argument-hint: "<issue-url|id|summary>"
 disable-model-invocation: true
 ---
 
-The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. It may be empty. Expected form: `<issue-url|id|summary>`.
+Find the cause of an issue and write a plan that someone else can carry out. Do not edit code or comment on the issue.
 
-Analyze the issue named or described in the invocation input and produce an implementation plan.
+Input is the text after the command, or the request in the invoking message: an issue URL, an ID or a summary.
 
-Required steps:
-1. Read issue details and related code paths.
-2. Define root cause (or most likely causes with confidence level).
-3. Identify impacted modules, interfaces, and side effects.
-4. Propose implementation steps in execution order.
-5. Add validation plan (tests/checks) and rollback considerations.
+1. Read the issue with its comments and linked PRs. Later comments often correct the first report. If you cannot read it, ask for the text.
+2. Check that the problem still exists on the current default branch. If it is already fixed, say so with the commit or test, and stop without a plan.
+3. Follow the reported action through the code to the point where it goes wrong. Reproduce it when that is cheap and safe. The reporter's explanation is a hypothesis too.
+4. Decide between causes with a check that would give different results. A cause is **confirmed** only by a reproduction or a complete code path. Otherwise write **likely**, your confidence, and the check that would settle it. The first step of the plan is then that check.
 
-Save to:
-- `dev/ISSUES/issue-fix-plan.md`
+## Save the plan
 
-Output sections:
-- `## Problem`
-- `## Root Cause`
-- `## Impacted Areas`
-- `## Implementation Plan`
-- `## Validation`
-- `## Risks / Rollback`
+Use the repository's place for active plans, such as `plans/planned/`. Without one, use `dev/ISSUES/`. Name the file after the issue: `issue-<id>-<short-name>-plan.md`, or `issue-<short-name>-plan.md` without an ID. Update an existing plan for the same issue, and never overwrite one for another issue.
 
-No code edits in this workflow.
+- `## Problem`: trigger, actual result, expected result, link.
+- `## Root Cause`: the path with file and line, and confirmed or likely.
+- `## Impacted Areas`: callers, stored data and interfaces that see a different behavior. Leave the section out if there are none.
+- `## Implementation Plan`: ordered steps. Each names the file, the change and why it is needed. Start with the test that fails today.
+- `## Validation`: exact checks with the expected result, including the original scenario.
+- `## Risks / Rollback`: only real risks. If the change alters stored data, say how to get back.
+
+Plan the smallest change that removes the cause. List a decision the user must make as an open question with your recommendation. Reply with the path, the cause in one sentence and the open questions.

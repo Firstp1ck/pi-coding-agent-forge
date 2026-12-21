@@ -5,94 +5,80 @@ argument-hint: "<plan-doc>"
 disable-model-invocation: true
 ---
 
-The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. It may be empty. Read whitespace-separated arguments in order and keep quoted phrases together. Expected form: `<plan-doc>`.
+Implement the whole plan and deliver a pull request that is ready to merge. Do not merge it.
 
-Implement the complete plan in the plan document named by the first invocation argument and deliver a pull request that is ready to merge. Do not merge it.
+The first argument after the command is the plan document (keep a quoted path together). The rest is context.
 
-Additional context: the rest of the invocation input.
+You are the orchestrator: you plan waves, write briefs, verify, integrate and report. Workers write the code and every accepted fix. The host's agent policy and the repository's instructions decide delegation, models and fallbacks, review rounds and criteria, writer isolation and resource limits. Where they say nothing, use the defaults here.
 
-You are the orchestrator. You plan the waves, write briefs, verify findings, integrate, and report. Delegated workers write the code and every accepted fix. Follow the host's agent policy and the repository's instructions for delegation, review rounds, review criteria, writer isolation, provider fallback, and resource limits; this workflow adds to them and does not override them.
+## 1. Before any code
 
-## 0. Preconditions
+1. Read the whole plan and the repository's rules. Stop if the plan is missing or unreadable.
+2. Turn every requirement, acceptance criterion and named workflow into a numbered checklist. It is the ledger for the run: item, owner, branch, evidence, state.
+3. Collect what is undecided. Ask the user now, in one batch through the host's native question tool, about everything that changes behavior, data or scope, with your recommendation first. Decide routine questions yourself and record them.
+4. Resolve which models are available, once. In T3 Code use `orchestrator_capabilities`.
 
-1. Read the plan completely, plus the repository's instructions (`AGENTS.md`, `CLAUDE.md`, CONTRIBUTING, CI and PR rules). If the plan path is missing or unreadable, stop and say so.
-2. Extract every requirement, acceptance criterion, and named workflow into a numbered checklist. Note every part of the plan that is ambiguous or undecided. Before any implementation starts, ask the user about the ones that change behavior, data, or scope, using the host's native question tool (the questionnaire in T3 Code, `AskUserQuestion` in Claude Code, the questionnaire tool in Pi). Batch related questions, offer concrete options with your recommendation first, and record each answer in the checklist. Resolve routine choices yourself and record them. Fall back to a plain chat question only when no native question tool is available.
-3. Resolve model availability once. Inside T3, call `orchestrator_capabilities` and map each role to an available provider and model:
+   | Role | Preferred model |
+   | --- | --- |
+   | Implementation worker | Claude Opus |
+   | Review of a complex wave | GPT Astra or Claude Fable |
+   | Review of a simple wave, check of GUI findings | GPT Sol |
+   | Edge-case search | Gemini Neon |
+   | GUI breakers | GPT Terra and Claude Sonnet |
 
-   | Role | Model | Fallback when unavailable |
-   | --- | --- | --- |
-   | Implementation worker | Claude Opus, medium effort | Opus through another provider, then GPT Sol (policy) |
-   | Complex review | GPT Astra or Claude Fable 5.2, high effort | The other one (policy mapping) |
-   | Simple review, finding verification | GPT Sol, high effort | Claude Opus (policy mapping) |
-   | Edge-case search | Gemini Neon | None: skip and report |
-   | GUI breakers | GPT Terra and Claude Sonnet 5.5 | None: skip the missing breaker and report |
-
-   Outside T3, use the harness's native or supported cross-provider adapters. Record each substitution and skipped slot for the final report.
-4. Create a new branch from the latest default branch in a separate Git worktree, following the repository's branch naming and worktree rules. All work happens there. If a repository rule forbids branching, worktrees, or pull requests, stop at the furthest permitted step and say which rule stopped you.
-5. Move the plan to `plans/planned/` if the repository uses plan lifecycle folders and it is not already there.
-
-## 1. Edge-case search on the plan (Neon)
-
-Use the Neon version and effort the host's model guidance sets. Before assigning Neon, read the host's Neon notes when it provides them, for its limits and verification guidance.
-
-Give Neon the plan and the relevant code paths, read-only. Ask for concrete edge cases, failure modes, ordering and concurrency hazards, data and migration risks, platform differences, and missing acceptance checks, each tied to a plan section or file. Verify each item against the code. Add accepted items to the checklist and to the worker briefs; record rejected ones with the reason.
+   Use the host's fallback for a missing model. Without one, skip a missing Neon or breaker slot, and report a missing worker or reviewer as a blocker. Record every substitution and skipped slot.
+5. Create a branch from the latest default branch in its own worktree. If a rule forbids branches, worktrees or PRs, go to the furthest permitted step and name the rule. If the repository keeps active plans in a folder such as `plans/planned/`, put the plan there.
+6. Give Neon the plan and the relevant code, read-only. Ask for edge cases, failure modes, ordering and data risks and missing acceptance checks, each tied to a plan section or file. Verify each against the code, add the accepted ones to the checklist, and note why others were rejected.
 
 ## 2. Waves
 
-Split the plan into waves by dependency. Independent waves may run in parallel, each with its own Opus worker in its own worktree and branch off the task branch. Never run more than four agents at once, including yourself. Dependent waves run in order. Keep one compact contract summary of what has been built, and update it after each wave; new workers read the summary instead of earlier handoffs.
+Split the plan by dependency. Independent waves may run in parallel, each with its own worker, worktree and branch. At most four agents at once, including you.
 
-Each worker brief is self-contained and names: the plan sections and checklist items it owns, the accepted edge cases, its worktree, branch, and destination branch, files it must not touch, the checks it must run and their expected results, and its stop conditions. Workers add tests that fail without the change, run the repository's checks through the host's build launcher when one is configured, commit to their branch, and report the commit SHA, commands, and results.
+A brief stands alone: checklist items and plan sections, accepted edge cases, worktree, branch and destination, files not to touch, the focused checks with expected results, and stop conditions. Workers add tests that fail without the change, commit, and return the SHA, commands and results.
 
-After each wave, integrate the worker branches into the task branch with the repository's permitted method, rerun the affected checks on the integrated tree, and update the contract summary.
+After each wave, integrate it into the task branch, run the affected checks on the integrated tree, and update one short summary of what now exists. New workers read that summary instead of old handoffs. A worker's "done" is a claim until you have checked the diff against its items.
 
-## 3. Review per wave
+## 3. Review each wave
 
-Classify each wave and state the reason in one line:
+A wave is **complex** when it touches stored data or migrations, permissions, security, concurrency, install, boot or recovery paths, external contracts or several modules. Otherwise it is **simple**. Give the reason in one line. Neon searches the same diff for edge cases in parallel.
 
-- **Complex** when it touches stored data or migrations, auth or permissions, security, concurrency, install, boot, or recovery paths, external contracts, or several modules. Review it with Astra or Fable; pick the one that fits the language and domain better.
-- **Simple** otherwise. Review it with Sol.
+Reviewers are read-only and check the wave's own items and the regressions it could cause. Verify each finding yourself, then accept it, reject it with a reason, or defer it. Round 2 checks only the fixes. There is no round 3.
 
-In parallel with that reviewer, give Neon the wave's diff for an edge-case search against the plan and the accepted edge-case list.
-
-Review briefs check the wave against its plan sections, checklist items, and the regressions it could cause, using the policy's review criteria. Reviewers are read-only and report evidence. Verify every finding yourself, then accept, reject with a reason, or defer it. The worker fixes the accepted ones. Round 2 rechecks only those fixes, per the policy's two-round limit; anything left becomes a known limitation in the PR.
+A demonstrated defect in correctness, data, security or required tests that is still open after round 2 **blocks the PR**. Take it to the user with options. Only what the project's review criteria allow to ship may become a known limitation.
 
 ## 4. Verification
 
-Every checklist item needs valid evidence for the final candidate: tests, command output, VM runs, or GUI screenshots. Apply the host's test-result reuse rule to required local CI checks; failures block the PR. Hosted CI dispatches and reruns require explicit approval naming the workflow and ref.
+Every checklist item needs evidence that is valid for the final candidate. Run the full required checks once on that candidate, and reuse results only while their inputs are unchanged. Hosted CI runs you would start or rerun need approval that names the workflow and ref.
 
-### VM workflows
+**Use a VM** when the change cannot be tested safely or truthfully on the host: installers, partitioning, bootloaders, system services, package installation. Use the target system of the plan, and follow the project's VM recipe if it has one.
 
-Use a VM when the change cannot be safely or faithfully verified on the host: installers, partitioning, bootloaders, system services, package installation, or anything destructive. archinstall-rs is the reference case.
+- A fresh headless VM for each run, from an image whose checksum and signature you verified. The image may be cached, the VM is never reused. Keep disks and logs on real storage, not in a RAM-backed `/tmp`.
+- Go through the workflow as a user would, including the reboot into the installed system. Save the serial log and output.
+- Afterwards, also after a failure, stop the VM, delete its disks, NVRAM, domain and scratch directory, and confirm that no process is left.
 
-- Build a fresh minimal Arch VM for every run. Download the current Arch ISO and verify its checksum and signature; the verified ISO may be cached in the host's cache directory. The VM itself is never reused.
-- Run it headless with KVM (`qemu-system-x86_64 -display none` with a serial console, or `virt-install --graphics none`), with disks and logs in a per-run directory under the host's scratch location, never in RAM-backed `/tmp`. Never open a VM window.
-- Walk through the plan's workflows inside the guest exactly as a user would, including reboot into the installed system when the workflow ends in one. Capture serial logs and command output as evidence.
-- Clean up after each run, including failed runs: stop the VM, undefine any libvirt domain, delete its disks, NVRAM, and scratch directory, and confirm no QEMU process or domain is left. Keep only the logs the report cites.
+**Verify a GUI** in the host's preview or a headless browser, never in a foreground window.
 
-### GUI workflows
-
-Never open foreground application, browser, or VM windows. Use the T3 preview inside T3, otherwise headless Chromium.
-
-1. Start the dev server, confirm it answers, then walk each user workflow from the plan through the GUI in the shared T3 preview, across the relevant views, states, and viewport sizes. Capture screenshots and show them in the chat.
-2. Run the GUI breakers in turn in the same shared T3 preview, so the user can watch: Terra first, then Sonnet, each starting from a reset app state. Each one tries to break the GUI through its workflows: invalid and boundary input, rapid or repeated actions, navigation mid-operation, resizing, reloads, empty and large data, and error paths. Breakers do not edit code and report each finding with reproduction steps and a screenshot.
-3. Sol verifies each breaker finding by reproducing it in the preview. Only reproduced findings reach the worker. After the fixes, a second pass checks only those fixes, under the same two-round limit.
+- Walk each workflow of the plan through its views, states and sizes, and show the screenshots. Do not answer dialogs that need the user's own decision, such as interviews or approvals. List them as manual checks.
+- Then the breakers, one after the other from a reset state: invalid and boundary input, repeated clicks, navigation and reload during an operation, empty and large data, error paths. They do not edit code. Sol reproduces each finding. Only reproduced findings reach a worker, and one second pass checks the fixes.
 
 ## 5. Pull request
 
-1. Move the plan to `plans/archive/` once every checklist item is verified, if the repository uses that lifecycle.
-2. Update against the latest default branch as the repository allows; apply the host's test-result reuse rule.
-3. Push the task branch and open the PR with `file-pr`, writing its title and body with `pr-writing`. Link the PR. Include the checklist with evidence, review findings and their disposition, model substitutions and skipped slots, and known limitations.
-4. Run two fresh-context reviews of the PR diff: Fable through the Claude provider and Astra through the Codex provider, with the policy's provider fallback. Verify findings; the worker fixes the accepted ones; two rounds at most.
-5. Leave the PR green and mergeable: required checks passing, every finding fixed or dismissed with a written reason. Do not merge.
+1. Update against the latest default branch and rerun what that affects.
+2. When every item is verified, move the plan to the repository's archive, if it has one.
+3. Push the task branch and open the PR, with the `file-pr` and `pr-writing` skills if available. The body is for the reviewer: problem, result, evidence, known limitations. Rejected findings and model bookkeeping go into your report to the user.
+4. Get two fresh reviews of the whole PR diff, one from Claude Fable and one from GPT Astra, with the same verification, two-round and blocking rules.
+5. Leave it green and mergeable: required checks pass and every finding is fixed or dismissed with a written reason. If that is not possible, say "not ready" and what blocks it.
 
-## 6. Cleanup and report
+## 6. Finish
 
-Remove idle worker worktrees and their merged worker branches; keep the task branch and its worktree until the PR merges. Confirm no VM, dev server, or preview tab you started is still running.
+Remove the workers' worktrees and merged worker branches. Keep the task branch and its worktree until the merge. Confirm that no VM, server or preview tab you started is still running.
 
-Report the PR link, branch and head SHA, the requirement checklist with its evidence, review and breaker findings with their disposition, model substitutions and skipped slots, checks that did not run and why, and known limitations.
+Report the PR link, branch and head SHA, the checklist with evidence, findings with their disposition, substitutions and skipped slots, checks that did not run and why, and known limitations.
 
-Rules:
-- Report only observed results that remain valid for the final candidate.
-- Never weaken, skip, or delete tests or assertions to get green results.
-- When an ambiguity in the plan surfaces later, during implementation, review, or verification, pause the affected wave and ask through the same native question tool instead of guessing.
-- Stop and ask when the plan conflicts with repository rules, when a destructive step outside a VM or worktree is needed, or when a finding shows the plan itself is wrong.
+## Stop and ask
+
+- An ambiguity appears later that changes behavior, data or scope. Pause that wave, not the others.
+- The plan conflicts with a repository rule, or a finding shows that the plan itself is wrong.
+- A destructive step outside a VM or worktree is needed.
+
+Never weaken, skip or delete a test to get a green result.
