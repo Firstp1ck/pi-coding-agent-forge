@@ -171,7 +171,7 @@ function home(entries, ranking, assets) {
         </div>
         ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6+ and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
         ${e.id === bundle ? '<p class="install-note">Downloads the bundle only. Choose one agent or share a skill in the setup guide.</p>' : ''}
-        ${e.skills.length || e.id === bundle ? `<a class="host-setup" href="${e.id === bundle ? 'agents/index.html' : href + '#portable'}" hidden></a>` : ''}
+        ${e.skills.length || e.id === bundle || e.ompVersion ? '<a class="host-setup" hidden></a>' : ''}
         <div class="quick-install">${e.commands.length ? e.commands.map(command).join('') : `<a href="${href}">Check installation requirements →</a>`}</div>
       </div>
     </article>`;
@@ -253,7 +253,7 @@ function compatibilityPage() {
     <div class="wrap detail-body compatibility-page">
       <div class="native-links">
         <a href="../index.html#host=Pi"><strong>Pi coding agent →</strong><span>Browse extensions, skills and packages</span></a>
-        <a href="../index.html#host=OMP"><strong>Oh My Pi →</strong><span>Browse packages with OMP support</span></a>
+        <a href="../index.html#host=OMP"><strong>Oh My Pi →</strong><span>Find OMP setup instructions and tested versions</span></a>
       </div>
       <h2>Portable skills</h2>
       <p>Installation checks confirm the skill files landed in the right folder. Discovery means the client listed a skill. A workflow test runs the skill on a task.</p>
@@ -419,12 +419,36 @@ function portableDownload(download) {
   </aside>`;
 }
 
+function ompSetup({id, type, skills, version, ompVersion}, docs) {
+  if (!ompVersion) return '';
+  const reference = {
+    'pi-package-webui': 'README.md#use-omp',
+    'pi-package-qt-webui': 'README.md#use-omp',
+    'pi-package-remote-webui': 'TECHNICAL.md#omp-setup',
+    'pi-skill-subagent-governance': 'README.md#use-it-in-omp',
+    'pi-skill-project-readme': 'TECHNICAL.md#omp-local-checkout',
+    'pi-extension-cursor-composer': 'README.md#omp',
+  }[id] ?? 'README.md#install';
+  const converted = id.startsWith('pi-package-prompts-') || id === 'pi-package-learnings';
+  const evidence = converted
+    ? 'The earlier OMP check covered prompt templates. Start the new skills with <code>/skill:&lt;name&gt;</code>.'
+    : `The local check used package ${escape(ompVersion)} with OMP 19.2.1.${version === ompVersion ? '' : ' This page describes ' + escape(version) + '.'}`;
+  return `<section class="rail-card" id="omp">
+    <h2>Set up in OMP</h2>
+    <p><a href="${docs}${reference}">Check the OMP instructions ${arrow}</a></p>
+    ${type === 'Skill' ? `<p>From the root of your Forge checkout, link this skill for your OMP user. The link applies across projects. Keep the checkout in place.</p>
+      ${command('omp plugin link "$PWD/' + id + '"')}
+      <p>Start a new session. To check which instructions OMP found, run this in your terminal.</p>
+      ${command('omp read skill://' + skills[0])}` : ''}
+    <p>${evidence} <a href="${repo}/blob/main/omp.md">See the test record ${arrow}</a></p>
+  </section>`;
+}
+
 function detail(entry, ranking, assets) {
   const {title, description, name, id, type, features, hosts, skills} = entry;
   const guide = guides.find(g => g.pkg === id);
   const docs = `${repo}/blob/main/${id}/`;
   const count = ranking?.counts.get(name);
-  const omp = [webUI, 'pi-package-qt-webui'].includes(id) ? '#use-omp' : '';
   return `<article>
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row">
@@ -435,7 +459,7 @@ function detail(entry, ranking, assets) {
       <h1>${escape(title)}</h1><p class="intro">${escape(description)}</p>
       <div class="meta-strip">
         <code class="pkg-slug">${escape(name)}</code>
-        <p class="compat-line">${id === bundle ? hosts.join(' · ') : 'Pi'}${hosts.includes('OMP') ? ` · <a href="${docs}README.md${omp}">OMP setup and limits ${arrow}</a> (local compatibility evidence)` : ''}</p>
+        <p class="compat-line">${id === bundle ? hosts.join(' · ') : 'Pi'}${entry.ompVersion ? ' · <a href="#omp">OMP setup and limits ↓</a>' : ''}</p>
       </div>
     </div></div>
     <div class="wrap detail-body detail-layout">
@@ -456,6 +480,7 @@ function detail(entry, ranking, assets) {
       </div>
       <aside class="detail-rail" aria-label="Installation and documentation">
         ${setup(entry)}
+        ${ompSetup(entry, docs)}
         <section class="rail-card"><h2>Documentation</h2>
           <div class="docs-links">
             <a href="${docs}README.md">Full usage guide ${arrow}</a>

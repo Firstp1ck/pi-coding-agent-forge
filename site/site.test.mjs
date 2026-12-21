@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { build } from './build.mjs';
 import { catalog } from './catalog.mjs';
-import { catalogSections } from './client.js';
+import { catalogSections, setupLink } from './client.js';
 import { examples } from './examples.mjs';
 import { guides } from './guides.mjs';
 import { portableArguments, portableExamples } from './portable-examples.mjs';
@@ -164,8 +164,23 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.match(read('packages/pi-package-webui/index.html'), /README.md#use-omp/);
   for (const entry of entries) {
     const detail = read('packages/' + entry.id + '/index.html');
-    if (entry.hosts.includes('OMP')) assert.ok(detail.includes('OMP setup'), entry.id);
+    if (!entry.hosts.includes('OMP')) continue;
+    assert.ok(listing(home, entry.id).includes('class="host-setup"'), entry.id);
+    assert.equal(setupLink(entry.id, 'OMP'), `packages/${entry.id}/index.html#omp`);
+    assert.equal(setupLink(entry.id, 'Pi'), null);
+    const setup = detail.split('id="omp">')[1]?.split('</section>')[0];
+    assert.ok(setup?.includes('Set up in OMP'), entry.id);
+    assert.doesNotMatch(setup, /pi install npm:/);
+    if (entry.type === 'Skill') {
+      assert.ok(setup.includes(`omp plugin link &quot;$PWD/${entry.id}&quot;`), entry.id);
+      const skill = setup.match(/omp read skill:\/\/([\w-]+)</)?.[1];
+      assert.ok(skill && existsSync(join(import.meta.dirname, '..', entry.id, 'skills', skill, 'SKILL.md')), entry.id);
+    }
   }
+  assert.match(read('packages/pi-package-qt-webui/index.html'), /0\.2\.7 with OMP 19\.2\.1\. This page describes 0\.2\.6/);
+  assert.match(read('packages/pi-package-learnings/index.html'), /earlier OMP check covered prompt templates/);
+  assert.match(read('packages/pi-package-remote-webui/index.html'), /TECHNICAL.md#omp-setup/);
+  assert.equal(setupLink('pi-skill-unslop', 'Codex', 'codex'), 'packages/pi-skill-unslop/index.html#portable-codex');
 
   const sitemap = read('sitemap.xml');
   const pages = readdirSync(out, {recursive: true}).filter(f => f.endsWith('index.html'));
