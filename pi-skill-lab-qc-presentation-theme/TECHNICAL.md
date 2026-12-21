@@ -56,6 +56,18 @@ Then provide your current source notes, intended laboratory audience, optional l
 
 If the skill is missing, check that the linked directory still exists, run the link command with the package directory rather than its parent, and start a fresh session. If a bundled resource cannot be read, restore the complete checkout and link it again. Avoid moving a linked checkout until you have updated its link.
 
+## Check a finished deck
+
+The skill includes a check that needs Python 3. Run it from the installed skill directory:
+
+```bash
+python3 scripts/validate_deck.py /path/to/deck.html --source /path/to/notes.md
+```
+
+It reports missing or external files, template positions that were never filled, slides without a title and a missing print style. With `--source`, which can be repeated, it also lists figures in the deck that your notes do not contain. Review each of them. Use `--lang en` for an English deck. The check changes nothing. The exit code is 0 without errors, 1 with errors and 2 when a file cannot be read.
+
+A slide with too much content scrolls on screen but is cut off in the PDF. Look through the PDF before you share it.
+
 ## Safety and privacy
 
 Review the skill before enabling it in either host. It guides file creation and edits but does not itself run a model or generate a deck when linked or read. Ask before replacing user-authored files. Use anonymized or synthetic QC examples in shareable presentations and keep secrets and unredacted production data out of decks. Check values, uncertainty, and conclusions against the current source.

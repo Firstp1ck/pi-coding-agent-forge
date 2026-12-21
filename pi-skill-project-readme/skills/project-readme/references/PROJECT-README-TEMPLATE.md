@@ -135,7 +135,7 @@ Use one compact visual near the worked task when it makes the example easier to 
 
 **Starter projects.** Show readers how to run the sample first. Explain which features carry over and which sample records or branding to replace. Group adoption steps in order, put identity or data-sharing risks before configuration and give a copyable validation command when one exists. Link to the detailed checklist.
 
-**Visual products.** Follow the visual asset gate in `../SKILL.md`. By default, place the following after the first success and before next steps. A single compact Main Window view can sit earlier if it explains the product better than prose and the quick start remains easy to reach. Keep the other previews after setup.
+**Visual products.** Follow the screenshot rules in `../SKILL.md`. By default, place the following after the first success and before next steps. A single compact Main Window view can sit earlier if it explains the product better than prose and the quick start remains easy to reach. Keep the other previews after setup.
 
 ```markdown
 ## Main Window

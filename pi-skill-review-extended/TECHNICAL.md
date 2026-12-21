@@ -102,6 +102,8 @@ When safe evidence is missing, the count stays unknown.
 The main agent starts a fresh GUI reviewer to look for more failures, even
 when every fix passed. It stops after a complete clean round or when a stated
 time, round or repair limit or a blocker prevents further work.
+Unless you set other limits, that is three rounds and two repair attempts per
+failure.
 
 Ask for **review only** to leave the code untouched and skip follow-up rounds.
 Missing edit access, an unavailable original finder or inconclusive verification

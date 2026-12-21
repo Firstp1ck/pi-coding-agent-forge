@@ -1,106 +1,50 @@
 # Technology selection
 
-Evaluate and compare technologies for a specific use case: libraries, frameworks, tools, platforms, models, databases, APIs, or architectures.
+Use this to compare libraries, frameworks, databases, platforms, models or services for one concrete use. If the user gives an output format, keep the method and use that format.
 
-If the requester provides a fixed output contract, keep this evaluation process but deliver the final result in the requested structure instead of the default Markdown sections below.
+## Order
 
-## Depth and sources per candidate
+1. **Decision.** Write one sentence: what is chosen, for what use, in which project, and what is used now.
+2. **Must-haves.** License, platform, language, data size, hosting, budget. A candidate that fails a must-have is out, with the reason. It gets no score.
+3. **Candidates.** Look in the registry of the language, in `awesome-*` lists, in the official recommendations and in what comparable projects depend on. Always include the current solution.
+4. **Evidence.** Collect the same facts for each candidate, in parallel if possible. Record version and date.
+5. **Comparison, then recommendation.**
 
-| Depth | When to use | Minimum distinct sources per candidate |
-|-------|-------------|----------------------------------------|
-| **Standard** | Typical pick-one or compare-a-few decision | **≥ 3** (e.g. official docs + registry + one independent benchmark or reputable article) |
-| **Deep** | High impact, contentious options, or regulatory/security-sensitive choice | **≥ 8** across docs, issues, benchmarks, adoption signals, and primary references |
+## Sources per candidate
 
-If sources fall short, say so explicitly under each candidate and in the recommendation. Do not pad with duplicate pages from the same site.
-
-## Parallel evaluation
-
-- After Step 2, **plan one stream per candidate** (or per evaluation axis if that needs fewer round-trips: e.g. all “license + maintenance” queries in one batch, then all “performance” queries).
-- Run streams **in parallel** when the runtime allows: batch search and fetch calls per candidate rather than finishing A completely before starting B.
-- **Merge only in Step 4.** Scoring tables and narrative per candidate should be complete before the side-by-side comparison; resolve contradictions during the merge.
-
-## Evaluation criteria
-
-Score each technology on these dimensions (1–5 scale):
-
-| Criterion | What to assess |
-|---|---|
-| Fitness for purpose | Does it solve the actual problem? How well? |
-| Maturity | Stable releases, battle-tested, production users |
-| Ecosystem | Documentation, community, plugins/extensions, examples |
-| Maintenance health | Recent commits, release cadence, maintainer count |
-| Performance | Benchmarks, known performance characteristics |
-| API quality | Ergonomics, type safety, error handling, learning curve |
-| Integration | Compatibility with the current stack (for example Rust, TypeScript, Python) |
-| License | OSS license compatibility, commercial restrictions |
-
-## Process
-
-### Step 1 — Define the decision
-
-What exactly is being chosen? What problem does it solve?
-
-```markdown
-**Decision:** Which [category] to use for [purpose] in [project/context]
-**Constraints:** [Must support X, must be OSS, must work with Y]
-**Current approach:** [What is used now, if anything]
-```
-
-### Step 2 — Identify candidates
-
-- Search package registries (crates.io, npm, PyPI).
-- Check “awesome-*” lists on GitHub.
-- Search for comparison posts and benchmarks.
-- Check official documentation recommendations.
-
-### Step 3 — Evaluate each candidate (parallel streams)
-
-For each candidate, produce the block below. Gather evidence **in parallel** across candidates (see Parallel evaluation), then fill each block before Step 4.
-
-```markdown
-### [Library Name]
-
-**Version:** X.Y.Z | **License:** MIT | **Stars:** 5.2k | **Last release:** 2026-01-15
-
-**Scores:**
-| Criterion | Score | Notes |
+| Depth | When | Minimum distinct sources |
 |---|---|---|
-| Fitness | 4/5 | Covers 90% of use case, missing X |
-| Maturity | 5/5 | v3.x, used by [notable projects] |
-| Ecosystem | 3/5 | Good docs, small community |
-| Maintenance | 4/5 | Monthly releases, 3 maintainers |
-| Performance | 4/5 | [benchmark reference] |
-| API quality | 5/5 | Excellent types, good error handling |
-| Integration | 4/5 | Works with our stack, minor adaptation needed |
-| License | 5/5 | MIT, no restrictions |
+| Standard | Normal choice between a few options | **≥ 3**, for example official docs, registry data and one independent measurement or report |
+| Deep | Hard to undo, contested, or relevant for security or law | **≥ 8**, also open issues, incidents, advisories and adoption |
 
-**Strengths:** [What it does well]
-**Weaknesses:** [Where it falls short]
-**Risk factors:** [Maintenance, breaking changes, vendor lock-in]
-```
+Pages of one site count once. If you do not reach the minimum, write that under the candidate and in the recommendation.
 
-### Step 4 — Compare (merge)
+## Criteria
 
-Synthesize the parallel streams into one view with a side-by-side comparison table:
+Score on a 1–5 scale. Leave a criterion out if it does not matter here, and score `?` if you found no evidence. A guess of 3 looks like knowledge.
 
-```markdown
-| Criterion | Option A | Option B | Option C |
-|---|---|---|---|
-| Fitness | 4/5 | 3/5 | 5/5 |
-| Maturity | 5/5 | 4/5 | 2/5 |
-| ... | ... | ... | ... |
-| **Total** | **33/40** | **28/40** | **30/40** |
-```
+| Criterion | Look at |
+|---|---|
+| Fitness for purpose | Does it do this job, including the awkward part? |
+| Maturity | Stable release, breaking changes in the last two years, production users |
+| Ecosystem | Documentation, integrations, answers to real problems |
+| Maintenance health | Releases, how open bugs are handled, number of active maintainers |
+| Performance | A measurement close to this workload |
+| API quality | Types, errors, testability, effort to learn |
+| Integration | Installed versions, build, deployment, migration |
+| License | Terms of this version, including paid or source-available parts |
 
-### Step 5 — Recommend
+Do not add the scores up as if each counted the same. Name the two or three criteria that decide this case. If the order changes when you weigh them a little differently, the result is a tie. Say so and let the user's preference decide.
 
-```markdown
+## Comparison
+
+One table with the criteria that decide, and the reason in each cell:
+
+| | SQLite 3.x | PostgreSQL 17 |
+|---|---|---|
+| Fitness | 5, one writer is enough for a desktop app | 3, strong, but needs a server |
+| Integration | 5, file inside the app folder | 2, installer and updates for the user |
+
 ## Recommendation
 
-**Pick: [Option A]**
-
-**Rationale:** [Why this is the best fit given the constraints]
-**Trade-offs:** [What is given up by not choosing the alternatives]
-**Migration path:** [If switching from the current approach, what is involved]
-**Risk mitigation:** [How to handle the identified risks]
-```
+State the choice first, then the reason in terms of the must-haves and deciding criteria. Add what the user gives up, the cost to migrate and to leave again, the largest risk with an early sign of it, and which claim was not tested. End with what would change the choice, for example "PostgreSQL, once two people have to write at the same time".

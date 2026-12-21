@@ -103,6 +103,16 @@ For missing views, you can choose any of the following options.
 
 Pi honors choices in your original request. Review-only work reports gaps without taking screenshots. Capture requires explicit approval and does not authorize installation or deployment. Pi checks screenshots for accuracy, legibility and private information before linking them with descriptive alternative text. It records the reason for omitting visuals on non-visual projects or after an opt-out.
 
+## Check a README yourself
+
+The skill includes a check that needs Python 3.10 or newer. Run it from the installed skill directory:
+
+```bash
+python3 scripts/check_readme.py /path/to/project/README.md
+```
+
+It reports broken relative links and heading links, unclosed code blocks, leftover placeholders, private home paths, heading problems and the word count. It changes nothing and does not use the network, so external links stay unchecked. Use `--root DIR` when links that start with `/` belong to another directory than the repository root. The exit code is 0 without findings, 1 with findings and 2 when the file cannot be read.
+
 ## Evidence and write safety
 
 Repository evidence is the source of truth for names, commands, behavior, requirements, compatibility, links, license details, and assets. When evidence is missing or contradictory, Pi reports the gap or asks for input rather than presenting a guess as fact.

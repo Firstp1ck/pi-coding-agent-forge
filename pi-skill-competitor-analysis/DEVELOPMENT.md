@@ -12,4 +12,4 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Verify OMP delivery
 
-With OMP 19.2.1, use an isolated HOME, XDG configuration and workspace. Link the checkout with `omp plugin link /path/to/pi-skill-competitor-analysis`, then run `omp read skill://competitor-analysis` and check that the product and market streams and source-quality guidance are delivered. This checks instruction delivery, not model compliance.
+With OMP 19.2.1, use an isolated HOME, XDG configuration and workspace. Link the checkout with `omp plugin link /path/to/pi-skill-competitor-analysis`, then run `omp read skill://competitor-analysis` and check that the separation of product facts and market statements and the rules for prices and unknown features are delivered. This checks instruction delivery, not model compliance.

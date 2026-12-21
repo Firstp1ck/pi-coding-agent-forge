@@ -366,6 +366,63 @@ def test_missing_claims_file():
     print("PASS: test_missing_claims_file")
 
 
+# -------------------------------------------------------------------
+# Test 10: Unappraised input is rejected, studies count once per claim
+# -------------------------------------------------------------------
+
+def _source(title, url, supports=True, tier="peer_reviewed"):
+    return {"title": title, "url": url, "year": 2020, "tier": tier, "citation": title,
+            "supports_claim": supports, "retrieved_at": "2026-02-26T10:00:00+00:00"}
+
+
+def _run_evidence(evidence):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "evidence.json"
+        path.write_text(json.dumps(evidence))
+        return _run("Evidence input", FIXTURES_DIR / "claims_caffeine.json", path)
+
+
+def test_missing_appraisal_is_rejected():
+    source = _source("Trial", "https://example.org/a")
+    del source["supports_claim"]
+    exit_code, output, _, _ = _run_evidence([{"claim_id": "C001", "sources": [source]}])
+    assert exit_code == 1 and output is None, "A source without an appraisal must not count as support"
+    exit_code, _, _, _ = _run_evidence([{"claim_id": "C009", "sources": []}])
+    assert exit_code == 1, "Evidence for an unknown claim must not vanish"
+    print("PASS: test_missing_appraisal_is_rejected")
+
+
+def test_study_counting():
+    copies = [_source("One Trial", "https://pubmed.example/1"), _source("One trial.", "https://journal.example/x")]
+    _, output, _, _ = _run_evidence([
+        {"claim_id": "C001", "sources": copies},
+        {"claim_id": "C002", "sources": copies[:1]},
+    ])
+    first, second = output["claims"]
+    assert first["peer_reviewed_count"] == 1 and first["verdict"] == "partially_supported", first
+    assert second["peer_reviewed_count"] == 1, "The same study may inform a second claim"
+    print("PASS: test_study_counting")
+
+
+def test_weak_mixed_reports_stay_insufficient():
+    posts = [_source(f"Post {n}", f"https://forum.example/{n}", n == 1, "community") for n in (1, 2, 3)]
+    _, output, _, _ = _run_evidence([{"claim_id": "C001", "sources": posts}])
+    assert output["claims"][0]["verdict"] == "insufficient_evidence"
+    print("PASS: test_weak_mixed_reports_stay_insufficient")
+
+
+def test_new_state_is_created():
+    with tempfile.TemporaryDirectory() as tmp:
+        state = Path(tmp) / "state.json"
+        result = subprocess.run([
+            sys.executable, str(RUNNER), "--topic", "New state", "--claims-file", str(FIXTURES_DIR / "claims_caffeine.json"),
+            "--evidence-file", str(FIXTURES_DIR / "evidence_caffeine.json"), "--policy", str(POLICY), "--state", str(state),
+        ], capture_output=True, text=True, timeout=30)
+        assert result.returncode == 0, result.stderr
+        assert len(json.loads(state.read_text())["runs"]) == 1
+    print("PASS: test_new_state_is_created")
+
+
 # ===================================================================
 
 def main():
@@ -379,6 +436,10 @@ def main():
         test_verdict_classification,
         test_markdown_output,
         test_missing_claims_file,
+        test_missing_appraisal_is_rejected,
+        test_study_counting,
+        test_weak_mixed_reports_stay_insufficient,
+        test_new_state_is_created,
     ]
 
     passed = 0

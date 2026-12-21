@@ -1,40 +1,25 @@
 ---
 name: writer-reader
-description: Simulate a specified first-time reader's reactions to fiction, tracking curiosity, tension, attachment, confusion, and payoff without presenting simulation as real audience research.
+description: "Simulate how a specified first-time reader experiences a scene or chapter: curiosity, tension, confusion, boredom and payoff. Not a general critique and not real audience research."
 license: MIT
 ---
 
 # Reader response
 
-## When to use
+Show what a reader thinks at each point, before they know what comes next.
 
-Use when the author wants to know where a scene loses attention, reveals too much, confuses a newcomer, or fails to deliver an intended emotion.
+1. Set the reader: what they like, what they know of the genre, and which chapters they have read. If the author names nobody, use an attentive reader of the genre who starts here.
+2. Do not open the outline, the notes or later chapters first. If you already know them, say so, and mark a reaction that this knowledge may have shaped.
+3. Go through the text in order. At each turn note the quoted words, what the reader believes now, what they expect and what they feel. Record wrong guesses. They show which clues work.
+4. Say where the reader would skim or stop. Polite reactions to everything help nobody.
+5. Tell curiosity apart from confusion. "Who sent the letter?" pulls the reader on. "Who is speaking?" pushes them out.
 
-## Inputs and assumptions
+> "He put the second key back." *She expects a second visitor. She has forgotten the first key, which was four pages ago.*
 
-Specify the reader's familiarity, preferences, and available prior chapters. Do not give a first-time reader access to the outline or secret canon.
+After the read, compare it with the effect the author wants and suggest two or three things to try. A different taste is not a mistake.
 
-## Portable workflow
-
-1. Read the passage in order using only information the specified reader would possess.
-2. Record reactions at meaningful turns: what is expected, questioned, feared, understood, or misread.
-3. Separate immediate reaction from later craft diagnosis.
-4. Identify which questions create productive curiosity and which prevent basic comprehension.
-5. Compare the experience with the author's intended effect without treating preference differences as errors.
-6. Return a small set of passage-linked observations and possible experiments for revision.
-
-## Safety and side effects
-
-Read-only by default. A model-generated reader persona is not a real beta reader or market sample. Do not claim universal audience response.
-
-## Scripts, references, and dependencies
-
-No external dependencies. Use [review guidance](../../references/review.md) to distinguish evidence, inference, and taste.
-
-## Verification
-
-Check that reactions do not rely on future knowledge and that each major claim points to a passage. State which prior chapters were available.
+Say once that this is a simulated reading, not a test with real readers. Do not predict sales or general reception. Do not change files. Use [review guidance](../../references/review.md) when the author also wants a diagnosis.
 
 ## Pi adapter
 
-Use `/writer review --brief "Read as a newcomer who enjoys quiet fantasy; mark confusion separately from suspense"`.
+`/writer review --brief "Read as a newcomer who enjoys quiet fantasy; mark confusion separately from suspense"`

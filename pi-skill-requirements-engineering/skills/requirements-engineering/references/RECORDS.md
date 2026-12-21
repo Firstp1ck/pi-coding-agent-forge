@@ -66,29 +66,33 @@ Use stable IDs and retain prior versions. If a field is relevant but unsupported
 ```markdown
 # Requirement register: <project>
 
+## P-<number>: <problem in one sentence>
+
+- Source: <person, role, document, date>
+
 ## REQ-<number>, version <number>
 
 - Type: functional | quality | constraint
-- Status: candidate | needs clarification | ready for review | reviewed with findings | agreed | superseded
+- Status: draft | ready for review | agreed | rejected | superseded
 - Stability: low | medium | high | unknown
-- Wording: <one clear statement>
-- Business problem or goal: <link or unknown>
-- Source or author: <person, role, document, observation, or code evidence>
+- Requirement: <one clear statement>
+- Problem: <P-number or unknown>
+- Source: <person, role, document, observation, or code evidence>
 - Owner: <person or role, or unknown>
 - Dependencies: <IDs or none known>
 - Priority: <value and decision source, or undecided>
 - Normal path: <observable behavior or link>
 - Relevant exceptions and failure paths: <behavior or unknown>
 - Quality target and operating condition: <measure or not applicable>
-- Acceptance or verification method: <testable method or unknown>
+- Acceptance criteria: <testable criteria or unknown>
 - Related documents, models, and checks: <links>
 
 ### Separate state evidence
 
 - Readiness: <result, findings, reviewer, date>
 - Stakeholder review: <who reviewed which version, findings, date>
-- Agreement: <who confirmed which version, evidence, or not confirmed>
-- Implementation approval: <authority, version, evidence, or not approved>
+- Agreed by: <who confirmed which version, evidence, or not confirmed>
+- Approved for implementation: <authority, version, evidence, or not approved>
 - Implementation: <evidence, version, or not established>
 
 ### Version history

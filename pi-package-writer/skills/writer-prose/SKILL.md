@@ -1,41 +1,36 @@
 ---
 name: writer-prose
-description: Draft or continue fictional scenes, dialogue, and chapters with controlled viewpoint, causal action, emotional progression, and the author's chosen voice.
+description: Draft or continue scenes, dialogue and chapters in the author's voice, with controlled viewpoint and honest length. Also for bridges between scenes and alternate takes.
 license: MIT
 ---
 
 # Prose drafting
 
-## When to use
+Deliver the requested text itself, not a plan of it. Before you start, know the viewpoint, the tense, the length, what the viewpoint character wants in this scene, and what they do **not** know. When you continue a text, read its last pages and match sentence length, distance, vocabulary and punctuation.
 
-Use when writing manuscript prose, bridging scenes, continuing a fragment, or producing a bounded alternate take.
+## Write against your defaults
 
-## Inputs and assumptions
+Drafts by a model fail in the same places. Check these on purpose:
 
-Read the scene goal, relevant prior text, character knowledge, style profile, POV, tense, and length target. Ask about missing choices only when they would change the draft.
+- **Explained feelings.** The action shows it, then a sentence explains it. Delete the sentence.
+- **Tidy endings.** The scene closes on a realization, a hopeful image or a line that sums up the theme. End on the action or answer that changes something, often one paragraph earlier.
+- **Fluent talkers.** Everyone names their emotions in full sentences. Let people dodge, interrupt and answer a different question.
+- **Stock details.** Held breath, clenched jaws, a smell of ozone, light through dusty windows. Use a detail only this person in this place would notice.
+- **One rhythm.** Groups of three, "not X but Y", a simile in each paragraph, every paragraph equally long.
+- **Leaks.** The viewpoint character reads other minds, or knows what the outline knows.
+- **Expanded outline.** Beats arrive in order without resistance. Something in the scene should go differently from what the character planned.
 
-## Portable workflow
+> Before: "I'm fine," she said, though her heart ached with everything she could not say.
+> After: "I'm fine." She had buttoned his coat wrong and was starting again from the top.
 
-1. Establish where the viewpoint character is, what they want now, and what interrupts or pressures them.
-2. Make events cause responses and choices. Do not simply narrate outline bullets in expanded sentences.
-3. Control viewpoint access. Ground description in what this character notices and why it matters.
-4. Let dialogue pursue intentions through subtext, resistance, silence, and changing information.
-5. Vary rhythm with attention and action. Earn emotional peaks through setup and choice rather than labels.
-6. End where the requested unit makes a meaningful turn. Do not attach a cliffhanger mechanically.
-7. Save only the authorized scope and update the checkpoint following [the project workflow](../../references/project-workflow.md).
+These are defaults, not bans. The voice of the author wins.
 
-## Safety and side effects
+## Finish
 
-Preserve completed prose unless revision is requested. Do not invent an approved outline or conceal a major change to facts, tone, or content boundaries.
+Measure the length, for example with `wc -w`. If the scene is done but short, report the gap. Do not pad it. Say which facts you invented so the author can reject them. Do not alter finished text around the new part.
 
-## Scripts, references, and dependencies
-
-Use [style choices](../../references/styles.md) and [format guidance](../../references/formats.md) as needed. No external dependencies.
-
-## Verification
-
-Read the transition into and out of the new text. Check knowledge, location, chronology, voice, and target length. Report meaningful length shortfalls rather than adding filler or claiming an unmeasured count.
+Use [style choices](../../references/styles.md) when the tone is open, [format guidance](../../references/formats.md) for a medium, and the [project workflow](../../references/project-workflow.md) for saving.
 
 ## Pi adapter
 
-Use `/writer new chapter --brief "Draft the trial scene in close third person"`, `/writer new scene`, or `/writer continue`.
+`/writer new chapter --brief "Draft the trial scene in close third person"`, `/writer new scene`, or `/writer continue`

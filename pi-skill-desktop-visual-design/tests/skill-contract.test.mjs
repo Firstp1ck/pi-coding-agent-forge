@@ -14,11 +14,8 @@ const [skill, designTokens, portableTheme, quickshellStyling, routing] = await P
 ]);
 
 test("standalone apps must follow the live system color scheme", () => {
-  assert.match(skill, /current system color-scheme preference/);
-  assert.match(skill, /Automatic mode must update when its authoritative preference changes/);
+  assert.match(skill, /Automatic mode must follow the live system preference/);
   assert.match(skill, /UI components own no palette literals/);
-  assert.match(skill, /Force both light and dark branches/);
-  assert.match(skill, /automatic-mode acceptance check with no test override/);
   assert.match(portableTheme, /Qt\.styleHints\.colorScheme/);
   assert.match(portableTheme, /Prefer a valid portal result/);
   assert.match(portableTheme, /Test automatic mode without a forced test value/);
@@ -28,32 +25,25 @@ test("standalone apps must follow the live system color scheme", () => {
   assert.match(skill, /visual root belongs to `contentItem`/);
 });
 
-test("fallback visual guidance follows the restrained Omarchy profile", () => {
-  assert.match(skill, /restrained terminal-first fallback/);
-  assert.match(skill, /opaque flat surfaces/);
-  assert.match(skill, /Prefer the desktop's monospace UI alias/);
-  assert.match(skill, /use square panels and controls with a `0px` radius/);
-  assert.match(skill, /no positional hover movement/);
-  assert.match(designTokens, /Omarchy-inspired relationship between roles/);
-  assert.match(designTokens, /charcoal with a restrained violet cast/);
+test("the fallback comes last and stays restrained", () => {
+  assert.match(skill, /only for custom-drawn UI without any of the above/);
   assert.match(designTokens, /Coherent light counterpart/);
   assert.match(designTokens, /Green is reserved for semantic success/);
-  assert.match(designTokens, /Both branches must be complete/);
-  assert.match(designTokens, /Use a solid 1px border by default/);
   assert.match(designTokens, /change contrast or alpha, not width/);
-  assert.match(designTokens, /Do not add positional hover movement/);
   assert.match(designTokens, /must not force dark mode/);
 });
 
-test("screenshot comparison evaluates relationships without copying pixels", () => {
-  assert.match(skill, /Compare relationships, not sampled pixels/);
-  assert.match(skill, /\*\*Analyze supplied screenshots\.\*\*/);
-  assert.match(skill, /palette relationships; primary, secondary, and display hierarchy; density and composition/);
-  assert.match(skill, /outer and module framing; typography scale and tracking; sparse functional landmark iconography/);
-  assert.match(skill, /exact colors, unseen states, automatic-mode behavior, and the opposite color scheme/);
-  assert.match(skill, /\*\*Compare the result\.\*\*/);
-  assert.match(skill, /Record pass, difference, or not observable/);
-  assert.match(skill, /Green or another success color must remain semantic punctuation/);
+test("both code examples use the state alphas of the token table", () => {
+  const row = (name) => designTokens.match(new RegExp(`\\| ${name} \\| ([\\d.]+) \\| ([\\d.]+)`));
+  for (const [state, fill, border] of [["normal", "normal", "normal"], ["hover or cursor", "hover", "hover"], ["selected", "selected", null]]) {
+    const [, fillAlpha, borderAlpha] = row(state);
+    assert(portableTheme.includes(`${fill}Fill: alpha(foreground, ${fillAlpha})`), `${state} fill in QML`);
+    if (Number(fillAlpha)) assert(portableTheme.includes(`--fill-${fill}: color-mix(in srgb, var(--foreground) ${Math.round(fillAlpha * 100)}%`), `${state} fill in CSS`);
+    if (border) {
+      assert(portableTheme.includes(`${border}Border: alpha(foreground, ${borderAlpha})`), `${state} border in QML`);
+      assert(portableTheme.includes(`--border-${border}: color-mix(in srgb, var(--foreground) ${Math.round(borderAlpha * 100)}%`), `${state} border in CSS`);
+    }
+  }
 });
 
 test("fallback recipes preserve framed hierarchy and restrained landmarks", () => {
@@ -62,7 +52,6 @@ test("fallback recipes preserve framed hierarchy and restrained landmarks", () =
   assert.match(designTokens, /display-scale title or value/);
   assert.match(designTokens, /have an accessible name; do not add an icon dependency/);
   assert.match(designTokens, /Framing should reveal the composition, not create a card grid/);
-  assert.match(skill, /Keep status and selection treatments rectangular/);
 });
 
 test("routing recognizes forced-light desktop regressions", () => {

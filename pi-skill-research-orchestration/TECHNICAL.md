@@ -43,7 +43,7 @@ With the Small Model Reliability extension (`@firstpick/pi-extension-small-modal
 
 ## Migrating from retired skills
 
-- `tech-deep-dive` (`@firstpick/pi-skill-tech-deep-dive`): ask `research-orchestration` for a technology comparison. The scoring rubric, source minimums, and templates are unchanged.
+- `tech-deep-dive` (`@firstpick/pi-skill-tech-deep-dive`): ask `research-orchestration` for a technology comparison. The criteria and source minimums are unchanged. A candidate that fails a must-have is now dropped before scoring, and the fixed output templates are gone.
 - `evidence-first-retrieval` (bundled with `@firstpick/pi-extension-small-modal-reliability`): ask `research-orchestration` for a cited lookup. Outcome labels, freshness rules, and conflict dispositions are unchanged.
 
 You can uninstall `@firstpick/pi-skill-tech-deep-dive` after installing this package.

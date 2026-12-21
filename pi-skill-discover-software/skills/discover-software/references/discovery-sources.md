@@ -18,6 +18,10 @@ node scripts/discover.mjs inspect \
   --download-media <scratch>/media \
   --out <scratch>/inspected.json
 
+# Sample input with every field, then a check for missing facts
+node scripts/discover.mjs example
+node scripts/discover.mjs check --in <scratch>/verified.json
+
 # Render self-contained interactive HTML gallery (embeds local inspected images by default)
 node scripts/discover.mjs gallery \
   --in <scratch>/verified.json \

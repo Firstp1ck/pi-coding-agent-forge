@@ -1,41 +1,27 @@
 ---
 name: writer-worldbuilding
-description: Design fictional settings, magic or technology systems, cultures, institutions, and locations with clear limits and story consequences.
+description: Design settings, magic or technology rules, cultures, institutions and places that put pressure on a story. Also for repairing a world that contradicts itself.
 license: MIT
 ---
 
 # Worldbuilding
 
-## When to use
+Build what the next scenes need, deep enough to cause trouble. An encyclopedia is not the goal.
 
-Use when a scene depends on world rules, the setting contradicts itself, or the author wants a new location or system.
+- Start from the decision the world should make hard. Read the established rules first and keep them.
+- State a rule so that a reader could predict its result: what it does, what it costs, who can use it, what it **cannot** do.
+- A cost must hurt in the scene, and not be forgotten after it. "It is tiring" is not a cost.
+- **Try to break it.** How would a thief, a rich family, an army and a bored teenager use this? If one clever use ends the plot, limit the rule now, not in the climax.
+- Follow one or two consequences into daily life: a job that exists because of it, a law, an insult, something that became cheap.
+- Institutions want things and disagree inside. No people has one character.
+- A place needs a way through it, a routine and someone who is in the wrong spot. Show it through use.
 
-## Inputs and assumptions
+> Memories can be sold, once each. So the poor forget their weddings, courts reject witnesses who have sold, and a good liar keeps receipts.
 
-Start with the story need and existing rules. Do not assume the author wants exhaustive lore.
+Avoid the first thing that comes to mind for a genre, such as a ruined empire, a chosen bloodline or glowing crystals, unless the author wants it. When you borrow from a real culture or period, name the source and check it. Do not mix several into an exotic backdrop.
 
-## Portable workflow
-
-1. Identify the decisions the setting must enable or constrain.
-2. Define the rule, its cost, its limits, who can use it, and who benefits from controlling access.
-3. Test ordinary consequences for work, travel, law, family, economics, and conflict where relevant.
-4. Find edge cases that would trivialize the plot. Repair the rule with costs or scope, not arbitrary exceptions introduced at the climax.
-5. Build places through usable geography, routines, sensory details, and competing interests.
-6. Separate fictional invention from claims about real cultures or history. Research the latter when necessary.
-7. Save focused notes and unresolved questions according to [the project workflow](../../references/project-workflow.md).
-
-## Safety and side effects
-
-Ask before changing established rules. Avoid treating real communities as interchangeable exotic props. No external research or publishing is automatic.
-
-## Scripts, references, and dependencies
-
-No required services. Use the sibling research skill when the author needs factual support.
-
-## Verification
-
-Check whether the rules solve the story's problem too easily, whether costs have consequences, and whether new lore contradicts cited manuscript evidence.
+Offer new lore as a proposal. Ask before you change an established rule. Save short notes and open questions as the [project workflow](../../references/project-workflow.md) describes.
 
 ## Pi adapter
 
-Use `/writer worldbuilding --brief "Design a memory-based magic system with costs that matter outside combat"`.
+`/writer worldbuilding --brief "Design a memory-based magic system with costs that matter outside combat"`

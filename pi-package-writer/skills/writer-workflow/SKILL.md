@@ -1,39 +1,44 @@
 ---
 name: writer-workflow
-description: Coordinate fiction planning, drafting, continuation, revision, and adaptation using saved project files. Use for starting or resuming books, chapters, scenes, volumes, or manga projects.
+description: Start, resume or coordinate a fiction project with saved files, such as a book, chapter, scene, volume or manga. Finds the true state of the manuscript, does one bounded unit and records the next step.
 license: MIT
 ---
 
 # Writing workflow
 
-## When to use
+Deliver the one unit the author asked for, saved where it belongs, with a checkpoint that matches the files. A scene request gives a scene. A new book starts with a premise and a direction the author agrees to, not with a whole manuscript.
 
-Use for multi-step fiction work, especially when continuing across sessions or choosing which writing specialty to apply.
+## Find the real state first
 
-## Inputs and assumptions
+Read the [project workflow](../../references/project-workflow.md) for the file layout and the approval rules. Then check the saved project before you trust its notes:
 
-Identify the project, current task, output format, language, audience, desired voice, and requested scope. Saved manuscript evidence takes precedence over an unsupported recollection from chat.
+```bash
+node scripts/check-project.mjs /path/to/writing/<project-id>
+```
 
-## Portable workflow
+The script lists each unit with its word count, shows which files are only reserved, and reports checkpoint paths that do not exist. It changes nothing. Without Node, read the files directly and count with `wc -w`.
 
-1. Read [the project workflow](../../references/project-workflow.md) and inspect the saved project state.
-2. Separate format, genre, style, and unit of work. Read [format guidance](../../references/formats.md) and [style choices](../../references/styles.md) only as needed.
-3. Choose relevant specialist skills. When the author asks to learn or the project uses beginner guidance, load [beginner coaching](../writer-beginner/SKILL.md) and start with one small step. Do not apply it to every new project. Planning uses brainstorming and outlining. Drafting uses prose, the medium skill, and continuity. Revision uses critique and voice checks. Visual adaptation uses adaptation and manga guidance.
-4. Clarify only missing decisions that affect this deliverable. A new book starts with an agreed direction, not automatic whole-book generation. For a beginner, a rough scene idea is enough to begin practicing; a full outline is not a prerequisite.
-5. Complete one bounded step. Save authorized outputs, verify them, and record the next step. Stop at an author decision rather than guessing approval.
+- A file with `<!-- writer:planned -->` is a reserved name, not a chapter. The highest number is therefore not the last finished unit.
+- When notes and manuscript disagree, the manuscript shows what happened. Name the conflict and ask which version the author wants.
+- Read the end of the preceding unit itself, not only its recap. The recap loses voice, position and who knows what.
 
-## Safety and side effects
+## Do the work
 
-Creating and drafting can write local files. Reviewing is read-only. Preserve existing prose and keep proposed ideas separate from canon. Do not install, publish, upload, or generate images merely to run a writing workflow.
+Ask only about a missing decision that changes this unit, one question at a time. Otherwise choose, say what you chose, and mark it as a proposal.
 
-## Scripts, references, and dependencies
+Format, genre, tone and scale are separate choices. Open [format guidance](../../references/formats.md) or [style choices](../../references/styles.md) when the task depends on them. If the author wants to learn, use [beginner coaching](../writer-beginner/SKILL.md). Do not coach someone who asked for a draft.
 
-No scripts or external services required. Specialist instructions live in sibling skill directories. The shared references define file responsibilities and medium-specific checks.
+Fiction keeps the author's voice. Do not run a plain-language or "remove AI phrasing" pass over a manuscript unless the author asks. Fragments, repetition and ornate sentences may be deliberate.
 
-## Verification
+## Save and hand over
 
-Confirm the requested scope was delivered, saved paths exist when saving was requested, the checkpoint matches the files, and unresolved choices remain visible. Do not report a reserved target as a finished chapter.
+- A review changes no file, including the checkpoint.
+- New versions go to a new file. Replace a finished text only when the author asks for that.
+- Proposed events stay out of the established facts until the author accepts them or they are in the manuscript.
+- After saving, update `progress.md` with exact paths, the status of each unit, the next step and open decisions. Run the check again.
+
+Report the saved paths, the measured length, choices you made for the author, and what is still open. One drafted chapter is not a finished book.
 
 ## Pi adapter
 
-Use `/writer` for the guided menu, `/writer start` for beginner help, `/writer coach` to learn with an existing project, `/writer new book "Title"` for standard setup, and `/writer continue` to resume. The command uses the active model and saves projects under the invoking workspace's `writing/` directory. It does not need the separate workflows extension.
+`/writer` opens the menu. `/writer new book "Title"` sets up a project under `writing/` in the current workspace, `/writer continue` resumes it, `/writer start` and `/writer coach` add guided learning.

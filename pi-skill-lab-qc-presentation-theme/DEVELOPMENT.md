@@ -11,6 +11,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 - `skills/lab-qc-presentation-theme/assets/starter-template.html` — static deck starter.
 - `skills/lab-qc-presentation-theme/assets/lab-qc-theme.css` — reusable green laboratory CSS.
 - `skills/lab-qc-presentation-theme/assets/lab-qc-deck.js` — keyboard navigation, overview, notes, and print/PDF support.
+- `skills/lab-qc-presentation-theme/scripts/validate_deck.py` — offline deck check with JSON output. Exits 0 without errors, 1 with errors, 2 on bad input. Figures missing from the source are listed for review and are not errors.
 - Contract tests validate package structure and required guidance.
 
 ## Verification

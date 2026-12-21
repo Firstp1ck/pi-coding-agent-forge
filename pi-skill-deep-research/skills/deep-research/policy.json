@@ -110,6 +110,7 @@
 
   "deduplication": {
     "key_fields": ["title_normalized", "canonical_url_host", "publication_year"],
+    "same_work_within_claim": ["title_normalized", "publication_year"],
     "title_normalization": "lowercase_strip_punctuation_whitespace",
     "url_normalization": "strip_query_params_and_fragments"
   }

@@ -74,12 +74,12 @@ QtObject {
     return Math.max(1, Math.round(fontBase * multiplier))
   }
 
-  readonly property color normalFill: alpha(foreground, 0.04)
-  readonly property color hoverFill: alpha(foreground, 0.08)
-  readonly property color selectedFill: alpha(foreground, 0.18)
+  readonly property color normalFill: alpha(foreground, 0.00)
+  readonly property color hoverFill: alpha(foreground, 0.06)
+  readonly property color selectedFill: alpha(foreground, 0.16)
   readonly property color pressedFill: alpha(foreground, 0.22)
-  readonly property color normalBorder: alpha(foreground, 0.40)
-  readonly property color hoverBorder: alpha(foreground, 0.25)
+  readonly property color normalBorder: alpha(foreground, 0.35)
+  readonly property color hoverBorder: alpha(foreground, 0.60)
 }
 ```
 
@@ -94,11 +94,11 @@ hyprctl -j getoption decoration:rounding
 hyprctl -j getoption general:gaps_out
 ```
 
-Validate JSON fields and non-negative values. Keep the previous value if the command fails. If the product chooses a transformed value, such as half the outer gap for panel-to-edge spacing, document and test that choice.
+`rounding` returns a number in `int`. `gaps_out` returns a string with four values for top, right, bottom and left, for example `{"css": "5 5 5 5"}`. Other versions name the field `custom`. Split it and validate each value. Keep the previous value if the command fails. If the product chooses a transformed value, such as half the outer gap for panel-to-edge spacing, document and test that choice.
 
 ## Web-view mapping
 
-Expose semantic CSS custom properties from the trusted host process:
+Expose semantic CSS custom properties from the trusted host process. The values below are the dark set. Provide the matching light set too:
 
 ```css
 :root {
@@ -110,11 +110,11 @@ Expose semantic CSS custom properties from the trusted host process:
   --radius: 0px;
   --font: monospace;
   --font-base: 12px;
-  --fill-normal: color-mix(in srgb, var(--foreground) 4%, transparent);
-  --fill-hover: color-mix(in srgb, var(--foreground) 8%, transparent);
-  --fill-selected: color-mix(in srgb, var(--foreground) 18%, transparent);
-  --border-normal: color-mix(in srgb, var(--foreground) 40%, transparent);
-  --border-hover: color-mix(in srgb, var(--foreground) 25%, transparent);
+  --fill-normal: transparent;
+  --fill-hover: color-mix(in srgb, var(--foreground) 6%, transparent);
+  --fill-selected: color-mix(in srgb, var(--foreground) 16%, transparent);
+  --border-normal: color-mix(in srgb, var(--foreground) 35%, transparent);
+  --border-hover: color-mix(in srgb, var(--foreground) 60%, transparent);
 }
 ```
 

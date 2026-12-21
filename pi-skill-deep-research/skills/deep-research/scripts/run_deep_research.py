@@ -150,6 +150,34 @@ def normalize_claims(claims: list[dict], state: dict) -> list[dict]:
 # Stage 3: Collect evidence (stub — actual retrieval is done by the LLM caller)
 # ---------------------------------------------------------------------------
 
+def evidence_errors(raw_evidence, claims: list[dict], policy: dict) -> list[str]:
+    """Return input problems that would otherwise turn into silent support."""
+    if not isinstance(raw_evidence, list):
+        return ["evidence must be a list of {claim_id, sources}"]
+    tiers = policy["source_tiers"]["order"]
+    known = {claim["claim_id"] for claim in claims}
+    errors = []
+    for index, entry in enumerate(raw_evidence):
+        if not isinstance(entry, dict) or not isinstance(entry.get("sources", []), list):
+            errors.append(f"evidence[{index}] must be an object with a sources list")
+            continue
+        claim_id = entry.get("claim_id", "")
+        if claim_id not in known:
+            errors.append(f"evidence[{index}].claim_id matches no claim: {claim_id!r}")
+        for number, source in enumerate(entry.get("sources", [])):
+            where = f"{claim_id} source {number + 1}"
+            if not isinstance(source, dict):
+                errors.append(f"{where} must be an object")
+                continue
+            if not isinstance(source.get("supports_claim"), bool):
+                errors.append(f"{where}: supports_claim must be true or false")
+            if source.get("tier") not in tiers:
+                errors.append(f"{where}: tier must be one of {', '.join(tiers)}")
+            if not source.get("title") or not (source.get("url") or source.get("canonical_url")):
+                errors.append(f"{where}: title and url are required")
+    return errors
+
+
 def attach_evidence(claims: list[dict], evidence_file: Path | None, policy: dict) -> tuple[list[dict], list[dict]]:
     """Attach evidence from a pre-collected JSON file to claims.
     The evidence file is a list of objects with claim_id and sources[].
@@ -178,7 +206,6 @@ def attach_evidence(claims: list[dict], evidence_file: Path | None, policy: dict
         cid = entry.get("claim_id", "")
         evidence_by_claim.setdefault(cid, []).extend(entry.get("sources", []))
 
-    seen_dedupe_keys: set[str] = set()
     global_source_counter = 0
 
     for claim in claims:
@@ -197,27 +224,31 @@ def attach_evidence(claims: list[dict], evidence_file: Path | None, policy: dict
             continue
 
         normed_sources = []
+        # One study can bear on several claims, so duplicates are dropped per claim.
+        # The publisher page and the PubMed entry of a paper are still one study.
+        seen_works: set[tuple] = set()
         for src in raw_sources:
             url = normalize_url(src.get("url", src.get("canonical_url", "")))
             title = src.get("title", "")
             year = src.get("year")
             dk = dedupe_key(title, url, year)
 
-            if dk in seen_dedupe_keys:
+            work = (normalize_text(title), year or url)
+            if work in seen_works:
                 continue
-            seen_dedupe_keys.add(dk)
+            seen_works.add(work)
 
             global_source_counter += 1
             normed_sources.append({
                 "source_id": f"S{global_source_counter:03d}",
-                "tier": src.get("tier", "community"),
+                "tier": src["tier"],
                 "citation": src.get("citation", ""),
                 "title": title,
                 "authors": src.get("authors", ""),
                 "year": year,
                 "canonical_url": url,
                 "retrieved_at": src.get("retrieved_at", now_iso()),
-                "supports_claim": src.get("supports_claim", True),
+                "supports_claim": src["supports_claim"],
                 "relevance_note": src.get("relevance_note", ""),
                 "dedupe_key": dk,
             })
@@ -285,7 +316,7 @@ def classify_verdicts(claims: list[dict], policy: dict) -> tuple[list[dict], lis
             reason = f"{pr_count} peer-reviewed, agreement_ratio={agreement_ratio:.2f} >= {thresholds['partially_supported']['min_agreement_ratio']}"
         else:
             no_pr_cap = fallbacks.get("no_peer_reviewed", {}).get("verdict_cap")
-            if pr_count == 0 and no_pr_cap:
+            if pr_count == 0 and no_pr_cap and agreement_ratio >= thresholds["partially_supported"]["min_agreement_ratio"]:
                 verdict = no_pr_cap
                 rule_id = "fallback.no_peer_reviewed"
                 reason = f"0 peer-reviewed sources; verdict capped at {no_pr_cap}"
@@ -436,7 +467,7 @@ def render_markdown(output: dict, policy: dict) -> str:
 
     lines.append("---")
     lines.append("")
-    lines.append("_True facts require scientific evidence. Everything else is speculation or anecdote._")
+    lines.append("_Verdicts classify the supplied evidence by fixed rules. They are not a probability that a claim is true._")
     lines.append("")
     return "\n".join(lines)
 
@@ -493,6 +524,21 @@ def validate_output(output: dict, schema: dict) -> list[str]:
 # State management
 # ---------------------------------------------------------------------------
 
+def new_state(policy: dict) -> dict:
+    return {
+        "last_run": None,
+        "runs": [],
+        "claim_canonicalization": {},
+        "source_dedupe_fingerprints": [],
+        "metadata": {
+            "policy_version": policy["policy_version"],
+            "schema_version": SCHEMA_VERSION,
+            "created_at": None,
+            "updated_at": None,
+        },
+    }
+
+
 def update_state(state: dict, output: dict, policy: dict) -> dict:
     """Update state.json with run metadata and dedupe info."""
     state["metadata"]["policy_version"] = policy["policy_version"]
@@ -540,14 +586,14 @@ def main():
     parser.add_argument("--evidence-file", type=Path, help="JSON file with pre-collected evidence per claim")
     parser.add_argument("--policy", type=Path, required=True, help="Path to policy.json")
     parser.add_argument("--schema", type=Path, help="Path to output-schema.json")
-    parser.add_argument("--state", type=Path, required=True, help="Path to state.json")
+    parser.add_argument("--state", type=Path, required=True, help="Path to state.json, created when it does not exist")
     parser.add_argument("--output-json", type=Path, help="Path to write JSON output")
     parser.add_argument("--output-md", type=Path, help="Path to write Markdown output")
 
     args = parser.parse_args()
 
     policy = load_json(args.policy)
-    state = load_json(args.state)
+    state = load_json(args.state) if args.state.exists() else new_state(policy)
 
     ts = datetime.now(timezone.utc)
     tn = normalize_text(args.topic)
@@ -580,6 +626,11 @@ def main():
     claims = normalize_claims(claims, state)
 
     # Stage 3: Attach evidence
+    if args.evidence_file and args.evidence_file.exists():
+        input_errors = evidence_errors(load_json(args.evidence_file), claims, policy)
+        if input_errors:
+            print(json.dumps({"valid": False, "errors": input_errors}, indent=2), file=sys.stderr)
+            sys.exit(1)
     claims, evidence_failures = attach_evidence(claims, args.evidence_file, policy)
     all_failures.extend(evidence_failures)
 

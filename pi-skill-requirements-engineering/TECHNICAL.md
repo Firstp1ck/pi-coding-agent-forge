@@ -41,11 +41,11 @@ Pi picks a mode from your situation and asks when it is unclear:
 
 | Mode | Use it when |
 | --- | --- |
-| A: Preparation | You are preparing an interview, workshop, or stakeholder survey. |
-| B: Live elicitation | You or a stakeholder want to work out requirements in the chat, with small question rounds shaped by the decisions. |
-| C: Evaluation | You bring notes, transcripts, emails, tickets, or a specification to analyze. |
-| D: Alignment | Stakeholders disagree or need to settle scope and priorities. |
-| E: Change | A source, decision, or agreed requirement changes. |
+| Preparation | You are preparing an interview, workshop, or stakeholder survey. |
+| Live elicitation | You or a stakeholder want to work out requirements in the chat, with small question rounds shaped by the decisions. |
+| Evaluation | You bring notes, transcripts, emails, tickets, or a specification to analyze. |
+| Alignment | Stakeholders disagree or need to settle scope and priorities. |
+| Change | A source, decision, or agreed requirement changes. |
 
 In every mode Pi separates the problem (what should change and why), the requirement (what a system must do or be), and the proposed solution (a concrete implementation). Each documented requirement links to a problem entry (`P-<number>`). A missing link is recorded as an open question.
 
@@ -63,6 +63,16 @@ These states stay separate:
 - **Implemented:** evidence that the work happened.
 
 A clear, testable requirement can still lack approval. Agreement does not authorize implementation. Priorities proposed by Pi are labelled as proposals until the responsible person decides.
+
+## Check a requirement register
+
+The skill includes a check for Markdown or text registers. It needs Python 3. Run it from the installed skill directory:
+
+```bash
+python3 scripts/check_requirements.py /path/to/requirements.md
+```
+
+It finds duplicate IDs, links to problems that do not exist, problems without a requirement, missing sources or acceptance criteria, words that cannot be tested such as "fast", and requirements marked as agreed without a name. It reads English and German field names, changes nothing and cannot judge whether a requirement is right. The exit code is 0 without findings, 1 with findings and 2 when the file cannot be read or contains no requirement.
 
 ## Projects, records, and existing trackers
 
