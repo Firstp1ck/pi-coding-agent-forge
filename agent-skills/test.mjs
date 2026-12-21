@@ -12,7 +12,7 @@ const root = import.meta.dirname;
 const expected = Object.values(catalog).flat().sort();
 const read = path => readFileSync(path, 'utf8');
 const cli = join(root, 'node_modules/skills/bin/cli.mjs');
-const agents = ['-a', 'codex', 'claude-code', 'antigravity', 'cursor', 'opencode'];
+const agents = ['-a', 'codex', 'claude-code', 'antigravity', 'github-copilot', 'cursor', 'opencode', 'cline', 'kiro-cli', 'qwen-code'];
 const source = '@firstpick/agent-skills';
 
 test('catalog accounts for the source skills without vendor and template duplicates', () => {

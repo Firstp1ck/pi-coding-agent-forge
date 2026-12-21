@@ -43,7 +43,11 @@ function setupFilters(form) {
     const host = data.get('host');
     const type = data.get('type');
     const matches = [];
-    const portable = host && host !== 'Pi' && host !== 'OMP';
+    const portable = inputs.host.selectedOptions[0]?.dataset.guide;
+    const guide = document.getElementById('agent-guide');
+    guide.hidden = !portable;
+    guide.href = portable ? `agents/${portable}/index.html` : 'agents/index.html';
+    guide.textContent = portable ? `${host} setup →` : 'All supported agents →';
     for (const row of rows) {
       if ((host && !row.hosts.includes(host)) || (type && row.type !== type)
         || !terms.every(term => row.text.includes(term))) continue;
@@ -54,7 +58,7 @@ function setupFilters(form) {
         setup.hidden = !portable;
         row.element.querySelector('.quick-install').hidden = !!portable;
         if (portable) {
-          setup.href = `packages/${row.id}/index.html#portable-${host.toLowerCase().replaceAll(' ', '-')}`;
+          setup.href = row.id === 'agent-skills' ? guide.href : `packages/${row.id}/index.html#portable-${portable}`;
           setup.textContent = `Set up in ${host} →`;
         }
       }
@@ -104,7 +108,9 @@ function setupFilters(form) {
     form.reset();
     inputs.q.value = state.get('q') || '';
     for (const key of ['type', 'host']) {
-      if (state.has(key)) inputs[key].value = state.get(key);
+      if (state.has(key) && [...form.querySelectorAll(`[name="${key}"] option, input[name="${key}"]`)].some(input => input.value === state.get(key))) {
+        inputs[key].value = state.get(key);
+      }
     }
     render(state.getAll('open'));
   }
@@ -133,7 +139,10 @@ function setupFilters(form) {
     inputs.q.select();
   });
 
-  if (location.hash.includes('=')) restore();
+  if (location.hash.includes('=')) {
+    restore();
+    if (/^#host=(Pi|OMP)$/.test(location.hash)) form.scrollIntoView({behavior: 'instant'});
+  }
   window.addEventListener('hashchange', () => {
     if (location.hash.includes('=') || location.hash === '#catalog' || !location.hash) restore();
   });
@@ -236,4 +245,19 @@ if (typeof module === 'object') {
   for (const button of document.querySelectorAll('.command button')) setupCopyButton(button);
   const form = document.getElementById('filters');
   if (form) setupFilters(form);
+  const search = document.querySelector('.workflow-index .search');
+  if (search) {
+    const items = [...document.querySelectorAll('.workflow-index li')].map(item =>
+      ({item, text: tokens(item.textContent + ' ' + item.dataset.task)}));
+    search.hidden = false;
+    search.querySelector('input').addEventListener('input', event => {
+      const terms = tokens(event.target.value).split(' ');
+      let count = 0;
+      for (const {item, text} of items) {
+        item.hidden = !terms.every(term => text.includes(term));
+        if (!item.hidden) count++;
+      }
+      search.querySelector('[role=status]').textContent = count ? count + ' found' : 'No matches';
+    });
+  }
 }

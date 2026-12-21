@@ -20,7 +20,7 @@ const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').r
 const arrow = '<span class="arrow" aria-hidden="true">↗</span>';
 
 function page(path, title, description, content, verification, assets) {
-  const root = path ? '../../' : './';
+  const root = '../'.repeat(path.split('/').filter(Boolean).length) || './';
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -171,7 +171,7 @@ function home(entries, ranking, assets) {
         </div>
         ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6+ and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
         ${e.id === bundle ? '<p class="install-note">Downloads the bundle only. Choose one agent or share a skill in the setup guide.</p>' : ''}
-        ${e.skills.length ? `<a class="host-setup" href="${href}#portable" hidden></a>` : ''}
+        ${e.skills.length || e.id === bundle ? `<a class="host-setup" href="${e.id === bundle ? 'agents/index.html' : href + '#portable'}" hidden></a>` : ''}
         <div class="quick-install">${e.commands.length ? e.commands.map(command).join('') : `<a href="${href}">Check installation requirements →</a>`}</div>
       </div>
     </article>`;
@@ -200,7 +200,12 @@ function home(entries, ranking, assets) {
       </label>
       <div class="filter-controls">
         ${filters('type', 'Type', ['Extension', 'Skill', 'Package'])}
-        ${filters('host', 'Agent', ['Pi', 'OMP', ...agents.map(agent => agent.name)])}
+        <label class="host-choice">Agent
+          <select name="host"><option value="">All agents</option><option>Pi</option><option>OMP</option>
+            ${agents.map(agent => `<option data-guide="${agent.id}">${agent.name}</option>`).join('')}
+          </select>
+        </label>
+        <a id="agent-guide" href="agents/index.html" hidden>All supported agents →</a>
       </div>
     </form>
     <noscript>Browse the full catalog below. Enable JavaScript for search and filters.</noscript>
@@ -233,16 +238,47 @@ function command(text) {
 function agentLinks(root) {
   return `<section class="agent-links">
     <h2>Portable skills</h2>
-    <div>${agents.map(agent => `<a href="${root}agents/${agent.id}/index.html">${agent.name} ${arrow}</a>`).join('')}</div>
+    <a href="${root}agents/index.html">All supported agents →</a>
+    <div>${agents.slice(0, 5).map(agent => `<a href="${root}agents/${agent.id}/index.html">${agent.name}</a>`).join('')}</div>
   </section>`;
+}
+
+function compatibilityPage() {
+  return `<article>
+    <div class="detail-hero"><div class="wrap">
+      <div class="crumb-row"><a class="back-link" href="../index.html#catalog">← Pi catalog</a></div>
+      <h1>Agent compatibility</h1>
+      <p class="intro">Start with Pi for native extensions and packages. For a portable skill, choose your agent below to see where it looks for skills and how to try one.</p>
+    </div></div>
+    <div class="wrap detail-body compatibility-page">
+      <div class="native-links">
+        <a href="../index.html#host=Pi"><strong>Pi coding agent →</strong><span>Browse extensions, skills and packages</span></a>
+        <a href="../index.html#host=OMP"><strong>Oh My Pi →</strong><span>Browse packages with OMP support</span></a>
+      </div>
+      <h2>Portable skills</h2>
+      <p>Installation checks confirm the skill files landed in the right folder. Discovery means the client listed a skill. A workflow test runs the skill on a task.</p>
+      <table class="agent-matrix" aria-label="Portable skill compatibility">
+        <thead><tr class="matrix-head"><th scope="col">Setup guide</th><th scope="col">Project folder</th><th scope="col">Installation</th><th scope="col">Client discovery</th><th scope="col">Workflow test</th></tr></thead>
+        <tbody>${agents.map(agent => `<tr class="matrix-row">
+          <th scope="row"><a href="${agent.id}/index.html">${agent.name} →</a></th><td><code>${agent.folder}/</code></td>
+          <td class="checked" data-label="Installation">Verified</td>
+          <td class="${agent.discovery ? 'checked' : ''}" data-label="Client discovery">${agent.discovery ? 'Verified' : 'Unverified'}</td>
+          <td data-label="Workflow test">Unverified</td>
+        </tr>`).join('')}</tbody>
+      </table>
+      <p>Checks cover the starter skill in each guide on Linux. Earlier discovery checks covered the bundle in Codex CLI and Claude Code. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Versions and limitations ${arrow}</a></p>
+      <p>Other tools may read the same folders. Grok Build CLI needs its own project link even when you share skills. <a href="../packages/agent-skills/index.html#download">Install from a ZIP →</a></p>
+    </div>
+  </article>`;
 }
 
 function sharingWarning(agent) {
   return `<aside class="safety-banner">
-    <strong>Choose one setup method.</strong>
-    All three guides use the same <code>npm install</code> command. It downloads the bundle for this project without enabling any skills.
-    Use <code>${agent.folder}/</code> for ${agent.name} or share a skill through <code>.agents/skills/</code>.
-    Other agents can discover shared skills. Existing links stay in place.
+    <strong>${agent.needsProjectLink ? 'Grok Build CLI needs its own link.' : 'Choose one setup method.'}</strong>
+    <code>npm install</code> downloads the bundle for this project without enabling any skills.
+    ${agent.needsProjectLink ? 'Link the skill in <code>.grok/skills/</code> even if you also sync it to <code>.agents/skills/</code>.' :
+      `Use <code>${agent.folder}/</code> for ${agent.name} or sync to <code>.agents/skills/</code> and <code>.claude/skills/</code> to share it.`}
+    Other agents may read either folder. Existing links stay in place.
   </aside>`;
 }
 
@@ -259,8 +295,11 @@ function trySkill(agent, skill) {
     <h3>Link in the ${agent.name} folder only</h3>
     <p>${escape(agent.support)} Run from the project root in a POSIX shell. If the bundle is missing from <code>node_modules</code> or the destination folders are symlinks, the command stops without creating a link.</p>
     ${command(linkSkill(agent, skill))}
-    <h3>Or share with all three agents</h3>
-    <p>Run this instead to enable the skill for Codex, Claude Code and Antigravity. Other agents can read <code>.agents/skills/</code> too. Keep <code>--include</code> to select just this skill.</p>
+    <h3>${agent.needsProjectLink ? 'Optional · share with other agents' : 'Or share with other agents'}</h3>
+    <p>${agent.needsProjectLink ? 'Keep the Grok link above. Run this too if you use other agents.' :
+      agent.id === 'kiro-cli' ? 'Use shared sync with Kiro CLI 3.7.1 or newer. For older versions, keep the dedicated link above.' :
+      'Run this instead of the single link. Grok Build CLI needs its own link.'}
+      This syncs to <code>.agents/skills/</code> and <code>.claude/skills/</code>. Keep <code>--include</code> to select just this skill.</p>
     ${command(syncSkill(skill))}
     <h3>Try it in ${agent.name}</h3>
     <p>Start a new session in this project.${args ? ' ' + escape(portableExamples[skill]) + ' Replace the sample arguments with your own.' : ''}</p>
@@ -278,7 +317,7 @@ function portableSetup(skills) {
       ${skills.map(skill => skills.length === 1 ? trySkill(agent, skill) :
         `<details id="portable-${agent.id}-${skill}"><summary>${escape(skill)}</summary>
           <a href="#portable-${agent.id}">Install the bundle first ↑</a>
-          <p class="install-note">Choose one method below. Skip shared sync to keep this skill out of <code>.agents/skills/</code>.</p>
+          <p class="install-note">Skip shared sync to keep this skill out of <code>.agents/skills/</code>.</p>
           ${trySkill(agent, skill)}</details>`).join('')}
       <a href="../../agents/${agent.id}/index.html">More skills for ${agent.name} →</a>
     </details>`).join('')}
@@ -296,10 +335,11 @@ function agentPage(agent, entries) {
   return `<article>
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row"><a class="back-link" href="../../index.html#catalog">← Pi catalog</a>
-        <a href="../../packages/agent-skills/index.html">Firstpick Agent Skills</a>
+        <a href="../index.html">All supported agents</a>
       </div>
       <h1>${agent.name} skills</h1>
       <p class="intro">${escape(agent.intro)}</p>
+      <a class="browse-skills" href="#skills">Browse ${workflows.size} skills ↓</a>
     </div></div>
     <div class="wrap detail-body detail-layout">
       ${sharingWarning(agent)}
@@ -309,16 +349,19 @@ function agentPage(agent, entries) {
           ${projectSetup()}
           ${trySkill(agent, agent.start)}
         </section>
-        <details class="panel-card workflow-index">
-          <summary>All ${workflows.size} skills in the catalog</summary>
-          <ul>${[...workflows.keys()].sort().map(skill => `<li>${skillLink(skill, skill)}</li>`).join('')}</ul>
-        </details>
+        <section class="panel-card workflow-index" id="skills">
+          <h2>Browse ${workflows.size} skills for ${agent.name}</h2>
+          <label class="search" hidden><input type="search" placeholder="Search by skill or task" aria-label="Search skills"><span role="status"></span></label>
+          <ul>${[...workflows.keys()].sort().map(skill => `<li data-task="${escape(workflows.get(skill).tasks[skill] + ' ' + portableExamples[skill])}">${skillLink(skill, skill)}</li>`).join('')}</ul>
+        </section>
       </div>
       <aside class="detail-rail">
         <section class="rail-card">
           <h2>Check your setup</h2>
           <p>${escape(agent.tip)}</p>
-          <p>For the ${agent.name} link, look for <code>${agent.folder}/${agent.start}/SKILL.md</code>. For shared sync, check <code>.agents/skills/${agent.start}/SKILL.md</code>. Keep project dependencies installed.</p>
+          <p>Look for <code>${agent.folder}/${agent.start}/SKILL.md</code>.${agent.needsProjectLink ? '' : ` For shared sync, check <code>${agent.sharedFolder || '.agents/skills'}/</code>.`} Keep project dependencies installed.</p>
+          <p>Installation verified on Linux. ${agent.discovery ? 'Discovery verified in ' + agent.discovery + '.' : 'Client discovery unverified.'} Workflow execution unverified.</p>
+          <p><a href="${agent.docs}">${agent.name} documentation ${arrow}</a></p>
           <a href="../../packages/agent-skills/index.html#download">Install from the ZIP without npm →</a>
         </section>
         <section class="rail-card"><h2>More ${agent.name} skills</h2>
@@ -399,7 +442,7 @@ function detail(entry, ranking, assets) {
         ${id === bundle ? agentLinks('../../') : ''}
         ${id === bundle ? portableDownload(assets.download) : ''}
         ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
-        ${skills.length ? `<aside class="portable-notice"><strong>Codex, Claude Code and Antigravity</strong>
+        ${skills.length ? `<aside class="portable-notice"><strong><a href="../../agents/index.html">Portable skills for ${agents.length} agents</a></strong>
           <p>Only these workflows are portable through <a href="../agent-skills/index.html">Firstpick Agent Skills</a>. Native commands and interfaces still need their original host.</p>
           <a href="#portable">Set up ${skills.length === 1 ? escape(skills[0]) : 'a portable workflow'} ↓</a></aside>` : ''}
         ${features.length ? `<section class="panel-card">
@@ -480,6 +523,7 @@ export async function build(verification = '', fetcher, releaseFetcher) {
   for (const entry of entries) {
     emit(`packages/${entry.id}/`, entry.title, entry.description, detail(entry, ranking, assets));
   }
+  emit('agents/', 'Agent compatibility', 'Compare Pi, Oh My Pi and portable skill setup for ' + agents.map(a => a.name).join(', ') + '.', compatibilityPage());
   for (const agent of agents) {
     emit(`agents/${agent.id}/`, agent.name + ' skills', agent.intro, agentPage(agent, entries));
   }

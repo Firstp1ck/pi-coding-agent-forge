@@ -2,7 +2,7 @@
 
 Pick reusable coding and writing workflows for a project and share them across Codex, Claude Code, Antigravity and other agents that read Agent Skills.
 
-Choose a setup guide with a first task for [Codex](https://firstp1ck.github.io/pi-coding-agent-forge/agents/codex/), [Claude Code](https://firstp1ck.github.io/pi-coding-agent-forge/agents/claude-code/) or [Antigravity](https://firstp1ck.github.io/pi-coding-agent-forge/agents/antigravity/). You can use these skills without installing Pi.
+Choose a setup guide with a first task for [Codex](https://firstp1ck.github.io/pi-coding-agent-forge/agents/codex/), [Claude Code](https://firstp1ck.github.io/pi-coding-agent-forge/agents/claude-code/) or [Antigravity](https://firstp1ck.github.io/pi-coding-agent-forge/agents/antigravity/). The [compatibility guide](https://firstp1ck.github.io/pi-coding-agent-forge/agents/) also lists GitHub Copilot, Cursor, OpenCode, Cline, Kiro CLI, Qwen Code and Grok Build CLI. You can use these skills without installing Pi.
 
 ## What you can do
 
@@ -59,12 +59,14 @@ Run just one of these commands from the project root in a POSIX shell. Keep the 
 (src=node_modules/@firstpick/agent-skills/dist/skills/architecture-review && test -f "$src/SKILL.md" && test ! -L .agent && test ! -L .agent/skills && mkdir -p .agent/skills && ln -s "../../$src" .agent/skills/)
 ```
 
-### Or share with all three agents
+For another client, open its [setup guide](https://firstp1ck.github.io/pi-coding-agent-forge/agents/) and choose a skill to get the matching command.
 
-Run this instead to enable Architecture Review for Codex, Claude Code and Antigravity. Keep the filter each time you sync. An unfiltered sync can enable every skill from your dependencies.
+### Share with other agents
+
+Run this instead to make Architecture Review available through the shared project folders. Grok Build CLI needs its [own project link](https://firstp1ck.github.io/pi-coding-agent-forge/agents/grok/) even if you also share the skill. Keep the filter each time you sync. An unfiltered sync can enable every skill from your dependencies.
 
 ```sh
-npx --offline skills sync -a codex claude-code antigravity --include '@firstpick/agent-skills#architecture-review' --no-remote --no-cleanup -y
+npx --offline skills sync -a codex claude-code antigravity github-copilot cursor opencode cline kiro-cli qwen-code --include '@firstpick/agent-skills#architecture-review' --no-remote --no-cleanup -y
 ```
 
 ### Try the workflow

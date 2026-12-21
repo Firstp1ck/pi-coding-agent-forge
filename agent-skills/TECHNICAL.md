@@ -23,6 +23,13 @@ The [single-agent commands](README.md#link-in-one-agents-folder) link one workfl
 | Codex CLI | `.codex/skills/` | Tested with Codex CLI 0.179.0 in a trusted Git repository. The [documented shared location](https://developers.openai.com/codex/skills/) may be required in other clients. |
 | Claude Code | `.claude/skills/` | [Claude Code project skills](https://code.claude.com/docs/en/skills) use this folder. |
 | Antigravity | `.agent/skills/` | [Antigravity](https://antigravity.google/docs/skills/) supports this older spelling for compatibility. Check discovery in your client. |
+| GitHub Copilot | `.github/skills/` | [Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) also checks `.agents/skills/` and `.claude/skills/`. |
+| Cursor | `.cursor/skills/` | The [Agents Window](https://cursor.com/docs/context/skills) also reads `.agents/skills/`. |
+| OpenCode | `.opencode/skills/` | [OpenCode](https://opencode.ai/docs/skills/) also checks the shared and Claude folders in parent directories. |
+| Cline | `.cline/skills/` | [Cline](https://docs.cline.bot/customization/skills) can find the shared setup through `.claude/skills/`. |
+| Kiro CLI | `.kiro/skills/` | [Kiro CLI](https://kiro.dev/docs/cli/skills/) 3.7.1 and later also read `.agents/skills/`. |
+| Qwen Code | `.qwen/skills/` | [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/skills/) prefers this folder over `.agents/skills/` for duplicate names. |
+| Grok Build CLI | `.grok/skills/` | The [terminal client](https://docs.grok.com/build/agents-window/skills) needs this project link even when you use shared sync. |
 
 These commands leave the shared folder untouched. An existing shared copy stays visible. Folder selection cannot restrict which tools may read the files. Use a separate checkout if you need to isolate a workflow.
 
@@ -32,7 +39,7 @@ Direct links follow the installed package as you update it. The skills CLI does 
 
 Choose a [Forge release](https://github.com/Firstp1ck/pi-coding-agent-forge/releases) with a skills ZIP. Download both the ZIP and the matching `.zip.sha256` file. The source archives contain the entire repository. On Linux, run `sha256sum -c firstpick-agent-skills-VERSION.zip.sha256` in the download directory, replacing `VERSION` with the listed version. On macOS, use `shasum -a 256 -c` with the same file. Stop if the check fails.
 
-Extract the ZIP outside your project. Inspect `skills/architecture-review/SKILL.md` and any scripts, then copy the entire `architecture-review` folder into the [folder for your agent](#agent-specific-links). Check that it is a real directory and that you will not overwrite an existing skill. To share with all three agents instead, copy it to both `.agents/skills/` and `.claude/skills/`. Keep the license and helpers. Restart the agent and ask for an architecture review. The npm commands below apply only to managed installations.
+Extract the ZIP outside your project. Inspect `skills/architecture-review/SKILL.md` and any scripts, then copy the entire `architecture-review` folder into the [folder for your agent](#agent-specific-links). Check that it is a real directory and that you will not overwrite an existing skill. For shared setup, copy it to `.agents/skills/` and `.claude/skills/`. Add a separate copy to `.grok/skills/` for Grok Build CLI. Keep the license and helpers. Restart the agent and ask for an architecture review. The npm commands below apply only to managed installations.
 
 Manual copies receive no automatic updates. Back up local edits and replace the whole folder to update or roll back. Remove only your copy to uninstall. Avoid enabling the same skill twice. The download can be installed offline, but individual workflows may still need network access, tools or credentials.
 
@@ -66,6 +73,6 @@ The filter matches the npm name and optionally one skill after `#`. Using just `
 
 For shared sync, update the dependency to a reviewed archive or registry version. Run the same filtered sync again to refresh links, copies and the lockfile. To roll back, install the previous version and repeat its sync. This does not undo changes made by running a skill.
 
-Before removing a skill, check that the project lock lists this package as its source. A named removal can also target a hand-written skill. To remove only the example from the README, run `npx --offline skills remove architecture-review -a codex claude-code antigravity -y`. Remove the dependency with `npm uninstall -D @firstpick/agent-skills` only after removing the skills you selected from it.
+Before removing a skill, check that the project lock lists this package as its source. A named removal can also target a hand-written skill. To remove only the example from the README, run `npx --offline skills remove architecture-review -a codex claude-code antigravity github-copilot cursor opencode cline kiro-cli qwen-code -y`. Remove the dependency with `npm uninstall -D @firstpick/agent-skills` only after removing the skills you selected from it.
 
 If a skill is missing, check the spelling with `npx --offline firstpick-skills`, confirm the dependency is installed directly in the current project and inspect the dry run for collisions. The CLI skips a directory it does not manage. Preserve custom work and choose one source. Restart the agent in the project after changes. For a remote session, ensure the remote checkout has the same files and dependencies.
