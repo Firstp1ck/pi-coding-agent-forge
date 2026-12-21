@@ -11,6 +11,8 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 - `skills/project-readme/references/PROJECT-TECHNICAL-TEMPLATE.md` — advanced user reference scaffold, user-operation boundaries, and navigation rules.
 - `skills/project-readme/references/PROJECT-DEVELOPMENT-TEMPLATE.md` — contributor guide scaffold for architecture, interfaces, state, validation, and maintenance.
 - `skills/project-readme/references/SECTION-DECISIONS.md` — rationale for including, conditionally including, relocating, or excluding README sections.
+- `skills/project-readme/scripts/check_readme.py` — offline check for links, anchors, fences, placeholders, private paths and headings. Prints JSON and exits 0 without findings, 1 with findings, 2 on bad input.
+- `skills/project-readme/tests/test_check_readme.py` — fixtures with defective and clean input for the check.
 - `skills/project-readme/tests/test_skill_contract.py` — standard-library contract tests for routing and required workflow terms.
 - `tests/routing/project-readme.json` — positive, negative, and ambiguous routing cases.
 
