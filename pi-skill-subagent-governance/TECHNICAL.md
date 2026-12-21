@@ -16,7 +16,7 @@ Version 0.1.6 removed the mandatory role-fit preflight, the fixed role catalogue
 
 This skill controls **admissibility**: which children and outcomes are justified, how workers are planned and sequenced, who may write, what a worker must be told, what a handoff must return, when a replacement launch is legal, and how a reviewer finding is dispositioned.
 
-The harness's own delegation documentation controls **runtime mechanics**. In Pi, the installed `pi-subagents` skill remains canonical for tool schemas, actions, execution and context modes, authoring, configuration, and error handling. In OMP, use the native host's task documentation and available tools. The bundled Pi execution adapter and its local model defaults apply only to Pi. This package supplies no OMP task syntax and makes no delegation tool available.
+The harness's own delegation documentation controls **runtime mechanics**. In Pi, the installed `pi-subagents` skill remains canonical for tool schemas, actions, execution and context modes, authoring, configuration, and error handling. In OMP, use the native host's task documentation and available tools. The bundled Pi execution adapter applies only to Pi. The package names no models. Your own choice, the agent's configuration and your local policy decide. This package supplies no OMP task syntax and makes no delegation tool available.
 
 ## Install or enable
 
@@ -41,6 +41,16 @@ OMP 19.2.1 stores this link at user level, so it is available across projects. K
 Instruction delivery and skill discovery were checked on Linux with OMP 19.2.1 and Pi 1.6.0. The package uses the existing Pi skill manifest, which OMP also reads. It has no npm runtime dependencies or package-specific settings, credentials, or services to configure. Other platforms and host versions have not been verified here.
 
 Use the skill in the parent orchestrator session. A child may delegate only when the parent explicitly assigned bounded fanout. The parent still needs the host's actual delegation capability, live role discovery, and applicable authorization. Reading the instructions does not establish that a model will follow them.
+
+## Check a worker's changes yourself
+
+Run this from the installed skill directory. It needs Python 3.9 or newer and Git:
+
+```bash
+python3 scripts/check_scope.py /path/to/worktree --base main --allow 'src/billing/**' --allow docs/billing.md
+```
+
+It lists every commit since the branch left `--base`, plus staged, unstaged and untracked files, and names the paths outside the allowed patterns. `*` stays inside one folder, `**` crosses folders, and a folder name covers its content. Ignored files are not listed. It changes nothing. It exits with 0 when all changes are inside, 1 when one is outside, and 2 for wrong input.
 
 ## Check delivery and troubleshoot
 

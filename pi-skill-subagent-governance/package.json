@@ -32,6 +32,7 @@
     "skills/subagent-governance/references/PI-EXECUTION-ADAPTER.md",
     "skills/subagent-governance/references/RETRY-AND-RECOVERY.md",
     "skills/subagent-governance/references/WORKER-AND-REVIEW-CONTRACTS.md",
+    "skills/subagent-governance/scripts/check_scope.py",
     "skills/subagent-governance/tests/test_skill_contract.py",
     "tests/routing/subagent-governance.json",
     "README.md",

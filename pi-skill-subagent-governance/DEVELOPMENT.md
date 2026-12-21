@@ -6,11 +6,12 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Package contents
 
-- `skills/subagent-governance/SKILL.md` — narrow trigger description, scope boundary, and the core admissibility rules inline. It links each reference at its point of use. The contract test keeps it under 8,000 bytes.
-- `skills/subagent-governance/references/WORKER-AND-REVIEW-CONTRACTS.md` — worker task and handoff contracts, integration supervision (including background-run lifecycle and the inspectable decision record), reviewer request contract, and finding dispositions.
-- `skills/subagent-governance/references/RETRY-AND-RECOVERY.md` — failure classification, live-child deduplication, attempt budgets, write safety, and quorum exhaustion.
-- `skills/subagent-governance/references/PI-EXECUTION-ADAPTER.md` — the only Pi-specific file, including discovery, launch posture, local model defaults, retry helpers, and escalation.
-- `skills/subagent-governance/tests/test_skill_contract.py` — standard-library contract test.
+- `skills/subagent-governance/SKILL.md` — narrow trigger description and the core rules inline. It links each reference at its point of use. The contract test keeps it under 8,000 bytes.
+- `skills/subagent-governance/references/WORKER-AND-REVIEW-CONTRACTS.md` — an example worker task, how to judge a handoff, the reviewer task, and finding dispositions.
+- `skills/subagent-governance/references/RETRY-AND-RECOVERY.md` — child states and next steps, writers, attempt limits, and quorums.
+- `skills/subagent-governance/references/PI-EXECUTION-ADAPTER.md` — the only Pi-specific file: discovery, roles, model precedence, retry helpers, and escalation. It names no model, because a table of model IDs goes stale and contradicted local policy.
+- `skills/subagent-governance/scripts/check_scope.py` — read-only check of changed paths against the write boundary. It compares with the merge base, so later commits on the base branch do not count.
+- `skills/subagent-governance/tests/test_skill_contract.py` — standard-library test of the package structure and the scope check. It does not pin sentences of the policy.
 - `tests/routing/subagent-governance.json` — positive, negative, and ambiguous routing cases.
 
 ## Intended routing
