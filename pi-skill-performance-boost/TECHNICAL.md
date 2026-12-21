@@ -14,8 +14,8 @@ Profilers mentioned in the instructions must be installed separately for your la
 
 | Mode | Starts when | What it does |
 | --- | --- | --- |
-| Diagnose and advise | The agent recognizes a slow-code, CPU, memory, latency, or scaling task, or you ask for profiling advice | Reproduces the problem, measures it, names the root cause, and compares two or three options with trade-offs. Works in the current session without another model. Edits code only when your request allows changes. |
-| Ambitious speedup | You start the skill by name, or explicitly ask for a major multi-x speedup | Traces the complete workflow, records a baseline and plan, and implements structural changes with Gemini Neon, then reports reproducible before/after timings and the speedup ratio. |
+| Diagnose and advise | The agent recognizes a slow-code, CPU, memory, latency, or scaling task, or you ask for profiling advice | Reproduces the problem, measures it, names the root cause with its share of the time, and recommends a fix with its trade-offs. Works in the current session without another model. Edits code only when your request asks for a fix. |
+| Ambitious speedup | You start the skill by name, or explicitly ask for a major multi-x speedup. A request for only a diagnosis, review, or plan stays read-only, even when you name the skill | Traces the complete workflow, records a baseline and plan, and implements structural changes with Gemini Neon, then reports reproducible before/after timings and the speedup ratio. |
 
 Start the skill by name with an optional workflow and target:
 
@@ -41,9 +41,9 @@ The final report includes the original bottleneck, what changed and why, reprodu
 
 - The ambitious mode edits the target project. Commit or protect work you need first.
 - The skill never gains speed by skipping required checks, shrinking the workload, returning incomplete or stale data, weakening durability, or raising resource limits.
-- Profilers, benchmarks, and load tests can consume substantial resources or affect live traffic. Use a controlled environment and your project's execution policy; the skill asks before runs your request did not authorize.
+- Profilers, benchmarks, and load tests can consume substantial resources or affect live traffic. Use a controlled environment and your project's execution policy; the skill does not profile or load-test a live service unless you ask for it.
 - It does not push, publish, merge, or start hosted CI unless you authorize that separately.
-- It writes no global memory. Reusable findings go into the project's own notes only when the project already keeps them. Do not put credentials or sensitive profile data into prompts or reports.
+- It writes no global memory. Do not put credentials or sensitive profile data into prompts or reports.
 
 ## Migrating from retired skills
 

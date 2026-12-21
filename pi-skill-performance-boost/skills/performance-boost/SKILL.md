@@ -6,43 +6,41 @@ argument-hint: "[workflow, files, or context] [optional speedup target]"
 
 # Performance boost
 
-Make software measurably faster or lighter without losing correctness, reliability, robustness, security, compatibility, or required functionality. Profile first, optimize second: guesses about performance are wrong more often than right, and every optimization comes with a trade-off.
-
-The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. When the skill loads because a task matches it, use that request. It may be empty. Expected form: `[workflow, files, or context] [optional speedup target]`.
+Make software measurably faster or lighter with unchanged results. Input is the text after the command, or the request in the invoking message.
 
 ## Choose the mode
 
-- **Diagnose and advise (default):** slow code, high CPU or memory, latency, large data processing, poor scaling, profiling plans, or benchmark questions. Profile and advise directly in the current session; do not delegate to another model. Edit code only when the request authorizes changes.
-- **Ambitious speedup:** only when the user names this skill or explicitly asks for a major, multi-x speedup of a workflow. Follow [Ambitious speedup](#ambitious-speedup), which uses Gemini Neon.
+- **Diagnose and advise (default):** find and prove the cause in the current session; do not delegate to another model. Change code only if the request asks for a fix. "Why is this slow?" is not such a request.
+- **Ambitious speedup:** only when the user names this skill or explicitly asks for a major, multi-x speedup. A request for a diagnosis, a review or a plan stays read-only in the default mode, even if it names the skill.
 
 ## Diagnose and advise
 
-1. **Reproduce.** Establish the slow operation, the conditions that trigger it, the workload size, and how slowness is measured. Ask only for facts you cannot inspect.
-2. **Measure.** Profile to find the actual bottleneck at the real user boundary. Pick tools from [profiling and optimization patterns](references/profiling.md) that fit the project's stack and platform; they are suggestions, not bundled tools. Distinguish cold and warm runs and external-service variability.
-3. **Analyze.** Name the root cause with evidence: algorithmic scaling, I/O, repeated work, allocations, serialization, query count, contention, or rendering.
-4. **Propose.** Offer two or three options and present each with the trade-off template from the reference: time and space complexity, readability, maintainability, and a proceed/defer/skip recommendation.
-5. **Verify.** After an authorized change, re-measure the same workload in the same environment and check that results are unchanged.
+1. **Reproduce** the slow operation as the user meets it, with a workload of realistic size. Ask only for facts you cannot inspect.
+2. **Measure** before you name a cause. Time the whole operation, then split it until the parts explain the total. Report how much of the time your cause accounts for. If you cannot run it, call the cause a hypothesis and give the one measurement that would confirm it.
+3. **Check scaling** with two or three input sizes. A nested loop over 50 items is not the problem because it looks like one.
+4. **Recommend** the smallest change that removes the measured cost, with what it costs in memory, freshness of data or complexity. Add an alternative only if it is a real choice for the user. If the gain is too small to notice, say "leave it".
+5. **After a change,** measure the same workload in the same environment again and compare the outputs, including empty input, duplicates, order and errors.
 
-Do not optimize without a measured problem. Leave cold paths readable, do not trade correctness for speed, and do not cargo-cult a "faster" construct without measuring it in context. The reference lists these cases in full.
+Profilers per stack, optimization patterns and a trade-off table are in [profiling and optimization patterns](references/profiling.md). Open it when you need a tool for Rust, TypeScript/React or Django/Python.
 
-Profilers, benchmarks, and load tests can consume substantial resources or affect live traffic. Run them in a controlled environment and follow the project's execution policy; ask before anything the request did not already authorize. When an optimization needs a behavior-preserving restructuring, an available code-quality skill can help plan it.
+Never profile or load-test a live service, and never start a run that can exhaust the machine, unless the user asked for that.
+
+Example of a finding:
+
+> The export takes 41 s for 20,000 rows, and 38 s of that are 20,001 SQL queries: `row.customer.name` at `export.py:88` loads each customer separately. Time grows linearly with rows (5,000 rows: 10 s). `select_related("customer")` makes it one query. Cost: a wider result set. Not measured yet: the time after the fix.
 
 ## Ambitious speedup
 
-Improve the performance of the requested workflow massively. Start high, be ambitious with improvements, and be bold with the implementation. Aim to make the complete workflow multiple times faster without losing correctness, reliability, robustness, security, compatibility, or required functionality.
-
-1. Read project instructions and trace the complete workflow, its callers, data, and supported behavior. Use the supplied scope or the active task's clearly identified workflow; ask if neither identifies what should become faster. Establish a reproducible baseline and a compact implementation plan with performance and behavior acceptance checks before editing.
-2. Use Gemini Neon for investigation and implementation unless the user selects another model. Use the Neon version and effort the host's model guidance sets. If already running as that model, do the work directly. Otherwise follow the host's supported delegation tools, worker contracts, writer isolation, review policy, and resource limits. Read the host's Neon notes when it provides them. Report unavailable model access instead of silently substituting or claiming a Neon run. Keep consequential changes subject to the host's independent review requirements.
-3. Measure where time goes before changing code. Separate setup, compilation, execution, remote calls, and artifact transfers as relevant. Measure total elapsed time at the real user boundary and inspect CPU, memory, disk work, repeated calls, and allocations where they explain the bottleneck. Use representative data and realistic large cases. Distinguish cold and warm caches, queue time, and external-service variability.
-4. Choose an ambitious speedup target from the measurements, or test the supplied target. Treat it as a hypothesis, not a promised result. Look for structural gains before small local tweaks: unnecessary repeated work, poor algorithmic scaling, whole-dataset processing, excessive process or network round trips, serialization, duplicate conversions, and misplaced ownership. Consider changing the algorithm, data flow, or owning module when evidence supports a larger gain. Do not stop at the first minor improvement while a larger measured bottleneck remains.
-5. Implement the highest-impact supported changes and verify them incrementally. Reuse unchanged data with correct invalidation. Keep concurrency bounded by host limits. Preserve outputs, validation, authorization, data integrity, cancellation, recovery, and intentional fallbacks. Never obtain speed by skipping required checks, reducing the workload, returning incomplete data, silently serving stale results, weakening durability, or increasing resource limits. Resolve material changes to behavior or scope before implementing them.
-6. Add or reuse a reproducible benchmark and meaningful correctness checks. Compare equivalent workloads on the same environment and resource budget, with repeated samples where timing noise matters. Verify the final workflow, including its relevant failure paths. Apply valid test-result reuse. Report total-workflow speedup separately from faster individual steps; an operation-count reduction is not proof of elapsed-time improvement. If the target is unreachable or remaining gains require a material tradeoff, explain the measured limit rather than endlessly rewriting or overstating results.
-7. Request an independent review using the environment's configured default reviewer and supported review tools. Resolve the reviewer from the host's current configuration or instructions rather than hard-coding a model or inheriting the implementation model. Give the reviewer the scope, behavior acceptance checks, final diff, benchmark method, before/after measurements, and correctness results. The reviewer must not edit the implementation; ask it to check behavior preservation, regressions, and whether the evidence supports the claimed speedup. Address material findings and rerun affected checks and measurements after fixes, within the host's review limits. If the default reviewer is unset or unavailable, report the review as blocked rather than silently substituting or claiming completion.
+1. **Baseline.** Trace the complete workflow, its callers and supported behavior. Ask if neither the request nor the active task says what should become faster. Establish a reproducible baseline, with cold and warm runs separate, and write down which outputs must stay identical before editing.
+2. **Model.** Use Gemini Neon for investigation and implementation unless the user selects another model, with the version and effort the host's model guidance sets. If you are that model, do the work directly. Otherwise use the host's delegation tools and rules. Report unavailable model access; do not substitute another model silently.
+3. **Target.** Take the supplied target or derive one from the measurements. Treat it as a hypothesis, not a promised result. The part you do not touch sets the limit: if 30% of the time is a remote call, removing everything else gives at most 3.3x.
+4. **Change structure first:** work that is repeated, unneeded, done per item instead of in a batch, or done in sequence without a dependency. Small local tweaks come last. Measure after each change and drop the ones that do not pay.
+5. **Keep the behavior.** Never obtain speed by skipping required checks, shrinking the workload, returning incomplete or stale data, weakening durability, authorization, cancellation or recovery, or raising resource limits. A cache needs an invalidation rule you can state. Ask before a material change of behavior.
+6. **Prove it.** Repeat runs on the same workload, environment and resource budget, and give the spread. Report the complete workflow separately from single steps; an operation-count reduction is not proof of elapsed-time improvement. If the target is out of reach, name the measured limit and stop.
+7. **Review.** Request one independent review from the environment's default reviewer, read-only, with the diff, the outputs that must not change, the benchmark method and the numbers. Fix material findings and measure again. If no reviewer is available, report the review as blocked and the work as incomplete.
 
 ## Report
 
-For diagnose-and-advise work, report the measured bottleneck and how it was measured, the options with their trade-offs, the recommendation, and what remains unmeasured. After an implemented change, add before/after measurements on the same workload and the correctness checks run.
+Lead with the result: what was slow, why, and the time before and after. State the speedup as baseline time divided by final time, for example "41.2 s → 3.1 s, 13.3x, median of 5, warm". Then give the commands to reproduce it, resource use if it changed, the correctness checks you ran, and what is not measured or only assumed.
 
-For an ambitious speedup, finish with the original bottleneck, what changed and why, reproducible commands, baseline and final timings, speedup as baseline time divided by final time, relevant resource use, checks and review evidence, and remaining limits. Separate cold and warm results and name unverified claims.
-
-Record reusable bottleneck findings in the project's existing notes only when that project keeps such notes; do not write global memory. Follow the host's branch and commit rules; do not push, publish, merge, or dispatch hosted CI unless separately authorized.
+Follow the host's branch and commit rules; do not push, publish, merge, or dispatch hosted CI unless separately authorized.

@@ -27,7 +27,7 @@ For a big speedup, start the skill by name with the workflow and a target:
 ## What you’ll get
 
 - A measurement plan and the bottleneck it found, with evidence
-- Two or three fix options with their trade-offs and a recommendation
+- A recommended fix with its trade-offs, plus alternatives when there is a real choice
 - For an ambitious speedup: implemented changes, reproducible benchmarks, the measured speedup of the complete workflow, and an independent review by your environment's default reviewer
 
 ## Keep in mind
