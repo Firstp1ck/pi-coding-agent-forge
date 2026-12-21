@@ -50,7 +50,7 @@ In Pi or a fresh OMP session, ask:
 
 > Use the html-report skill to turn incident-notes.md into incident-report.html for our operations team. Include an overview table, cite the supplied evidence, and mark anything still uncertain.
 
-Open the generated HTML file from the assistant's final link. Review its evidence before sharing it. In OMP, `omp read skill://html-report` lets you inspect the installed instructions without calling a model.
+Open the generated HTML file from the link in the assistant's final answer. Review its evidence before sharing it. In OMP, `omp read skill://html-report` lets you inspect the installed instructions without calling a model.
 
 ## Technical details
 
