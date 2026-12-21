@@ -4,18 +4,15 @@ description: "Update README with meaningful branch changes while preserving stru
 disable-model-invocation: true
 ---
 
-Update `README.md` based on the current branch changes.
+Bring `README.md` in line with what the current branch changes for its readers.
 
-Process:
-1. Detect the default branch (`main`, `master`, or upstream default) and identify user-relevant changes against it.
-2. Insert updates into existing sections where they naturally belong.
-3. Keep wording clear, short, and user-facing.
+1. Read the project's documentation rules, then the diff against the default branch on the remote (`git diff <remote>/<default>...HEAD`) and any uncommitted work the user means.
+2. List what a README reader would notice: a new, changed or removed feature, command, option, default, requirement, install step or warning. An internal change needs no README edit. If nothing is left, say so and leave the file alone.
+3. Search the whole README for statements the branch made wrong: examples, tables, option names, version numbers, links, screenshots. A stale sentence does more damage than a missing one.
+4. Edit in place, in the existing section and tone. Add a section only for a topic that has no home. If the project keeps details in another document, put them there and link it. Leave unrelated text as it is.
 
-Rules:
-- No dedicated new section for minor changes.
-- Preserve README structure/style unless change requires adjustment.
-- Do not add unverified claims.
+Write what the reader can do and what happens, not what was changed: "Run `app export --json` to get the raw data", not "Added a JSON option to the export command". The README describes the current state. "Now" and "new" belong in release notes.
 
-Output:
-- Save directly to `README.md`
-- Ensure resulting README reads naturally end-to-end
+Verify each command, option, default and path you write against the code or `--help`. Keep warnings about data loss, cost and security visible. Check that links and anchors still resolve.
+
+Reply with the changed sections and why, and anything you could not verify.
