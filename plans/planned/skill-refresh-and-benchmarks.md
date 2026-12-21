@@ -45,6 +45,15 @@ three arms on the same tasks: no skill, the current skill and the updated skill.
 - Benchmark runs stop when weekly Claude use reaches 50%.
 - `main`, the live skill links and `~/.dotfiles` stay unchanged until the user approves.
 
+## Added on 2026-12-21: local model
+
+Requested by the user after the Claude runs: run the same final case set with the local model Qwen4 35B
+A3B (LM Studio) through Pi, isolated, once with skills and once without. "With skills" means the updated
+skills. Command: `bench.py run --agent pi --arm none updated --runs 1 --jobs 1 --timeout-factor 3`. The
+sandbox gets a new Pi configuration that holds only this model, without the user's extensions, prompts,
+memory or keys. Results are reported separately and do not count towards the fixed target. One run per
+arm is a rough picture, not a precise measurement.
+
 ## Problems
 
 - **Ceiling effect (found before any updated skill ran on a holdout case).** The first dev runs scored
