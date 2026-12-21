@@ -17,6 +17,6 @@ Input is the text after the command, or the request in the invoking message. Wit
 
 Report findings worst first, following the project's review criteria if it has some:
 
-> `tests/cart.test.ts:52` claims that an expired coupon is rejected. With the expiry check removed it still passes, because the promise is not awaited. An expired coupon can ship unnoticed. Await the call.
+> `src/cart.test.ts:52` claims that an expired coupon is rejected. With the expiry check removed it still passes, because the promise is not awaited. An expired coupon can ship unnoticed. Await the call.
 
 Then list unproven suspicions, coverage gaps and product defects separately, plus changes made, commands with results, comparable times before and after, and checks that could not run. Save a report file only when asked. Do not push or start hosted CI.
