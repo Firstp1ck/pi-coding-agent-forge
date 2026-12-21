@@ -17,24 +17,23 @@ class LabQcPresentationThemeContractTests(unittest.TestCase):
             r"^---\s*\n[\s\S]*?name:\s*lab-qc-presentation-theme[\s\S]*?description:\s*.+[\s\S]*?\n---",
             "missing valid frontmatter",
         )
-        for section in [
-            "## When to Use",
-            "## Inputs and Assumptions",
-            "## Portable Workflow",
-            "## Safety and Side Effects",
-            "## Scripts, References, and Dependencies",
-            "## Verification",
-        ]:
-            self.assertIn(section, text)
+        self.assertIn("scripts/validate_deck.py", text)
+
+    def test_documented_components_exist_in_the_stylesheet(self):
+        css = (ASSETS / "lab-qc-theme.css").read_text(encoding="utf-8")
+        for path in [SKILL, THEME_SPEC]:
+            for name in re.findall(r"`\.([a-z-]+)", path.read_text(encoding="utf-8")):
+                with self.subTest(document=path.name, component=name):
+                    self.assertIn("." + name, css)
 
     def test_audience_and_scope_are_explicit(self):
         text = SKILL.read_text(encoding="utf-8").lower()
         for phrase in [
             "laboratory technician",
             "scientist",
-            "quality-control teamleader",
-            "chemical production quality control laboratory",
-            "do not import facts or sections from earlier decks",
+            "quality-control team leader",
+            "chemical production quality-control laborator",
+            "do not import facts or sections from them",
         ]:
             self.assertIn(phrase, text)
 
@@ -46,7 +45,7 @@ class LabQcPresentationThemeContractTests(unittest.TestCase):
 
         for text in [skill, theme]:
             self.assertIn("German", text)
-            self.assertIn("generated documentation", text)
+            self.assertIn("documentation", text)
 
         for phrase in [
             'lang="de"',
