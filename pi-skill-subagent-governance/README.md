@@ -22,6 +22,7 @@ Keep delegated AI work properly divided, isolated, reviewed, and safely recovere
 
 - Worker tasks with clear ownership, sequencing, and stop conditions
 - A checklist for accepting handoffs and integrating results
+- A check that a worker changed only the files it was given
 - Safe rules for relaunching failed runs and handling reviewer findings
 
 ## Keep in mind

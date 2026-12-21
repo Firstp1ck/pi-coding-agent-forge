@@ -28,7 +28,7 @@ omp read skill://frontend-design/references/expected-behavior.md
 
 Use an absolute path to the package directory. OMP stores this link at user level, so the skill is available across projects for that user. `--scope project` does not make this link project-only in OMP 19.2.1. Keep the checkout at the linked location; moving or deleting it breaks access. After moving it, run the link command again with the new location.
 
-Start a fresh session with `omp` from the project you want to edit after linking or updating the checkout. With skill commands enabled, use `/skill:frontend-design <your brief>` and supply the current interface, required behavior, and fixed business rules. The agent should read the expected-behavior reference before implementation. Automatic selection still depends on the model.
+Start a fresh session with `omp` from the project you want to edit after linking or updating the checkout. With skill commands enabled, use `/skill:frontend-design <your brief>` and supply the current interface, required behavior, and fixed business rules. The agent should read the parts of the expected-behavior reference that match the controls it builds or changes. Automatic selection still depends on the model.
 
 If discovery fails, confirm the checkout exists, rerun the link command with its absolute path, and repeat both read commands. A missing reference makes the installation incomplete even if the main skill loads. Reading both documents verifies instruction and resource delivery; it does not prove model compliance or the behavior of a generated frontend.
 
@@ -47,22 +47,23 @@ For an open-ended concept, the skill can choose the subject, audience, and page 
 
 ## Workflow
 
-The skill first examines the existing product and identifies the user's task. It accounts for expected supporting behavior before visual polish, with a short acceptance check for the main action, its result, and a failure or exit path.
+The skill first sorts the request: a change to an existing product, a new screen in it, a new page or redesign, or a mockup. Only a new page or redesign gets a new visual direction. It then examines the existing product and identifies the user's task. It accounts for expected supporting behavior before visual polish, with a short acceptance check for the main action, its result, and a failure or exit path.
 
-For a new visual direction or substantial redesign, it then plans four parts:
+For a new visual direction or substantial redesign, it then plans five parts:
 
-1. Four to six named colors with hex values and dominant, secondary, accent, or semantic roles.
-2. Typefaces assigned to display, body, and optional utility roles.
-3. A layout concept described in short prose and ASCII wireframes, with clear background, content, and foreground action.
-4. One signature element that expresses the brief.
+1. The message of the first screen.
+2. Four to six named colors with values and one accent.
+3. A display and a body typeface.
+4. A layout described in one sentence per section.
+5. One signature element that expresses the brief.
 
-Before coding, it checks whether each choice could appear unchanged in a similar project. Generic choices must be revised and explained. The implementation follows the revised plan, then receives another visual critique.
+Before coding, it checks whether each choice could appear unchanged in a similar project. Generic choices must be revised. The implementation follows the revised plan, and the rendered page is checked at desktop and phone width.
 
-The first screen should make the intended audience, useful outcome, and one primary next action clear. Color emphasis should support that action; a rough 60-30-10 balance is optional guidance, not a requirement to override your brand or semantic status colors. The primary composition must show perceptible front/middle/back layering. The technique should suit the interface; dense work tools retain readable surface hierarchy without obstructive effects. Animation should feel appropriate to the subject and the overall experience, with intent and creative judgment rather than a prescribed list of effects. Its energy should represent the product: a fun entertainment experience can be expressive and flashy, while focused work tools may be restrained. Ongoing movement can suit the design as well as responses to interaction. Essential content and controls remain immediately available, with reduced-motion support and appropriate control over persistent movement.
+The first screen should make the intended audience, useful outcome, and one primary next action clear. Color emphasis should support that action; a rough 60-30-10 balance is optional guidance, not a requirement to override your brand or semantic status colors. Pages that present something should show visible depth between background, content and foreground. Dense work tools use quiet, readable surfaces instead. Animation should feel appropriate to the subject and the overall experience, with intent and creative judgment rather than a prescribed list of effects. Its energy should represent the product: a fun entertainment experience can be expressive and flashy, while focused work tools may be restrained. Ongoing movement can suit the design as well as responses to interaction. Essential content and controls remain immediately available, with reduced-motion support and appropriate control over persistent movement.
 
 For a conversion-focused page, the skill may consider a useful demo, estimator, short quiz, or guided sample. It should deliver a useful result with minimal effort, before a contact request where your product requirements allow. This does not authorize new pricing rules, lead capture, data retention, or other product expansion. A task interface or static page may need no sample.
 
-These heuristics draw on Nate Herk's five website-design patterns, reviewed through Gemini analysis of the original YouTube video after an initial summary-based adaptation. The source notes distinguish that model-generated analysis from a verbatim transcript and separate the video's advice from this skill's adaptations. The skill does not promise conversion gains or require any promoted tool.
+These heuristics draw on Nate Herk's five website-design patterns. The [five-rule reference](skills/frontend-design/references/five-design-rules.md) links the video and separates its advice from this skill's adaptations. The skill does not promise conversion gains or require any promoted tool.
 
 For a focused behavior fix, it reuses the established visual design. It does not require a new palette, typography, or layout for every small change.
 

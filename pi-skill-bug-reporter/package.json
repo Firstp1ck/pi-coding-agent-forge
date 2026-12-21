@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-bug-reporter",
   "version": "0.1.8",
-  "description": "Write a reproducible bug report for a requested issue or tracked QA finding. Routine debugging and intermediate test failures do not require a formal report.",
+  "description": "Write a bug report or issue that a maintainer can reproduce, or retest a reported bug. Use when the user wants a bug written up, filed or tracked. Not for ordinary debugging or test failures while you work.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-bug-reporter#readme",
   "repository": {

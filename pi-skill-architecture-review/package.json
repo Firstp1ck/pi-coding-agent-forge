@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-architecture-review",
   "version": "0.2.1",
-  "description": "Design a new project's architecture from requirements or review a proposed design or existing codebase. Choose the structure, technology stack, data ownership and contracts for a system. Review module boundaries and dependencies when changes or testing are difficult. Check whether a design can survive repeated changes by coding agents. Choose design patterns, traits, interfaces, components or dependency injection in Rust, TypeScript/React or Django.",
+  "description": "Design a new system or subsystem, review a proposed or existing design, or choose a pattern, interface or module boundary. Use when changes keep spreading across modules, code is hard to test, or a stack, data ownership or abstraction decision is open.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-architecture-review#readme",
   "repository": {

@@ -41,6 +41,13 @@ test("linked skill CLI runs snapshots and rejects invalid arguments", async () =
   }
 });
 
+test("help prints every operation and exits cleanly, but only on its own", async () => {
+  const stdout = stream();
+  assert.equal(await runCli(["--help"], { stdout, stderr: stream() }), 0);
+  for (const word of ["scan", "snapshot", "compare", "--include-untracked", "Exit codes"]) assert.ok(stdout.value().includes(word), word);
+  assert.equal(await runCli(["scan", "--help"], { stdout: stream(), stderr: stream() }), 2);
+});
+
 test("CLI accepts only explicit scan/snapshot/compare contracts", () => {
   assert.deepEqual(parseArguments(["scan", "--base", "HEAD", "--scope", "src", "--scope=lib", "--include-untracked", "--format", "json"]), {
     operation: "scan", base: "HEAD", scopes: ["src", "lib"], includeUntracked: true, format: "json",

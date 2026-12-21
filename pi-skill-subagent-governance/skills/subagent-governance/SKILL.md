@@ -1,70 +1,61 @@
 ---
 name: subagent-governance
-description: Delegation admissibility rules for a parent orchestrator that is about to launch, replace, or accept delegated child runs. Use when writing a worker task, running concurrent writers, relaunching after a failed or partial delegated run, integrating child results, or dispositioning reviewer findings. Not for ordinary turns the parent can handle directly, and not for launch syntax, which the harness documents.
+description: Delegation rules for a parent agent that is about to launch, replace, or accept delegated child runs. Use when writing a worker task, running concurrent writers, relaunching after a failed or partial run, integrating results, or judging reviewer findings. Not for work the parent does itself, and not for launch syntax.
 license: MIT
-compatibility: Portable Agent Skills-style skill for a parent orchestrator. Needs no harness-specific tool; runtime mechanics stay with the harness's delegation documentation.
+compatibility: Portable Agent Skills-style skill for a parent orchestrator. The scope check needs Python 3 and Git. Launch mechanics stay with the harness.
 ---
 
 # Subagent Governance
 
-Use this skill in the **parent orchestrator session** when you are about to launch children, replace a child that did not deliver, or accept delegated results. It is guidance, not a runtime guard: loading it does not install a package, enable an integration, change settings, or block a tool call.
+For the **parent** session only. A child does its own task and delegates only when its task says so. The harness documents how to launch, wait and cancel. If it offers no delegation tool, do the work yourself. Do not imitate one with shells or detached processes.
 
-## Scope and Boundary
+Three mistakes cost the most: two writers in one tree, a second child for a task whose first child is still alive, and accepting a report instead of checking the work.
 
-- **This skill controls admissibility:** who may write, what a worker is told and must return, when a replacement is legal, and how a reviewer finding is dispositioned.
-- **The harness's delegation documentation controls runtime mechanics:** tool schemas, launch and wait syntax, context modes, agent authoring, and error handling. In Pi, the installed `pi-subagents` skill remains canonical for those mechanics; this skill does not restate, replace, or override it.
-- **Parent-only.** Do not inject or follow this skill inside a spawned child. A child does not own delegation, fanout, integration, or completion decisions, unless the parent explicitly assigned it bounded fanout; it then stays inside that assignment.
-- Admissibility and runtime success are independent. No runtime capability, convenience command, or saved workflow makes a noncompliant shape admissible. Any runtime guard the harness provides remains separate and authoritative.
-- The feature or project workflow in use owns feature scope, review quorum size, and completion gates; this skill owns whether the delegation shape reaching them is admissible.
-- Linked references carry branch detail and never lower a rule stated here.
+## Before launch
 
-## When Delegation Is Worthwhile
+Delegate when a stream is really independent, when it would flood your context, or when you need a view that is not anchored on yours. Each child gets one outcome that somebody needs. Reviewers start only when there is something finished to inspect.
 
-Direct parent work is the default for routine requests: answers, single edits, small fixes, and status questions. Delegate only when it materially helps, for example:
+- **One active writer per working tree.** Concurrent writers need separate worktrees and paths that do not overlap. Files that everything touches, such as lockfiles, registries, changelogs and the plan, belong to the parent.
+- A dirty tree does not reach a new worktree. Commit the needed state with the user's approval, hand over a patch, or run the workers one after another.
 
-- independent workstreams that can proceed without waiting on each other;
-- work that needs a separate context, such as broad exploration that would flood the parent or a fresh-context review;
-- parallel research on distinct questions.
+The child knows only what the task text says. State:
 
-Each child needs a distinct, necessary outcome. A single child is admissible when one bounded outcome is useful; sequential launches are fine when dependencies or shared ownership require them. Do not add duplicate or filler children to manufacture fanout. Launch an implementation worker only from an approved plan or bounded workstream contract. Dynamic fanout needs its expansion source, ownership rule, concurrency bound, and integration path stated before expansion. Use reviewers only after an inspectable target exists.
+1. the outcome, and why it matters;
+2. what is already decided or ruled out, with paths to read;
+3. the paths it may change, and the ones it must not;
+4. the focused checks to run;
+5. when to stop and ask: a product, interface, security, migration or dependency decision that nobody has made;
+6. what to return: status, base and final revision, changed files, each check with its result, checks not run, deviations and open questions.
 
-If the delegation capability is unavailable, do the work directly or report the exact missing capability. Never simulate delegation through shells, detached processes, or hand-managed session files.
+For a review, give the target and its requirements, not your own conclusion. Read [references/WORKER-AND-REVIEW-CONTRACTS.md](references/WORKER-AND-REVIEW-CONTRACTS.md) for a complete example task.
 
-## Writers and Isolation
+## Accept a result
 
-- One active writer per working tree. Writers sharing a tree run sequentially, each after the parent has inspected its predecessor's state.
-- Concurrent writers require clean, isolated working trees and non-overlapping ownership.
-- A dirty repository must not use automatic isolated-tree fanout. Clean it only with user approval, or run sequentially in the shared tree.
-- The integration owner keeps the canonical plan, decisions, integration, and completion claims. Workers must not edit the canonical plan, merge one another's branches, or spawn children unless assigned bounded fanout.
-- Replacements and resumes keep the original workstream identity and never broaden scope.
+"Done, all tests pass" is a claim. Look at the diff, then check that the worker stayed in its paths. Run from this skill's directory:
 
-## Worker Task and Handoff
+```bash
+python3 scripts/check_scope.py /path/to/worktree --base BASE_REV --allow 'src/billing/**' --allow 'tests/billing/**'
+```
 
-A worker task states: identity and prerequisites; approved context and non-goals; the write boundary and forbidden or shared paths; deliverables; validation; a unique output path; and stop/escalation rules for unapproved product, scope, architecture, interface, security, migration, dependency, or ownership decisions.
+It lists committed, staged, unstaged and untracked changes and exits with 1 when one is outside. In a tree that was dirty before, compare with the state you recorded at launch.
 
-A handoff reports: workstream and run identity and status; base and resulting revision; changed files and a summary; validation results and omissions; deviations, assumptions, and residual risks; and integration notes with its artifact path.
+Send back edits outside the boundary, silent changes to an interface or dependency, checks without a result, and decisions the worker made up. Do not take them over because they already exist. Integrate one stream at a time, then run the checks that cross the streams. Reviewers look at the integrated state.
 
-Read [references/WORKER-AND-REVIEW-CONTRACTS.md](references/WORKER-AND-REVIEW-CONTRACTS.md) before writing the task or judging the handoff.
+## When a run fails
 
-## Integration
+A failed call can have started some of its children. Before any relaunch, look up the state of every child you asked for.
 
-A completion claim is not evidence. Count work complete only after the integration owner inspects the actual changes, write boundary, validation evidence, and unresolved items. Treat edits outside the write set, silent interface changes, missing tests, or invented decisions as blockers to revert, reassign, or correct, instead of normalizing scope drift. Integrate in recorded order and run cross-workstream checks before review. Reviewers assess the integrated result, not isolated branches.
+- **Queued, running, paused, detached or unknown: still alive.** Never launch a replacement for it. Silence is not failure. Wait, resume or cancel it first.
+- **Failed or never started:** replace only that one. Read its output first, because it may hold usable work or the real error. A rate limit or outage justifies another provider, if the user allows it. A wrong configuration or a failing test does not go away by repeating.
+- **Stopped by someone:** that was a decision. Do not restart it on your own.
+- **A writer that started:** inspect its diff and the tree, and decide what to keep, before another writer enters. Parent approval is required, never an automatic retry.
 
-## Retry Safety
+Two attempts per task are the default limit. After that, report what is missing and why. Your own look at the code does not replace a missing independent review. [references/RETRY-AND-RECOVERY.md](references/RETRY-AND-RECOVERY.md) covers quorums and retry tools.
 
-- Count successful qualifying outputs, not launch attempts or occupied slots.
-- Treat a call-level failure as potentially partial. Never include a queued, running, paused, detached, or otherwise live child identity in a replacement payload, even when the original call reported failure. Replace only failed or unstarted slots, within the attempt budget.
-- Never automatically replace a stopped or interrupted child, and never automatically replace a writer; inspect its actual state and obtain parent approval first.
+## Reviewer findings
 
-Read [references/RETRY-AND-RECOVERY.md](references/RETRY-AND-RECOVERY.md) for failure classes, attempt budgets, and quorum exhaustion.
-
-## Reviewer Findings
-
-Reviewer output is advisory. Check each finding against the repository, the plan, the acceptance criteria, and test evidence, then record one disposition: `accepted`, `rejected`, `deferred`, or `needs verification`, with brief evidence. Confidence, severity, and reviewer agreement are signals, not proof. Give a fix pass only accepted findings. Never let a fix worker decide disposition, and never apply reviewer feedback automatically.
-
-The same contracts reference covers the reviewer request and disagreement handling.
+A finding is advice. Severity, confidence and two reviewers who agree are signals, not proof. Check each one against the code and the requirement, then record `accepted`, `rejected`, `deferred`, or `needs verification` with the reason. Only accepted findings go to a fix worker, and it does not decide about the others. After the fix, repeat the check that showed the problem.
 
 ## Pi Adapter
 
-- Read [references/PI-EXECUTION-ADAPTER.md](references/PI-EXECUTION-ADAPTER.md) for Pi discovery, isolation, retry helpers, escalation, and local model defaults. Those model choices are not part of the portable policy.
-- Do not install this package or modify Pi settings without explicit user confirmation. An approved local installation may use `pi install <absolute-path-to-package>`.
+In Pi, read [references/PI-EXECUTION-ADAPTER.md](references/PI-EXECUTION-ADAPTER.md) for roles, retry helpers and escalation.

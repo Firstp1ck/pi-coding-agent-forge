@@ -2,7 +2,7 @@
 
 [Back to the skill](../SKILL.md)
 
-Use this reference before implementing an interface. Select the categories and examples that match the task. Do not add every pattern to every screen.
+Read the checklist rows and conventions for the controls you build or change, and the application example closest to the task. Skip the rest. Do not add every pattern to every screen.
 
 ## What counts as implicit
 

@@ -1,6 +1,6 @@
 # Unslop
 
-Strip the tells that make writing read as AI generated, and put a human voice back in.
+Strip the tells that make writing read as AI generated, and keep what the author meant.
 
 ## Helpful when
 
@@ -28,9 +28,9 @@ Strip the tells that make writing read as AI generated, and put a human voice ba
 
 Use it for editorial work or drafts that need substantial style revision. Routine chat does not require loading it. The skill edits prose, not code. It leaves identifiers, commands, and quoted material alone, and you should say so explicitly when a block must stay byte for byte.
 
-Two rules are stricter than most style guides. It bans em dashes outright, including the parentheses and en dashes people reach for instead, and it asks for straight quotes over curly ones. Tell Pi upfront if your house style disagrees.
+Two rules are stricter than most style guides. It removes em dashes and it asks for straight quotes over curly ones. Tell Pi upfront if your house style disagrees.
 
-It also adds opinions and first person on purpose. That is the point, but it means the output is a draft to approve rather than a mechanical find and replace.
+The edit keeps your claims as strong as you made them. It does not add opinions, experiences or numbers, and it tells you which claims need a source.
 
 Loading the skill does not modify files. It supplies writing guidance and adds no tools or scripts. Ask the agent to propose a draft when you want to review the text before saving it.
 

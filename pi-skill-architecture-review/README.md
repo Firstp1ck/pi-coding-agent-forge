@@ -26,7 +26,7 @@ For a review, share the plan or relevant files and an example of a change or tes
 
 - For a new system, a recommended structure, the trade-offs behind it and a first workflow to build and test.
 - For a review, concrete examples of what works, what can fail and which changes are worth making.
-- For a pattern choice, two or three options and a recommendation tied to your use case.
+- For a pattern choice, one recommendation tied to your use case, its cost and when the strongest alternative would win.
 
 ## Keep in mind
 
@@ -44,7 +44,7 @@ For OMP, link a local checkout with `omp plugin link /path/to/pi-skill-architect
 
 ## Replaces Design Patterns
 
-This skill now includes the pattern catalogue from the retired Design Patterns skill (`@firstpick/pi-skill-design-patterns`). Ask Architecture Review for pattern choices instead.
+This skill now includes the pattern guidance from the retired Design Patterns skill (`@firstpick/pi-skill-design-patterns`). Ask Architecture Review for pattern choices instead.
 
 ## Technical details
 

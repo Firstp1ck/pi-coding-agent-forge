@@ -50,11 +50,15 @@ Both projects have since changed parts of their process. Re-check their current 
 
 For example, T3 Code normally accepts bug fixes from outside the team. Its contribution policy also describes maintainer requests and the exception for vouched contributors. Check the target project's current eligibility rules before filing. [T3 Code contribution policy](https://github.com/pingdotgg/t3code/blob/main/CONTRIBUTING.md)
 
+## Screenshots and recordings
+
+The skill marks where an image or recording belongs and lists the file. It uploads nothing. Add the files when you open the PR, or ask your agent to do it.
+
 ## Working with other skills and workflows
 
 - `/pr` (Pi prompt template and Claude command) saves a draft description under `dev/PR`. It can follow this skill for the wording.
 - `file-pr`, `full-stop`, and `full-send` create live PRs. The skill's description tells agents to load it when those workflows reach the description step.
-- `unslop` cleans up the prose afterwards. The skill points to it when available.
+- `unslop` can clean up the prose afterwards.
 
 ## Example
 
@@ -71,4 +75,4 @@ Portable Agent Skills-style instructions. Delivery is verified with Pi 1.6.0 and
 
 - The skill cannot verify a claim. If the agent has no evidence, the skill asks it to say so, but you still have to check what it wrote.
 - The style fits fix-oriented repos. Projects that want long design write-ups in the PR need their own template.
-- Model names in the examples reflect what was current in November 2026.
+- The annotated examples were collected in November 2026.

@@ -1,4 +1,5 @@
 import json
+import re
 import os
 import subprocess
 import sys
@@ -71,16 +72,19 @@ class RepoExplorerTests(unittest.TestCase):
         self.assertIn("targeted non-shell read/grep/find/ls", source)
         self.assertIn("Bash is diagnostic-only", source)
 
-    def test_skill_documents_effectiveness_report_requirement(self):
+    def test_skill_names_the_tool_report_and_existing_scripts(self):
         source = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
 
-        self.assertIn("Write Effectiveness Report", source)
-        self.assertIn("skills/repo-explorer/repo-explorer-effectiveness-<timestamp>-<repo-key>.md", source)
+        self.assertIn("repo_explorer_explore", source)
         self.assertIn("effectiveness_report", source)
-        self.assertIn("Use the Native Tool for Routine Exploration", source)
-        self.assertIn("Do not use Bash to preflight tool availability", source)
-        self.assertIn("specialized non-shell `read`, `grep`, `find`, or `ls`", source)
-        self.assertIn("Bash is diagnostic-only", source)
+        self.assertIn("skills/repo-explorer/repo-explorer-effectiveness-<timestamp>-<repo-key>.md", source)
+        scripts = set(re.findall(r"scripts/([a-z_]+\.py)", source))
+        self.assertEqual(
+            scripts,
+            {"build_repo_index.py", "extract_explorer_handoff.py", "validate_handoff.py"},
+        )
+        for name in scripts:
+            self.assertTrue((SKILL_DIR / "scripts" / name).is_file(), name)
 
     def test_validator_rejects_missing_required_contract_fields(self):
         handoff_missing_index_info_and_errors = {

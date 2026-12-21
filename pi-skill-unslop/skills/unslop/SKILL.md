@@ -1,82 +1,65 @@
 ---
 name: unslop
-description: Edit prose to remove formulaic AI phrasing and restore a natural voice. Use for requested editorial work or a draft that needs substantial style revision; routine chat does not require this skill.
+description: Edit prose so it reads like the author wrote it, without formulaic AI phrasing and without changing what it claims. Use for requested editorial work or a draft that needs substantial style revision; routine chat does not require this skill.
 license: MIT
 compatibility: Portable Agent Skills-style skill. Guidance only. No tools, scripts, or dependencies, and it never modifies files by itself.
 ---
 
 # Unslop
 
-Edit text to remove AI patterns and add human voice.
+Edit text so it says the same thing in the author's own voice. The author decides what the text claims. You decide only how it is said.
 
-## Process
+## What an edit must not change
 
-1. Scan for the patterns below.
-2. Rewrite. Preserve meaning, match intended tone.
-3. Add soul (see next section).
-4. Self-audit: "What makes this obviously AI generated?" Fix remaining tells.
+- Facts, numbers, conditions, exceptions and uncertainty. Shorter is only better while "only when", "except" and "not tested" survive.
+- The author's position. Never add an opinion, a personal experience, a source or a measurement. Never turn "may" into "does".
+- Commands, identifiers, versions, labels, links, code and quoted text. They stay byte for byte.
+- The language, the audience and the register. A specification stays precise and calm, a forum reply stays casual. Do not add slang or deliberate mess to look human.
 
-## Adding soul
+A claim with nothing behind it, such as "significantly faster", gets the real number if the source has one. Otherwise cut it or say what is missing. Do not invent one.
 
-Removing patterns is half the job. Sterile, voiceless writing is just as obvious.
+## Order of work
 
-- **Have opinions.** React to facts instead of neutrally listing pros and cons.
-- **Vary rhythm.** Short sentences. Then longer ones that take their time. Mix it up.
-- **Acknowledge complexity.** "Impressive but also kind of unsettling" beats "impressive."
-- **Use "I" when it fits.** First person isn't unprofessional.
-- **Let some mess in.** Perfect structure looks machine-made.
-- **Be specific.** Not "this is concerning" but "there's something unsettling about agents churning away at 3am."
+1. Read the whole text and note what must survive.
+2. If the `stop-slop` skill is installed and the text is English, run its `scripts/slopcheck.mjs <file> --json` on the draft. Use the findings as places to look, not as orders.
+3. Rewrite. Leave sentences alone that are already clear.
+4. Compare with the original, claim by claim. Restore anything that was lost or became stronger.
+5. Return the text. Add notes only for claims that need a source or a decision from the author.
 
-## Patterns to detect and fix
+## What to look for
 
-### Content
+These are the habits that survive an ordinary edit.
 
-1. **Puffery.** "pivotal moment", "testament to", "evolving landscape", "setting the stage for", "indelible mark", "deeply rooted". Cut puffery, state what happened.
-2. **Name-dropping.** Listing media outlets without context. Pick one, say what was said.
-3. **Superficial -ing phrases.** "highlighting...", "ensuring...", "reflecting...", "showcasing...", "fostering...". Delete or expand with real sources.
-4. **Promotional language.** "nestled", "vibrant", "breathtaking", "groundbreaking", "renowned", "stunning", "must-visit". Use neutral descriptions.
-5. **Vague attributions.** "Experts believe", "Industry reports suggest", "Some critics argue". Name the source or delete.
-6. **Formulaic challenges.** "Despite challenges... continues to thrive." Replace with specific facts.
+- **The sentence fits any project.** If it could appear unchanged in another project's docs, it says nothing here. Name the mechanism, the number or the result, or cut it. "SQL you can read" becomes "`.toSQL()` returns the exact string sent to the database".
+- **Synonym cycling.** One thing, one name. Do not alternate between "job", "task" and "run" for variety.
+- **Abstract nouns as jargon.** Substrate, surface, primitive, vector, wedge, scaffolding, ratchet, north star, first-class. Use the concrete word: "base", "way", "a limit that only tightens".
+- **Trailing -ing clauses.** "..., ensuring consistency" and "..., highlighting the need for" add an unproven claim. State the effect with its cause, or delete.
+- **Contrast for effect.** "Not just X, but Y" and "It's not X. It's Y." State Y.
+- **Forced threes, false ranges.** List what exists. Two items are fine.
+- **Dressed-up "is".** "Serves as", "stands as", "boasts" become "is" or "has".
+- **Bold label lists.** `**Performance:** Performance improved` restates its label. Turn it into prose. A label is fine when new detail follows it.
+- **Unnamed authority.** "Experts believe" needs a name, or goes.
+- **Stock openings and closings.** Start with the point. Stop when it is made. No summary of a short text, no "I hope this helps".
+- **Puffery and padding.** Crucial, seamless, robust, comprehensive, pivotal, delve, leverage, "in order to", "it is important to note". Delete, or use the plain word.
+- **Hidden actors.** "Queries are validated" becomes "the compiler validates queries" when the actor matters.
+- **Dense sentences.** If a reader has to go back, split it. One idea per sentence, but vary the length.
 
-### Language
+Formatting: no em dashes, and no parentheses or hyphens standing in for them. Commas and periods do the work. Parentheses for units, references or short qualifiers are fine. Sentence case headings, straight quotes, no decorative emoji.
 
-7. **AI vocabulary.** Additionally, crucial, delve, enduring, enhance, fostering, garner, interplay, intricate, landscape (abstract), pivotal, showcase, tapestry (abstract), testament, underscore, vibrant. Replace with plain words.
-8. **Fancy ways to say "is".** "serves as", "stands as", "boasts", "features". Just say "is" or "has".
-9. **"Not just X, but Y."** State the point directly instead.
-10. **Rule of three.** Forcing ideas into groups of three. Use the natural number.
-11. **Synonym cycling.** Protagonist, main character, central figure, hero all in one paragraph. Pick one, repeat it.
-12. **False ranges.** "from X to Y" where X and Y aren't on a meaningful scale. List topics directly.
+## Example
 
-### Style
+Before:
 
-13. **Em dash overuse.** Avoid em dashes entirely. Use periods or commas only (no parentheses, no en dashes, no hyphen-as-dash substitutes). Em dashes are an AI tell, and reaching for parentheses instead just trades one tell for another. If a thought needs separation, end the sentence or use a comma.
-14. **Colon overuse.** Colons are fine before a list or example. Not as mid-sentence connectors. "If you're coming from traditional automation: instead of registering event handlers, you describe conditions" adds nothing with the colon. Rewrite to let the point stand on its own without comparison framing. "Describing when the scheduler should fire works best as plain English." Same meaning, no crutch punctuation.
-15. **Boldface overuse.** Don't bold every proper noun or acronym.
-16. **Inline-header lists.** The tell is a bold label and colon that restates the line: "**Performance:** Performance improved...". Convert those to prose. A bold lead-in that ends in a period, names the item, and is followed by genuinely new detail ("**Schema in TypeScript.** Tables live in one file.") is fine, not a tell.
-17. **Title case headings.** Use sentence case.
-18. **Decorative emojis.** Remove from headings and bullets.
-19. **Curly quotes.** Replace with straight quotes.
+> This pivotal release underscores our commitment to a seamless experience, delivering not just faster builds but a more intuitive workflow, although incremental builds on Windows may still fall back to a full build.
 
-### Communication artifacts
+After:
 
-20. **Chatbot phrases.** "I hope this helps!", "Let me know if...", "Of course!", "Certainly!", "Found the smoking gun!" Remove.
-21. **Cutoff disclaimers.** "While specific details are limited..." Find sources or remove.
-22. **Sycophantic tone.** "Great question! You're absolutely right!" Respond directly.
+> Builds are faster in this release. On Windows, an incremental build may still fall back to a full build.
+>
+> Note for the author: "faster" has no number, and "more intuitive workflow" names no change. Add the measurement and the change, or leave both out.
 
-### Filler
+The condition about Windows stays, although the sentence got shorter. The vague claim goes to the author as a question instead of being filled with a guess.
 
-23. **Filler phrases.** "In order to" becomes "To". "Due to the fact that" becomes "Because". "It is important to note that" gets deleted.
-24. **Excessive hedging.** "could potentially possibly be argued that it might" becomes "may".
-25. **Generic conclusions.** "The future looks bright." State specific plans or facts.
+## Source
 
-### Jargon
-
-26. **Abstract metaphor nouns.** Substrate, wedge, vector, locus, vantage, nexus, primitive (as noun), harness (as metaphor), surface (as in "API surface"), bedrock, scaffolding (as metaphor), modality, paradigm, gold-plating, ratchet (as metaphor), evacuate (for moving code), endgame, north star, flywheel. These read as technical but usually have a plainer concrete word. "Substrate" becomes "base". "Wedge in" becomes "add". "Vector" becomes "way" or "method". "Gold-plating" becomes "more than the job needs". "Ratchet" becomes the mechanism's real name or "a limit that only tightens". "Evacuate" becomes "move out". "Endgame" becomes "the last phase". Pick the concrete word.
-
-### Plain speech
-
-27. **Say what it does, not how it feels.** "the database stays close at hand", "SQL you can read", "types that follow your schema" name a feeling. The fix names the mechanism or a number: "`.toSQL()` returns the exact string sent to the database", "a column rename fails the build". Ask what the sentence tells the reader to do or know, then write that. If you can't restate it as a concrete instruction, fact, or number, cut it. One more check: if the sentence could appear unchanged in another project's docs, it says nothing about this one. Cut it.
-28. **Shorten or split dense sentences.** If the reader has to backtrack to parse a sentence, break it in two or drop clauses. One idea per sentence.
-29. **Active voice.** Prefer it. Catch "is/are/was/were + past participle" and name the actor: "queries are validated" becomes "the compiler validates queries", "the file is parsed by the loader" becomes "the loader parses the file". Passive is fine only when the actor is unknown or genuinely doesn't matter.
-30. **Cut adverbs, or use a stronger verb.** "runs quickly" becomes "is fast" or the number. "significantly improves" becomes the measured delta. An adverb propping up a weak verb means the verb is wrong.
-31. **Prefer the plain word.** "utilize" becomes "use", "leverage" becomes "use", "facilitate" becomes "help", "numerous" becomes "many", "in the event that" becomes "if". The fancier synonym is rarely clearer.
+Pattern list adapted from the `unslop` skill in [cursor/plugins](https://github.com/cursor/plugins/blob/main/pstack/skills/unslop/SKILL.md).

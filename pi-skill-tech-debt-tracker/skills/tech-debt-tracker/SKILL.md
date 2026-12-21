@@ -1,40 +1,53 @@
 ---
 name: tech-debt-tracker
-description: Assess and prioritize technical debt from recurring maintenance friction, defects, reviews, or deferred work. Use evidence, affected change paths, cost of delay, and effort uncertainty to maintain a project-owned backlog without duplicating its tracker.
+description: Find, assess and prioritize technical debt, or update a project's existing debt backlog. Use when asked what to clean up first, whether something is worth fixing, or which deferred work still matters. Not for fixing the code itself.
 ---
 
 # Technical debt tracker
 
-Record a deliberate trade-off or demonstrated maintenance cost, not every departure from a preferred style. A debt review is report-only unless updates to a project record were requested.
+Deliver a short ranked list where each item says what it costs today and what to do about it. A reader should be able to pick the first item and start. Five items with evidence beat thirty observations.
 
-## Discover the source of truth
+Debt is a cost somebody keeps paying, or a trade-off somebody chose. Old, long, duplicated or unfashionable code is not debt by itself. A bug or security hole that hurts users now is not debt either: put it first, separately, so it does not wait in a backlog.
 
-Read project instructions, the existing tracker/debt records, relevant decisions, and supplied findings. Preserve identifiers and links. Without a registry, propose a repository-owned location or return the backlog in chat. Do not create a second registry or automatically append project knowledge to global agent memory.
+## Find the evidence
 
-## Assess each candidate
+Start with what the project already records: its tracker, a debt file, decision records, `TODO` and `FIXME` comments, skipped tests. Keep existing identifiers. Never start a second list next to an existing one.
 
-- **Evidence:** a reproducible defect, repeated cross-module edits, measured verification cost, supported dependency risk, or a concrete upcoming change the design obstructs.
-- **Consequence:** who pays the cost, how often, what can fail, and what delay changes. Distinguish observed cost from prediction.
-- **Contract:** behavior, compatibility, ownership, and data constraints a remedy must preserve.
-- **Options:** fix locally, schedule a broader change, contain the problem, or accept it. Small or duplicated code is not automatically debt.
-- **Effort and uncertainty:** a supported range or relative size, dependencies, and investigation that could change the estimate. Do not invent deadlines from severity labels.
+Then let history show where work is expensive:
 
-Categorize architecture, code, tests, documentation, dependencies, or operations when useful. Prioritize by consequence, recurrence, exposure, cost of delay, and effort. Priorities remain proposals unless already decided by the user or project process.
+```bash
+git log --since='12 months ago' --no-merges --format= --name-only | sed '/^$/d' | sort | uniq -c | sort -rn | head -20
+git log --since='12 months ago' --no-merges -i -E --grep='^(fix|revert|hotfix)' --format= --name-only | sed '/^$/d' | sort | uniq -c | sort -rn | head -20
+```
 
-## Actionable records
+A file high in both lists is a candidate, not a finding. Ignore lockfiles, generated files, changelogs and version bumps. Read a few of the commits to see whether they share a cause. In a shallow clone or a repository with squashed imports, say that history is not usable.
 
-Use the existing tracker format. Useful fields include identifier, evidence and revision/date, affected area, consequence, remedy, preserved contract, verification, owner or unresolved ownership, dependencies, effort uncertainty, rationale, and status.
+Check each `TODO` or old ticket against the current code. Many are already done or no longer apply.
 
-Retain accepted trade-offs with reasons and revisit triggers. An intentional limitation becomes actionable when its assumptions change, not simply because it is old. Link ADRs rather than repeating decisions elsewhere.
+## Judge each item
 
-## Verification and review
+- **Cost:** who pays, how often, and how you know. "Every new export format needs the same edit in four files; it happened in 5 commits since June" is a cost. "Hard to maintain" is not.
+- **If we wait:** what gets worse, and when. If nothing does, recommend accepting it.
+- **Smallest useful fix:** often not the rewrite. Name what must keep working and how to check it.
+- **Effort:** a rough size, plus the unknown that could change it.
 
-Before calling debt resolved, inspect actual changes and promised verification. A closed issue or worker claim is insufficient. Reassess recurring failures after the fix and keep residual work explicit.
+Rank by how often the cost is paid and what it blocks, against the effort. Move an item up when planned work touches the same code. Do not turn severity into a deadline, or invent an owner. The ranking is a proposal until the user accepts it.
 
-Review relevant debt when starting work in that area, after incidents, or at the user's chosen cadence. Mark obsolete items with evidence rather than silently deleting them. Report trends only from comparable historical records; one snapshot does not establish growth or improvement.
+Label what you measured, what you read in the code and what you expect. One look at a codebase does not show a trend.
 
-## Output and safety
+Example:
 
-Return prioritized candidates with evidence, rationale, effort uncertainty, recommended actions, and limits. Keep immediate correctness/security defects distinct from optional improvements and surface urgent findings through the actual project process.
+> **1. Export formats are registered in four places** (`export/registry.py:40`, `api/schema.py:112`, `ui/formats.ts`, `docs/formats.md`)
+> Cost: 5 commits since June edited all four, and 2 fixes followed because one was missed (a81c3f0, 77de012).
+> Fix: generate the API and UI lists from the registry. Existing format IDs must not change; the export contract tests cover them. Small, unless the UI build cannot read Python output.
+> Now, because the planned XLSX export would be the sixth time.
+>
+> **Accept: the hand-written CSV parser.** 90 lines, no fixes in two years. Look again if we need quoted newlines.
 
-Do not install dependencies, rewrite code, create/close external issues, or write persistent records unless within existing authorization. For requested registry updates, preserve unrelated entries and report exactly what changed.
+Keep accepted items with the reason and what would reopen them, so nobody has to argue it again.
+
+## Update a backlog
+
+Assessing is read-only. Write to a tracker or file only when the user asked for that, follow its format, and leave unrelated entries alone. If there is no list, return yours in the reply and suggest a place in the repository.
+
+Mark an item resolved only after you have seen the change and its check in the current code. A closed ticket proves neither. Mark obsolete items with the evidence instead of deleting them.

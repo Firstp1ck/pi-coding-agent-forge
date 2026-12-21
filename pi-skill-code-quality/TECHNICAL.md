@@ -30,6 +30,8 @@ The scanner never installs optional tools. It also does not run project tests, l
 
 These are command-line operations, not new Pi slash commands. `/skill:code-quality` explicitly loads the quality workflow in Pi. Replace `<installed-skill-dir>` with the installed `skills/code-quality` directory, run the command from the repository you want to inspect, and choose paths appropriate to that repository.
 
+Run `node <installed-skill-dir>/scripts/scan.mjs --help` to print the operations, options and exit codes.
+
 ### Compare a Git baseline with the current worktree
 
 ```bash
@@ -56,6 +58,7 @@ node <installed-skill-dir>/scripts/scan.mjs compare --before reports/s0.json --a
 
 ### Options shared where supported
 
+- `--scope <root>` is relative to the repository root, even when you run the command from a subdirectory. A path that does not exist is reported as complete coverage with 0 physical lines, so check that number before you use a report.
 - `--format json|human` selects stdout format. The default is `human`.
 - `--out <new-report>` writes one explicit, new report file as well as stdout. It is create-only and is rejected when it would replace an existing file or enter the selected source scope. Without `--out`, the scanner writes no persistent report.
 - `--include-untracked` is available to `scan` and `snapshot`, not `compare`.

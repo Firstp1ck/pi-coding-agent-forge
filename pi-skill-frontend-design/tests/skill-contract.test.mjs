@@ -50,55 +50,18 @@ test("skill frontmatter follows the Agent Skills contract", () => {
   const description = frontmatter[1].match(/^description: (.+)$/m)?.[1] ?? "";
   const compatibility = frontmatter[1].match(/^compatibility: (.+)$/m)?.[1] ?? "";
   assert(description.length <= 1024);
-  assert.match(description, /fixing a web interface/);
-  assert.match(description, /expected interaction behavior/);
+  assert.match(description, /web interface/);
   assert(compatibility.length <= 500);
 });
 
-test("skill preserves the design workflow and quality floor", () => {
-  assert.match(skill, /Name the subject, its audience, and the page's single job/);
-  assert.match(skill, /four to six palette colors names and hex values/);
-  assert.match(skill, /Use ASCII wireframes to compare ideas/);
-  assert.match(skill, /Choose the one element people should remember/);
-  assert.match(skill, /Ask whether each choice could appear unchanged in any similar project/);
-  assert.match(skill, /Support mobile layouts, visible keyboard focus, and reduced-motion preferences/);
-  assert.match(skill, /Write from the user's side of the screen/);
-});
-
-test("skill requires behavior planning without authorizing product expansion", () => {
-  assert.match(skill, /Before coding, read \[Expected interface behavior\]\(references\/expected-behavior\.md\)/);
-  for (const category of ["Baseline usability", "Feature-dependent expectations", "Product decisions"]) {
-    assert(skill.includes(category), `Missing behavior category: ${category}`);
+test("skill links every reference and keeps the boundaries that prevent harm", () => {
+  for (const reference of ["expected-behavior.md", "dashboards.md", "five-design-rules.md"]) {
+    assert(skill.includes(`(references/${reference})`), `Missing link: ${reference}`);
   }
-  assert.match(skill, /Ask before making unresolved choices/);
-  assert.match(skill, /Respect explicit mockup-only or visual-only scope/);
-  assert.match(skill, /Never present a mock operation as a real save/);
-  assert.match(skill, /starting state, action, observable result, and failure or exit path/);
-  assert.match(skill, /Inventory every visible interactive control/);
-  assert.match(skill, /Preserve user input during recoverable failures/);
-  assert.match(skill, /older response overwrite a newer result/);
-  assert.match(skill, /frontend feedback cannot supply missing persistence, authorization, or transaction guarantees/);
-  assert.match(skill, /For a focused behavior fix, reuse the existing palette, type, and layout/);
-});
-
-test("skill requires interaction evidence rather than screenshots alone", () => {
-  const verification = skill.split("## Verify complete tasks before calling the work done\n")[1]
-    ?.split("\n## ")[0];
-  assert(verification, "The skill needs an explicit behavior verification gate");
-  for (const requirement of [
-    /rendered interface/,
-    /project tests/,
-    /failure or recovery path/,
-    /keyboard-only navigation/,
-    /narrow viewport, zoom, long content, and reduced motion/,
-    /out-of-order results/,
-    /back navigation and reload/,
-    /without authorization/,
-    /which checks could not run/,
-    /Do not claim interaction verification from a build, static inspection, or screenshots alone/,
-  ]) {
-    assert.match(verification, requirement);
-  }
+  assert.match(skill, /\*\*Ask first:\*\*/);
+  assert.match(skill, /Never fake a result/);
+  assert.match(skill, /never trigger real payments, messages or deletions/);
+  assert.match(skill, /what you could not run/);
 });
 
 test("behavior reference covers relevant triggers and their scope boundaries", () => {

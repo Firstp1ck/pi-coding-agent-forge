@@ -1,115 +1,58 @@
 ---
 name: bug-reporter
-description: Write a reproducible bug report for a requested issue or tracked QA finding. Routine debugging and intermediate test failures do not require a formal report.
+description: Write a bug report or issue that a maintainer can reproduce, or retest a reported bug. Use when the user wants a bug written up, filed or tracked. Not for ordinary debugging or test failures while you work.
 ---
 
-# Bug Reporter
+# Bug reporter
 
-Produce clear, actionable, reproducible bug reports.
+A maintainer should know from the first two sentences what breaks and for whom, and be able to reproduce it without asking. Everything else is optional.
 
-## Bug Report Template
+## Before you write
 
-Use the repository or issue tracker template when available. Otherwise use the structure below, omitting fields that do not apply:
+1. Use the project's issue template if it has one (`.github/ISSUE_TEMPLATE/`, contributing guide). Its headings and severity names win over anything here.
+2. Search existing issues, including closed ones, for the error text. If one matches, say so and offer the new details as a comment instead of a duplicate.
+3. Reproduce it if you can, then remove steps until the bug disappears. Note the exact version or commit and how often it happens, such as "4 of 10 runs".
+4. If you cannot reproduce it, write that. Keep the reporter's account as their account.
 
-```markdown
-## BUG-<number>: <Short descriptive title>
+## Write it
 
-**Severity:** Blocker / Critical / Major / Minor
-**Module:** <module name from architecture>
-**Spec Reference:** <requirement ID or spec section>
-**Found During:** <test case ID or manual testing description>
+- **Title:** the symptom and the condition. "Export drops the last row when the file has no trailing newline", not "Export broken" or a guessed cause.
+- **Opening:** what happens, when, and what it costs the user.
+- **Steps:** the shortest list that triggers it, starting from a state the reader can create, with real input values.
+- **Expected and actual:** say where the expectation comes from (docs, spec, an earlier version). If it is only your assumption, it may be a feature request.
+- **Evidence:** the exact error and the few log lines around it, as text.
+- **Environment:** version or commit, OS, and settings that matter. Leave out the rest.
+- **Cause:** only if you have a reason, marked as suspected, with the file and line or the commit where it started. Do not present a guess as the diagnosis.
 
-### Reproduction Steps
+Remove tokens, cookies, email addresses, customer data, internal hostnames and home paths from logs and screenshots before you quote them. Replace them visibly (`<token>`), so nobody thinks the value was empty.
 
-**Preconditions:**
-- [Required state, configuration, or setup]
+Leave out fields you have nothing for. "N/A" and "Unknown" lines only hide the useful ones.
 
-**Steps:**
-1. [Exact step]
-2. [Exact step]
-3. [Exact step — this triggers the bug]
+Give severity when the project uses it, with the reason. Data loss, a security bypass or a blocked main task without a workaround is the top level. Rate the effect, not how hard the fix looks.
 
-### Expected Result
+Example:
 
-[What the spec says should happen, with spec section reference]
+> **Export drops the last row when the CSV has no trailing newline**
+>
+> Importing a CSV and exporting it again loses the last row without a warning. Files saved by Excel on macOS are affected.
+>
+> 1. `printf 'id,name\n1,Ada\n2,Bo' > in.csv`
+> 2. `app import in.csv && app export out.csv`
+>
+> Expected: 2 rows, as in 2.3.1. Actual: `out.csv` contains only `1,Ada`, exit code 0. Happens every time.
+>
+> App 2.4.0 (commit 9be1c04), Fedora 43. Workaround: add a newline at the end.
+>
+> Suspected cause, not confirmed: `reader.py:71` skips the final buffer. That line changed in 9be1c04.
 
-### Actual Result
+A security bug needs a private channel. Look for `SECURITY.md` and do not draft it as a public issue.
 
-[What actually happens]
+## File it or hand it over
 
-**Evidence:**
-- Error message: `<exact error text>`
-- Log output: `<relevant log lines>`
-- Test output: `<test failure details>`
+Writing a report does not include posting it. Show the draft, and create or edit an issue only when the user asked for that.
 
-### Environment
+For several bugs in one pass, write one report per bug and an overview table on top. Use the tracker's numbers. Without a tracker, number them `BUG-001`, `BUG-002` and keep each number for good, including after the fix.
 
-- OS: [if relevant]
-- Runtime: [Node version, Rust toolchain, Python version]
-- Configuration: [relevant config settings]
-- Database state: [if relevant]
+## Retest
 
-### Analysis
-
-**Likely root cause:** [Brief assessment if obvious, "Unknown" if not]
-**Related bugs:** [BUG-XXX if related]
-**Workaround:** [If one exists, describe it. Otherwise "None known."]
-```
-
-## Severity Classification
-
-### Blocker
-- Application crashes or won't start
-- Data loss or corruption
-- Core user flow completely broken (can't login, can't save)
-- Security bypass
-
-### Critical
-- Major feature doesn't work
-- No workaround available
-- Affects majority of users
-- Spec requirement completely unmet
-
-### Major
-- Feature partially broken
-- Workaround exists but is inconvenient
-- Affects specific user scenarios
-- Edge case in a core flow
-
-### Minor
-- Cosmetic or display issue
-- Typo in user-facing text
-- Non-critical edge case
-- Unexpected but harmless behavior
-
-## Bug Numbering
-
-Within a QA pass, bugs are numbered sequentially: BUG-001, BUG-002, etc.
-If re-testing after fixes, new bugs continue the sequence (BUG-005, BUG-006).
-Fixed bugs keep their original number — mark them as FIXED in the report.
-
-## Bug Summary Table
-
-At the top of every QA report, include a summary:
-
-```markdown
-| Bug | Severity | Module | Status | Summary |
-|---|---|---|---|---|
-| BUG-001 | Critical | auth | OPEN | Login fails with valid credentials |
-| BUG-002 | Major | profile | OPEN | Avatar upload accepts files > 10MB |
-| BUG-003 | Minor | ui | OPEN | Footer overlaps on mobile viewport |
-```
-
-## Re-test Protocol
-
-When a reported bug is fixed:
-
-1. Pull the latest code
-2. Reproduce using the original steps — verify the bug is fixed
-3. Run the related test cases — verify no regressions
-4. Update the bug status: OPEN → FIXED
-5. If the fix introduced a new bug, file it as a new BUG-XXX
-
----
-
-_Watchdog skill — Structured bug reporting and severity classification_
+Test the version that is supposed to contain the fix and name its commit. Do not pull or switch branches in the user's checkout to get it; use a separate one or ask. Run the original steps, then the closest related case. Report **fixed**, **still fails** or **not retested**. A different failure is a new bug with its own number, not a reason to keep the old one open.
