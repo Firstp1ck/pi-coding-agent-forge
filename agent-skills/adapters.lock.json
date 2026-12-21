@@ -5,7 +5,7 @@
   },
   "aur-review": {
     "source": "pi-extension-aur-review",
-    "sha256": "5eebe4303d5014c6a5cd00055186a39732ce8a51f1588a5a407cce9960135bea"
+    "sha256": "57701ff8f03669012fe2136658a9625601a0421683ea1fb0dbea02679f9a461d"
   },
   "brave-search": {
     "source": "pi-extension-brave-search",
@@ -33,7 +33,7 @@
   },
   "model-research": {
     "source": "pi-extension-model-research",
-    "sha256": "e12dce23fcaf95af2dbf9f8cdf1f404008db69f78371e39bb192e864d6f323b3"
+    "sha256": "fbfd4aed4690f4ad59aa14ed825dba022da124dce63be209a0ab10f8c3e0bcc6"
   },
   "nixos-local": {
     "source": "pi-extension-nixos-wiki-local/skills/nixos-local/SKILL.md",
@@ -41,11 +41,11 @@
   },
   "notes": {
     "source": "pi-extension-notes",
-    "sha256": "58775e0e4b5fe0f02f8494b0edfd4fe847e7a821cb036b396d2870f3702c8c53"
+    "sha256": "cc7b173a565a0fad955ea7e10dd52a7568ba4f7de9d2a5fd7c97741dfb578280"
   },
   "plan-executor": {
     "source": "pi-extension-plan-executor",
-    "sha256": "c624186025004517ba2fb7c7c3c46e74bcd00563547f3f61b1b54f09978cfb08"
+    "sha256": "f1b335f4cf3d041d156839e720b47c8420a22175be029c3cd5ea8d477351d15a"
   },
   "plan-mode": {
     "source": "pi-extension-plan-mode-toggle",
@@ -105,7 +105,7 @@
   },
   "tech-news": {
     "source": "pi-extension-tech-news",
-    "sha256": "aa5888f1d1fd858c51a8b68e851eb2ac21ba5a01fe0dc3c716d160dd5dcdb99f"
+    "sha256": "4453ccefde55be47c19f0f4d72be36f0b6e5c347bd099f87f32cd335f6c6c42c"
   },
   "wiki-tools": {
     "source": "pi-extension-wiki-tools/skills/wiki-tools/SKILL.md",

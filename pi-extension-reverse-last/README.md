@@ -15,7 +15,7 @@ Undo recent text-file changes made through Pi or OMP's write and edit tools.
 pi install npm:@firstpick/pi-extension-reverse-last
 ```
 
-For OMP 19.2.1, link a local package directory with `omp plugin link /absolute/path/to/pi-extension-reverse-last`, retain that directory, and start a fresh session. The package requires `@firstpick/pi-utils` 0.3.3, which must be published before a fresh registry installation can work.
+For OMP 19.2.1, link a local package directory with `omp plugin link /absolute/path/to/pi-extension-reverse-last`, retain that directory, and start a fresh session. The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series.
 
 ## How to use it
 

@@ -10,7 +10,7 @@ Use the installation command for your host in the [README](README.md#install). O
 
 Both hosts need npm, registry access and write access to their package installation. Put `pi` or `omp` on PATH, matching the host and profile you are running. The extension inherits your environment, including registry authentication and host profile settings. It has no additional configuration file.
 
-This version requires `@firstpick/pi-utils ^0.3.3`. That version was available locally during verification but was not published. Fresh registry installation and dependent publication must wait for it.
+This version requires `@firstpick/pi-utils ^0.3.3`.
 
 ## Commands and selection
 

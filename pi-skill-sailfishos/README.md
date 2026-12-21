@@ -32,8 +32,6 @@ This skill provides guidance, not a runtime security guard. Installing it does n
 
 ## Install
 
-This package is prepared for its first release and is **not yet published** to npm. Once published:
-
 ```sh
 pi install npm:@firstpick/pi-skill-sailfishos
 ```

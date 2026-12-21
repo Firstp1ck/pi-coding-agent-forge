@@ -12,21 +12,19 @@ Give Pi or Oh My Pi, OMP, offline Quickshell and Qt documentation to build panel
 
 ## Install
 
-This package is prepared locally and has not yet been published. After publication:
-
 ```bash
 pi install npm:@firstpick/pi-extension-quickshell-wiki-local
 ```
 
 You need Pi and Python 3.10 or newer. Setup downloads text documentation from the official Quickshell and Qt sites. Lookups work offline afterward. See the [development guide](DEVELOPMENT.md) for local-checkout installation.
 
-For OMP 19.2.1, use a retained local checkout with the locally prepared `@firstpick/pi-utils` 0.3.3 dependency available:
+For OMP 19.2.1, install the dependencies in a local checkout and link the package.
 
 ```bash
 omp plugin link /absolute/path/to/pi-extension-quickshell-wiki-local
 ```
 
-The link applies to your OMP user across projects. Keep that checkout and start a fresh OMP session. The utility dependency is not published yet, so fresh registry installation is not verified. Linking does not download the documentation.
+The link applies across projects. Keep the checkout in place and start a new OMP session. Run setup to download the documentation.
 
 ## How to use it
 

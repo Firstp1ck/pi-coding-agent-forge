@@ -26,7 +26,7 @@ For OMP, retain a local package directory and link it:
 omp plugin link /absolute/path/to/pi-package-skill-lifecycle
 ```
 
-The link is user-level across projects. Keep the directory and its dependencies available, then start a fresh OMP session. This local candidate needs utility 0.3.3, which is not yet published; fresh registry installation is not verified.
+The link applies across projects. Keep the checkout and its dependencies in place, including `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series. Start a fresh OMP session.
 
 ## How to use it
 

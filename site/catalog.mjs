@@ -35,10 +35,11 @@ function installSteps(id, name, readme) {
 
 function ompSupport() {
   const rows = read('omp.md').split('## Package declarations\n')[1].split('\n## ')[0];
-  const accepted = new Set([...rows.matchAll(/^\| (@firstpick\/[^ ]+) \| [^ ]+ \| accepted-local-evidence \|/gm)].map(m => m[1]));
+  const accepted = new Map([...rows.matchAll(/^\| (@firstpick\/[^ ]+) \| ([^ ]+) \| accepted-local-evidence \|/gm)]
+    .map(([, name, version]) => [name, version]));
   // Later records in omp.md supersede the table for these two packages.
-  accepted.add('@firstpick/pi-package-qt-webui');
-  accepted.add('@firstpick/pi-package-skill-lifecycle');
+  accepted.set('@firstpick/pi-package-qt-webui', '0.2.7');
+  accepted.set('@firstpick/pi-package-skill-lifecycle', '0.1.10');
   // The December mergers in omp.md supersede the original acceptance results.
   for (const skill of ['architecture-review', 'code-quality', 'research-orchestration', 'performance-boost']) {
     accepted.delete('@firstpick/pi-skill-' + skill);
@@ -68,7 +69,7 @@ export function catalog() {
       const {id} = entry;
       const file = path => id === bundle ? read(id + '/' + path) : source(id + '/' + path).toString();
       const readme = file('README.md');
-      const {name, keywords, pi, private: internal} = JSON.parse(file('package.json'));
+      const {name, version, keywords, pi, private: internal} = JSON.parse(file('package.json'));
       if (internal || !/^@firstpick\/[a-z0-9-]+$/.test(name)) throw Error('Check public package ' + id);
       const skills = portable[id] || [];
       const tasks = Object.fromEntries(skills.map(skill => [skill, skillDescription(id, skill)]));
@@ -81,6 +82,6 @@ export function catalog() {
       const search = [entry.title, entry.description, name, id, ...hosts, ...skills, ...(keywords || []), plain(readme.split(/^## Related packages$/m)[0])].join(' ');
       const imageAlt = [...readme.matchAll(/^!\[([^\]]+)\]\(([^)]+)\)/gm)]
         .find(([, , path]) => path === pi?.image || pi?.image?.endsWith('/' + path))?.[1] ?? entry.title;
-      return {...entry, name, image: pi?.image, imageAlt, hosts, skills, tasks, features, notes: plain(notes), search, commands: installSteps(id, name, readme)};
+      return {...entry, name, version, ompVersion: omp.get(name), image: pi?.image, imageAlt, hosts, skills, tasks, features, notes: plain(notes), search, commands: installSteps(id, name, readme)};
     });
 }

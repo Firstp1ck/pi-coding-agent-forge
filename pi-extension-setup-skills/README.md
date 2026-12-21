@@ -26,7 +26,7 @@ For OMP 19.2.1, link this package from a local checkout and start a fresh sessio
 omp plugin link /path/to/pi-extension-setup-skills
 ```
 
-Keep that checkout available. OMP creates a user-level link. The OMP adapter needs `@firstpick/pi-utils` 0.3.3, which must be published before this package can be released. Local verification uses the matching checkout.
+The OMP link applies across projects. Keep the checkout in place. The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series.
 
 ## How to use it
 

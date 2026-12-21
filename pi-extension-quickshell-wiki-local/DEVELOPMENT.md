@@ -61,7 +61,7 @@ bun build index.ts --target=node --packages=external --outfile=/tmp/quickshell-i
 npm pack --dry-run --json
 ```
 
-The full corpus must first be downloaded to `/path/to/documentation-base.offline`. For offline synthetic evaluation, run `node tests/corpus.mjs /private/scratch/docs`, then `npm run test:corpus -- /private/scratch/docs`. Contributor tests require Bun and Python; runtime setup needs Python 3.10 or newer. Resolve the local unpublished `pi-utils` 0.3.3 dependency from a prepared local package, not a fresh registry install. Publication must wait for that dependency to be published.
+The full corpus must first be downloaded to `/path/to/documentation-base.offline`. For offline synthetic evaluation, run `node tests/corpus.mjs /private/scratch/docs`, then `npm run test:corpus -- /private/scratch/docs`. Contributor tests require Bun and Python; runtime setup needs Python 3.10 or newer. Install the declared `@firstpick/pi-utils` dependency before testing the checkout.
 
 On Firstpick Linux hosts, run build, test, package and fixture commands through `/home/firstpick/.local/bin/t3-build` before an allowlisted private environment. Keep HOME, XDG, agent directories, workspace, corpus, caches and temporary files on NVMe. Actual host verification uses a loopback-only provider in a private user/network namespace, with implicit providers and update checks disabled. Never run upstream setup as part of these fixtures.
 

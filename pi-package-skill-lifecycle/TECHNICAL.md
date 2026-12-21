@@ -8,7 +8,7 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 Local verification targets Linux, Pi 1.6.0 and OMP 19.2.1; other versions and platforms are unverified. Node.js runs drafting helpers, Python 3 runs evaluation, and Bun runs the optional skill-bank audit CLI. Install the declared dependencies before using a local directory.
 
-Install in Pi with `pi install npm:@firstpick/pi-package-skill-lifecycle`. For OMP, use `omp plugin link /absolute/path/to/pi-package-skill-lifecycle`, retain that directory and its dependencies, and start a fresh session. OMP links are user-level across projects. Utility 0.3.3 is locally available but unpublished; fresh registry installation and dependent publication remain pending.
+Install in Pi with `pi install npm:@firstpick/pi-package-skill-lifecycle`. For OMP, use `omp plugin link /absolute/path/to/pi-package-skill-lifecycle`, retain that directory and its dependencies, and start a fresh session. OMP links are user-level across projects. The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series.
 
 ## Commands and tools
 

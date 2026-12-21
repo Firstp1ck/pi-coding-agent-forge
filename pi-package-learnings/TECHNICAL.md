@@ -8,7 +8,7 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 The native OMP entry targets OMP 19.2.1. Pi installation and discovery remain supported, with verification on Pi 1.6.0. Linux is the verified platform. Helpers need Bash, Python 3.9 or later, and `readlink -f`. Optional scheduling needs a working systemd user session. Desktop notifications run only when `notify-send` is available.
 
-OMP requires a retained local plugin directory. Linking registers the extension, the `learnings` skill, and the user-started `ret-learnings` and `sum-learnings` skills. Start a fresh session after linking. The local shared utility version 0.3.3 is unpublished; dependent publication and fresh registry-install verification must wait for it.
+OMP requires a retained local plugin directory. Linking registers the extension, the `learnings` skill, and the user-started `ret-learnings` and `sum-learnings` skills. Start a fresh session after linking. The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series.
 
 ## Setup and health check
 

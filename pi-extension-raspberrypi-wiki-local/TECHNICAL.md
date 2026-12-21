@@ -85,7 +85,7 @@ Missing docs stop a routed lookup with `/raspberrypi-wiki-local-setup` guidance.
 
 Search content stays on the local filesystem until tool results are sent to your selected model provider. Local paths and excerpts can appear in those requests. Setup contacts the configured official Git remote. No fallback web lookup runs automatically.
 
-Local source and extracted-archive verification uses a synthetic corpus and a scripted loopback provider. It checks delivery and tool behavior, not real-model compliance or upstream documentation freshness. The required shared utility 0.3.3 is not yet published, so fresh registry installation and dependent publication remain unverified. See [DEVELOPMENT.md](DEVELOPMENT.md) for contributor checks.
+Local source and extracted-archive verification uses a synthetic corpus and a scripted loopback provider. It checks delivery and tool behavior, not real-model compliance or upstream documentation freshness. The package requires `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series. See [DEVELOPMENT.md](DEVELOPMENT.md) for contributor checks.
 
 ## Notes
 

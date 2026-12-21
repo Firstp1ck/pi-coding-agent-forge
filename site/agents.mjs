@@ -7,11 +7,11 @@ export const agents = [
     id: 'codex', name: 'Codex', prefix: '$', folder: '.codex/skills',
     discovery: 'Codex CLI',
     docs: 'https://developers.openai.com/codex/skills/',
-    support: 'Codex CLI found the skill in a trusted Git repository. Other Codex clients may require the shared folder.',
-    intro: 'Trace a design decision through a repository with Architecture Review. Add one skill to your project and call it by name in Codex.',
+    support: 'Codex CLI found skills here in a trusted Git repository. Other Codex clients may require the shared folder.',
+    intro: 'Trace how an offline app handles duplicate imports and who owns each batch in Codex. Link Architecture Review into your project and call it with $architecture-review.',
     start: 'architecture-review',
     next: ['repo-explorer', 'test-plan-generator', 'code-quality'],
-    tip: 'Type $ in a fresh Codex session and look for the skill in the list. If it’s missing, check that the session is open in the same project.',
+    tip: 'Start a fresh Codex session in this project and type $ to look for architecture-review. If it\'s missing, check that Codex opened the same trusted Git repository.',
   },
   {
     id: 'claude-code', name: 'Claude Code', prefix: '/', folder: '.claude/skills',
@@ -19,105 +19,107 @@ export const agents = [
     sharedFolder: '.claude/skills',
     docs: 'https://code.claude.com/docs/en/skills',
     support: 'Claude Code looks for project skills here. Check for an existing skill with the same name first.',
-    intro: 'Review a change before you open a pull request. Start with Code Quality, then use a separate skill to write the PR or check its test coverage.',
+    intro: 'Review retry logic and simplify cancellation handling in Claude Code with Code Quality. Once the bundle is installed, you can add other skills for PR drafts or test plans.',
     start: 'code-quality',
     next: ['pr-writing', 'test-plan-generator', 'architecture-review'],
-    tip: 'Open Claude Code in the project and type / to find the skill. If the name is already in use, check for another copy before enabling it again.',
+    tip: 'Open Claude Code in this project and type / to look for code-quality. If that name is already taken, check where the existing copy lives before adding another link.',
   },
   {
-    id: 'antigravity', name: 'Antigravity', folder: '.agent/skills',
+    id: 'antigravity', name: 'Antigravity', prefix: '/', folder: '.agent/skills',
     discovery: 'Antigravity CLI',
     docs: 'https://antigravity.google/docs/skills/',
     support: 'Antigravity CLI reads both .agent/skills and .agents/skills. Use one folder to avoid duplicate entries.',
-    intro: 'Use Frontend Design to plan a screen and its interactions in Antigravity. Try a concrete request, then compare the result at desktop and phone sizes.',
+    intro: 'Plan a cinema booking screen in Antigravity with Frontend Design before changing any files. Ask it to keep seats and prices visible on both phones and desktops.',
     start: 'frontend-design',
     next: ['ui-comparison', 'desktop-visual-design', 'acceptance-tester'],
-    tip: 'Open the project in Antigravity and look for frontend-design. In separate Linux checks, Antigravity CLI listed it from both the dedicated and shared folders.',
+    tip: 'Open the project in Antigravity and look for frontend-design. In previous Linux checks, Antigravity CLI listed it from both .agent/skills and .agents/skills, so pick one folder to avoid duplicates.',
   },
   {
-    id: 'github-copilot', name: 'GitHub Copilot', folder: '.github/skills',
+    id: 'github-copilot', name: 'GitHub Copilot', prefix: '/', folder: '.github/skills',
     docs: 'https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills',
     support: 'Copilot CLI also reads project skills from .agents/skills and .claude/skills. Check those folders for an existing copy.',
-    intro: 'Check whether a branch meets the retry rules in a GitHub issue. Give Copilot the issue number or paste the rules so it can compare them with the code and tests.',
+    intro: 'Compare the retry rules from a GitHub issue with the code and tests on your branch. Point GitHub Copilot to the issue or paste the rules so Spec vs Impl Checker can flag gaps.',
     start: 'spec-vs-impl-checker',
     next: ['test-plan-generator', 'code-quality', 'pr-writing'],
-    tip: 'Run copilot skill list from the repository root and look for spec-vs-impl-checker.',
+    tip: 'In Copilot CLI, run /skills reload and then /skills get spec-vs-impl-checker to check which copy loaded.',
   },
   {
-    id: 'cursor', name: 'Cursor', folder: '.cursor/skills',
+    id: 'cursor', name: 'Cursor', prefix: '/', folder: '.cursor/skills',
     docs: 'https://docs.grok.com/build/agents-window/skills',
     support: 'The Grok Build Agents Window (formerly Cursor) reads project skills from .cursor/skills and .agents/skills. Grok Build CLI uses .grok/skills.',
-    intro: 'Check a Vite build option before editing your config. In the Grok Build Agents Window, point to the option and ask which version of Vite your project uses.',
+    intro: 'Check whether your installed Vite version supports a build option before editing the config. In the Grok Build Agents Window, point version-aware-docs at the config file.',
     start: 'version-aware-docs',
     next: ['repo-explorer', 'code-quality', 'architecture-review'],
-    tip: 'Open the project in the Agents Window and type / to look for version-aware-docs.',
+    tip: 'Open the project in the Grok Build Agents Window and type / to check for version-aware-docs.',
   },
   {
-    id: 'opencode', name: 'OpenCode', folder: '.opencode/skills',
+    id: 'opencode', name: 'OpenCode', prefix: '@', folder: '.opencode/skills',
     docs: 'https://opencode.ai/docs/skills/',
     support: 'OpenCode also checks .agents/skills and .claude/skills in the current directory and its parents.',
-    intro: 'Trace a missing export in OpenCode. Give it the failing import and limit the search to five files and ten minutes.',
+    intro: 'Ask OpenCode to trace a missing export in up to five files and report what it found after ten minutes. The skill gives OpenCode a stopping rule. It cannot enforce a timer.',
     start: 'bounded-agent-execution',
     next: ['repo-explorer', 'version-aware-docs', 'test-plan-generator'],
-    tip: 'If OpenCode loads an unexpected copy, check parent folders and the skill paths in your OpenCode configuration.',
+    tip: 'If OpenCode loads a copy you didn\'t expect, check parent folders and the skill paths in your OpenCode config.',
   },
   {
-    id: 'cline', name: 'Cline', folder: '.cline/skills',
+    id: 'cline', name: 'Cline', prefix: '/', folder: '.cline/skills',
     sharedFolder: '.claude/skills',
     docs: 'https://docs.cline.bot/customization/skills',
     support: 'Cline recommends .cline/skills for workspace skills. It also reads .clinerules/skills and .claude/skills.',
-    intro: 'Check a sample CSV before importing it. Give Cline a few rows and ask it to flag missing titles or copy counts that aren’t whole numbers.',
+    intro: 'Validate a sample CSV before importing it in Cline with validated-structured-output. Pass in a few rows and have it flag missing titles or copy counts that aren\'t whole numbers.',
     start: 'validated-structured-output',
     next: ['requirements-engineering', 'test-plan-generator', 'acceptance-tester'],
-    tip: 'If Cline uses different instructions, check for a global skill with the same name. Global skills take priority in Cline.',
+    tip: 'If Cline follows different instructions than your project copy, check your global skills folder. Global skills take priority over project skills in Cline.',
   },
   {
-    id: 'kiro-cli', name: 'Kiro CLI', folder: '.kiro/skills',
+    id: 'kiro-cli', name: 'Kiro CLI', prefix: '/', folder: '.kiro/skills',
     docs: 'https://kiro.dev/docs/cli/skills/',
     support: 'Kiro CLI reads .kiro/skills in trusted workspaces.',
-    intro: 'Prepare for a conversation with accounting about an Excel export. Ask Kiro CLI for questions that uncover how the team uses open invoices.',
+    intro: 'Draft interview questions in Kiro CLI before building an Excel export for accounting. Start with requirements-engineering to find out why the team needs open invoices exported.',
     start: 'requirements-engineering',
     next: ['feature-development-workflow', 'spec-vs-impl-checker', 'test-plan-generator'],
-    tip: 'Try the default agent first. Custom Kiro agents need the skill listed in their resources.',
+    tip: 'Try Kiro\'s default agent first. If you use a custom Kiro agent, add the skill to its resources list.',
   },
   {
-    id: 'qwen-code', name: 'Qwen Code', folder: '.qwen/skills',
+    id: 'qwen-code', name: 'Qwen Code', prefix: '/', folder: '.qwen/skills',
     docs: 'https://qwenlm.github.io/qwen-code-docs/en/users/features/skills/',
     support: 'Qwen Code prefers .qwen/skills when a skill with the same name also exists in .agents/skills.',
-    intro: 'Find out where a slow CSV import spends its time. Share a performance profile with Qwen Code and include the row count and elapsed time.',
+    intro: 'Find out where a slow CSV import spends its time in Qwen Code. Share the profile with Performance Boost and include the row count and total runtime.',
     start: 'performance-boost',
     next: ['architecture-review', 'code-quality', 'test-plan-generator'],
-    tip: 'Give Qwen Code a moment to refresh its skill list. If you use bare mode, restart the session after adding a skill.',
+    tip: 'Open the project in normal mode and check /skills. Bare mode skips project skills.',
   },
   {
-    id: 'grok', name: 'Grok Build CLI', folder: '.grok/skills',
+    id: 'grok', name: 'Grok Build CLI', prefix: '/', folder: '.grok/skills',
     needsProjectLink: true,
     docs: 'https://docs.grok.com/build/features/skills-plugins-marketplaces',
     support: 'Use .grok/skills for the Terminal UI. The project’s .agents/skills folder works in the Agents Window and is outside the CLI’s default search paths.',
-    intro: 'Check what still needs proof before a release. Give Grok Build CLI the release checklist and the latest test results to spot gaps.',
+    intro: 'See what still needs proof before a release in Grok Build CLI. Give Acceptance Tester your release checklist and latest test results to flag missing evidence.',
     start: 'acceptance-tester',
     next: ['spec-vs-impl-checker', 'test-plan-generator', 'pr-writing'],
-    tip: 'Open /skills in the Terminal UI and look for acceptance-tester in the project.',
+    tip: 'Open /skills in the Terminal UI and check that acceptance-tester appears for this project.',
   },
 ];
 
 export function linkSkill(agent, skill) {
   const folder = agent.folder;
   const parent = folder.split('/')[0];
-  return `(src=node_modules/@firstpick/agent-skills/dist/skills/${skill} && test -f "$src/SKILL.md" && test ! -L ${parent} && test ! -L ${folder} && mkdir -p ${folder} && ln -s "../../$src" ${folder}/)`;
+  const dest = folder + '/' + skill;
+  return `(src=node_modules/@firstpick/agent-skills/dist/skills/${skill} &&
+  test -f package.json && test -f "$src/SKILL.md" &&
+  test ! -L ${parent} && test ! -L ${folder} &&
+  test ! -e ${dest} && test ! -L ${dest} &&
+  mkdir -p ${folder} && ln -s "../../$src" ${folder}/)`;
 }
 
-export function syncSkill(skill) {
+export function syncSkill(skill, { dryRun = false } = {}) {
   const targets = agents.filter(agent => !agent.needsProjectLink).map(agent => agent.id);
-  return `npx --offline skills sync -a ${targets.join(' ')} --include '@firstpick/agent-skills#${skill}' --no-remote --no-cleanup -y`;
+  return `npx --offline skills sync -a ${targets.join(' ')} --include '@firstpick/agent-skills#${skill}' --symlink --no-remote --no-cleanup --no-gitignore --no-telemetry ${dryRun ? '--dry-run' : '-y'}`;
 }
 
 export function invocation(agent, skill) {
   const request = portableExamples[skill];
   if (!request) throw Error('Missing portable example for ' + skill);
   const args = portableArguments[skill];
-  if (!agent.prefix) return args
-    ? `Use the ${skill} skill with this exact input.\n${args}`
-    : `Use the ${skill} skill. ${request}`;
   return `${agent.prefix}${skill} ${args ?? request}`;
 }

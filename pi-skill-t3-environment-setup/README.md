@@ -30,17 +30,11 @@ The `.env` is private local data and is ignored by Git. It contains no passwords
 
 ## Install
 
-This package has not been published. From a local checkout:
-
-```sh
-pi install /absolute/path/to/pi-skill-t3-environment-setup
-```
-
-After publication, its npm installation command is:
-
 ```sh
 pi install npm:@firstpick/pi-skill-t3-environment-setup
 ```
+
+If you already have a local checkout, you can use `pi install /absolute/path/to/pi-skill-t3-environment-setup` instead.
 
 For a new installation, copy `.env.example` to `.env` or ask the agent to save your first host. Start a new agent session after installing the skill. The helpers need Python 3.10+; the setup workflow also needs SSH administration or user-completed prerequisite steps.
 

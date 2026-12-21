@@ -65,4 +65,4 @@ Records use `${PI_CODING_AGENT_DIR:-~/.pi/agent}/aur-review/v2/reviews`. OMP hon
 
 If a review is stale or its record changed, run `/aur-review status`, inspect the diff, then `/aur-review refresh`. If approval is refused without a UI, open an interactive Pi session or OMP terminal session. If a report is rejected, choose a regular file inside the repository without an escaping symlink; at most 20 reports of 2 MiB each are supported.
 
-Local verification uses shared utility 0.3.3. That version is not published yet; a fresh registry install of this package version must wait for it.
+Local checks used `@firstpick/pi-utils` 0.3.3.

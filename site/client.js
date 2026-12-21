@@ -24,6 +24,12 @@ function catalogSections(matches, {query, type} = {}) {
   });
 }
 
+function setupLink(id, host, portable) {
+  if (host === 'OMP') return `packages/${id}/index.html#omp`;
+  if (!portable) return null;
+  return id === 'agent-skills' ? `agents/${portable}/index.html` : `packages/${id}/index.html#portable-${portable}`;
+}
+
 function setupFilters(form) {
   const reset = document.getElementById('reset');
   const dockCount = document.getElementById('dock-count');
@@ -55,10 +61,11 @@ function setupFilters(form) {
         terms.filter(term => row.labels.some(label => label.includes(term))).length;
       const setup = row.element.querySelector('.host-setup');
       if (setup) {
-        setup.hidden = !portable;
-        row.element.querySelector('.quick-install').hidden = !!portable;
-        if (portable) {
-          setup.href = row.id === 'agent-skills' ? guide.href : `packages/${row.id}/index.html#portable-${portable}`;
+        const href = setupLink(row.id, host, portable);
+        setup.hidden = !href;
+        row.element.querySelector('.quick-install').hidden = !!href;
+        if (href) {
+          setup.href = href;
           setup.textContent = `Set up in ${host} →`;
         }
       }
@@ -229,7 +236,7 @@ function setupCopyButton(button) {
 
 // Keep the local file preview usable without a module server.
 if (typeof module === 'object') {
-  module.exports = {catalogSections};
+  module.exports = {catalogSections, setupLink};
 } else {
   function openAgent() {
     const target = document.getElementById(location.hash.slice(1));

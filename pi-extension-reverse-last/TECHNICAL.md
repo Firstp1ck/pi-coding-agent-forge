@@ -24,7 +24,7 @@ History includes absolute filenames and previous text contents without encryptio
 
 ## Compatibility and limits
 
-The native port targets OMP 19.2.1. Pi retains its own entry and chooser. OMP requires a local `@firstpick/pi-utils` 0.3.3 until that version is published. Other host versions and platforms require their own verification.
+The native port targets OMP 19.2.1. Pi retains its own entry and chooser. OMP requires `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series. Other host versions and platforms require their own verification.
 
 OMP captures native text-file write/edit operations across the host's edit modes, including multi-file edits and move destinations. File-backed `local://` targets resolve within their owning session. Virtual URL actions, such as replies or settings commands, do not become text-file undo entries.
 

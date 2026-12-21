@@ -22,7 +22,7 @@ pi install npm:@firstpick/pi-extension-stats
 
 Restart Pi if the package does not appear in your current session.
 
-The OMP entry requires OMP 19.2.1 and `@firstpick/pi-utils` 0.3.3. The utility update is not published yet, so a fresh registry install of this version is not available. See the [development guide](DEVELOPMENT.md#isolated-local-setup) for local verification setup.
+The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series. For OMP 19.2.1, link the package with `omp plugin link /absolute/path/to/pi-extension-stats`. Keep the checkout in place and start a fresh OMP session. Use `/firstpick-stats` because OMP has its own `/stats` command. See the [development guide](DEVELOPMENT.md#isolated-local-setup) for local verification.
 
 ## How to use it
 

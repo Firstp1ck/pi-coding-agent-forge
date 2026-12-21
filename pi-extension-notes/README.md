@@ -23,7 +23,7 @@ In OMP 19.2.1, link a local package checkout and keep that checkout available:
 omp plugin link /absolute/path/to/pi-extension-notes
 ```
 
-Start a fresh session after installation or linking. The package requires `@firstpick/pi-utils` 0.3.3 or newer. Version 0.3.3 is not yet published, so fresh registry installation of this release is unverified and publication must wait for that dependency.
+Start a fresh session after installation or linking. The package requires `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series.
 
 ## How to use it
 

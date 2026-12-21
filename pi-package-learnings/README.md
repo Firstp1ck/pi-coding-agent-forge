@@ -23,7 +23,7 @@ For OMP, link a local checkout and keep that directory available:
 omp plugin link /absolute/path/to/pi-package-learnings
 ```
 
-Start a fresh session after installation. The OMP port requires the local `@firstpick/pi-utils` 0.3.3, which is not yet published. Fresh registry installation of this revision remains unverified.
+Start a fresh session after installation. The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series.
 
 ## How to use it
 

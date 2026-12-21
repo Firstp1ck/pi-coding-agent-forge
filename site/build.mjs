@@ -79,7 +79,7 @@ function hero(entries, ranking, assets) {
       <div class="mast-copy">
         <img class="mast-blueprint" src="./${assets.layers}" alt="">
         <h1>Tools for your<br>Pi coding agent<span>.</span></h1>
-        <p class="lead">Find extensions, skills and packages for Pi by task.<br>Check OMP support and copy the install command.</p>
+        <p class="lead">Find Pi extensions, skills and packages by task.<br>Check OMP or portable skill setup, then copy the install command.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="#catalog">Browse ${entries.length} tools <span aria-hidden="true">↓</span></a>
           ${guide ? `<a class="btn-secondary" href="guides/${guide.id}/index.html">${escape(guide.title)} <span aria-hidden="true">→</span></a>` : ''}
@@ -169,9 +169,9 @@ function home(entries, ranking, assets) {
           <a href="${report}">${glyph('flag')}report</a>
           ${e.commands.length ? `<a class="requirements" href="${href}">Setup &amp; safety</a>` : ''}
         </div>
-        ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6+ and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
+        ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6 or later in the 0.x series and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
         ${e.id === bundle ? '<p class="install-note">Downloads the bundle only. Choose one agent or share a skill in the setup guide.</p>' : ''}
-        ${e.skills.length || e.id === bundle ? `<a class="host-setup" href="${e.id === bundle ? 'agents/index.html' : href + '#portable'}" hidden></a>` : ''}
+        ${e.skills.length || e.id === bundle || e.ompVersion ? '<a class="host-setup" hidden></a>' : ''}
         <div class="quick-install">${e.commands.length ? e.commands.map(command).join('') : `<a href="${href}">Check installation requirements →</a>`}</div>
       </div>
     </article>`;
@@ -214,7 +214,7 @@ function home(entries, ranking, assets) {
     <p id="empty" hidden>Try fewer words or clear the filters to browse all packages.</p>
     <section id="guides" aria-labelledby="guides-heading">
       <h2 id="guides-heading">Practical guides</h2>
-      <p class="guides-sub">Follow each task from setup and safety checks to your first result.</p>
+      <p class="guides-sub">Pick a task to walk through setup, safety checks and a first run in Pi.</p>
       <div class="guides-grid">${guides.map(guideCard).join('')}</div>
     </section>
   </div>
@@ -248,15 +248,15 @@ function compatibilityPage() {
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row"><a class="back-link" href="../index.html#catalog">← Pi catalog</a></div>
       <h1>Agent compatibility</h1>
-      <p class="intro">Start with Pi for native extensions and packages. For a portable skill, choose your agent below to see where it looks for skills and how to try one.</p>
+      <p class="intro">Use Pi for native extensions and packages. If you want a portable skill in another coding agent, pick it below to see which folder it reads and how to try a starter skill.</p>
     </div></div>
     <div class="wrap detail-body compatibility-page">
       <div class="native-links">
         <a href="../index.html#host=Pi"><strong>Pi coding agent →</strong><span>Browse extensions, skills and packages</span></a>
-        <a href="../index.html#host=OMP"><strong>Oh My Pi →</strong><span>Browse packages with OMP support</span></a>
+        <a href="../index.html#host=OMP"><strong>Oh My Pi →</strong><span>See OMP setup steps and tested versions</span></a>
       </div>
       <h2>Portable skills</h2>
-      <p>Installation checks confirm the skill files landed in the right folder. Discovery means the client listed a skill. A workflow test runs the skill on a task.</p>
+      <p>Installation checks where the files went. Client discovery checks whether the agent listed the skill. A workflow test runs it on a task.</p>
       <table class="agent-matrix" aria-label="Portable skill compatibility">
         <thead><tr class="matrix-head"><th scope="col">Setup guide</th><th scope="col">Project folder</th><th scope="col">Installation</th><th scope="col">Client discovery</th><th scope="col">Workflow test</th></tr></thead>
         <tbody>${agents.map(agent => `<tr class="matrix-row">
@@ -266,43 +266,53 @@ function compatibilityPage() {
           <td data-label="Workflow test">Unverified</td>
         </tr>`).join('')}</tbody>
       </table>
-      <p>Installation checks cover each guide’s starter skill on Linux. Codex CLI, Claude Code and Antigravity CLI listed the full bundle during discovery checks. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${arrow}</a></p>
-      <p>Other tools may read the same folders. Choose Cursor for the Grok Build Agents Window. Grok Build CLI needs its own project link even when you share skills. <a href="../packages/agent-skills/index.html#download">Install from a ZIP →</a></p>
+      <p>Each starter installed on Linux. Codex CLI, Claude Code and Antigravity CLI listed skills in earlier checks. We haven't verified discovery in the other clients or run the workflows. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${arrow}</a></p>
+      <p>Other tools may read the same folders. Use the Cursor guide for the Grok Build Agents Window, and keep in mind that Grok Build CLI still needs its own project link even when you share skills. <a href="../packages/agent-skills/index.html#download">Install from a ZIP →</a></p>
     </div>
   </article>`;
 }
 
 function sharingWarning(agent) {
   return `<aside class="safety-banner">
-    <strong>${agent.needsProjectLink ? 'Grok Build CLI needs its own link.' : 'Choose one setup method.'}</strong>
-    <code>npm install</code> downloads the bundle for this project without enabling any skills.
-    ${agent.needsProjectLink ? 'Link the skill in <code>.grok/skills/</code> even if you also sync it to <code>.agents/skills/</code>.' :
-      `Use <code>${agent.folder}/</code> for ${agent.name} or sync to <code>.agents/skills/</code> and <code>.claude/skills/</code> to share it.`}
-    Other agents may read either folder. Existing links stay in place.
+    <strong>${agent.needsProjectLink ? 'Grok Build CLI needs its own link.' : 'Choose where to link the skill.'}</strong>
+    <p><code>npm install</code> downloads the bundle for this project without enabling any skills.
+    ${agent.needsProjectLink ? 'Link the skill in <code>.grok/skills/</code> for the Terminal UI. Shared sync adds <code>.agents/skills/</code> and <code>.claude/skills/</code> for other agents.' :
+      `Link in <code>${agent.folder}/</code> for ${agent.name} or sync to <code>.agents/skills/</code> and <code>.claude/skills/</code> for shared setup.`}</p>
+    <p>Other agents can discover skills in these folders. Check for the same skill in your agent’s project and user folders before adding a link.</p>
   </aside>`;
 }
 
 function projectSetup() {
-  return `<p>Use Node.js 22.20 or newer in a trusted project with a <code>package.json</code>. Install the bundle once per project.</p>
+  return `<p>Use Node.js 22.20 or newer and npm. Run the setup commands in the root of a trusted project with a <code>package.json</code>. Install the bundle once per project.</p>
     ${command(installBundle)}
-    <p>Review the instructions and scripts before enabling a skill. Skills can change files or use paid services with your agent’s permissions.</p>`;
+    <p>Keep the project dependencies installed. The links point to the bundle in <code>node_modules</code>. If your workspace installs it in a parent folder, <a href="../../packages/agent-skills/index.html#download">use the ZIP</a>.</p>`;
 }
 
 function trySkill(agent, skill) {
+  if (agent.id === 'claude-code' && skill === 'ship') {
+    return `<p>Claude Code reserves <code>/ship</code> when its built-in workflow is available.
+      That command can commit and push changes. To draft release notes, use
+      <a href="#portable-claude-code-release-new">release-new</a> instead.
+      <a href="https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name">How Claude Code handles duplicate names ${arrow}</a></p>`;
+  }
   const args = portableArguments[skill];
   return `<h3>Inspect ${escape(skill)}</h3>
+    <p>Review the skill and its helper scripts in <code>node_modules/@firstpick/agent-skills/dist/skills/${escape(skill)}/</code>. Skills can change files or use paid services with your agent’s permissions.</p>
     ${command('npx --offline firstpick-skills --show ' + skill)}
-    <h3>Link in the ${agent.name} folder only</h3>
-    <p>${escape(agent.support)} Run from the project root in a POSIX shell. If the bundle is missing from <code>node_modules</code> or the destination folders are symlinks, the command stops without creating a link.</p>
+    <h3>Link in the ${agent.name} folder</h3>
+    <p>${escape(agent.support)} Run this in a POSIX shell on a filesystem that supports symbolic links.</p>
     ${command(linkSkill(agent, skill))}
+    <p>If the command stops, check for the bundle in this project’s <code>node_modules</code>, symbolic links in the destination path, or an existing skill. Inspect any existing copy before choosing which one to keep.</p>
     <h3>${agent.needsProjectLink ? 'Optional · share with other agents' : 'Or share with other agents'}</h3>
     <p>${agent.needsProjectLink ? 'Keep the Grok link above. Run this too if you use other agents.' :
-      agent.id === 'kiro-cli' ? 'Use shared sync only if your Kiro CLI reads <code>.agents/skills/</code>. Otherwise, keep the dedicated link above.' :
-      'Run this instead of the single link. Grok Build CLI needs its own link.'}
-      This syncs to <code>.agents/skills/</code> and <code>.claude/skills/</code>. Keep <code>--include</code> to select just this skill.</p>
+      agent.id === 'kiro-cli' ? 'Use shared sync if your Kiro CLI reads <code>.agents/skills/</code>. Older releases need the dedicated link above.' :
+      'Choose this option to let agents discover the skill in shared folders. Grok Build CLI needs a link in <code>.grok/skills/</code>.'}
+      Preview the links and check for skipped skills before applying.</p>
+    ${command(syncSkill(skill, { dryRun: true }))}
+    <p>Apply the previewed selection to <code>.agents/skills/</code> and <code>.claude/skills/</code>. Keep <code>--include</code> to select this skill. Sync records the selection in <code>skills-lock.json</code>.</p>
     ${command(syncSkill(skill))}
     <h3>Try it in ${agent.name}</h3>
-    <p>Start a new session in this project.${args ? ' ' + escape(portableExamples[skill]) + ' Replace the sample arguments with your own.' : ''}</p>
+    <p>Start a new session in this project.${agent.id === 'cline' ? ' Type <code>/</code> and select the skill in chat before adding your request.' : ''}${args ? ' ' + escape(portableExamples[skill]) + ' Replace the sample arguments with your own.' : ''}</p>
     ${command(invocation(agent, skill))}`;
 }
 
@@ -317,7 +327,6 @@ function portableSetup(skills) {
       ${skills.map(skill => skills.length === 1 ? trySkill(agent, skill) :
         `<details id="portable-${agent.id}-${skill}"><summary>${escape(skill)}</summary>
           <a href="#portable-${agent.id}">Install the bundle first ↑</a>
-          <p class="install-note">Skip shared sync to keep this skill out of <code>.agents/skills/</code>.</p>
           ${trySkill(agent, skill)}</details>`).join('')}
       <a href="../../agents/${agent.id}/index.html">More skills for ${agent.name} →</a>
     </details>`).join('')}
@@ -359,14 +368,14 @@ function agentPage(agent, entries) {
         <section class="rail-card">
           <h2>Check your setup</h2>
           <p>${escape(agent.tip)}</p>
-          <p>Look for <code>${agent.folder}/${agent.start}/SKILL.md</code>.${agent.needsProjectLink ? '' : ` For shared sync, check <code>${agent.sharedFolder || '.agents/skills'}/</code>.`} Keep project dependencies installed.</p>
-          <p>Installation verified on Linux. ${agent.discovery ? 'Discovery verified in ' + agent.discovery + '.' : 'Client discovery unverified.'} Workflow execution unverified.</p>
-          <p><a href="${agent.docs}">${agent.name} documentation ${arrow}</a></p>
+          <p>Confirm that <code>${agent.folder}/${agent.start}/SKILL.md</code> exists in your project.${agent.needsProjectLink ? '' : agent.sharedFolder === agent.folder ? ' Shared sync uses the same folder.' : ` If you used shared sync, check <code>${agent.sharedFolder || '.agents/skills'}/${agent.start}/SKILL.md</code>.`}</p>
+          <p>Previous Linux checks verified the starter skill install. ${agent.discovery ? 'Discovery verified in ' + agent.discovery + '.' : 'Client discovery is unverified.'} Workflow execution unverified.</p>
+          <p><a href="${agent.docs}">${agent.id === 'cursor' ? 'Grok Build Agents Window' : agent.name} documentation ${arrow}</a></p>
           <a href="../../packages/agent-skills/index.html#download">Install from the ZIP without npm →</a>
         </section>
         <section class="rail-card"><h2>More ${agent.name} skills</h2>
           <div class="docs-links">${agent.next.map(skill => skillLink(skill)).join('')}</div>
-          <p>Portable skills include instructions and helpers. Native Pi commands, tools and interfaces still require Pi.</p>
+          <p>Portable skills carry over the instructions and helper files. Native Pi commands, tools and interfaces still need Pi.</p>
         </section>
       </aside>
     </div>
@@ -409,11 +418,36 @@ function portableDownload(download) {
   const url = download && repo + '/releases/download/' + download.tag + '/' + download.file;
   return `<aside class="portable-notice" id="download">
     <strong>Install without npm</strong>
-    <p>Extract the ZIP outside your project. Review one skill and its scripts. Choose a <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">folder for one agent</a> or share the skill in <code>.agents/skills/</code>.</p>
+    <p>Verify the ZIP against the matching SHA-256 file, then extract it outside your project. Review the skill and its scripts. Copy its entire folder into your <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">agent’s project skills folder</a> or into <code>.agents/skills/</code> and <code>.claude/skills/</code> for shared setup. Grok Build CLI uses <code>.grok/skills/</code>. Check for an existing copy first.</p>
     ${url ? `<a href="${url}">Download ZIP · ${download.version}</a> · <a href="${url}.sha256">SHA-256</a>`
       : `<a href="${repo}/releases">Check GitHub Releases for a skills ZIP ${arrow}</a>`}
     · <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#manual-installation">Installation guide</a>
   </aside>`;
+}
+
+function ompSetup({id, type, skills, version, ompVersion}, docs) {
+  if (!ompVersion) return '';
+  const reference = {
+    'pi-package-webui': 'README.md#use-omp',
+    'pi-package-qt-webui': 'README.md#use-omp',
+    'pi-package-remote-webui': 'TECHNICAL.md#omp-setup',
+    'pi-skill-subagent-governance': 'README.md#use-it-in-omp',
+    'pi-skill-project-readme': 'TECHNICAL.md#omp-local-checkout',
+    'pi-extension-cursor-composer': 'README.md#omp',
+  }[id] ?? 'README.md#install';
+  const converted = id.startsWith('pi-package-prompts-') || id === 'pi-package-learnings';
+  const evidence = converted
+    ? 'The earlier OMP check covered prompt templates. Start the new skills with <code>/skill:&lt;name&gt;</code>.'
+    : `The local check used package ${escape(ompVersion)} with OMP 19.2.1.${version === ompVersion ? '' : ' This page describes ' + escape(version) + '.'}`;
+  return `<section class="rail-card" id="omp">
+    <h2>Set up in OMP</h2>
+    <p><a href="${docs}${reference}">Check the OMP instructions ${arrow}</a></p>
+    ${type === 'Skill' ? `<p>From the root of your Forge checkout, link this skill for your OMP user. The link applies across projects. Keep the checkout in place.</p>
+      ${command('omp plugin link "$PWD/' + id + '"')}
+      <p>Start a new session. To check which instructions OMP found, run this in your terminal.</p>
+      ${command('omp read skill://' + skills[0])}` : ''}
+    <p>${evidence} <a href="${repo}/blob/main/omp.md">See the test record ${arrow}</a></p>
+  </section>`;
 }
 
 function detail(entry, ranking, assets) {
@@ -421,7 +455,6 @@ function detail(entry, ranking, assets) {
   const guide = guides.find(g => g.pkg === id);
   const docs = `${repo}/blob/main/${id}/`;
   const count = ranking?.counts.get(name);
-  const omp = [webUI, 'pi-package-qt-webui'].includes(id) ? '#use-omp' : '';
   return `<article>
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row">
@@ -432,7 +465,7 @@ function detail(entry, ranking, assets) {
       <h1>${escape(title)}</h1><p class="intro">${escape(description)}</p>
       <div class="meta-strip">
         <code class="pkg-slug">${escape(name)}</code>
-        <p class="compat-line">${id === bundle ? hosts.join(' · ') : 'Pi'}${hosts.includes('OMP') ? ` · <a href="${docs}README.md${omp}">OMP setup and limits ${arrow}</a> (local compatibility evidence)` : ''}</p>
+        <p class="compat-line">${id === bundle ? hosts.join(' · ') : 'Pi'}${entry.ompVersion ? ' · <a href="#omp">OMP setup and limits ↓</a>' : ''}</p>
       </div>
     </div></div>
     <div class="wrap detail-body detail-layout">
@@ -443,7 +476,7 @@ function detail(entry, ranking, assets) {
         ${id === bundle ? portableDownload(assets.download) : ''}
         ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
         ${skills.length ? `<aside class="portable-notice"><strong><a href="../../agents/index.html">Portable skills for ${agents.length} agents</a></strong>
-          <p>Only these workflows are portable through <a href="../agent-skills/index.html">Firstpick Agent Skills</a>. Native commands and interfaces still need their original host.</p>
+          <p>You can use the skills listed below with <a href="../agent-skills/index.html">Firstpick Agent Skills</a>. Native commands and interfaces still need their original host.</p>
           <a href="#portable">Set up ${skills.length === 1 ? escape(skills[0]) : 'a portable workflow'} ↓</a></aside>` : ''}
         ${features.length ? `<section class="panel-card">
           <h2>${type === 'Skill' ? 'Helpful when' : 'What you can do'}</h2>
@@ -453,6 +486,7 @@ function detail(entry, ranking, assets) {
       </div>
       <aside class="detail-rail" aria-label="Installation and documentation">
         ${setup(entry)}
+        ${ompSetup(entry, docs)}
         <section class="rail-card"><h2>Documentation</h2>
           <div class="docs-links">
             <a href="${docs}README.md">Full usage guide ${arrow}</a>

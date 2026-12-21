@@ -6,7 +6,7 @@
 
 Pi with TypeScript extension support, or OMP 19.2.1, and Python 3.10 or newer. Python uses only its standard library. Setup needs HTTPS access to `quickshell.org` and `doc.qt.io`; retrieval does not.
 
-OMP uses a user-level local plugin link. Keep the linked checkout and its locally prepared utility dependency available, then start a fresh session after linking or updating. `@firstpick/pi-utils` 0.3.3 is required and is not published yet. A fresh registry installation remains unverified.
+The OMP link applies to your user account. Keep the checkout and its dependencies in place, including `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series. Start a fresh session after linking or updating.
 
 OMP routes explicit Quickshell topics even without the skill loaded. Its admitted, visible `quickshell-local` skill can also enable routing on other prompts. When the interactive `/firstpick-skills` selector is loaded, its active branch or model selection controls that skill trigger. An unreadable profile disables the skill trigger, including a pinned branch selection, while explicit Quickshell topics still work. Print, RPC and ACP modes use the native admitted skill catalog without the interactive selector. Custom background messages do not trigger routing.
 

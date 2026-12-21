@@ -18,7 +18,7 @@ Publishing and create-with-push require an interactive UI. Native output control
 
 Both hosts deliberately retain `~/.pi/agent/release-aur/config.json`, `~/.pi/agent/release-aur-logs/` and the existing SSH locations and formats. Switching hosts does not migrate or duplicate settings. Logs contain command output and local paths; review them before sharing.
 
-The local port requires utility version 0.3.3, which is not yet published. Fresh registry installation and publication of this package must wait for that dependency. Local OMP links require a checkout with that dependency available; linking alone does not fetch an unpublished dependency.
+The OMP checkout needs `@firstpick/pi-utils` 0.3.3 or later in the 0.3 series. Linking alone does not install dependencies.
 
 ## Commands
 

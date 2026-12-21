@@ -14,13 +14,11 @@ Compare any two model names using configured research workers, then turn their i
 
 ## Install
 
-Once published:
-
 ```bash
 pi install npm:@firstpick/pi-extension-model-research
 ```
 
-This package is currently a source implementation, not a published release. To try a local checkout without changing your installed packages, run this from the repository root:
+To try the extension from a local checkout without installing it, run this command from the repository root.
 
 ```bash
 pi -e ./pi-extension-model-research/index.ts

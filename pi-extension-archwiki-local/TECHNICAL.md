@@ -56,7 +56,7 @@ Linux verification covers Pi 1.6.0 and OMP 19.2.1. Both hosts expose the same lo
 
 Pi uses `pi install npm:@firstpick/pi-extension-archwiki-local`. For OMP, prepare a local checkout with its dependencies, then run `omp plugin link /absolute/path/to/pi-extension-archwiki-local`. The link applies at user level across projects. Keep that directory and its dependencies available and start a fresh OMP session after linking or updating. Linking does not install the ArchWiki corpus.
 
-The package requires `@firstpick/pi-utils` at least 0.3.3. That version is currently a local, unpublished prerequisite. A fresh registry installation is not verified until it is published.
+The package requires `@firstpick/pi-utils` at least 0.3.3. A fresh registry installation remains unverified.
 
 ## Routing and privacy
 
