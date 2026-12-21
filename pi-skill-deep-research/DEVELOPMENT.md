@@ -31,7 +31,9 @@ skills/deep-research/
   tests/fixtures/
 ```
 
-Runtime initialization and execution live in the skill-local [runner reference](skills/deep-research/references/RUNNER.md), so a copied skill folder remains self-contained. It creates a unique task directory and initializes state with exclusive creation. Concurrent investigations must not share mutable state. The runner implementation, scientific policy, and schema are unchanged.
+Runtime initialization and execution live in the skill-local [runner reference](skills/deep-research/references/RUNNER.md), so a copied skill folder remains self-contained. The runner creates a missing state file. Concurrent investigations must not share mutable state.
+
+`evidence_errors` rejects sources without a boolean `supports_claim`, unknown tiers and unknown claim IDs with exit 1. Earlier versions counted a missing appraisal as support. Duplicates are removed per claim by normalized title and year, so a journal page and a PubMed entry count once and one study can still inform two claims. Without peer-reviewed sources, `partially_supported` also needs the normal agreement threshold.
 
 The runner’s `validate_output` function performs lightweight checks for selected required fields, ID syntax, verdict values, and key nested fields. It does not implement full JSON Schema Draft-07 validation. Classification and ordering are stable for equivalent normalized evidence and state. Reproducibility tests normalize time-varying IDs and timestamps before comparing semantic output.
 
@@ -50,4 +52,4 @@ From the repository root, run `node dev/scripts/validate-skill-routing-fixtures.
 
 For OMP 19.2.1, verify delivery in an isolated home and workspace by linking the checkout with `omp plugin link /path/to/pi-skill-deep-research`, then running `omp read skill://deep-research`. Check the delivered instructions and that the packaged method references resolve. Delivery does not prove model compliance.
 
-Normal skill use has no package-specific user configuration. Manual runner use requires the initialized external state file and input artifacts described above.
+Normal skill use has no package-specific user configuration. Manual runner use requires the input files described above.
