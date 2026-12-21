@@ -1,47 +1,23 @@
 ---
 name: questionnaire
-description: Collect structured single-select and multi-select answers from the user through the native questionnaire tool instead of long free-text question lists. Use when a task needs several related choices (scope, options, priorities, configuration, preferences) before work can continue, when the user asks to be asked in a menu/form/dialog, or when a questionnaire result returns QUESTIONNAIRE_NEEDS_CLARIFICATION and must be answered and resumed. Do not use for secrets, credentials, free-form open questions, or a single trivial yes/no that plain text answers better.
+description: Collect related single-select and multi-select answers through the native questionnaire tool. Use when several bounded choices block the work, when the user asks for a menu or form, or when a result returns QUESTIONNAIRE_NEEDS_CLARIFICATION. Do not use for secrets, open questions, or one simple yes/no.
 license: MIT
 ---
 
 # Questionnaire
 
-Ask related structured questions in **one** native dialog flow and read the answers back as stable IDs.
+Settle the choices that change what you do next, in one dialog. Read the files first: a question you could have answered yourself costs the user more than it saves. If the `questionnaire` tool is not available, ask the same questions as one numbered list in normal text.
 
-The `questionnaire` tool runs Pi's native selector and text-input dialogs sequentially. It works in the TUI (Up/Down + Enter) and in the WebUI (options are ordinary clickable buttons).
+## Design the questions
 
-## When to use
+- **Combine.** Put every related question into one `start` call.
+- **Stable IDs.** Results return IDs, so use names such as `deploy_target`. They are unique per call, and option IDs are unique per question.
+- **Concise text.** One clear sentence per prompt. Put the consequence of an option in its `description` when the label does not show it, and say which option you recommend.
+- **Honest types.** `single` when exactly one answer is valid, `multi` when several are.
+- **Realistic bounds.** A `multi` question defaults to `minSelections: 0`, so an empty answer counts. Set 1 when you need an answer. `single` questions reject both bounds.
+- `allowOther` defaults to `true`. Set `false` when you cannot act on a custom answer.
 
-Use `questionnaire` when:
-
-- two or more related choices must be settled before work can continue;
-- the choices have a known, bounded option set you can name;
-- the user asked to be prompted with a menu, list, form, or dialog;
-- a prior `questionnaire` result returned `QUESTIONNAIRE_NEEDS_CLARIFICATION`.
-
-Do **not** use `questionnaire` when:
-
-- the question is genuinely open-ended and better answered in prose;
-- one trivial confirmation is enough — just ask in normal text;
-- you are requesting secrets, passwords, tokens, or other credentials;
-- you already have the answer in context, or can determine it by reading files or running a read-only command.
-
-Never invent a questionnaire to look thorough. Ask only what actually changes what you will do.
-
-## Question design rules
-
-1. **Combine.** Put every related question into one `start` call. Do not run several sequential questionnaires for one decision.
-2. **Stable IDs.** Give each question and option a stable, descriptive, non-empty `id` (`deploy_target`, `target_staging`). IDs are what you read back; labels are only display text.
-3. **Unique IDs.** Question IDs must be unique in the call; option IDs must be unique within their question.
-4. **Concise text.** Short `label`, one clear `prompt` sentence, and an optional short `description` per option only when the label is not self-explanatory.
-5. **Honest types.** Use `single` when exactly one answer is valid, `multi` when several are. Do not fake multi-select with several single questions.
-6. **Realistic bounds.** A `multi` question defaults to `minSelections: 0`; set `minSelections: 1` whenever an empty answer is not useful. Set `maxSelections` only when the task needs a ceiling. Selection bounds are rejected on `single` questions.
-7. **Other.** `allowOther` defaults to `true`. Set it to `false` when a custom answer is meaningless or unusable.
-8. **Bounded size.** 1–20 questions, 1–50 options per question, IDs ≤128 chars, labels ≤200, prompts ≤2000, option descriptions ≤500.
-
-## Start call
-
-Send only `action` and `questions`:
+Limits: 20 questions, 50 options each, IDs 128 characters, labels 200, prompts 2000, descriptions 500.
 
 ```json
 {
@@ -53,7 +29,7 @@ Send only `action` and `questions`:
       "prompt": "Which environment should this release go to?",
       "type": "single",
       "options": [
-        { "id": "staging", "label": "Staging" },
+        { "id": "staging", "label": "Staging", "description": "Recommended: no release window needed" },
         { "id": "production", "label": "Production", "description": "Requires an approved release window" }
       ],
       "allowOther": false
@@ -65,44 +41,31 @@ Send only `action` and `questions`:
       "type": "multi",
       "options": [
         { "id": "unit", "label": "Unit tests" },
-        { "id": "e2e", "label": "End-to-end tests" },
-        { "id": "lint", "label": "Lint and types" }
+        { "id": "e2e", "label": "End-to-end tests" }
       ],
-      "minSelections": 1,
-      "maxSelections": 3
+      "minSelections": 1
     }
   ]
 }
 ```
 
-## Reading results
+## Act on the result
 
-The tool result text starts with a status marker and the questionnaire ID and revision:
+| Marker | What to do |
+| --- | --- |
+| `QUESTIONNAIRE_COMPLETED` | Use the answers and continue |
+| `QUESTIONNAIRE_NEEDS_CLARIFICATION` | Explain, then resume in the same turn |
+| `QUESTIONNAIRE_CANCELLED` | Stop and ask in normal text how to go on |
+| `QUESTIONNAIRE_UNAVAILABLE` | Ask the same questions in normal text |
 
-| Marker | Meaning | What to do |
-| --- | --- | --- |
-| `QUESTIONNAIRE_COMPLETED` | All questions answered | Use the answers and continue the task |
-| `QUESTIONNAIRE_NEEDS_CLARIFICATION` | User asked Pi something first | Explain, then resume immediately (see below) |
-| `QUESTIONNAIRE_CANCELLED` | User cancelled, or the call was aborted | Stop; ask in normal text what to do next |
-| `QUESTIONNAIRE_UNAVAILABLE` | No usable interactive UI | Ask the same questions in normal text instead |
+Never guess the answers the user did not give. A custom answer is in `other`: on a `single` question it replaces the selection, on a `multi` question it adds to it and counts as one choice.
 
-Answers come back as `{ questionId, selectedOptionIds, other? }` in the original question order:
+## Clarification
 
-- `selectedOptionIds` holds option IDs in their declared order.
-- `other` holds the trimmed custom answer when the user supplied one.
-- For a `single` question answered with Other, `selectedOptionIds` is empty and only `other` is set.
-- For a `multi` question, `other` is additive: it does not replace selected option IDs and it counts as one choice against `minSelections` / `maxSelections`.
+The user paused at a question to ask you something. Earlier answers are stored.
 
-Treat cancelled and unavailable as real user outcomes. Never guess the answers the user did not give.
-
-## Clarification is mandatory
-
-When the result is `QUESTIONNAIRE_NEEDS_CLARIFICATION`, the user paused at one question to ask you something. The prior answers and the current multi-select toggles are already stored.
-
-You must:
-
-1. Answer the user's request in normal assistant text, concretely and briefly.
-2. Immediately call `questionnaire` again with `action: "resume"` and **only** `questionnaireId`, `revision`, and `clarificationResponse` copied from that result.
+1. Answer the user's request in normal assistant text.
+2. Immediately call `questionnaire` again with `action: "resume"` and **only** the three fields below, with ID and revision from the latest result:
 
 ```json
 {
@@ -113,20 +76,12 @@ You must:
 }
 ```
 
-Hard rules:
+`clarificationResponse` is a summary of at most 1000 characters. Each new request returns a higher revision, and resuming works only on the same session branch.
 
-- Never resend `questions` on resume — the stored snapshot is authoritative and cannot be replaced.
-- Never start a new questionnaire to recover from a clarification request; that loses the user's prior answers.
-- Never infer, assume, or fabricate the pending answer; the user still has to choose.
-- Use the exact `questionnaireId` and the exact `revision` from the latest result. A stale or unknown pair is an error.
-- Keep `clarificationResponse` a concise summary (≤1000 characters) of the explanation you just gave.
+- Never resend `questions` on resume. Never start a new questionnaire to recover: the earlier answers would be lost.
+- Never infer, assume, or fabricate the pending answer. The user still has to choose.
 - Do not end your turn after a clarification result without resuming.
 
-Clarification can repeat: each request returns a new, higher revision. Answer and resume each time.
+## Privacy
 
-## Privacy and safety
-
-- Answers are ordinary tool results: they are visible to the model and persisted with the session and its branch.
-- Never use `questionnaire` to collect passwords, API keys, tokens, or other secrets, including via the Other field.
-- Do not copy answers into logs, files, or external systems unless the user asked for that.
-- Resume only works on the same session branch that produced the clarification result.
+Answers are visible to the model and persisted with the session. Never use `questionnaire` to collect passwords, API keys, tokens, or other secrets, including through Other.
