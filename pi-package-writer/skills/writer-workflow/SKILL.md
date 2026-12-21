@@ -42,3 +42,5 @@ Report the saved paths, the measured length, choices you made for the author, an
 ## Pi adapter
 
 `/writer` opens the menu. `/writer new book "Title"` sets up a project under `writing/` in the current workspace, `/writer continue` resumes it, `/writer start` and `/writer coach` add guided learning.
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/project-workflow.md"`.

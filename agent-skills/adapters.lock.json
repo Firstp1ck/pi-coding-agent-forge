@@ -57,7 +57,7 @@
   },
   "quickshell-local": {
     "source": "pi-extension-quickshell-wiki-local/skills/quickshell-local/SKILL.md",
-    "sha256": "4dde9836676020883936697ef6c141e73c8fd0d73cd8d3bc9e6b5f0b2370af64"
+    "sha256": "6cb031d9f68a084f8fbe50b037072b3dd2c28b1d10a48ea910e2eb2f17b99f67"
   },
   "raspberrypi-local": {
     "source": "pi-extension-raspberrypi-wiki-local/skills/raspberrypi-local/SKILL.md",

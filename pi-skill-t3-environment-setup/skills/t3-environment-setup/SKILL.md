@@ -108,3 +108,5 @@ Setup is complete when all of this is observed, by you or confirmed by the user:
 Report what you reused and changed, the backup location, and every step that is untested or waits for the user. While pairing, sign-in or persistence is open, say that setup is not complete. Update the saved host only with values you verified.
 
 Run OS upgrades only when requested, with [the Debian and Raspberry Pi procedure](references/platforms.md#debian-and-raspberry-pi-maintenance).
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../TECHNICAL.md"`.

@@ -30,3 +30,5 @@ Then compare both versions line by line for lost facts, lost subtext and changed
 ## Pi adapter
 
 `/writer review --target "chapters/chapter-0001.md"` for a critique, `/writer revise --target "chapters/chapter-0001.md" --brief "Reduce explanation but keep the lyrical voice"` for a new version
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/review.md"`.

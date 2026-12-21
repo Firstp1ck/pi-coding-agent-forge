@@ -72,3 +72,5 @@ An increase is a place to look, not a defect.
 - [Measurements](references/measurement-guide.md): when a scanner report is partial or snapshots do not match.
 - [Language examples](references/language-checks.md): only when the user wants a lint or compiler profile for Rust, TypeScript or Python.
 - [Scanner options and safety](../../TECHNICAL.md): before you use an optional analyzer or save output.
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../TECHNICAL.md"`.

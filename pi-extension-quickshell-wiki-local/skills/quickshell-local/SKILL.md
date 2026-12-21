@@ -60,3 +60,5 @@ QML can start programs. Ask before launching a config, restarting the running sh
 Cite the local file with the type and member, for example `0903.md - PwNodeAudio, volume (Quickshell v0.3.1)`. File numbers change with each snapshot, so always include the type name.
 
 Setup, pinning a version and rollback are in [TECHNICAL.md](../../TECHNICAL.md).
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../TECHNICAL.md"`.

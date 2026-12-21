@@ -25,3 +25,5 @@ Ask before a structural change that makes finished chapters wrong. See [format g
 ## Pi adapter
 
 `/writer new book "The Glass Orchard" --format novel`, or `--format short-story` for a compact work
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/formats.md"`.

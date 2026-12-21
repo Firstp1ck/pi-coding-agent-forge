@@ -34,3 +34,5 @@ Use [style choices](../../references/styles.md) when the tone is open, [format g
 ## Pi adapter
 
 `/writer new chapter --brief "Draft the trial scene in close third person"`, `/writer new scene`, or `/writer continue`
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/styles.md"`.

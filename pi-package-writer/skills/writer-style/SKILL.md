@@ -23,3 +23,5 @@ Describe influences through technique, and do not copy distinctive passages. Ask
 ## Pi adapter
 
 `/writer style --style "emotional, restrained" --brief "Compare two voices for the reunion scene"`
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/styles.md"`.

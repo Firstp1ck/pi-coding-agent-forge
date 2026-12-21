@@ -68,6 +68,8 @@ function build(pkg, name) {
       put('scripts/' + script, source(pkg + '/scripts/' + script));
     }
   }
+  // Portable skills carry their shared files, so the advice for linked package installs would mislead.
+  text = text.replace(/\n+Files under `\.\.\/\.\.\/` belong to this skill's package\.[^\n]*\n/, '\n');
   if (pkg === 'pi-package-writer') {
     text = text.replaceAll('../../references/', 'references/')
       .replace('../writer-beginner/SKILL.md', 'references/beginner-guide.md');

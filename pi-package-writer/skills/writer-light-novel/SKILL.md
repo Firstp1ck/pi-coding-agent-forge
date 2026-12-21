@@ -20,3 +20,5 @@ Ask for the language, audience and volume length if they are unknown and matter 
 ## Pi adapter
 
 `/writer new book "Letters from the Moon Station" --format light-novel --style "emotional, humorous"`
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/formats.md"`.

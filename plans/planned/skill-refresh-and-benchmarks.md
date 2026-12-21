@@ -66,6 +66,14 @@ arm is a rough picture, not a precise measurement.
   First screening result (81 cases): mean 0.88 without a skill, 50 cases at 90% or more. Replacements are
   named `holdout-2`. Their authors may run them without a skill, at most twice per case, to measure the
   difficulty; they never run or see the other arms. Final runs use `holdout-2` where it exists.
+- **Shared package files were missing in the frozen skills.** The writer skills and a few others read
+  `../../references/...`. The runner now installs those skills as links into a package copy, as in the live
+  setup (tracked files only; a first copy held the user's `.env` and was removed before any run used it).
+  This showed a defect in the live setup: the agent shortens the path before opening it and looks in
+  `~/.claude/references`, which does not exist. The updated skills now say to open such files from the real
+  folder. It was found in one run of a holdout case, but it concerns the installation and not the task.
+- **Grader audit before the final runs.** Two models that wrote no cases check all 129 final cases. Checks
+  that demanded an exact file name, heading or word count from the current skill were relaxed.
 - **JSON answers after another code block were missed by the shared grader.** Fixed in `gradelib.py`;
   stored runs were regraded with `bench.py regrade`. Three screening scores changed.
 - **Host environment in the sandbox.** TMPDIR, locale and session variables reached the agent. Fixed

@@ -26,3 +26,5 @@ An interview or improvised scene is a test, not an event in the story. Label it.
 ## Pi adapter
 
 `/writer characters --brief "Give the rival a credible reason to help, without making him secretly benevolent"`
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/project-workflow.md"`.

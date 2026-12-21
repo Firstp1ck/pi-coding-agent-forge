@@ -25,3 +25,5 @@ The author may depart from the facts. Record that as a choice. Save notes only w
 ## Pi adapter
 
 `/writer research --brief "Check how a nineteenth-century lighthouse keeper would receive supplies"`. The package brings no search tool of its own.
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/project-workflow.md"`.

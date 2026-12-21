@@ -27,3 +27,5 @@ See [format guidance](../../references/formats.md) for the needs of each medium 
 ## Pi adapter
 
 `/writer outline --brief "Plan the next three chapters without resolving the identity mystery"`, or `/writer new volume "The Winter Campaign"`
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/formats.md"`.
