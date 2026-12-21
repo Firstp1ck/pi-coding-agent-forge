@@ -28,6 +28,21 @@ const rulesRoot = path.resolve(scriptDirectory, "..", "rules", "ast-grep");
 const VALUE_OPTIONS = new Set(["base", "scope", "format", "out", "git", "ast-grep", "jscpd", "before", "after"]);
 const FLAG_OPTIONS = new Set(["include-untracked"]);
 
+const HELP = `Usage: scan.mjs <operation> [options]
+
+  scan      --base <rev> --scope <path>...   changes since a Git revision
+  snapshot  --scope <path>...                current state, for a later compare
+  compare   --before <json> --after <json>   two saved snapshots
+
+  --scope <path>        source root; repeat for more than one
+  --include-untracked   count untracked files too (off by default)
+  --format json|human   output format (default: human)
+  --out <file>          also save the JSON report, outside every scope
+  --git, --ast-grep, --jscpd <path>   explicit executables; not for compare
+
+Exit codes: 0 report written, 2 invalid options or no report.
+`;
+
 function cliError() {
   throw new TypeError("invalid-cli-options");
 }
@@ -387,6 +402,10 @@ export async function runCli(arguments_, { cwd = process.cwd(), stdout = process
   const budget = { deadline, tracker, limits: DEFAULT_LIMITS, signal: controller.signal };
   try {
     assertCommandWork(budget);
+    if (arguments_.length === 1 && ["--help", "-h"].includes(arguments_[0])) {
+      stdout.write(HELP);
+      return 0;
+    }
     const options = parseArguments(arguments_);
     const root = path.resolve(cwd);
     const capture = options.operation === "compare" ? null : await runCaptureOperation(options, root, budget);
