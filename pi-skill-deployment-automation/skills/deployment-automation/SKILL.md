@@ -1,398 +1,50 @@
 ---
 name: deployment-automation
-description: Agents should invoke this skill for Docker Compose deployments, container updates, stack health checks, rollbacks, compose-file changes, image upgrades, failed deploys, or service restart planning. Provides safe deployment and rollback workflows.
+description: Deploy, update and roll back Docker Compose stacks. Use for image upgrades, compose-file changes, health checks, failed deploys, restart loops or restart planning. Records the running images first, so a failed update has a way back.
 ---
 
 # Deployment Automation
 
-Manage Docker Compose deployments, container lifecycle, image updates, and rollbacks.
+A deployment is done when the new version answers a real request, and it is safe when the way back was prepared before the change. Reviewing or planning a deployment runs nothing that changes the host. Starting, stopping, pulling and pruning need approval for this stack.
 
-## Quick Start
+## Update a stack
 
-### Deploy a Compose Stack
+Work on the machine that runs Docker. Run the script from this skill's directory.
 
-```bash
-# Start services
-docker compose up -d
+1. **Read the change.** Compare the versions in the release notes for migrations and removed settings. Check the result with `docker compose config --quiet`. The full output of `config` prints secrets.
+2. **Back up data** when the update can migrate it. An older image often cannot read a migrated database, so without a backup there is no rollback. Say this before the update.
+3. **Record the running images:**
 
-# Start with rebuild
-docker compose up -d --build
+   ```bash
+   python3 scripts/compose_snapshot.py --project-directory DIR
+   ```
 
-# Check status
-docker compose ps
-```
+   It tags each image, writes an override file and prints the exact `rollback` command. Exit 1 means the snapshot has gaps, listed under `warnings`. Copy changed compose and env files too, or note the Git commit.
+4. **Pull, then start and wait:**
 
-### Update a Running Service
+   ```bash
+   docker compose pull
+   docker compose up -d --wait --wait-timeout 180 SERVICE...
+   ```
 
-```bash
-# Pull latest images
-docker compose pull
+5. **Verify** with a request that uses the changed part and its database. Then check that `RestartCount` stays at the same value and read the logs since the start.
+6. **On failure**, save the logs, run the `rollback` command and verify again. If data was migrated, restore the backup first.
 
-# Recreate with new images
-docker compose up -d --remove-orphans
+## Traps
 
-# Verify health
-docker compose ps
-docker compose logs --tail=20 <service>
-```
+- **There is no way back without step 3.** After `pull`, a tag such as `latest` or `16` points to the new image. The old one is untagged, and `docker image prune` deletes it. The compose file still looks the same, so going back to "the old file" starts the new image.
+- `--wait` checks the healthcheck. A service without one counts as ready when its container runs, so its success proves little.
+- `--wait` exits 1 when a one-shot service finishes, even with code 0, and it stops waiting for the others. Name the long-running services.
+- `docker compose images` shows the images of existing containers, so it does not change after a pull.
+- `docker compose restart` does not apply changes to the compose file or environment. Use `up -d`.
+- A healthcheck runs inside the container. `curl` is missing in many images, and then a healthy service is reported as unhealthy.
+- `depends_on` waits for a healthy service only with `condition: service_healthy`.
+- Ports published as `8080:80` listen on all interfaces and bypass ufw and firewalld input rules. Use `127.0.0.1:8080:80` behind a reverse proxy.
 
----
+## Deleting things
 
-## Docker Compose Management
+`down -v`, `volume prune` and `system prune --volumes` delete data. `image prune -a` deletes the rollback images. None of them is routine cleanup. List what would go (`docker system df -v`, `docker volume ls -f dangling=true`), name it, and ask. Do not add `--remove-orphans` without saying which containers it removes.
 
-### Lifecycle Commands
+## Report
 
-```bash
-# Start all services
-docker compose up -d
-
-# Stop all services (preserves volumes)
-docker compose down
-
-# Stop and remove volumes (DESTRUCTIVE)
-docker compose down -v
-
-# Restart a specific service
-docker compose restart <service>
-
-# Scale a service
-docker compose up -d --scale <service>=3
-
-# View logs
-docker compose logs -f <service>
-docker compose logs --tail=50 <service>
-```
-
-### Stack Health Check
-
-```bash
-# List all containers with status
-docker compose ps --format "table {{.Name}}\t{{.Status}}\t{{.Ports}}"
-
-# Check resource usage
-docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}"
-
-# Inspect a specific container
-docker inspect <container> | jq '.[0].State'
-```
-
----
-
-## Image Update Workflow
-
-Safe update process with rollback path:
-
-### Step 1: Pre-Update Checks
-
-```bash
-# Record current state
-docker compose ps > /tmp/pre-update-state.txt
-docker compose config --images > /tmp/current-images.txt
-
-# Check current image digests
-docker compose images --format "table {{.Repository}}\t{{.Tag}}\t{{.ID}}"
-```
-
-### Step 2: Pull New Images
-
-```bash
-# Pull latest images
-docker compose pull
-
-# Compare image IDs (see if anything changed)
-docker compose images --format "table {{.Repository}}\t{{.Tag}}\t{{.ID}}"
-```
-
-### Step 3: Deploy Update
-
-```bash
-# Recreate containers with new images
-docker compose up -d --remove-orphans
-
-# Wait for services to stabilize
-sleep 10
-
-# Verify all containers are healthy
-docker compose ps
-```
-
-### Step 4: Post-Update Verification
-
-```bash
-# Check for restart loops
-docker compose ps --format "{{.Name}}: {{.Status}}" | grep -i "restarting"
-
-# Check logs for errors
-docker compose logs --since 2m --tail=50 2>&1 | grep -iE "error|fatal|panic"
-
-# Test service endpoints
-curl -s -o /dev/null -w "%{http_code}" http://localhost:<port>/health
-```
-
-### Step 5: Rollback (If Needed)
-
-```bash
-# Rollback to previous image
-docker compose down
-# Edit compose file or use specific image tags
-docker compose up -d
-
-# Or if you tagged the previous image:
-docker tag <service>:previous <service>:latest
-docker compose up -d
-```
-
----
-
-## Health Check Patterns
-
-### In Compose Files
-
-Always include health checks in new deployments:
-
-```yaml
-services:
-  myservice:
-    image: myimage:latest
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-    restart: unless-stopped
-```
-
-### Common Health Check Types
-
-```yaml
-# HTTP endpoint
-healthcheck:
-  test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
-
-# TCP port
-healthcheck:
-  test: ["CMD", "nc", "-z", "localhost", "5432"]
-
-# Command execution
-healthcheck:
-  test: ["CMD", "pg_isready", "-U", "postgres"]
-
-# Shell command
-healthcheck:
-  test: ["CMD-SHELL", "wget -q --spider http://localhost:80 || exit 1"]
-```
-
-### Monitor Health Status
-
-```bash
-# Check health status of all containers
-docker ps --format "table {{.Names}}\t{{.Status}}"
-
-# Inspect health details
-docker inspect --format='{{json .State.Health}}' <container> | jq '.'
-
-# Watch for unhealthy containers
-docker ps --filter "health=unhealthy"
-```
-
----
-
-## Container Cleanup
-
-### Regular Maintenance
-
-```bash
-# Remove stopped containers
-docker container prune -f
-
-# Remove unused images
-docker image prune -f
-
-# Remove unused images (including tagged)
-docker image prune -a -f
-
-# Remove unused volumes (CAREFUL — data loss)
-docker volume prune -f
-
-# Remove unused networks
-docker network prune -f
-
-# Full cleanup (containers, images, networks — NOT volumes)
-docker system prune -f
-
-# Full cleanup INCLUDING volumes (DESTRUCTIVE)
-docker system prune -a --volumes -f
-```
-
-### Disk Usage
-
-```bash
-# Docker disk usage summary
-docker system df
-
-# Detailed breakdown
-docker system df -v
-```
-
----
-
-## Compose File Best Practices
-
-### Template for New Services
-
-```yaml
-version: "3.8"
-
-services:
-  servicename:
-    image: image:tag          # Pin to specific tag, not :latest for production
-    container_name: servicename
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 40s
-    environment:
-      - TZ=Etc/UTC
-    volumes:
-      - servicename_data:/data
-    ports:
-      - "8080:8080"
-    networks:
-      - default
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-volumes:
-  servicename_data:
-
-networks:
-  default:
-```
-
-### Key Principles
-
-1. **Pin image tags** — Use `image:1.2.3` not `image:latest` for production
-2. **Always health check** — Every service should have a health check
-3. **Always restart policy** — `unless-stopped` or `always`
-4. **Log rotation** — Set `max-size` and `max-file` to prevent disk fill
-5. **Named volumes** — Use named volumes, not bind mounts, for data persistence
-6. **Timezone** — Set `TZ=Etc/UTC` for consistent logs
-7. **Resource limits** — Set memory/CPU limits for critical services
-
-### Resource Limits
-
-```yaml
-services:
-  myservice:
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-          cpus: "0.5"
-        reservations:
-          memory: 256M
-          cpus: "0.25"
-```
-
----
-
-## Rollback Strategies
-
-### Strategy 1: Image Tag Pinning
-
-```bash
-# Before update: note current tag
-docker compose images
-
-# Update compose file to new tag
-# If it fails: revert compose file to old tag
-docker compose up -d
-```
-
-### Strategy 2: Docker Image Tagging
-
-```bash
-# Tag current image before updating
-docker tag myimage:latest myimage:rollback
-docker compose pull
-docker compose up -d
-
-# If it fails:
-docker tag myimage:rollback myimage:latest
-docker compose up -d
-```
-
-### Strategy 3: Compose File Versioning
-
-```bash
-# Keep previous compose file
-cp docker-compose.yml docker-compose.yml.bak
-
-# Deploy new version
-docker compose up -d
-
-# If it fails:
-cp docker-compose.yml.bak docker-compose.yml
-docker compose up -d
-```
-
----
-
-## Troubleshooting
-
-### Container Won't Start
-
-```bash
-# Check logs
-docker compose logs <service>
-
-# Check if port is already in use
-ss -tlnp | grep <port>
-
-# Check if image exists
-docker images | grep <image>
-
-# Try running interactively
-docker compose run --rm <service> sh
-```
-
-### Container Keeps Restarting
-
-```bash
-# Check restart count
-docker inspect <container> --format='{{.RestartCount}}'
-
-# Check exit code
-docker inspect <container> --format='{{.State.ExitCode}}'
-
-# Check OOM kill
-docker inspect <container> --format='{{.State.OOMKilled}}'
-
-# View last logs before crash
-docker logs --tail=50 <container>
-```
-
-### Out of Disk Space
-
-```bash
-# Check Docker disk usage
-docker system df
-
-# Identify large images
-docker images --format "{{.Repository}}:{{.Tag}} {{.Size}}" | sort -k2 -h
-
-# Clean up
-docker system prune -f
-docker image prune -a -f
-```
-
----
-
-_Kai skill — Docker deployment and lifecycle management_
+Say first whether the new version runs. Then give the versions or digests before and after, the request that proved it, and the rollback command. List what you did not check.

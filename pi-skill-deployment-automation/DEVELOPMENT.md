@@ -7,8 +7,17 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 ## Additional implementation details
 
 - Adds the `deployment-automation` skill to Pi's skill library.
-- Guides agents to invoke the skill for Docker Compose deployments, container updates, stack health checks, rollbacks, compose-file changes, image upgrades, failed deploys, or service restart planning. Provides safe deployment and rollback workflows.
 - Bundles `skills/deployment-automation/SKILL.md` plus any supporting references, scripts, tests, fixtures, or assets used by the skill.
+
+## Snapshot script
+
+`skills/deployment-automation/scripts/compose_snapshot.py` reads the labels that Compose sets on containers to find the project directory, Compose files and env files. The override is JSON, which Compose reads as YAML, with `pull_policy: never`. The rollback command names only services that were running, because `docker compose up --wait` exits with 1 when a named one-shot service finishes, even with code 0. This was observed with Compose 5.8.1.
+
+The tests replace `docker` with a stub:
+
+```bash
+t3-build python3 -m unittest discover -s pi-skill-deployment-automation/tests -p '*_test.py'
+```
 
 ## OMP delivery verification
 

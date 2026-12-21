@@ -22,11 +22,11 @@ Plan safer application updates with clear checks, failure handling, and a way ba
 
 - A deployment plan in the right order
 - Checks before and after each risky step
-- A clear rollback path
+- A rollback command that uses the images you run now, prepared before the update
 
 ## Keep in mind
 
-Deployments can affect real users and data. Pi should ask before making external or destructive changes.
+Deployments can affect real users and data. Pi should ask before making external or destructive changes. A rollback restores images, not data. Back up databases before an update that can change them.
 
 ## Install
 
