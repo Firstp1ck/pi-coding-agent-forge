@@ -8,6 +8,20 @@ import { catalog } from './catalog.mjs';
 import { catalogSections } from './client.js';
 import { examples } from './examples.mjs';
 import { guides } from './guides.mjs';
+import { portableArguments, portableExamples } from './portable-examples.mjs';
+
+const agentGuides = [
+  ['codex', 'Codex', 'architecture-review', '$', '.codex/skills'],
+  ['claude-code', 'Claude Code', 'code-quality', '/', '.claude/skills'],
+  ['antigravity', 'Antigravity', 'frontend-design', 'Use the ', '.agent/skills'],
+  ['github-copilot', 'GitHub Copilot', 'spec-vs-impl-checker', 'Use the ', '.github/skills'],
+  ['cursor', 'Cursor', 'version-aware-docs', 'Use the ', '.cursor/skills'],
+  ['opencode', 'OpenCode', 'bounded-agent-execution', 'Use the ', '.opencode/skills'],
+  ['cline', 'Cline', 'validated-structured-output', 'Use the ', '.cline/skills'],
+  ['kiro-cli', 'Kiro CLI', 'requirements-engineering', 'Use the ', '.kiro/skills'],
+  ['qwen-code', 'Qwen Code', 'performance-boost', 'Use the ', '.qwen/skills'],
+  ['grok', 'Grok Build CLI', 'acceptance-tester', 'Use the ', '.grok/skills'],
+];
 
 function cards(html) {
   return [...html.matchAll(/class="entry" href="packages\/([^/]+)\//g)].map(m => m[1]);
@@ -119,14 +133,14 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       assert.ok(extra.startsWith(' hidden>'));
     }
   }
-  assert.deepEqual(readdirSync(out).sort(), ['client.js', 'forge.svg', 'guides', 'images', 'index.html', 'layers.svg', 'packages', 'sitemap.xml', 'style.css', 'web-ui.png']);
+  assert.deepEqual(readdirSync(out).sort(), ['agents', 'client.js', 'forge.svg', 'guides', 'images', 'index.html', 'layers.svg', 'packages', 'sitemap.xml', 'style.css', 'web-ui.png']);
   assert.ok(!/#find-what-you-need|\/home\/firstpick\/|\/mnt\/SSD_/.test(home), 'Unexpected catalog footer or local path');
 
   const byId = id => entries.find(e => e.id === id);
   assert.match(byId('pi-package-webui').search, /\/webui-start/);
   assert.deepEqual(byId('pi-extension-docx').hosts, ['Pi', 'OMP']);
   assert.ok(!byId('pi-extension-safety-guard').hosts.includes('OMP'));
-  assert.deepEqual(byId('agent-skills').hosts, ['Codex', 'Claude Code', 'Antigravity']);
+  assert.deepEqual(byId('agent-skills').hosts, agentGuides.map(([, name]) => name));
   assert.ok(read('packages/agent-skills/index.html').includes('/releases">Check GitHub Releases'));
   assert.ok(byId('pi-skill-frontend-design').hosts.includes('Codex'));
   assert.match(read('packages/pi-skill-frontend-design/index.html'), /Only these workflows are portable/);
@@ -151,14 +165,14 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
 
   const sitemap = read('sitemap.xml');
   const pages = readdirSync(out, {recursive: true}).filter(f => f.endsWith('index.html'));
-  assert.equal(pages.length, ids.size + guides.length + 1);
+  assert.equal(pages.length, ids.size + guides.length + agentGuides.length + 2);
   assert.equal((sitemap.match(/<loc>/g) || []).length, pages.length);
   const version = file => createHash('sha256').update(readFileSync(join(out, file))).digest('hex').slice(0, 12);
   const css = version('style.css');
   const js = version('client.js');
   for (const file of pages) {
     const html = read(file);
-    const root = file === 'index.html' ? './' : '../../';
+    const root = file === 'index.html' ? './' : file === 'agents/index.html' ? '../' : '../../';
     assert.ok(html.includes(`href="${root}style.css?v=${css}"`), file);
     assert.ok(html.includes(`src="${root}client.js?v=${js}"`), file);
     const url = 'https://firstp1ck.github.io/pi-coding-agent-forge/' + file.replaceAll('\\', '/').replace(/index.html$/, '');
@@ -170,7 +184,93 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       const [path] = resource.split('?');
       const target = path ? resolve(dirname(join(out, file)), path) : join(out, file);
       assert.ok(target.startsWith(out) && existsSync(target), file + ' → ' + link);
-      if (fragment) assert.ok(readFileSync(target, 'utf8').includes(`id="${fragment}"`), file + ' → ' + link);
+      if (fragment?.startsWith('host=')) {
+        assert.equal(target, join(out, 'index.html'));
+        assert.ok(home.includes(`<option>${fragment.slice(5)}</option>`), file + ' → ' + link);
+      } else if (fragment) {
+        assert.ok(readFileSync(target, 'utf8').includes(`id="${fragment}"`), file + ' → ' + link);
+      }
+    }
+  }
+});
+
+test('keep Pi first and link every portable skill to a single-agent setup and example', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const read = path => readFileSync(join(out, path, 'index.html'), 'utf8');
+  const home = read('.');
+  const bundle = read('packages/agent-skills');
+  assert.match(listing(home, 'agent-skills'), /Choose one agent[\s\S]*npm install/);
+  assert.match(bundle, /Other agents in this project[\s\S]*npm install/);
+  const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '../agent-skills/package.json'), 'utf8'));
+  assert.equal(manifest.homepage, 'https://firstp1ck.github.io/pi-coding-agent-forge/packages/agent-skills/');
+  assert.match(home, /<h1>[^]*?Pi coding agent[^]*?Browse \d+ tools[^]*?<h2>Portable skills<\/h2>/);
+  const entries = catalog();
+  assert.deepEqual(Object.keys(portableExamples).sort(), entries.flatMap(entry => entry.skills).sort());
+  for (const skill of Object.keys(portableArguments)) assert.ok(portableExamples[skill], skill);
+  function checkWarning(html, folder) {
+    const warning = html.split('class="safety-banner">')[1]?.split('</aside>')[0];
+    assert.ok(warning?.includes('without enabling any skills'), folder);
+    assert.ok(warning.includes(folder + '/') && warning.includes('.agents/skills/'), folder);
+    assert.ok(html.indexOf(warning) < html.indexOf('<code>npm install -D --ignore-scripts skills @firstpick/agent-skills</code>'), folder);
+  }
+  function checkChoices(html, folder, skill) {
+    const local = html.match(/<code>\(src=([^<]+)<\/code>/)?.[1];
+    const shared = `npx --offline skills sync -a codex claude-code antigravity github-copilot cursor opencode cline kiro-cli qwen-code --include '@firstpick/agent-skills#${skill}' --no-remote --no-cleanup -y`;
+    assert.ok(local?.startsWith(`node_modules/@firstpick/agent-skills/dist/skills/${skill} `), skill);
+    assert.ok(local.includes(`test ! -L ${folder} `) && local.endsWith(`ln -s &quot;../../$src&quot; ${folder}/)`), skill);
+    assert.ok(html.includes(`<code>${shared}</code>`), skill);
+    assert.ok(html.indexOf(local) < html.indexOf(shared), skill);
+    assert.ok(html.indexOf('.agents/skills/') >= 0 && html.indexOf('.agents/skills/') < html.indexOf(shared), skill);
+  }
+  const matrix = read('agents');
+  assert.ok(matrix.includes('#host=Pi') && matrix.includes('#host=OMP'));
+  const featured = home.split('<section class="agent-links">')[1].split('</section>')[0];
+  assert.equal((featured.match(/<a href=/g) || []).length, 6);
+  for (const html of [featured, bundle]) assert.ok(html.includes('agents/index.html">All supported agents'));
+  for (const [id, name, start, prefix, folder] of agentGuides) {
+    assert.ok(manifest.keywords.includes(id + '-skills'));
+    assert.equal(featured.includes(`agents/${id}/index.html`), ['codex', 'claude-code', 'antigravity', 'github-copilot', 'cursor'].includes(id));
+    assert.ok(home.includes(`data-guide="${id}">${name}</option>`));
+    const row = matrix.split(`href="${id}/index.html">${name} →`)[1].split('</tr>')[0];
+    assert.ok(row.includes(folder + '/') && row.includes('data-label="Installation">Verified'));
+    assert.equal(row.includes('data-label="Client discovery">Verified'), ['codex', 'claude-code', 'antigravity'].includes(id), id);
+    assert.ok(row.includes('data-label="Workflow test">Unverified'));
+    const guide = read('agents/' + id);
+    assert.ok(guide.includes('aria-label="Search skills"'));
+    assert.match(guide, /data-task="[^"]*chronology[^"]*"><a [^>]+>writer-continuity<\/a>/);
+    const setup = guide.split('<h3>Link in the ')[1].split('<h3>Try it in ')[0];
+    assert.doesNotMatch(setup, /\b\d+\.\d+\.\d+\b/, id);
+    if (id === 'codex') assert.ok(guide.includes('Discovery verified in Codex CLI.'));
+    if (id === 'claude-code') assert.ok(guide.includes('Discovery verified in Claude Code.'));
+    if (id === 'antigravity') {
+      assert.ok(matrix.includes('Antigravity CLI'));
+      assert.ok(guide.includes('Discovery verified in Antigravity CLI. Workflow execution unverified.'));
+      assert.match(setup, /Antigravity CLI reads both \.agent\/skills and \.agents\/skills/);
+    }
+    if (id === 'kiro-cli') assert.match(setup, /Kiro CLI reads .*?\.agents\/skills\/.*?dedicated link/);
+    if (id === 'cursor') {
+      assert.ok(guide.includes('Grok Build Agents Window (formerly Cursor)'));
+      assert.ok(guide.includes('href="https://docs.grok.com/build/agents-window/skills"'));
+    }
+    if (id === 'grok') assert.ok(guide.includes('Grok Build CLI needs its own link'));
+    checkWarning(guide, folder);
+    checkChoices(guide, folder, start);
+    assert.ok(guide.includes(`<h1>${name} skills</h1>`));
+    assert.ok(guide.includes(`<code>${prefix}${start} `));
+    for (const entry of entries) {
+      const detail = read('packages/' + entry.id);
+      assert.equal(detail.includes(`id="portable-${id}"`), entry.skills.length > 0, entry.id);
+      if (entry.skills.length) checkWarning(detail.split(`id="portable-${id}"`)[1].split('</details>')[0], folder);
+      for (const skill of entry.skills) {
+        const fragment = 'portable-' + id + (entry.skills.length > 1 ? '-' + skill : '');
+        assert.ok(guide.includes(`packages/${entry.id}/index.html#${fragment}">${skill}</a>`), skill);
+        const panel = detail.split(`id="${fragment}"`)[1].split('</details>')[0];
+        checkChoices(panel, folder, skill);
+        assert.ok(panel.includes(`npx --offline firstpick-skills --show ${skill}</code>`), skill);
+        assert.ok(panel.includes(`<code>${prefix}${skill} `), skill);
+        if (skill === 'recomended') assert.ok(panel.includes('2, 3</code>'), id);
+      }
     }
   }
 });
@@ -227,10 +327,11 @@ test('rank weekly npm totals by exact catalog name, separating zero from missing
   assert.ok(!ids.includes('pi-utils'));
   assert.match(html, /Data for 4 of /);
   assert.deepEqual(ids.slice(0, 4), ['pi-extension-docx', 'agent-skills', 'pi-package-webui', 'pi-extension-grill-me']);
-  assert.deepEqual(cards(html.split('</section>')[0]), ids.slice(0, 4));
+  const highlights = html.split('<section data-group="popular"')[1].split('</section>')[0];
+  assert.deepEqual(cards(highlights), ids.slice(0, 4));
   assert.equal(new Set(ids).size, ids.length);
   assert.match(html, /Most downloaded on npm/);
-  assert.ok(!html.split('</section>')[0].includes('class="total"'), 'the highlights have no count badge');
+  assert.ok(!highlights.includes('class="total"'), 'the highlights have no count badge');
   assert.match(html, /Weekly totals as of 19 Dec 2026 UTC/);
   const docx = listing(html, 'pi-extension-docx');
   assert.match(docx, /test&lt;user&gt;/);

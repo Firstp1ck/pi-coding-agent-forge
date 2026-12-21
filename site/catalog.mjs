@@ -1,10 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { catalogFromSources, source } from '../agent-skills/catalog.mjs';
+import { agents, installBundle } from './agents.mjs';
+import { catalogFromSources, source, tracked } from '../agent-skills/catalog.mjs';
 
 const read = name => readFileSync(join(import.meta.dirname, '..', name), 'utf8');
-const portableHosts = ['Codex', 'Claude Code', 'Antigravity'];
+const portableHosts = agents.map(agent => agent.name);
 const bundle = 'agent-skills';
+
+function skillDescription(id, skill) {
+  const adapter = 'agent-skills/adapters/' + skill + '.md';
+  if (tracked.has(adapter)) return source(adapter).toString().split('\n', 1)[0];
+  const text = source(`${id}/skills/${skill}/SKILL.md`).toString();
+  return text.match(/^description: (.+)$/m)[1];
+}
 
 function section(markdown, heading) {
   return markdown.split(/^## /m).slice(1)
@@ -18,7 +26,7 @@ function plain(text) {
 }
 
 function installSteps(id, name, readme) {
-  if (id === bundle) return ['npm install -D --ignore-scripts skills @firstpick/agent-skills'];
+  if (id === bundle) return [installBundle];
   if (/Once published|After publication/.test(readme)) return [];
   const commands = readme.split('\n').filter(line => /^pi install npm:@firstpick\/[a-z0-9-]+$/.test(line));
   if (!commands.includes('pi install npm:' + name)) throw Error('Check the install command for ' + id);
@@ -50,7 +58,7 @@ export function catalog() {
     }));
   entries.unshift({
     id: bundle, title: 'Firstpick Agent Skills', type: 'Package',
-    description: 'Choose project-local workflows for Codex, Claude Code, Antigravity and other agents that read Agent Skills.',
+    description: 'Choose a coding or writing skill for your project. Link it to one agent or share it across tools.',
   });
   const priority = ['pi-package-webui', 'pi-extension-grill-me', 'pi-skill-frontend-design', bundle, 'pi-extension-docx', 'pi-package-learnings'];
   const rank = id => priority.includes(id) ? priority.indexOf(id) : priority.length;
@@ -63,6 +71,7 @@ export function catalog() {
       const {name, keywords, pi, private: internal} = JSON.parse(file('package.json'));
       if (internal || !/^@firstpick\/[a-z0-9-]+$/.test(name)) throw Error('Check public package ' + id);
       const skills = portable[id] || [];
+      const tasks = Object.fromEntries(skills.map(skill => [skill, skillDescription(id, skill)]));
       const hosts = id === bundle ? [...portableHosts] : ['Pi'];
       if (omp.has(name)) hosts.push('OMP');
       if (skills.length) hosts.push(...portableHosts);
@@ -72,6 +81,6 @@ export function catalog() {
       const search = [entry.title, entry.description, name, id, ...hosts, ...skills, ...(keywords || []), plain(readme.split(/^## Related packages$/m)[0])].join(' ');
       const imageAlt = [...readme.matchAll(/^!\[([^\]]+)\]\(([^)]+)\)/gm)]
         .find(([, , path]) => path === pi?.image || pi?.image?.endsWith('/' + path))?.[1] ?? entry.title;
-      return {...entry, name, image: pi?.image, imageAlt, hosts, skills, features, notes: plain(notes), search, commands: installSteps(id, name, readme)};
+      return {...entry, name, image: pi?.image, imageAlt, hosts, skills, tasks, features, notes: plain(notes), search, commands: installSteps(id, name, readme)};
     });
 }

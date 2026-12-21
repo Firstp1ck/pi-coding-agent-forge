@@ -1386,7 +1386,7 @@ code {
   font: 500 1.15rem/1 var(--font-mono);
   color: var(--muted);
 }
-.portable-section details[open] summary::after { content: "−"; color: var(--accent) }
+.portable-section details[open] > summary::after { content: "−"; color: var(--accent) }
 
 .docs-links {
   display: flex;
@@ -1648,4 +1648,86 @@ footer a:first-child {
   #guides .guide-card:hover { transform: translateY(-2px) }
   .btn-primary:hover,
   .btn-secondary:hover { transform: translateY(-1px) }
+}
+
+.agent-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1.25rem;
+  border-block: 1px solid var(--edge);
+  padding-block: .85rem;
+}
+.mast .agent-links { margin-top: 1.5rem }
+.agent-links h2, .detail-body .agent-links h2 {
+  margin: 0;
+  font: 680 .97rem/1.4 var(--font-display);
+  letter-spacing: -.015em;
+}
+.agent-links > a { margin-left: auto; color: var(--ink-soft) }
+.agent-links div { display: flex; flex-wrap: wrap; width: 100%; gap: .25rem 1rem }
+.agent-links a, .host-setup {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  font-size: .93rem;
+  font-weight: 620;
+  padding-block: .35rem;
+  text-decoration: none;
+}
+.agent-links a:hover, .host-setup:hover { text-decoration: underline }
+.host-setup { margin-top: auto; min-height: 3rem }
+.agent-start h3, .portable-section h3 {
+  margin: .8rem 0 .45rem;
+  font: 680 1.08rem/1.35 var(--font-display);
+}
+.browse-skills { display: inline-block; margin-top: 1rem; font-weight: 620 }
+.workflow-index .search { min-height: 2.7rem; padding-inline: .85rem; border: 1px solid var(--edge-hi); border-radius: .65rem; background: var(--bg) }
+.workflow-index .search span { font-size: .86rem }
+.workflow-index input { font-size: 1rem; padding-block: .65rem }
+.workflow-index ul { padding: 0; list-style: none; columns: 15rem; margin-bottom: 0 }
+.workflow-index li { break-inside: avoid; padding-block: .3rem }
+.workflow-index a { font: .9rem/1.45 var(--font-mono) }
+.host-choice { display: flex; align-items: center; gap: .85rem; color: var(--muted); font: 650 .78rem/1 var(--font-mono); text-transform: uppercase; letter-spacing: .06em }
+.host-choice select {
+  border: 1px solid var(--edge-hi); border-radius: .55rem;
+  background: var(--surface); color: var(--ink); padding: .46rem .65rem;
+  font: 600 .9rem/1.3 var(--font-body); cursor: pointer;
+}
+#agent-guide { font-weight: 620; font-size: .9rem; margin-left: auto }
+.native-links { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 2rem }
+.native-links a {
+  padding: 1rem 1.3rem; border: 1px solid var(--edge); border-radius: .85rem;
+  background: var(--surface); text-decoration: none;
+}
+.native-links a:hover { border-color: var(--accent) }
+.native-links span { display: block; color: var(--ink-soft); font-size: .94rem }
+.agent-matrix { width: 100%; text-align: left; border-spacing: 0; border: 1px solid var(--edge); border-radius: .85rem; background: var(--surface); margin-block: 1.25rem; overflow: hidden }
+.agent-matrix :is(th, td) { padding: .82rem 1rem }
+.matrix-head { background: var(--surface-hi); font-weight: 650; font-size: .9rem }
+.matrix-row > * { border-top: 1px solid var(--line); color: var(--ink-soft); font-size: .94rem }
+.matrix-row a { font-weight: 650; text-decoration: none }
+.matrix-row a:hover { text-decoration: underline }
+.matrix-row [data-label] { color: var(--muted) }
+.matrix-row .checked { color: var(--skill) }
+@media (max-width: 895px) {
+  .agent-matrix { display: block }
+  .agent-matrix tbody { display: grid; grid-template-columns: 1fr 1fr }
+  .agent-matrix thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .matrix-row { display: grid; gap: .3rem; padding: 1rem; border-top: 1px solid var(--line) }
+  .agent-matrix .matrix-row > * { border: 0; padding: 0 }
+  .matrix-row:nth-child(even) { border-left: 1px solid var(--line) }
+  .matrix-row code { display: block; margin-bottom: .4rem }
+  .matrix-row [data-label] { display: flex; justify-content: space-between; gap: .4rem; font-size: .86rem }
+  .matrix-row [data-label]::before { content: attr(data-label); color: var(--ink-soft) }
+}
+@media (max-width: 640px) {
+  .native-links, .agent-matrix tbody { grid-template-columns: 1fr }
+  .matrix-row:nth-child(even) { border-left: 0 }
+  #agent-guide { margin-left: 0 }
+}
+@media (max-width: 500px) {
+  .agent-links div { gap: .2rem .78rem }
+  .agent-links a { font-size: .85rem; min-height: 2.5rem }
+  .portable-section details { padding-inline: .7rem }
 }

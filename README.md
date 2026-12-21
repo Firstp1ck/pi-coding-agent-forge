@@ -6,7 +6,7 @@ Choose extensions, skills and themes for the [Pi coding agent](https://www.npmjs
 
 Select a screenshot or illustrated example to enlarge it. Each illustration pairs a command or request with the result you can expect. Press Escape or choose **×** to return to the same card. The [practical guides](https://firstp1ck.github.io/pi-coding-agent-forge/#guides) walk you through tasks such as connecting from a phone, reviewing a plan and changing Pi’s colors.
 
-[Full catalog](#find-what-you-need) · [Oh My Pi (OMP)](#use-this-checkout-with-omp) · [Codex, Claude Code and Antigravity](#use-skills-in-codex-claude-code-and-antigravity)
+[Full catalog](#find-what-you-need) · [Oh My Pi (OMP)](#use-this-checkout-with-omp) · [Portable skills](#use-portable-skills-in-other-agents)
 
 ## What would you like to do?
 
@@ -175,7 +175,11 @@ These are building blocks for package authors and are usually installed indirect
 
 - **[Shared Pi extension utilities](pi-utils/README.md)** — Shared building blocks used by Firstpick’s Pi extensions. Most users do not need to install this package directly.
 
-## Use skills in Codex, Claude Code and Antigravity
+<a id="use-skills-in-codex-claude-code-and-antigravity"></a>
+
+## Use portable skills in other agents
+
+Start with [Codex](https://firstp1ck.github.io/pi-coding-agent-forge/agents/codex/), [Claude Code](https://firstp1ck.github.io/pi-coding-agent-forge/agents/claude-code/), [Antigravity](https://firstp1ck.github.io/pi-coding-agent-forge/agents/antigravity/), [GitHub Copilot](https://firstp1ck.github.io/pi-coding-agent-forge/agents/github-copilot/) or [Cursor](https://firstp1ck.github.io/pi-coding-agent-forge/agents/cursor/). The [compatibility guide](https://firstp1ck.github.io/pi-coding-agent-forge/agents/) also covers OpenCode, Cline, Kiro CLI, Qwen Code and Grok Build CLI. Check which clients were tested, then search for a task and try one skill.
 
 [Firstpick Agent Skills](agent-skills/README.md) is [available on npm](https://www.npmjs.com/package/@firstpick/agent-skills). It includes portable workflows and selected helpers. Native extension tools, approvals and session controls still require their original host.
 

@@ -12,7 +12,7 @@ const root = import.meta.dirname;
 const expected = Object.values(catalog).flat().sort();
 const read = path => readFileSync(path, 'utf8');
 const cli = join(root, 'node_modules/skills/bin/cli.mjs');
-const agents = ['-a', 'codex', 'claude-code', 'antigravity', 'cursor', 'opencode'];
+const agents = ['-a', 'codex', 'claude-code', 'antigravity', 'github-copilot', 'cursor', 'opencode', 'cline', 'kiro-cli', 'qwen-code'];
 const source = '@firstpick/agent-skills';
 
 test('catalog accounts for the source skills without vendor and template duplicates', () => {
@@ -41,20 +41,42 @@ test('an npm consumer can inspect and selectively sync without a Pi install', t 
       maxBuffer: 4 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
   }
   const archive = run(root, 'npm', ['pack', '--silent', '--offline', '--pack-destination', home]).trim().split('\n').at(-1);
+  function install(dir) {
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'package.json'), '{"name":"fixture","private":true}');
+    run(dir, 'npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '-D', join(home, archive)]);
+    assert.ok(!existsSync(join(dir, '.agents/skills')) && !existsSync(join(dir, '.claude/skills')));
+  }
+  for (const [agent, name] of [
+    ['codex', 'architecture-review'],
+    ['antigravity', 'frontend-design'],
+    ['claude-code', 'code-quality'],
+  ]) {
+    const guide = join(home, agent);
+    install(guide);
+    run(guide, process.execPath, [cli, 'sync', '-a', agent, '--include', source + '#' + name,
+      '--no-remote', '--no-cleanup', '-y']);
+    assert.deepEqual(readdirSync(join(guide, '.agents/skills')), [name], agent);
+    const target = join(guide, 'node_modules', source, 'dist/skills', name);
+    assert.equal(realpathSync(join(guide, '.agents/skills', name)), target);
+    const claudeSkills = join(guide, '.claude/skills');
+    if (agent === 'claude-code') {
+      assert.deepEqual(readdirSync(claudeSkills), [name]);
+      assert.equal(realpathSync(join(claudeSkills, name)), target);
+    } else assert.ok(!existsSync(claudeSkills), agent);
+  }
+
   const project = join(home, 'project with spaces');
-  mkdirSync(project);
+  install(project);
   const exec = (cmd, ...args) => run(project, cmd, args);
   const sync = (...args) => exec(process.execPath, cli, 'sync', ...agents, '--no-remote', '--no-cleanup', '-y', ...args);
   const shared = join(project, '.agents/skills');
   const claude = join(project, '.claude/skills');
   const installed = join(project, 'node_modules', source);
   const skills = join(installed, 'dist/skills');
-  writeFileSync(join(project, 'package.json'), '{"name":"fixture","private":true}');
-  exec('npm', 'install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '-D', join(home, archive));
   assert.deepEqual(readdirSync(skills).sort(), expected);
   assert.deepEqual(JSON.parse(read(join(installed, 'dist/catalog.json'))), catalog);
   assert.deepEqual(readdirSync(join(project, 'node_modules/@firstpick')), ['agent-skills']);
-  assert.ok(!existsSync(shared) && !existsSync(claude));
   const list = join(project, 'node_modules/.bin/firstpick-skills');
   assert.deepEqual(exec(list).trim().split('\n').map(line => line.split(' ')[0]), expected);
   assert.equal(exec(list, '--show', 'fix'), read(join(skills, 'fix/SKILL.md')));
