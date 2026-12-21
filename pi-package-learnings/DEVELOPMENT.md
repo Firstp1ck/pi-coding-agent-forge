@@ -10,7 +10,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 The package manifests repeat extensions and skills for both hosts because OMP's manifest replaces the Pi resource object. `ret-learnings` and `sum-learnings` replaced the 0.1.x prompt templates and OMP `commands/` copies so that Claude Code, Codex, and Antigravity also receive their arguments. They set `disable-model-invocation: true` and ship `agents/openai.yaml` with `policy.allow_implicit_invocation: false` for Codex. `scripts/check-skills.mjs` runs before tests and packing. It verifies both skills' names, descriptions, invocation policy, and Codex policy file, rejects leftover `$ARGUMENTS`-style placeholders, and requires `pi.skills`/`omp.skills` without prompt or command entries. Pure utility imports use `/paths` and `/text` to avoid loading Pi UI code under OMP. Minimum local utility version is 0.3.3. That version is unpublished, so this package cannot yet claim a fresh registry install.
 
-No prompt or system-prompt hook rewrites host instructions. Host-owned skill loading delivers the unchanged resources. OMP system-prompt arrays remain native. `skills/learnings/SKILL.md` keeps its policy; only its trigger line now names the `ret-learnings` and `sum-learnings` skills. The two user-started skills changed only their argument line.
+No prompt or system-prompt hook rewrites host instructions. Host-owned skill loading delivers the unchanged resources. OMP system-prompt arrays remain native. The three skills name the native tools first and `skills/learnings/scripts/learnings.py` as the path for hosts without them.
 
 ## Tool contracts
 
@@ -30,6 +30,10 @@ Path checks use lexical containment and the nearest existing ancestor's real pat
 Without a configured archive or link, the default is `~/.pi/agent/LEARNINGS`, computed from the home directory like the helper fallback. Setup and `--check` resolve through the same env, link, default order as the tools. When the archive is the stable link path itself, setup creates a real directory there and skips linking, because replacing that path with a link would move the new archive aside or delete it and leave a self-referencing link. `tests/default-archive.test.mjs` runs with a scratch HOME and covers the unconfigured check, a cancelled setup, the applied default and a link without an environment file. `scripts/check-skills.mjs` also rejects the maintainer's disk layout, name, dotfiles path and home directory in every shipped file except the license; its pattern list is in that script.
 
 Native setup trims path input before expanding `~/`, keeping the draft, applied directory and environment-file reader consistent. A bare `.md` reference is an explicit path: an escaping symlink must fail before title lookup, even when another note mentions that filename. Regression tests cover both boundaries alongside ordinary title lookup.
+
+## Search and add script
+
+`skills/learnings/scripts/learnings.py` searches the source notes, not the summary, so a missing refresh cannot hide a note. Words match at word starts, rare words weigh more, and title matches weigh more. `add` reads the note from stdin, because shell arguments break on backticks and quotes. It creates the file exclusively and never overwrites one. The index is rebuilt with `scripts/learnings-summary` of this package, or with an installed wrapper when only the skill directory was copied. Links that leave the archive are skipped. The script reads `learnings.env` without executing it.
 
 ## Generated formats
 
@@ -51,7 +55,7 @@ t3-build bash -n scripts/learnings-summary scripts/learnings-sync scripts/run-sy
 t3-build npm pack --ignore-scripts --json --pack-destination /private/nvme/output
 ```
 
-The JavaScript tests cover shared tool contracts, private storage overrides, title/slug lookup, empty/missing input, traversal and symlink refusal, native cancellation, exclusive scheduling, missing executables, and lifecycle cancellation before a late Apply response. Session switches, branches, tree navigation, clearing and shutdown cancel the native setup draft. Four Python tests check exact independent index/summary/manifest bytes with fixed time, source references, repeat generation, escaped inputs, and wrapper execution through a symlink. Set `LEARNINGS_PACKAGE` to an extracted archive to run these external tests against its shipped files.
+The JavaScript tests cover shared tool contracts, private storage overrides, title/slug lookup, empty/missing input, traversal and symlink refusal, native cancellation, exclusive scheduling, missing executables, and lifecycle cancellation before a late Apply response. Session switches, branches, tree navigation, clearing and shutdown cancel the native setup draft. Five Python tests cover the search and add script. Four more check exact independent index/summary/manifest bytes with fixed time, source references, repeat generation, escaped inputs, and wrapper execution through a symlink. Set `LEARNINGS_PACKAGE` to an extracted archive to run these external tests against its shipped files.
 
 `tests/host-runtime.py` exercises actual source or extracted-archive Pi and OMP. It uses a loopback scripted provider, a fixed 26-request budget, per-command and overall timeouts, and owned process-group cleanup. Run inside a private user/network namespace with only loopback enabled. Pass `--host pi|omp`, `--out /private/evidence`, and optionally `--archive /private/package.tgz`. Its host paths identify the tested installation; adjust those for another machine. The fixture never uses them as agent providers.
 

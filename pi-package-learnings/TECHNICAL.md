@@ -81,9 +81,23 @@ Do not edit generated snapshots or metadata by hand. Update a source note and re
 
 The agent can use `learnings_search`, `learnings_read`, `learnings_add`, and `learnings_sync`. Search checks the summary, index, and source/archive notes. Read accepts a title, slug, or Markdown reference within the archive. Add creates or updates a slug-named source note and regenerates the summary. Sync regenerates indexes and reports health. OMP schedules these tools exclusively.
 
-The `ret-learnings [issue/context]` skill loads the retrieval instructions and passes your context to the agent. The `sum-learnings` skill loads the refresh instructions. Start them with `/skill:<name>` in Pi and OMP, `/<name>` in Claude Code and Antigravity, or `$<name>` in Codex. Agents never start these two on their own. To use them outside Pi and OMP, link or copy `skills/ret-learnings` and `skills/sum-learnings` into the host's user skills directory, such as `~/.claude/skills/` or `~/.codex/skills/`. They replace the 0.1.x prompts `/ret-LEARNINGS` and `/sum-LEARNINGS`; skill names must be lowercase. These skills ask the agent to act; they are separate from the mechanical helpers. The skill asks agents to read original notes and verify current evidence before relying on past fixes. Instruction delivery does not guarantee model compliance.
+The `ret-learnings [issue/context]` skill loads the retrieval instructions and passes your context to the agent. The `sum-learnings` skill loads the refresh instructions. Start them with `/skill:<name>` in Pi and OMP, `/<name>` in Claude Code and Antigravity, or `$<name>` in Codex. Agents never start these two on their own. To use them outside Pi and OMP, link or copy `skills/ret-learnings` and `skills/sum-learnings` into the host's user skills directory, such as `~/.claude/skills/` or `~/.codex/skills/`. They replace the 0.1.x prompts `/ret-LEARNINGS` and `/sum-LEARNINGS`; skill names must be lowercase. These skills ask the agent to act; they are separate from the mechanical helpers. The `learnings` skill also lets the agent save a note after a verified, non-obvious fix without a separate request. Tell it not to write notes when you do not want that. The skills ask agents to read original notes and verify current evidence before relying on past fixes. Instruction delivery does not guarantee model compliance.
 
 ## Command-line helpers
+
+Claude Code, Codex and Antigravity do not have the agent tools. There the `learnings` skill uses a script, which you can also run from the installed skill directory:
+
+```bash
+python3 scripts/learnings.py search dhcp lease no default route
+python3 scripts/learnings.py add < note.md
+python3 scripts/learnings.py refresh
+```
+
+- `search` reads the notes and changes nothing. `--limit N` sets the number of results, 8 by default.
+- `add` needs a note with a `# title` and the fields Issue, Tried, Solution and Verification. It refuses an incomplete note and one whose title resembles an existing note. `--distinct` accepts a similar title for a different problem.
+- `refresh` rebuilds the index and summary.
+
+It exits with 0 on success, 1 when nothing was found or the note was refused, and 2 for wrong input or a missing archive.
 
 The npm package exposes:
 
