@@ -33,6 +33,11 @@ three arms on the same tasks: no skill, the current skill and the updated skill.
 - Target, fixed before any run: on holdout, updated beats current by at least 10 points and
   no skill by at least 15, with 95% bootstrap intervals above zero. A miss is reported as a
   miss.
+- Decided before any run: the headline covers skills whose content changed. Unchanged skills
+  run without an updated arm and are listed separately. The result over all cases, counting
+  unchanged skills as a zero difference, is reported next to it.
+- Skills that reviewers want to retire or merge are not removed here. They get a short, corrected
+  version, and the benchmark says whether they earn their place. Removal is the user's decision.
 
 ## Limits
 
