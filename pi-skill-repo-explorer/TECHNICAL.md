@@ -31,13 +31,13 @@ No required configuration.
 
 ## Native-first usage
 
-`repo_explorer_explore` is the routine exploration path. Agents should invoke it directly with the compact defaults instead of issuing Bash calls to refresh/build the index or run the extraction/validation helper sequence. A valid native result should not be duplicated with broad shell searches.
+`repo_explorer_explore` is the routine exploration path. Agents call it directly with the compact defaults. In hosts without this tool, the skill runs the bundled Python scripts and keeps the index in a private temporary directory.
 
-If a validated handoff explicitly reports a blocking limitation, error, or omission, first narrow or expand another native call. For a still-missing precise fact, use the specialized non-shell `read`, `grep`, `find`, or `ls` tool directly. Bash is diagnostic-only when the native tool is unavailable or an invocation fails; it is not a routine or targeted-search fallback.
+Files are ranked by the words in your question. Use names the code is likely to contain, and expect tests and documents among the results. The agent opens the files to confirm where the behavior is implemented. If the result reports a gap, a narrower call or an exact search fills it.
 
 ## Storage
 
-Index/cache state is stored under `~/.pi/agent/state/repo-explorer`. Every native exploration also writes an effectiveness report in the installed `skills/repo-explorer/` directory. Old effectiveness reports can be deleted when they are no longer needed; the next exploration recreates current tracking output.
+Index/cache state is stored under `~/.pi/agent/state/repo-explorer`. Every native exploration also writes an effectiveness report in the installed `skills/repo-explorer/` directory. Reports are not removed automatically, so the directory grows with use. Old effectiveness reports can be deleted when they are no longer needed; the next exploration recreates current tracking output.
 
 ## Privacy and troubleshooting
 
@@ -53,5 +53,5 @@ If the skill is missing, check that the linked checkout still exists, run `omp r
 
 ```text
 User: Map how authentication works in this repository. Return the key files, symbols, dependencies, risks, and evidence without broad shell exploration.
-Agent: Calls `repo_explorer_explore` with compact defaults and returns the validated handoff plus effectiveness-report path.
+Agent: Calls `repo_explorer_explore`, opens the key files and explains where sign-in happens, with file and line references.
 ```

@@ -35,7 +35,7 @@ python3 skills/repo-explorer/scripts/summarize_effectiveness_reports.py \
 - Guides agents to invoke the skill/tool before modifying unfamiliar codebases, answering where/how something is implemented, tracing dependencies, mapping repo structure, or planning changes.
 - Bundles `skills/repo-explorer/SKILL.md`, `extensions/repo-explorer.ts`, and supporting scripts/tests.
 
-The bundled Python scripts implement the native tool's indexing, extraction, validation, benchmark, and effectiveness-report support. Run them directly only to diagnose a native-tool failure or to execute package development validation. Diagnostic scripts do not constitute a separate routine exploration workflow. The target repository can be any readable local directory; native index state is stored under Pi's agent state directory.
+The bundled Python scripts implement the native tool's indexing, extraction, validation, benchmark, and effectiveness-report support. Agents run them directly where the native tool does not exist, or to diagnose a native-tool failure. The target repository can be any readable local directory; native index state is stored under Pi's agent state directory.
 
 ```text
 extensions/repo-explorer.ts
@@ -51,6 +51,138 @@ skills/repo-explorer/
   tests/
     fixtures/bash-usage-corpus/
 ```
+
+## Handoff format
+
+`extract_explorer_handoff.py` writes this structure and `validate_handoff.py` checks it. All fields are required unless marked optional.
+
+```json
+{
+  "schema_version": "1.0",
+  "explorer": "pathfinder",
+  "timestamp": "ISO-8601",
+  "request": {
+    "goal": "string — restated goal from caller",
+    "target_paths": ["string"],
+    "depth": "shallow | standard | deep"
+  },
+  "index_info": {
+    "index_path": "string — path to persistent index used",
+    "index_age_seconds": "number — seconds since last refresh",
+    "files_indexed": "number — total files in index"
+  },
+  "task_understanding": "string — 1-3 sentences: what the caller needs and why, as understood by the explorer",
+  "key_files": [
+    {
+      "path": "string — absolute path",
+      "role": "string — why this file matters (entry point, config, core module, test, etc.)",
+      "language": "string — file language/type",
+      "lines": "number — total lines in file",
+      "relevance": "high | medium",
+      "confidence": "high | medium | low",
+      "confidence_reason": "string — why this confidence level was assigned"
+    }
+  ],
+  "relevant_symbols": [
+    {
+      "name": "string — function, class, type, or constant name",
+      "kind": "function | class | type | constant | module | trait | interface",
+      "file": "string — absolute path",
+      "line_start": "number",
+      "line_end": "number",
+      "why": "string — why this symbol matters for the goal",
+      "confidence": "high | medium | low",
+      "confidence_reason": "string — why this confidence level was assigned"
+    }
+  ],
+  "dependency_map": [
+    {
+      "source": "string — module or file that depends",
+      "target": "string — module or file it depends on",
+      "kind": "import | call | config | build"
+    }
+  ],
+  "risks_and_unknowns": [
+    {
+      "description": "string — what is risky or unknown",
+      "severity": "high | medium | low",
+      "affected_files": ["string — paths"]
+    }
+  ],
+  "next_actions_for_caller": [
+    {
+      "action": "string — concrete next step the caller should take",
+      "target_agent": "string | null — which agent should handle it (null = caller themselves)",
+      "priority": "high | medium | low"
+    }
+  ],
+  "evidence": [
+    {
+      "file": "string — absolute path",
+      "line_start": "number",
+      "line_end": "number",
+      "snippet": "string — relevant code (max 20 lines)",
+      "context": "string — why this snippet is included",
+      "confidence": "high | medium | low",
+      "confidence_reason": "string — why this confidence level was assigned"
+    }
+  ],
+  "errors": [
+    {
+      "code": "string — error code (insufficient_scope | index_stale | no_match | redacted_secret | budget_exceeded)",
+      "message": "string — human-readable explanation"
+    }
+  ],
+  "omitted": {
+    "key_files": "optional number — ranked file candidates omitted by budget",
+    "relevant_symbols": "optional number — ranked symbol candidates omitted by budget/diversity caps",
+    "dependency_map": "optional number — dependency edges omitted by budget",
+    "evidence": "optional number — evidence snippets omitted by budget or because evidence was not requested",
+    "reasons": ["optional strings such as budget, symbol-diversity, user-did-not-request-evidence"]
+  },
+  "explorer_limitations": [
+    {
+      "code": "optional string — machine-readable limitation code, e.g. dependency_trace_empty",
+      "message": "optional string — human-readable limitation",
+      "severity": "optional high | medium | low"
+    }
+  ]
+}
+```
+
+### Hard limits
+
+The validator enforces these limits:
+
+| Field | Max Items | Notes |
+|---|---|---|
+| `key_files` | 25 | Prioritize by relevance to goal |
+| `relevant_symbols` | 30 | Include only symbols the caller will need |
+| `dependency_map` | 20 | Focus on goal-relevant dependency chains |
+| `evidence` | 15 | Each snippet max 20 lines |
+| `risks_and_unknowns` | 10 | Only substantive risks, not trivial warnings |
+| `next_actions_for_caller` | 8 | Actionable and specific |
+
+If raw exploration yields more items than the active budget or hard limit, rank by relevance to the stated goal, keep only the top items, and record counts/reasons in top-level `omitted` metadata. Use `budget_exceeded` only for legacy compatibility or when truncation itself prevents a useful handoff; ordinary bounded omission is not an explorer error.
+
+### Redaction
+
+Before returning the handoff, scan all string fields for:
+- API keys, tokens, passwords (patterns: `sk-`, `ghp_`, `AKIA`, `Bearer`, `token=`, password-like strings)
+- Connection strings with credentials
+- Private key material
+
+Replace any matches with `[REDACTED]` and add a `redacted_secret` error entry.
+
+### Error codes
+
+| Code | When |
+|---|---|
+| `insufficient_scope` | Target path doesn't exist or is inaccessible |
+| `index_stale` | Index is older than 24 hours; results may be outdated |
+| `no_match` | No files or symbols match the exploration goal |
+| `redacted_secret` | Sensitive values were found and redacted |
+| `budget_exceeded` | Legacy/blocking truncation case; ordinary bounded omission should be recorded in `omitted` instead |
 
 ## OMP compatibility verification
 
