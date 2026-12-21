@@ -46,7 +46,7 @@ Start your agent in your Git repository. Stage the changes you want a commit mes
 - `/skill:git-branch-name`: generate a `type/feature-name` PR branch name from staged changes.
 - `/skill:pr`: write a concise PR description from the current branch diff and save it under `dev/PR`.
 - `/skill:pr-review-branch`: run a non-editing PR-style review against the base branch.
-- `/skill:pr-review-implement`: safely implement valid PR review suggestions.
+- `/skill:pr-review-implement`: check each suggestion of the current branch's review, apply the valid ones, and list the rejected and open ones.
 - `/skill:pr-update`: append new branch changes to an existing PR draft.
 
 Run `/skill:pr` on your feature branch, then review the saved draft before posting it. It explains the reason for the change, what changed, and what was verified without forcing a report-style layout. Required repository templates still take precedence. Use `/skill:pr de` for German.

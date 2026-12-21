@@ -5,22 +5,22 @@ argument-hint: "[review-file]"
 disable-model-invocation: true
 ---
 
-The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. It may be empty. Expected form: `[review-file]`.
+Apply the review suggestions that are right, and record a decision for every one. Do not commit, push or answer reviewers unless the user asked for it.
 
-Implement suggestions from PR review file: the file named in the invocation input (or auto-detect latest review in `dev/PR/`).
+**Pick the review.** Input is the text after the command, or the request in the invoking message. Use the file it names. Without one, use `dev/PR/review-<branch>.md` for the current branch, with `/` written as `%2F`. Never take the newest file in `dev/PR/`: it may belong to another branch, and `review-implementation-summary.md` is this skill's own output. If the file is missing, or names another branch, stop and ask.
 
-Process:
-1. Check each suggestion against the current PR diff, the affected caller, and the intended behavior. A later commit may have addressed it.
-2. Classify each as `apply` or `reject` and cite the reason. When evidence is missing, name the unresolved question in the summary.
-3. Implement only valid, non-regressive suggestions.
-4. Keep changes minimal and aligned with project standards.
-5. Summarize what was applied/rejected and why.
+**Check each suggestion first.** A review is a claim, not an order. Compare the head commit in the report with the current one, because a later commit may have solved the point already. Then follow the code from the real caller and reproduce the failure where you can.
 
-Output:
-- Update code as needed.
-- Write summary to `dev/PR/review-implementation-summary.md`.
+| Decision | When |
+|---|---|
+| `apply` | The failure is real and the fix is correct. You may use a smaller fix than the suggested one. Say so. |
+| `reject` | Wrong, already fixed, outside this PR, or the fix would break behavior that callers rely on. Name the evidence. |
+| `open` | You cannot confirm it, or it needs a decision about behavior, data or design. Name the question. Do not edit. |
 
-Rules:
-- Skip outdated/incorrect/risky suggestions.
-- Preserve behavior unless change is explicitly required.
-- For each applied fix, report the focused check and observed result against the reviewer's failing case. State what remains unverified.
+An unconfirmed high-severity finding is `open`, never `reject`. A real defect stays `open` when its fix is too large for this PR.
+
+**Fix.** Make the smallest change that removes the cause. Look for the same mistake at sibling call sites. Run the reviewer's failing case before and after, and add a test when it can catch the defect. Keep unrelated edits in the worktree as they are.
+
+**Record.** Write `dev/PR/review-implementation-summary.md` under the repository root. Start with the review file, the branch and the commit you worked on. Then one entry per suggestion, in the order and with the IDs of the review: decision, reason, changed files, check with its observed result, and what is not verified. If the existing summary is for another review, say in your reply that you replaced it.
+
+Reply with the number of applied, rejected and open items, and the open questions in full.
