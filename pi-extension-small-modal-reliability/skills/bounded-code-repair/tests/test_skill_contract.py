@@ -13,11 +13,9 @@ class BoundedCodeRepairSkillContractTests(unittest.TestCase):
         self.assertEqual(marker, "## Pi Adapter")
         self.assertNotIn("reliability_scope", core)
         self.assertIn("reliability_scope", adapter)
-        for section in ["## When to Use", "## Invocation Design", "## Inputs and Assumptions", "## Portable Workflow", "## Safety and Side Effects", "## Verification"]:
-            self.assertIn(section, SKILL)
 
     def test_specific_safety_and_routing(self):
-        for phrase in ["fresh inspection", "partial inspection", "whole-file overwrite", "at most twice", "weaken tests", "dependency evidence"]:
+        for phrase in ["fresh inspection", "partial inspection", "whole-file overwrite", "at most twice", "weaken tests", "fail before the patch", "dependency evidence"]:
             self.assertIn(phrase, SKILL)
         routing = json.loads((ROOT / "tests" / "routing.json").read_text(encoding="utf-8"))
         self.assertEqual(routing["skill"], "bounded-code-repair")

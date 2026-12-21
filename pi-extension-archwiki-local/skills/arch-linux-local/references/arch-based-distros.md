@@ -2,12 +2,6 @@
 
 Always treat Arch-based distributions as in scope for this skill. Use local ArchWiki first for shared Arch foundations, then account for distro-specific tooling, repositories, kernels, theming, helpers, and support boundaries.
 
-## Priority for this machine/user
-
-1. EndeavourOS — primary daily target.
-2. CachyOS — high-priority secondary target.
-3. Other Arch-based distributions as relevant: Manjaro, Garuda Linux, Artix Linux, BlackArch, ArcoLinux, ArchLabs, RebornOS, Crystal Linux, XeroLinux, and similar derivatives.
-
 ## General policy
 
 - Start with local ArchWiki for common subsystems: pacman, systemd, NetworkManager, PipeWire, kernel modules, boot/initramfs, filesystems, GPU, Bluetooth, AUR/build tooling.

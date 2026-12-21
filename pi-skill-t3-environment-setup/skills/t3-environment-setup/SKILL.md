@@ -1,15 +1,19 @@
 ---
 name: t3-environment-setup
-description: Set up or reconnect T3 Code environments on remote hosts using a saved .env registry, SSH administration, Tailscale HTTPS, and Remote link. Use for Linux, Sailfish OS, macOS, and Windows host setup; Windows deployment is untested.
+description: Set up, update, reconnect or pair a T3 Code environment on a remote Linux, Sailfish OS, macOS or Windows host over SSH and Tailscale HTTPS, and save it as a Remote link in the user's T3 client. Windows deployment is untested.
 ---
 
 # T3 environment setup
 
-Run agents on the selected host and control them from the user's existing T3 client through a saved HTTPS Remote link. Reuse working installations. A setup request covers installing missing prerequisites and configuring the selected environment; it does not imply a system-wide upgrade, firmware update, reboot, replacement of existing routes, or copying provider credentials from another device.
+Agents run on the chosen host, and the user controls them from an existing T3 client through a saved HTTPS Remote link. Order of work: **inspect → back up → install or update → serve → pair → verify**. Skip what already works. A request for pairing links alone needs only a quick inspection and the pairing step.
 
-## Load a saved host
+A setup request covers missing prerequisites and the selected environment. It does not cover a system upgrade, firmware, a reboot, replacing existing routes, or copying provider credentials from another device.
 
-Resolve this skill's directory once. Helpers live in `scripts/`; the default registry is `.env` at the package root, two directories above this skill. All commands also accept `--env-file PATH` before the subcommand. Use `python3` on Unix or `py -3` on Windows, with Python 3.10+.
+Read [platform procedures](references/platforms.md) for the target's OS section when you reach inspection.
+
+## Load the host
+
+Run from this skill's directory with Python 3.10+ (`py -3` on Windows):
 
 ```sh
 python3 scripts/environments.py list
@@ -17,77 +21,90 @@ python3 scripts/environments.py show example
 python3 scripts/environments.py probe example --client-url http://127.0.0.1:3773
 ```
 
-These commands run from the skill directory. `probe` checks verified TLS, HTTP 200, a T3 descriptor, and the controlling client's protocol when a client URL is supplied. A failed probe reports the failed check; it does not install or change anything. For a remote-only client without a local server, obtain its protocol/version from the app rather than inventing a loopback URL.
+`probe` checks TLS, HTTP 200, the T3 descriptor and the protocol against the client. For a client without a local server, get its version from the app; do not invent a loopback URL. Use `save` for a new host and `--replace` only when an update is requested. The registry is `.env` at the package root, or `--env-file PATH`; its fields are in [the registry reference](../../TECHNICAL.md).
 
-For a new host, use `save`; see [the registry reference](../../TECHNICAL.md). The registry contains addresses, usernames, OS hints, provider names and service ports only. Never store passwords, SSH private keys, API tokens, Tailscale auth keys, pairing credentials or pairing URLs. Never `source`, `eval`, or execute the `.env`. Pass helper output as data, quote paths, and use argument arrays for SSH. Do not overwrite a saved record unless updating it is requested.
+The registry holds addresses, usernames, OS hints, provider names and ports. Never store passwords, keys, tokens or pairing URLs in it, and never `source` or `eval` it.
 
-## Inspect before changing anything
+## Inspect
 
-Identify the **controller** OS/version and the **target** OS/architecture independently. Shell location does not identify the client. The stored OS is a hint; verify it on the target. Read [platform procedures](references/platforms.md) for the relevant OS only.
+The controller (the user's T3 client) and the target are different machines. Your shell can be on either, or on neither. Verify the target's OS instead of trusting the saved hint.
 
-1. Check Tailscale on both devices: installation, daemon/service state, signed-in identity, target membership, DNS name, reachability, tailnet policy and HTTPS availability. Inspect `tailscale status --json` and `tailscale serve status --json`, reporting only needed fields. Verify SSH access as the saved normal user. Request missing credentials through the harness's private secret tool; do not ask for passwords in chat or save them in the registry. Investigate changed SSH host keys instead of disabling verification.
-2. If Tailscale, SSH, or T3 is missing/broken, repair that prerequisite using the platform procedure and current official documentation. If Tailscale is absent and there is no alternative reachable administration address, give the user installation/sign-in links and resume after the device becomes reachable. Do not claim SSH can bootstrap an unreachable machine.
-3. Inspect the installed T3 launcher/version, **running** backend version, actual T3 home and its state directory, bind address, service owner/startup mechanism, service configuration/drop-ins, free disk, and provider CLIs in the service's PATH. Distinguish the T3 home (`T3CODE_HOME`/`--base-dir`) from its `userdata` subdirectory; carry the verified home into every stateful CLI operation rather than trusting an SSH shell's defaults. T3 can be managed by the desktop app, a service, or a manual launcher. Reuse its owner and avoid starting a competing backend. Check enabled provider authentication, including `codex login status` when available. Never print provider auth files. Preserve existing containers and application routes as a baseline.
-4. Before any T3 restart/update, check active runs through available T3 tools and process/service evidence. Where the state database is available, run `scripts/backup.py inspect --state-dir <actual-state-dir>` **on the target**. Nonzero status, unknown schema or active runs block a restart until resolved. A database check alone does not establish that terminals or unrelated agent processes are idle. Recheck immediately before restarting; do not interrupt active work without explicit authorization.
+1. **Access.** Check Tailscale on both devices, and SSH as the saved normal user. Request a missing credential through the harness's private secret tool, not in chat. Investigate a changed SSH host key; do not disable the check. If the host is unreachable and has no Tailscale, SSH cannot repair that: give the user the install and sign-in links and continue when it appears.
+2. **T3.** Find the launcher, the **running** backend's version, its bind address, and who starts it: desktop app, service or manual launch. Keep that owner, because a second backend would compete for the same state.
+3. **T3 home.** Find the real one from the running service. `T3CODE_HOME` and `--base-dir` name the home; `userdata` below it is the state directory. An SSH shell's defaults can differ from the service's.
+4. **Providers.** Check that the service's PATH finds the provider CLIs and that they are signed in, for example with `codex login status`. Never print auth files.
+5. **Baseline.** Note running containers and Serve routes, so you can show later that they still work.
 
-## Preserve state and test compatibility
+## Back up before a change
 
-For an existing installation, make a backup before changing T3, service files or Serve routes. Run `scripts/backup.py create` on the target with its real state directory and an explicitly private backup root. Preserve the launcher, service files/drop-ins or launchd plist/Scheduled Task export using repeated `--preserve PATH`. Save the Serve JSON alongside the backup without dumping secrets into chat. See the platform reference for commands.
-
-The helper uses SQLite's backup API and verifies `PRAGMA quick_check`. It backs up `statev2.sqlite` and selected settings, with a bounded deadline. Do not copy the live database or WAL files as an SQLite backup. Do not back up `server-owner.sqlite`: it is an ephemeral ownership lock held for the backend's lifetime and can block online backup. Verify any other durable database separately with the same API. On Windows, verify the backup directory's ACL restricts access to the intended user. Retain old runtimes for recovery.
-
-Test the installed versions first. Compare orchestration protocol versions and complete an authenticated Remote link connection. Different nightly dates alone do not require an update or downgrade. When the current combination works, keep it unless the user requests an exact pin. If the protocol is incompatible, use the client version shown by the actual controlling app:
+Back up before changing T3, service files or Serve routes. Run the helper **on the target**:
 
 ```sh
-~/.local/bin/t3 update <client-version> --base-dir <actual-t3-home> --yes
+python3 backup.py inspect --state-dir <state-dir>
+python3 backup.py create --state-dir <state-dir> --backup-root <private-dir> \
+  --preserve <launcher> --preserve <service-file>
 ```
 
-Check that CLI version's help before adding flags. An explicitly requested older pin may need `--allow-downgrade`; assess database compatibility first. Never delete migrations or replace live data to force a downgrade. If compatibility cannot be established, stop the version change and explain the safer client/host update choice. An update can restart a service. For a manual/desktop-managed server, preserve its launch method and restart only when idle and authorized. Verify the version in runtime metadata and the actual running process, not only `t3 --version`. On failure, inspect logs and restore the prior runtime/service configuration; restore a database only after stopping the server and protecting any post-backup work.
+Save the Serve JSON beside the backup. Never copy the live database or its WAL files as a backup: the copy can be corrupt. Leave out `server-owner.sqlite`, a lock the running backend holds.
 
-## Configure HTTPS without taking over another service
+**Before every restart**, run `inspect` again. A nonzero exit, an unknown schema or an active run blocks the restart. A clean result says nothing about open terminals or other agents, so check those too. Interrupting active work needs the user's explicit permission.
 
-Read the existing Serve JSON first. Derive the requested HTTPS port from the saved endpoint and verify its hostname matches the target's Tailscale DNS name. Check local T3 health before proxying it. Bind the backend to loopback where the existing deployment permits, and persist that setting in its actual startup configuration.
+## Install or update
 
-If the exact route already proxies to the intended backend, leave it. If the port/path is occupied by another service, preserve it and use a separate free HTTPS port, updating the endpoint record within the user's setup scope. Do not run `tailscale serve reset`, use Funnel, replace port 443 blindly, or remove unrelated routes.
+Install missing parts with the platform procedure. For an existing T3, test the current versions first. Different nightly dates are no reason to update; an incompatible orchestration protocol is. Then use the version the controlling app shows:
 
 ```sh
-# Run with the platform's required elevation. Substitute verified ports.
-tailscale serve --bg --https=<https-port> http://127.0.0.1:<t3-port>
+~/.local/bin/t3 update <client-version> --base-dir <t3-home> --yes
 ```
 
-If HTTPS/MagicDNS needs tailnet-admin approval, give the user the approval link Tailscale prints. Re-read Serve configuration and verify both the T3 route and every preserved URL. Never bypass certificate verification to declare success.
+An update can restart the service, so the restart rule applies. An older pin may need `--allow-downgrade`; check first that the older version can read the database. Never delete migrations or replace live data to force a downgrade. If you cannot establish compatibility, stop and explain which side is safer to update.
 
-## Pair the real client
+Verify the version in the running process, not only `t3 --version`. After a failure, read the logs and restore the previous runtime and service files. Restore a database only with the server stopped and the newer work saved.
 
-When the user asks to connect a client or requests pairing links, generate fresh credentials and return complete, ready-to-paste pairing URLs by default. Use available host access yourself; do not make the user run commands or assemble an endpoint and code when you can produce the URL. Existing desktop pairings do not authorize a new mobile client: create a fresh one-time link for each new client and host. Keep Tailscale connected on the receiving device to the same tailnet.
+## Serve over HTTPS
 
-Generate as the target's normal T3 user, only when the user is ready:
+Check that T3 answers locally and, where the deployment permits, binds to loopback in its startup configuration. Then check the port from the saved endpoint:
 
 ```sh
-~/.local/bin/t3 auth pairing create --base-dir <actual-t3-home> --base-url <https-endpoint> --ttl 10m --json
+<ssh_argv from show> tailscale serve status --json \
+  | python3 scripts/serve_route.py --https-port <https-port> --t3-port <t3-port>
 ```
 
-Use the installed CLI's equivalent if flags differ. `--base-dir` is the verified T3 home, not the saved `STATE_DIR`: for state `/srv/t3-host/userdata`, pass `/srv/t3-host`. `--base-url` only formats the link and does not select its credential store. If SSH is unavailable on an already working Mac, give the user this command with its verified paths to run in their terminal, then have them paste its returned URL into the controlling app. Do not enable Remote Login or alter the Mac merely to mint a credential. Capture the one-time credential without logging full output. Provide the returned short-lived `pairUrl` directly in a copyable reply, its expiry, and separate endpoint/code only if needed. This is an intentional one-time handoff to the user. Do not persist it in `.env`, notes, reports, screenshots, shell history or committed files. Revoke an unused credential when practical, or let its short TTL expire.
+- `configured`: leave the route alone.
+- `free`: add it on the target with `tailscale serve --bg --https=<https-port> http://127.0.0.1:<t3-port>`.
+- `occupied`: another service uses it. Choose a free port and update the saved endpoint.
 
-Return each host's actual `pairUrl` in its own labeled copyable code block, followed by its expiry with an explicit timezone. Never return a placeholder or an old token. When several hosts are requested, provide their URLs together without requiring a confirmation between hosts. If host access is unavailable, request missing credentials privately or give the exact host-side command as a fallback.
+Do not run `tailscale serve reset`, use Funnel, replace port 443 blindly, or remove unrelated routes. If HTTPS needs approval by the tailnet admin, pass on the link Tailscale prints. Afterwards read the configuration again and test T3 and every preserved URL with certificate verification on.
 
-On desktop, open **Settings → Environments → Add environment → Remote link**. Some versions call the section **Connections**. Paste the full pairing URL into **Host** to fill both fields, then add the environment. On mobile, open **Settings → Environments → +**, paste the complete URL into **Host**, leave **Pairing code** empty, and tap **Add environment**. Do not open that URL in a browser as a substitute for saving the connection.
+## Pair the client
 
-**On macOS, do not use computer use, GUI scripting, screenshots or browser automation to operate the Mac app.** Administer a Mac target through SSH/CLI and give the user installation/sign-in/pairing links for interactive steps. This also applies when a Mac controls a Linux or Windows target. On other controllers, use app controls only if the available tools truly operate that app; otherwise give the same manual link flow. A server clipboard is not the user's client clipboard. Do not use clipboard transfer unless it is confirmed to reach the client.
+Each client needs its own one-time link; an existing desktop pairing does not cover a phone. Create the link yourself, as the target's normal T3 user, when the user is ready to paste it:
 
-An automated web-client test is useful compatibility evidence, but its saved connections are separate from the desktop or mobile app. Server-to-server linked environments and desktop-managed SSH are also different mechanisms; neither replaces the requested Remote link. Confirm the saved connections in the intended client after handing over the URLs.
+```sh
+~/.local/bin/t3 auth pairing create --base-dir <t3-home> --base-url <https-endpoint> --ttl 10m --json
+```
+
+`--base-dir` is the T3 home, not the saved `STATE_DIR`: for `/srv/t3-host/userdata` pass `/srv/t3-host`. A wrong path creates a valid-looking code in a store the server does not use. `--base-url` only formats the link.
+
+Reply with the complete `pairUrl` for each host in its own labeled code block, and its expiry with timezone. Several hosts go in one reply. The link is a credential: this reply is the only place for it, not logs, notes, screenshots or `.env`. If you have no access to the host, give the user this command with the verified paths. Do not enable Remote Login on a Mac only to create a link.
+
+Tell the user where to paste it, with Tailscale connected to the same tailnet:
+
+- **Desktop:** Settings → Environments (or Connections) → Add environment → Remote link. Paste the full URL into **Host**.
+- **Mobile:** Settings → Environments → **+**. Paste the full URL into **Host**, leave **Pairing code** empty, tap **Add environment**.
+
+Opening the URL in a browser does not save the connection in the app. A web client, a server-to-server link and desktop-managed SSH are separate too.
+
+**On macOS, do not use computer use, GUI scripting, screenshots or browser automation to operate the app.** Use SSH and the CLI, and give the user links for interactive steps. On other controllers, use app controls only if your tools really reach that app.
 
 ## Verify and report
 
-Confirm in the intended client, directly when supported or through user confirmation:
+Setup is complete when all of this is observed, by you or confirmed by the user:
 
-- Both the environment and its saved route show **Connected**, **Tailscale HTTPS**, **In use**. Each new record has only the intended HTTPS/WSS route; preserve unrelated connections.
-- Saved connections reconnect after reopening settings or reconnecting. Use actual saved-profile evidence when accessible; do not decrypt private catalogs merely to inspect them.
-- From the controller, the endpoint returns HTTP 200 with certificate verification enabled. T3 authentication, remote project/provider loading and running host version agree with the target. Do not claim a provider inference run was tested if only authentication was checked.
-- Existing HTTPS services, SSH, Tailscale, service persistence and previously running containers remain healthy. Report missing provider sign-ins, untested platform steps, reboot requirements and any manual step still pending.
+- The intended client shows **Connected**, **Tailscale HTTPS**, **In use**, and reconnects after it is reopened.
+- The endpoint returns 200 with certificate verification, and projects and providers load. HTTP 200 alone does not prove that sign-in works, and provider sign-in does not prove that a run works.
+- The service survives the end of your SSH session. Earlier routes and containers still run.
 
-Update host metadata in `.env` only with non-secret values established by this run. Report what was reused or changed and the verified backup location. Do not mark setup complete while pairing, authentication or persistence remains unresolved.
+Report what you reused and changed, the backup location, and every step that is untested or waits for the user. While pairing, sign-in or persistence is open, say that setup is not complete. Update the saved host only with values you verified.
 
-## Optional system maintenance
-
-Run OS upgrades only when requested. On Debian/Pi, follow [the maintenance procedure](references/platforms.md#debian-and-raspberry-pi-maintenance): refresh indexes, simulate, then use `apt-get --with-new-pkgs --no-remove upgrade` in a bounded transient systemd service. Treat bootloader flashing and rebooting separately. A working connection does not require a firmware update.
+Run OS upgrades only when requested, with [the Debian and Raspberry Pi procedure](references/platforms.md#debian-and-raspberry-pi-maintenance).

@@ -65,6 +65,17 @@ The saved `STATE_DIR` names the `userdata` directory used by the backup helper. 
 
 Successful backups include a manifest and `quick_check: ok`. Failed attempts retain an `INCOMPLETE` marker so they cannot be mistaken for verified backups. The helper excludes the ownership-lock database. It rejects explicit raw SQLite/WAL files passed through `--preserve`. Preserve other durable SQLite databases through their own API backup. Backups may contain private settings and authentication state; restrict access and do not commit them.
 
+## Checking an HTTPS port
+
+This check shows whether a port is safe for T3 before a route is added. It reads the Serve status printed on the target and changes nothing.
+
+```sh
+ssh agent@device.example.ts.net tailscale serve status --json \
+  | python3 scripts/serve_route.py --https-port 8443 --t3-port 3773
+```
+
+`configured` means the route already points to T3. `free` means no Serve route uses the port. `occupied` lists the existing routes and suggests free ports. A port published through Funnel counts as occupied. The check sees Serve routes only, not other programs that listen on the port.
+
 ## Platforms and interactive steps
 
 - Linux and Sailfish use existing user services where available. Sailfish may lack sudo and GNU utility options; commands must match the actual host.
@@ -78,7 +89,7 @@ When Tailscale is absent on an otherwise unreachable host, the user must install
 
 ## Troubleshooting
 
-Exit code `0` means the requested helper operation passed. Registry/probe errors and backup failures return `2`; a protocol mismatch or non-idle/unknown run state returns `3`. Helpers do not install, restart, authenticate or pair automatically. Follow the skill with an agent to perform those operations within the user's request.
+Exit code `0` means the requested helper operation passed. Registry/probe errors and backup failures return `2`; a protocol mismatch or non-idle/unknown run state returns `3`. The port check returns `1` for an occupied port and `2` when the Serve status could not be read. Helpers do not install, restart, authenticate or pair automatically. Follow the skill with an agent to perform those operations within the user's request.
 
 A valid HTTPS response does not prove an authenticated session. Confirm Connected and Tailscale HTTPS In use in the desktop app. If a pairing token expires, generate a fresh short-lived URL. If the selected HTTPS port is occupied, preserve the route and choose a different free port. Never reset Serve or disable certificate verification as a shortcut.
 

@@ -24,31 +24,27 @@ class ShooAuthSkillContractTests(unittest.TestCase):
         for term in ["Shoo", "@shoojs/react", "@shoojs/auth", "Convex", "server-side id_token verification"]:
             self.assertIn(term, description)
 
-    def test_required_sections_exist(self):
-        for section in [
-            "## When to Use",
-            "## Do Not Use / Escalate",
-            "## Inputs and Assumptions",
-            "## Fit Gate",
-            "## Workflow",
-            "## Verification",
-            "## Safety and Failure Modes",
-            "## Sources and Maintenance",
-        ]:
-            self.assertIn(section, self.text)
-
-    def test_deterministic_security_rules_are_present(self):
+    def test_security_rules_are_present(self):
         required = [
             "Never authorize from `identity.userId`, localStorage, or `decodeIdentityClaims()` alone",
-            "issuer: \"https://shoo.dev\"",
-            "origin:${new URL(appOrigin).origin}",
+            "@shoojs/auth/server",
+            "never from the `Host` header",
             "https://shoo.dev/.well-known/jwks.json",
-            "pairwise_sub",
-            "requestPii: true",
+            "equal to `pairwise_sub`",
             "Do not log, paste, persist, or commit raw `id_token`s",
         ]
         for needle in required:
             self.assertIn(needle, self.text)
+
+    def test_convex_audience_is_required(self):
+        # Convex skips the audience check without applicationID, so it must be live code.
+        block = self.text[self.text.index('type: "customJwt"'):].split("```", 1)[0]
+        self.assertRegex(block, r"(?m)^\s*applicationID: `origin:\$\{new URL\(appOrigin\)\.origin\}`")
+
+    def test_jose_verifier_pins_algorithm_and_audience(self):
+        ref = REFERENCE.read_text(encoding="utf-8")
+        for needle in ['algorithms: ["ES256"]', 'issuer: "https://shoo.dev"', "payload.aud !== audience", "payload.sub !== payload.pairwise_sub"]:
+            self.assertIn(needle, ref)
 
     def test_reference_snapshot_exists(self):
         self.assertTrue(REFERENCE.exists(), "missing docs summary reference")

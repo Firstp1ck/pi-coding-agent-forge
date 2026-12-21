@@ -21,29 +21,28 @@ class DoltSkillContractTests(unittest.TestCase):
         self.assertRegex(frontmatter, r"(?m)^description: .+Dolt.+version")
         self.assertRegex(frontmatter, r"(?m)^license: MIT$")
         description = re.search(r"(?m)^description: (.+)$", frontmatter).group(1)
-        self.assertLessEqual(len(description), 1024)
+        self.assertLessEqual(len(description), 350)
 
-    def test_required_sections_exist(self):
-        for heading in [
-            "## When to use",
-            "## Inputs and assumptions",
-            "## Portable workflow",
-            "## Safety and side effects",
-            "## Scripts, references, and dependencies",
-            "## Verification",
+    def test_costly_traps_are_stated(self):
+        for phrase in [
+            "only saves the working set",
+            "START TRANSACTION",
+            "Treat Dolt history as durable",
+            "bypasses them",
+            "are not checks",
         ]:
-            with self.subTest(heading=heading):
-                self.assertIn(heading, self.skill_text)
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, self.skill_text)
 
     def test_dolt_operational_concepts_are_present(self):
         for phrase in [
             "MySQL-compatible",
             "versioned replica",
             "DOLT_COMMIT",
-            "dolt_diff",
+            "dolt_conflicts",
             "branch",
             "merge",
-            "immutable history",
+            "primary key",
         ]:
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, self.skill_text)

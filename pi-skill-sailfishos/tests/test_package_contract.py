@@ -12,7 +12,7 @@ class PackageContractTests(unittest.TestCase):
         self.assertTrue(manifest.is_file(), 'Missing publishable package manifest')
         data = json.loads(manifest.read_text())
         self.assertEqual(data['name'], '@firstpick/pi-skill-sailfishos')
-        self.assertEqual(data['version'], '0.1.2')
+        self.assertRegex(data['version'], r'^\d+\.\d+\.\d+$')
         self.assertEqual(data['license'], 'MIT')
         self.assertFalse(data.get('private', False))
         self.assertEqual(data['pi']['skills'], ['./skills'])
@@ -34,14 +34,12 @@ class PackageContractTests(unittest.TestCase):
         self.assertIn('name: sailfishos', frontmatter)
         self.assertIn('license: MIT', frontmatter)
         description = re.search(r'^description: (.+)$', frontmatter, re.M).group(1)
-        self.assertLessEqual(len(description), 60)
-        for heading in ('When to use', 'Inputs and assumptions', 'Portable workflow',
-                        'Safety and side effects', 'Scripts, references, and dependencies',
-                        'Verification', 'Pi adapter'):
-            self.assertIn('## ' + heading, text)
-        core = text.split('## Pi adapter')[0]
-        self.assertNotIn('/skill:', core)
-        self.assertNotIn('Hermes', core)
+        self.assertLessEqual(len(description), 350)
+        for phrase in ('rather than GNU Bash', 'Do not treat `devel-su -c` as standard su syntax',
+                       'empty Results is not availability proof', 'as the phone user, not as root'):
+            self.assertIn(phrase, text)
+        self.assertNotIn('/skill:', text)
+        self.assertNotIn('Hermes', text)
         for rel in re.findall(r'(?:references|scripts)/[A-Za-z0-9_.-]+\.(?:md|sh)', text):
             self.assertTrue((skill / rel).is_file(), f'Missing runtime resource: {rel}')
 

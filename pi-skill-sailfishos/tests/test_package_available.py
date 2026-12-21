@@ -44,6 +44,15 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.log.read_text().splitlines()), 3)
 
+    def test_script_piped_over_stdin_survives_a_child_that_reads_stdin(self):
+        # This is how `ssh HOST /bin/sh -s -- NAME < script` delivers it.
+        mock = self.directory / "pkcon"
+        mock.write_text(mock.read_text().replace("#!/bin/sh\n", "#!/bin/sh\ncat >/dev/null\n", 1))
+        result = subprocess.run(["/bin/sh", "-s", "--", "available", "missing"], env=self.env,
+                                input=SCRIPT.read_text(), capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(len(self.log.read_text().splitlines()), 2)
+
     def test_missing_even_when_pkcon_returns_success(self):
         result = self.run_helper("missing")
         self.assertEqual(result.returncode, 3)

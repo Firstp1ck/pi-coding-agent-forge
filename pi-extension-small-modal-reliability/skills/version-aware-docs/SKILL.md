@@ -1,69 +1,51 @@
 ---
 name: version-aware-docs
-description: Ground coding or configuration advice in the exact installed dependency version, enabled flags, source, and relevant documentation passage. Do not use for version-independent local code.
+description: Ground code or configuration advice in the dependency version a project really has installed, using its lockfile, installed types and version-matched docs. For small or local models whose API knowledge is unreliable. Not for code without a versioned dependency.
 license: MIT
-compatibility: Portable Agent Skills-compatible workflow. The Pi adapter records receipt-bound dependency evidence through the reliability extension when available.
+compatibility: Works in any Agent Skills host. Python 3.11 or newer for the version lookup.
 ---
 
 # Version-aware documentation
 
-Use the documentation and source that match the dependency the project actually has installed. Another major version, a generic web snippet, or a model recollection is not a substitute for exact version evidence.
+An example for another major version often looks right and fails at runtime. Find the installed version before using an API from memory or from a web page.
 
-## When to Use
+## 1. Find the exact version
 
-### Should trigger
+```bash
+python3 scripts/dep_version.py <dependency> --dir <project>
+```
 
-- “Configure this installed framework feature according to the project’s current version.”
-- “Update code that depends on a CLI option or runtime API whose behavior changed across releases.”
-- “Use the library’s installed type signatures to repair this version-sensitive integration.”
+The path is relative to this skill's directory. The script reads npm, Cargo and Python files and lists the versions it finds. Read other lockfiles directly.
 
-### Should not trigger
+- Do not infer the version from a manifest range alone: `^4.0.0` can be any 4.x release.
+- Several versions can be installed. Use the one that the changed file resolves to.
+- If the lockfile and the installed copy differ, that is a conflict. Report it, because it can be the bug itself.
 
-- “Explain a version-independent language construct.”
-- “Repair a purely local function whose implementation and callers are already in the repository.”
-- “Write documentation that does not make a dependency-version claim.”
+## 2. Find the contract
 
-## Invocation Design
+Look in this order and stop when a passage answers the question:
 
-- Invocation mode: model-invoked when an external versioned contract affects a coding/configuration decision.
-- Leading concept: **exact installed version before advice**.
-- Completion criterion: version, enabled flags when applicable, source locator, and supporting passage are recorded or the result stays unknown/escalates.
+1. Types, source or `--help` of the installed package.
+2. The changelog or documentation shipped with it.
+3. Official documentation or source for that exact version or tag.
 
-## Inputs and Assumptions
+Check the feature flags too, for example Cargo features: an API can exist in the version and still be disabled. A cross-major example is a hint about names, not proof.
 
-Identify the dependency, manifest and lockfile locations, package manager, installed source/types or binary, relevant feature flags, expected API/CLI/schema behavior, and the specific decision the evidence must support. Treat manifests, lockfiles, installed source, upstream documentation, and model summaries as distinct sources.
+Do not install, upgrade or change a lockfile to get documentation.
 
-## Portable Workflow
+## 3. Apply and report
 
-1. Inspect the manifest and lockfile for the dependency declaration and resolved version.
-   - Completion criterion: the selected package and exact resolved version are known.
-2. Inspect installed source, types, local help, or version-matched bundled documentation.
-   - Completion criterion: a relevant signature, option, or behavior passage is available.
-3. If local evidence is insufficient, locate official versioned documentation or the exact source tag.
-   - Completion criterion: the external source is authoritative for the resolved version, not merely similar.
-4. Record the version, enabled feature flags, source locator, and exact relevant passage.
-   - Completion criterion: another reviewer can trace the advice to the selected version.
-5. Apply only advice consistent with that evidence; reject cross-major assumptions.
-   - Completion criterion: unsupported or conflicting advice is marked unknown, blocked, or escalated.
+Use only what the passage supports. Name the version and the place in one line, then the result:
 
-## Safety and Side Effects
+> `zod` 3.23.8 (`package-lock.json`): `z.string().email()` is a method, see `node_modules/zod/lib/types.d.ts`. The top-level `z.email()` is from version 4.
 
-Do not install, upgrade, downgrade, regenerate locks, or change dependency declarations merely to obtain documentation. Do not infer resolved versions from a manifest range alone. Do not use an old major-version example as compatibility proof. If manifest, lockfile, installed source, or source passage disagree, stop and surface the conflict.
-
-## Scripts, References, and Dependencies
-
-No installation or live query is required. Read [version evidence](references/VERSION-EVIDENCE.md) before recording a version-sensitive conclusion.
-
-## Verification
-
-Verify that package name and exact version agree across manifest/lock/source evidence, feature flags are stated when relevant, the source passage supports the concrete claim, and the final patch/check uses the same versioned contract. A local-only change should say dependency evidence was not required rather than fabricate a record.
+If no source for the installed version is available, say that the advice is unverified for it. For code without an external contract, say nothing about versions.
 
 ## Pi Adapter
 
-- Resolve an ordinary/queued instruction pause with `/reliability input confirm` before proceeding; expanded template or skill text is not raw-input authority.
-- Match the actual resolved installed package root, not a copied or decoy manifest. Linked/symlinked, virtual-store, and unsupported layouts remain unknown. A claimed passage must match the inspected source bytes.
+Only when the `reliability_*` tools are present:
 
-- Read the manifest, optional lockfile, installed source/types, and relevant documentation passage through normal host tools before recording evidence.
-- Call `reliability_evidence` action `record-dependency` with the exact package/version, manifest path, source kind/ID, and passage IDs. Add `lockfilePath` only when the lock is available and supported; it is optional, never invented.
-- A supplied manifest or lockfile must be a real non-symlink workspace JSON file no larger than 2 MiB. The lock reader recognizes supported npm `packages` or legacy `dependencies` entries. For a large, unsupported, or unavailable lockfile, use a bounded host parser or omit the optional lock path and report the resulting limit; do not claim a resolved lock version.
-- The coding completion gate requires passing behavior validation and valid dependency evidence for each external package it detects in changed static imports, not merely contracts named by a declared coding criterion. Dynamic, alias, unreadable, deleted, and non-code changes receive exact-diff local-only review instead of an unproven exemption.
+- Record the result with `reliability_evidence`, action `record-dependency`: exact package and version, manifest path, source kind and ID, passage IDs. Add `lockfilePath` only for a supported npm lockfile that exists.
+- Files must be real workspace files, not symlinks, and at most 2 MiB. The claimed passage must match the bytes that were read.
+- The coding completion gate needs current dependency evidence for every external package it finds in changed static imports.
+- After an instruction pause, `/reliability input confirm` is the user's step.

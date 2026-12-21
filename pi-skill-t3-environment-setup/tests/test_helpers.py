@@ -164,5 +164,52 @@ class BackupTests(unittest.TestCase):
                 backup.create(state, state / 'backups', [], 5)
 
 
+class ServeRouteTests(unittest.TestCase):
+    CONFIG = {
+        'TCP': {'443': {'HTTPS': True}, '8443': {'HTTPS': True}, '2222': {'TCPForward': '127.0.0.1:22'}},
+        'Web': {
+            'host.example.ts.net:443': {'Handlers': {'/': {'Proxy': 'http://127.0.0.1:8080'}}},
+            'host.example.ts.net:8443': {'Handlers': {'/': {'Proxy': 'http://127.0.0.1:3773'}}},
+        },
+    }
+
+    def run_script(self, text, port):
+        return subprocess.run(
+            [sys.executable, str(SCRIPTS / 'serve_route.py'), '--https-port', str(port)],
+            input=text, capture_output=True, text=True, timeout=30)
+
+    def status(self, port, config=None):
+        run = self.run_script(json.dumps(self.CONFIG if config is None else config), port)
+        return run.returncode, json.loads(run.stdout)
+
+    def test_existing_t3_route_is_kept(self):
+        code, result = self.status(8443)
+        self.assertEqual((code, result['status']), (0, 'configured'))
+
+    def test_other_service_blocks_the_port_and_a_free_one_is_offered(self):
+        code, result = self.status(443)
+        self.assertEqual((code, result['status']), (1, 'occupied'))
+        self.assertEqual(result['routes_on_port'][0]['target'], 'http://127.0.0.1:8080')
+        self.assertEqual(result['backend_already_on_ports'], [8443])
+        self.assertNotIn(8443, result['free_ports'])
+
+    def test_tcp_forward_foreground_route_and_funnel_are_occupied(self):
+        self.assertEqual(self.status(2222)[0], 1)
+        foreground = {'Foreground': {'session': {'Web': {'h:9443': {'Handlers': {'/': {'Path': '/srv'}}}}}}}
+        self.assertEqual(self.status(9443, foreground)[0], 1)
+        funnel = dict(self.CONFIG, AllowFunnel={'host.example.ts.net:8443': True})
+        self.assertEqual(self.status(8443, funnel)[0], 1)
+
+    def test_a_subpath_or_remote_proxy_is_not_the_t3_route(self):
+        for handlers in ({'/app': {'Proxy': 'http://127.0.0.1:3773'}}, {'/': {'Proxy': 'http://10.0.0.2:3773'}}):
+            self.assertEqual(self.status(8443, {'Web': {'h:8443': {'Handlers': handlers}}})[0], 1)
+
+    def test_no_routes_is_free_but_missing_output_is_not_checked(self):
+        self.assertEqual(self.status(443, {})[1]['status'], 'free')
+        for text in ('', 'Tailscale is stopped.', '[]', '{"Web": {"host": {}}}'):
+            run = self.run_script(text, 443)
+            self.assertEqual((run.returncode, run.stdout), (2, ''))
+
+
 if __name__ == '__main__':
     unittest.main()

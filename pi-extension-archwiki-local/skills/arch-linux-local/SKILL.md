@@ -1,116 +1,50 @@
 ---
 name: arch-linux-local
-description: Always use for Arch Linux and Arch-based distro troubleshooting, especially EndeavourOS and CachyOS, including pacman, systemd/init, NetworkManager/DNS/Wi-Fi, PipeWire/audio, boot/initramfs/mkinitcpio, GPU/Wayland, Bluetooth, filesystems, or package/signature issues. Use local ArchWiki evidence before web sources; the user should not need to explicitly ask for local ArchWiki.
+description: Diagnose Arch Linux and Arch-based systems (EndeavourOS, CachyOS, Manjaro and others) from system evidence and the offline ArchWiki - pacman, signatures, boot and initramfs, systemd, networking, audio, GPU, Bluetooth, filesystems. Not for Hyprland config or for hardening a server.
 ---
 
 # Arch Linux Local Troubleshooting
 
-Always use this skill for Arch Linux and Arch-based distribution troubleshooting on this machine. Prioritize EndeavourOS first and CachyOS second when distro context matters. Prefer the installed local ArchWiki (`arch-wiki-docs`) before web searches. The user should not need to say “use local ArchWiki first”; if the issue looks Arch/Linux-related, start with local ArchWiki retrieval.
+Find the cause on the system first, then use the wiki to explain it and choose the fix. A wiki page shows what usually goes wrong, not what went wrong here.
 
-## Setup requirement
+## 1. Collect evidence
 
-This skill requires the local ArchWiki documentation package:
-
-```bash
-sudo pacman -S arch-wiki-docs
-```
-
-If `/usr/share/doc/arch-wiki/html/en/` is missing or empty, warn the user to install `arch-wiki-docs` with the command above and abort ArchWiki-local troubleshooting. If the extension command is available, the user can also run `/archwiki-local-setup` to install it when non-interactive sudo/root access permits.
-
-After package/corpus changes, verify local behavior with `/archwiki-smoke-test` or `archwiki_smoke_test({ maxSearchResults: 5 })`.
-
-## Required workflow
-
-1. Start with `archwiki_search({ query, limit: 5, includeSnippets: false })` for Arch/Linux issues.
-2. Use `archwiki_sections({ page, maxSections: 40-80 })` when the right page is found but the relevant heading is unclear.
-3. Prefer exact `archwiki_extract({ page, section, maxChars: 4000-8000, maxSections: 2-5 })` for final citations.
-4. Use query extraction only for exploration, then switch to exact section names when possible.
-5. Use `archwiki_read` only when broad page context is needed.
-6. Use `archwiki_related` when the issue spans subsystems.
-7. Detect the distro when relevant, especially EndeavourOS or CachyOS, using read-only evidence.
-8. Load distro-specific reference docs when the distro is known or mentioned.
-9. Run read-only local diagnostics when system evidence is relevant.
-10. Compare documentation guidance with observed system state.
-11. Cite local ArchWiki page paths and section names in final answers.
-12. Ask before destructive or user-facing system changes.
-
-## Source priority
-
-1. Local ArchWiki from `/usr/share/doc/arch-wiki/html/en/` via the ArchWiki tools for shared Arch foundations.
-2. Local distro/system evidence: `/etc/os-release`, package metadata, repositories, service status, logs, config files.
-3. Packaged distro reference notes, especially EndeavourOS and CachyOS.
-4. Official online ArchWiki, Arch Linux docs, or official distro docs only when local docs are missing, stale, or insufficient.
-5. Other sources only when necessary and clearly labeled.
-
-## Tool usage
-
-- `archwiki_search({ query, limit, includeSnippets })`: find candidate pages. Keep `limit` at 5 unless exploring broadly; snippets default off.
-- `archwiki_sections({ page, maxSections })`: inspect available headings before extracting from large pages.
-- `archwiki_extract({ page, section, maxChars, maxSections })`: retrieve focused exact sections; best for final answers.
-- `archwiki_extract({ page, query, maxChars, maxSections })`: retrieve query-relevant sections; best for exploration.
-- `archwiki_read({ page, maxChars })`: retrieve clean readable page text; use sparingly.
-- `archwiki_related({ page, limit })`: discover linked local pages.
-- `archwiki_smoke_test({ maxSearchResults })`: verify parser/search/extract/read behavior after package or corpus updates.
-
-## Diagnostics policy
-
-Prefer read-only commands first. Examples:
+Identify the distribution (`/etc/os-release`), then read the log for the failing unit or the failing boot. For something that worked before, ask what changed:
 
 ```bash
-cat /etc/os-release
-hostnamectl
-pacman-conf --repo-list
-uname -a
-pacman -Q
-pacman -Qi <pkg>
-pacman -Qo <file>
-systemctl status <unit>
-journalctl -b -u <unit>
-ip addr
-ip route
-resolvectl status
-loginctl session-status
-lsblk -f
-findmnt
+journalctl -b -1 -p warning..alert --no-pager     # previous boot, for a crash or hang
+grep -E '\[ALPM\] (upgraded|installed|removed)' /var/log/pacman.log | tail -60
 ```
 
-Avoid mutation without explicit user approval:
+Compare the running kernel (`uname -r`) with the installed one. After a kernel upgrade without a reboot, modules for the running kernel are gone, which looks like broken Wi-Fi, USB or a failed mount.
+
+On a derivative, read `references/arch-based-distros.md` and the matching file in `references/distros/` before naming a package, repository or initramfs tool. EndeavourOS uses dracut by default, so `mkinitcpio` advice from the wiki can be wrong there.
+
+## 2. Find the passage
+
+With the wiki tools: `archwiki_search`, then `archwiki_extract` with an exact heading from `archwiki_sections`. Without them, the same pages are HTML files:
 
 ```bash
-pacman -R
-pacman -Syu
-rm -rf
-mkfs.*
-systemctl disable <unit>
-systemctl mask <unit>
-mount # with write-changing intent
+rg -il 'signature is unknown trust' /usr/share/doc/arch-wiki/html/en
 ```
 
-## Token/output discipline
+The offline copy is as old as its package (`pacman -Q arch-wiki-docs`). For a recent breakage or a package rename, check the online wiki or Arch news as well. If the package is missing, continue with the online wiki and mention `sudo pacman -S arch-wiki-docs` as an option.
 
-- Prefer `search -> sections -> exact section extract` for final answers.
-- Keep search limits small (`limit: 5-10`) and snippets off unless needed.
-- Use `maxSections` around 2-5 and `maxChars` around 4000-8000 for focused extracts.
-- If `omittedSectionCount` or `truncated: true` affects confidence, say so explicitly.
+An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial. Read the rest before saying that the page has no answer.
 
-## Citation format
+## 3. Propose the fix
 
-Use local source citations like:
+- Never suggest `pacman -Sy <package>` as a general install step. Partial upgrades are unsupported and can break libraries. Use `checkupdates` to see pending updates without touching the database.
+- Fix signature errors through the keyring or clock. Do not lower `SigLevel`.
+- Look for `.pacnew` files when a service fails after an upgrade.
+- Give the way back for anything that affects boot: the fallback kernel, a live USB, or the snapshot to restore.
+
+Diagnosis is read-only. Ask before installing, removing or upgrading packages, changing units or files in `/etc`, rebuilding an initramfs, touching the bootloader, or deleting a lock file.
+
+## Answer
+
+Lead with the cause and the evidence for it. Say whether it is confirmed by a log line or only likely, and give the check that would settle it. Then give the fix, how to verify it, and the source:
 
 ```txt
-Sources:
-- /usr/share/doc/arch-wiki/html/en/Systemd.html — Basic systemctl usage
-- /usr/share/doc/arch-wiki/html/en/Pacman/Package_signing.html — Signature checking
+Source: /usr/share/doc/arch-wiki/html/en/Pacman/Package_signing.html - Signature is unknown trust
 ```
-
-See references:
-- `references/troubleshooting-policy.md`
-- `references/query-expansions.md`
-- `references/safety-rules.md`
-- `references/arch-based-distros.md`
-- `references/distros/endeavouros.md` (priority distro)
-- `references/distros/cachyos.md` (priority distro)
-- `references/distros/manjaro.md`
-- `references/distros/garuda.md`
-- `references/distros/artix.md`
-- `references/distros/blackarch.md`

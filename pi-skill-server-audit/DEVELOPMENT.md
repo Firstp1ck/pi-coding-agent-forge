@@ -6,14 +6,22 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Package contents
 
-The manifest exposes `skills/server-audit/SKILL.md` through `pi.skills`. Both hosts read the same unchanged instructions. The archive includes the skill, license, and all three guides. There are no executable helpers, supporting resources, runtime dependencies, or package test suite.
+The manifest exposes `skills/server-audit/SKILL.md` through `pi.skills`. Both hosts read the same unchanged instructions. The archive includes the skill, its collector script, the license, and all three guides. There are no runtime dependencies.
+
+## Fact collector
+
+`skills/server-audit/scripts/server_facts.py` uses only the Python standard library and must keep working when piped to `python3 -` over SSH, so it cannot read files next to itself. Each section has `status` (`ok`, `partial`, `not-run`), a `reason` when it is not `ok`, and its data. Every command has a 15 second limit and `sudo` runs with `-n`. Add a check only when it is read-only and cannot print a secret.
+
+```bash
+t3-build python3 -m unittest discover -s pi-skill-server-audit/tests -p '*_test.py'
+```
 
 ## Verify a compatibility change
 
 Run checks from the repository root through `t3-build` on Linux hosts where it is installed. Use disposable HOME, XDG configuration, agent directories, and workspaces. Allowlist the environment, disable implicit OMP providers, and leave live credentials, settings, history, and sessions untouched.
 
 1. Compare the skill and license bytes with the pre-change revision.
-2. Link the package with actual OMP 19.2.1 in the isolated environment. Read `skill://server-audit` from two separate workspaces, using a fresh process for each read. Compare the complete body with the source. Independently check the SSH validation and sudoers cautions, severity table, and report format.
+2. Link the package with actual OMP 19.2.1 in the isolated environment. Read `skill://server-audit` from two separate workspaces, using a fresh process for each read. Compare the complete body with the source. Independently check the fact collection commands, the lockout-safe order and the report section.
 3. Install the local package with Pi 1.6.0 in a separate disposable environment. Start RPC mode without a session and verify `get_commands` discovers `skill:server-audit`.
 4. Run a final-version packaging dry-run and create the real archive outside the checkout. Compare every archive member byte-for-byte with source, confirm all guides ship, and repeat OMP delivery and Pi discovery against the extracted archive.
 5. Check Markdown relative links, balanced fences, and whitespace. Capture actual OMP PTY output and inspect start and end screenshots for the long instruction body. Retain raw bytes, exact arguments, environment, status, source hashes, and archive hashes.

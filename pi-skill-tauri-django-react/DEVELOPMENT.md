@@ -92,7 +92,15 @@ Remove `--dry-run` only when you intend to create the integration files. Scaffol
 
 ## Host and archive verification
 
-There is no package test suite or routing fixture. Preserve the skill policy, helpers, and license byte-for-byte when changing host documentation. This package has no runtime dependencies to update.
+Run the package tests, which generate a project and validate it, including broken variants:
+
+```bash
+python3 -m unittest discover -s tests -p '*_test.py'
+```
+
+They do not compile the generated Rust or TypeScript. After changing those templates, generate a project and run `cargo check` and `tsc` on it. The tray code compiles only on Windows; remove its `cfg` attributes in a scratch copy to type-check it elsewhere.
+
+Write templates that contain backslashes as raw strings. In a normal string `\n` becomes a line break, and `dedent` then leaves the whole file indented.
 
 Run all checks through `~/.local/bin/t3-build` before an allowlisted private environment. Use disposable HOME, XDG, Pi/OMP agent directories, workspaces, and NVMe scratch. Disable implicit OMP providers. Never read live credentials or submit model prompts for discovery checks.
 

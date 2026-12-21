@@ -1,116 +1,49 @@
 ---
 name: nixos-local
-description: Use automatically for NixOS, Nix, nixpkgs, flakes, Nix language, Home Manager-adjacent Nix configuration, nix commands, NixOS modules/options, packages, overlays, derivations, and troubleshooting. Prefer local official NixOS/Nix documentation evidence via nixoswiki tools before web sources.
+description: Answer Nix and NixOS questions from the local official documentation - flakes, the Nix language, nix commands, NixOS modules and options, nixpkgs packaging, overlays, derivations, store and daemon problems. Also for projects that contain a flake.nix or shell.nix.
 ---
 
 # NixOS/Nix Local Wiki
 
-Use the local official NixOS/Nix documentation corpus before web sources.
+Use the local official documentation before web sources, and name the Nix or NixOS version an answer applies to. Commands and options are renamed between releases.
 
-## Setup requirement
+## Check the host
 
-This skill requires the local documentation corpus at:
+Do not assume the user is on NixOS. Look for `nix --version`, `/etc/os-release` and the project's `flake.nix`, `flake.lock`, `shell.nix` or `configuration.nix`. If `nix` is missing, answer from the documentation and project files, mark the result as not evaluated, and do not offer to install Nix. Details: `references/non-nixos-host-policy.md`.
 
-```txt
-~/.nixoswiki
-```
+## Choose the source
 
-If the corpus is missing or empty, tell the user to run:
+| Question | Look in |
+| --- | --- |
+| `nix` commands, Nix language, store, daemon, `nix.conf` | `~/.nixoswiki/nix/doc/manual/source/` |
+| NixOS modules, option types, priorities, services | `~/.nixoswiki/nixpkgs/nixos/doc/manual/` |
+| Packaging, fetchers, overlays, language frameworks | `~/.nixoswiki/nixpkgs/doc/` |
+| Flake concepts, tutorials, dev environments | `~/.nixoswiki/nix.dev/source/` |
 
-```txt
-/nixoswiki-local-setup
-```
-
-The setup command is designed to be idempotent and minimal: shallow, sparse, blob-filtered Git checkouts with common images/binaries excluded.
-
-After package/corpus changes, verify local behavior with `/nixoswiki-smoke-test` or `nixoswiki_smoke_test({ maxSearchResults: 5 })`.
-
-## Required workflow
-
-1. Classify the question: Nix command, flake workflow, Nix language, NixOS module/option, nixpkgs packaging/overlay, or store/cache/daemon/profile issue.
-2. Start with `nixoswiki_search({ query, limit: 5, includeSnippets: false })` for NixOS/Nix issues.
-3. Use `nixoswiki_sections({ page, maxSections: 40-80 })` when the right page is found but the relevant heading is unclear.
-4. Prefer exact `nixoswiki_extract({ page, section, maxChars: 4000-8000, maxSections: 2-5 })` for final citations.
-5. Use query extraction only for exploration, then switch to exact section names when possible.
-6. Use `nixoswiki_read` only when broad page context is needed.
-7. Use `nixoswiki_related` when the issue spans linked topics.
-8. Run read-only local diagnostics when system/project evidence is relevant.
-9. Compare documentation guidance with observed local state.
-10. Cite local paths and section names in final answers.
-11. Ask before destructive or user-facing changes.
-
-## Source priority
-
-1. Local official NixOS/Nix corpus via `nixoswiki_*` tools.
-2. Local project/system evidence relevant to the user's current environment.
-3. Official online NixOS/Nix documentation only when local docs are missing, stale, or insufficient.
-4. Other sources only when necessary and clearly labeled.
-
-## Local source selection
-
-Use `references/source-map.md` when choosing which official corpus to trust first:
-
-- `~/.nixoswiki/nix/` for Nix CLI, Nix language, store, daemon, and `nix.conf` behavior.
-- `~/.nixoswiki/nixpkgs/` for NixOS modules/options and nixpkgs packaging/overlays/stdenv.
-- `~/.nixoswiki/nix.dev/` for tutorials, learning paths, and practical examples.
-
-For flakes, combine `NixOS/nix` command semantics with `NixOS/nix.dev` practical workflow guidance when available. For generated NixOS option pages that are absent from the sparse corpus, use the closest manual section locally and check official online docs if exact option semantics are needed.
-
-## Read-only diagnostics examples
-
-Use these only when relevant and available on the current system:
+With the wiki tools: `nixoswiki_search`, then `nixoswiki_extract` with an exact heading from `nixoswiki_sections`. Without them:
 
 ```bash
-nix --version
-nix flake metadata --no-write-lock-file .
-nix flake check --no-build .
-nix eval --raw nixpkgs#hello.name
-rg "services\.|environment\.systemPackages|programs\." .
+rg -n 'mkForce' ~/.nixoswiki/nixpkgs/nixos/doc/manual
 ```
 
-Do not assume the user is on NixOS. If `nix` is absent, rely on local docs and project files instead of attempting package installation. Load `references/non-nixos-host-policy.md` when host assumptions matter.
+This copy holds only the hand-written manuals. The generated option list and the `nix3-*` command pages are not in it, so a missing result does not mean that an option does not exist. Check the official online option search or the module source for the user's release. If neither is available, say the option name is unverified. If the copy is missing, name `/nixoswiki-local-setup` and use the online manuals.
 
-Avoid mutation without explicit approval:
+An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial.
 
-```bash
-nixos-rebuild switch
-nix profile install
-nix-env -iA
-rm -rf /nix/store
-```
+## Traps
 
-## Token/output discipline
+- A flake in a Git repository sees only tracked files. A new file fails with "does not exist" until it is added with `git add`; it does not need a commit.
+- `nix flake metadata` and `nix eval` can write `flake.lock`. Add `--no-write-lock-file` when only looking. `nixpkgs#...` references also download, so prefer the project's own locked inputs.
+- Use `nix flake check --no-build` to test evaluation. It proves that the configuration evaluates, not that it builds or that a service starts.
+- Never invent a source hash. Use `lib.fakeHash`, build, and copy the hash that Nix reports.
+- For conflicting definitions, find both before reaching for `lib.mkForce`, which discards the other value and also its later changes.
 
-- Prefer `search -> sections -> exact section extract` for final answers.
-- Keep search limits small (`limit: 5-10`) and snippets off unless needed.
-- Use `maxSections` around 2-5 and `maxChars` around 4000-8000 for focused extracts.
-- If `omittedSectionCount` or `truncated: true` affects confidence, say so explicitly.
-- If the sparse corpus lacks generated command/option reference pages, say that confidence is lower and verify with official online docs when necessary.
+Ask before switching a system or home generation, updating a lock file, changing a profile, daemon settings or trusted keys, collecting garbage, or starting a long build. The complete list is in `references/safety-rules.md`.
 
-## Tool usage
+## Answer
 
-- `nixoswiki_search({ query, limit, includeSnippets })`: find candidate pages; snippets default off.
-- `nixoswiki_sections({ page, maxSections })`: inspect headings before extracting from large pages.
-- `nixoswiki_extract({ page, section, maxChars, maxSections })`: retrieve focused exact sections; best for final answers.
-- `nixoswiki_extract({ page, query, maxChars, maxSections })`: retrieve query-relevant sections; best for exploration.
-- `nixoswiki_read({ page, maxChars })`: retrieve broad page text; use sparingly.
-- `nixoswiki_related({ page, limit })`: discover linked local pages.
-- `nixoswiki_smoke_test({ maxSearchResults })`: verify parser/search/extract/read behavior after package or corpus updates.
-
-## Citation format
-
-Use local source citations like:
+Give the expression or the cause first, then what was evaluated or built and what was not, then the source:
 
 ```txt
-Sources:
-- ~/.nixoswiki/nixpkgs/nixos/doc/manual/configuration/configuration.md — Relevant section
-- ~/.nixoswiki/nix.dev/source/tutorials/first-steps/index.md — Relevant section
+Source: ~/.nixoswiki/nixpkgs/nixos/doc/manual/development/option-def.section.md - Setting Priorities
 ```
-
-See references:
-
-- `references/troubleshooting-policy.md`
-- `references/safety-rules.md`
-- `references/query-expansions.md`
-- `references/source-map.md`
-- `references/non-nixos-host-policy.md`

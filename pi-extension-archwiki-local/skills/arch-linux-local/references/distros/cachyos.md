@@ -1,6 +1,6 @@
 # CachyOS Troubleshooting Notes
 
-CachyOS is a high-priority Arch-based distro target for this user. Prioritize CachyOS-specific context when `/etc/os-release` or the prompt indicates CachyOS.
+Use these notes when `/etc/os-release` or the prompt indicates CachyOS.
 
 ## How to identify
 

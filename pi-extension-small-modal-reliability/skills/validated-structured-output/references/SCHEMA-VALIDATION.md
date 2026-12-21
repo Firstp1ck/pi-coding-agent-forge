@@ -1,4 +1,4 @@
-# Declarative contract boundary
+# Contract limits of the Pi reliability extension
 
 Allowed contract formats are JSON, CSV, enum, bounded string, and Markdown checklist. Contracts describe a finite expected shape only.
 
