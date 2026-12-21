@@ -243,7 +243,7 @@ Check content readiness before proposing implementation of a requirement version
 - Does a quality requirement have a measurable target and operating condition when needed?
 - Are dependencies and affected records linked?
 
-If content evidence is missing, set readiness to `needs clarification`. Name the person or role to ask, the evidence needed, and a revisit condition when known.
+If content evidence is missing, keep the status at `draft`. Name the person or role to ask, the evidence needed, and a revisit condition when known.
 
 Then check authorization separately. A clear, testable requirement can be ready while still lacking implementation approval. Record it as ready, keep implementation blocked, and name the authority or process that must approve that version. Readiness does not replace stakeholder agreement or implementation approval. See PDF pp. 20 and 122-128.
 
