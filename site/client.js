@@ -43,11 +43,21 @@ function setupFilters(form) {
     const host = data.get('host');
     const type = data.get('type');
     const matches = [];
+    const portable = host && host !== 'Pi' && host !== 'OMP';
     for (const row of rows) {
       if ((host && !row.hosts.includes(host)) || (type && row.type !== type)
         || !terms.every(term => row.text.includes(term))) continue;
       row.score = row.labels.includes(query) ? 100 :
         terms.filter(term => row.labels.some(label => label.includes(term))).length;
+      const setup = row.element.querySelector('.host-setup');
+      if (setup) {
+        setup.hidden = !portable;
+        row.element.querySelector('.quick-install').hidden = !!portable;
+        if (portable) {
+          setup.href = `packages/${row.id}/index.html#portable-${host.toLowerCase().replaceAll(' ', '-')}`;
+          setup.textContent = `Set up in ${host} →`;
+        }
+      }
       matches.push(row);
     }
     // Stable sorting preserves the build's npm ranking within each relevance score.
@@ -212,6 +222,15 @@ function setupCopyButton(button) {
 if (typeof module === 'object') {
   module.exports = {catalogSections};
 } else {
+  function openAgent() {
+    const target = document.getElementById(location.hash.slice(1));
+    if (!target?.matches('.portable-section details')) return;
+    target.closest('details[name="agent"]').open = true;
+    target.open = true;
+    target.scrollIntoView();
+  }
+  openAgent();
+  window.addEventListener('hashchange', openAgent);
   // Restoring a shared search detaches nonmatching cards, so bind their controls first.
   setupPreviews(document.querySelector('.lightbox'));
   for (const button of document.querySelectorAll('.command button')) setupCopyButton(button);

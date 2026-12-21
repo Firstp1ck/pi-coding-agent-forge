@@ -1386,7 +1386,7 @@ code {
   font: 500 1.15rem/1 var(--font-mono);
   color: var(--muted);
 }
-.portable-section details[open] summary::after { content: "−"; color: var(--accent) }
+.portable-section details[open] > summary::after { content: "−"; color: var(--accent) }
 
 .docs-links {
   display: flex;
@@ -1648,4 +1648,44 @@ footer a:first-child {
   #guides .guide-card:hover { transform: translateY(-2px) }
   .btn-primary:hover,
   .btn-secondary:hover { transform: translateY(-1px) }
+}
+
+.agent-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1.25rem;
+  border-block: 1px solid var(--edge);
+  padding-block: .85rem;
+}
+.mast .agent-links { margin-top: 1.5rem }
+.agent-links h2, .detail-body .agent-links h2 {
+  margin: 0;
+  font: 680 .97rem/1.4 var(--font-display);
+  letter-spacing: -.015em;
+}
+.agent-links div { display: flex; flex-wrap: wrap; gap: .25rem 1rem }
+.agent-links a, .host-setup {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  font-size: .93rem;
+  font-weight: 620;
+  padding-block: .35rem;
+  text-decoration: none;
+}
+.agent-links a:hover, .host-setup:hover { text-decoration: underline }
+.host-setup { margin-top: auto; min-height: 3rem }
+.agent-start h3, .portable-section h3 {
+  margin: .8rem 0 .45rem;
+  font: 680 1.08rem/1.35 var(--font-display);
+}
+.workflow-index summary { cursor: pointer; font-weight: 660 }
+.workflow-index ul { padding: 0; list-style: none; columns: 15rem; margin-bottom: 0 }
+.workflow-index li { break-inside: avoid; padding-block: .3rem }
+.workflow-index a { font: .9rem/1.45 var(--font-mono) }
+@media (max-width: 500px) {
+  .agent-links div { gap: .2rem .78rem }
+  .agent-links a { font-size: .85rem; min-height: 2.5rem }
+  .portable-section details { padding-inline: .7rem }
 }

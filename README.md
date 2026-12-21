@@ -177,6 +177,8 @@ These are building blocks for package authors and are usually installed indirect
 
 ## Use skills in Codex, Claude Code and Antigravity
 
+To set up one project, follow the guide for [Codex](https://firstp1ck.github.io/pi-coding-agent-forge/agents/codex/), [Claude Code](https://firstp1ck.github.io/pi-coding-agent-forge/agents/claude-code/) or [Antigravity](https://firstp1ck.github.io/pi-coding-agent-forge/agents/antigravity/). Each guide starts with one skill and a request you can try.
+
 [Firstpick Agent Skills](agent-skills/README.md) is [available on npm](https://www.npmjs.com/package/@firstpick/agent-skills). It includes portable workflows and selected helpers. Native extension tools, approvals and session controls still require their original host.
 
 For manual installation, check the [skills download](https://firstp1ck.github.io/pi-coding-agent-forge/packages/agent-skills/#download) and [verify the ZIP](agent-skills/TECHNICAL.md#manual-installation) before copying a skill. [GitHub Releases](https://github.com/Firstp1ck/pi-coding-agent-forge/releases) lists package updates and downloads.

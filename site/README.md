@@ -19,6 +19,8 @@ Open a screenshot or illustrated example from a filtered or expanded section. Ch
 
 Reload the catalog with `#q=stats`, then clear the search. Open the Pi Web UI screenshot and copy its install command to verify that cards outside the initial results still work.
 
+Choose Codex, Claude Code or Antigravity in the agent filter. A matching Pi package should now link to setup for that agent. Clear the filter to restore the Pi command. From each agent guide, open the skill directory and follow a link to a skill in a multi-skill package. Check that the matching agent and skill open together. Without JavaScript, use the disclosure headings to reach the same instructions.
+
 The build adds a content hash to the stylesheet and script URLs so browsers fetch changed assets after deployment. Block the stylesheet and check that each disclosure still shows only the action available in its current state.
 
 ## Rank by npm downloads
@@ -37,6 +39,7 @@ The page flags partial coverage. Missing or invalid totals appear last as unavai
 - Public package manifests and README files supply the searchable text, features, setup reminders and Pi commands. Commands describe the documented setup, without a live registry check. Review new publication caveats before exposing copy controls.
 - The [OMP declaration table](../omp.md#package-declarations) supplies local compatibility evidence. The later acceptance records for Qt WebUI and Skill Lifecycle supersede their original rows. Merged skills awaiting fresh OMP verification stay out of this filter. Consult the linked package guides for current version and setup limits.
 - The [portable catalog](../agent-skills/catalog.mjs) supplies individual workflows for Codex, Claude Code and Antigravity. A portable workflow does not add native tools. If the build flags a changed adapter, follow the [adapter review process](../agent-skills/DEVELOPMENT.md).
+- Keep [agent setup and starter skills](agents.mjs) in sync with the bundle’s installation guide. Add a [sample request](portable-examples.mjs) for each new public skill. If a skill expects positional arguments, supply those separately and use the example to explain their effect.
 - The [artwork helper](artwork.mjs) copies tracked PNGs from each package’s own images directory when the manifest points there through unpkg. Pi Web UI reuses the compact preview. Qt WebUI, BTW and Guided Git use tracked screenshots listed in the helper. Explainer Video shows frames from its Stockroom sample.
 - For packages without a screenshot, add a short command or request and an expected outcome from the package docs to [the example list](examples.mjs). The [illustrator](illustrations.mjs) generates a standalone SVG during the build. Its `#icon` view shows the diagram on the card, and the popup opens the whole image. Keep the text short enough for two lines per field and check the enlarged image on mobile. Remove the example when adding a screenshot. All artwork loads locally.
 - Update [the guides](guides.mjs) alongside command changes. Verify that the safety reminder precedes installation and that the steps follow it. Search runs in the browser.

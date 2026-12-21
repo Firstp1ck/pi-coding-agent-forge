@@ -8,6 +8,8 @@ import { catalog } from './catalog.mjs';
 import { catalogSections } from './client.js';
 import { downloadRanking, skillsDownload } from './downloads.mjs';
 import { guides } from './guides.mjs';
+import { agents, installBundle, invocation, syncSkill } from './agents.mjs';
+import { portableArguments, portableExamples } from './portable-examples.mjs';
 
 const repo = 'https://github.com/Firstp1ck/pi-coding-agent-forge';
 const origin = 'https://firstp1ck.github.io/pi-coding-agent-forge/';
@@ -76,13 +78,14 @@ function hero(entries, ranking, assets) {
     <div class="wrap">
       <div class="mast-copy">
         <img class="mast-blueprint" src="./${assets.layers}" alt="">
-        <h1>Tools for your<br>coding agent<span>.</span></h1>
-        <p class="lead">Find Pi extensions, skills and packages by task.<br>See what works in OMP, Codex, Claude Code and Antigravity.</p>
+        <h1>Tools for your<br>Pi coding agent<span>.</span></h1>
+        <p class="lead">Find extensions, skills and packages for Pi by task.<br>Check OMP support and copy the install command.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="#catalog">Browse ${entries.length} tools <span aria-hidden="true">↓</span></a>
           ${guide ? `<a class="btn-secondary" href="guides/${guide.id}/index.html">${escape(guide.title)} <span aria-hidden="true">→</span></a>` : ''}
         </div>
         <div class="hero-inventory">${inventory.join('')}<span>${guides.length} guides</span></div>
+        ${agentLinks('')}
       </div>
       ${featured ? `<div class="hero-specimen">
         ${specimenBar(badge)}
@@ -167,6 +170,7 @@ function home(entries, ranking, assets) {
           ${e.commands.length ? `<a class="requirements" href="${href}">Setup &amp; safety</a>` : ''}
         </div>
         ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6+ and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
+        ${e.skills.length ? `<a class="host-setup" href="${href}#portable" hidden></a>` : ''}
         <div class="quick-install">${e.commands.length ? e.commands.map(command).join('') : `<a href="${href}">Check installation requirements →</a>`}</div>
       </div>
     </article>`;
@@ -195,7 +199,7 @@ function home(entries, ranking, assets) {
       </label>
       <div class="filter-controls">
         ${filters('type', 'Type', ['Extension', 'Skill', 'Package'])}
-        ${filters('host', 'Agent', ['Pi', 'OMP', 'Codex', 'Claude Code', 'Antigravity'])}
+        ${filters('host', 'Agent', ['Pi', 'OMP', ...agents.map(agent => agent.name)])}
       </div>
     </form>
     <noscript>Browse the full catalog below. Enable JavaScript for search and filters.</noscript>
@@ -225,19 +229,87 @@ function command(text) {
     <div class="feedback" role="status"></div>`;
 }
 
-function skillCommands(skill) {
-  return command('npx --offline firstpick-skills --show ' + skill) +
-    command("npx --offline skills sync -a codex claude-code antigravity --include '@firstpick/agent-skills#" + skill + "' --no-remote --no-cleanup -y");
+function agentLinks(root) {
+  return `<section class="agent-links">
+    <h2>Portable skills</h2>
+    <div>${agents.map(agent => `<a href="${root}agents/${agent.id}/index.html">${agent.name} ${arrow}</a>`).join('')}</div>
+  </section>`;
+}
+
+function projectSetup() {
+  return `<p>Use Node.js 22.20 or newer in a trusted project with a <code>package.json</code>. Install the bundle once per project.</p>
+    ${command(installBundle)}
+    <p>Inspect the instructions and scripts before enabling a skill. Keep the <code>--include</code> filter to select just one. Review each example before sending it. Skills can change files or use paid services with your agent’s permissions.</p>`;
+}
+
+function trySkill(agent, skill) {
+  const args = portableArguments[skill];
+  return `<h3>Inspect and enable ${escape(skill)}</h3>
+    ${command('npx --offline firstpick-skills --show ' + skill)}
+    ${command(syncSkill(agent, skill))}
+    <h3>Try it in ${agent.name}</h3>
+    <p>Start a new session in this project.${args ? ' ' + escape(portableExamples[skill]) + ' Replace the sample arguments with your own.' : ''}</p>
+    ${command(invocation(agent, skill))}`;
 }
 
 function portableSetup(skills) {
   return `<section class="panel-card portable-section" id="portable">
-    <h2>Use with Codex, Claude Code or Antigravity</h2>
-    <p>In a trusted project with a package.json, install the bundle once. Inspect a skill and its scripts before enabling it. Skills use your agent’s permissions.</p>
-    ${command('npm install -D --ignore-scripts skills @firstpick/agent-skills')}
-    <p>Keep the include filter and remove any agents you don’t use from the sync command. Restart your agent after syncing.</p>
-    ${skills.map(skill => `<details${skills.length === 1 ? ' open' : ''}><summary>${escape(skill)}</summary>${skillCommands(skill)}</details>`).join('')}
+    <h2>Use a portable skill</h2>
+    <p>Choose an agent for project setup and a sample request. Other agents can also read skills in the shared <code>.agents/skills</code> folder.</p>
+    ${agents.map(agent => `<details id="portable-${agent.id}" name="agent">
+      <summary>${agent.name}</summary>
+      ${projectSetup()}
+      ${skills.map(skill => skills.length === 1 ? trySkill(agent, skill) :
+        `<details id="portable-${agent.id}-${skill}"><summary>${escape(skill)}</summary>
+          <a href="#portable-${agent.id}">Install the bundle for ${agent.name} first ↑</a>
+          ${trySkill(agent, skill)}</details>`).join('')}
+      <a href="../../agents/${agent.id}/index.html">More skills for ${agent.name} →</a>
+    </details>`).join('')}
   </section>`;
+}
+
+function agentPage(agent, entries) {
+  const workflows = new Map(entries.flatMap(entry => entry.skills.map(skill => [skill, entry])));
+  const skillLink = (skill, label) => {
+    const entry = workflows.get(skill);
+    if (!entry) throw Error('Unknown starter skill ' + skill);
+    const fragment = 'portable-' + agent.id + (entry.skills.length > 1 ? '-' + skill : '');
+    return `<a href="../../packages/${entry.id}/index.html#${fragment}">${label ? escape(label) : escape(entry.title) + ' ' + arrow}</a>`;
+  };
+  return `<article>
+    <div class="detail-hero"><div class="wrap">
+      <div class="crumb-row"><a class="back-link" href="../../index.html#catalog">← Pi catalog</a>
+        <a href="../../packages/agent-skills/index.html">Firstpick Agent Skills</a>
+      </div>
+      <h1>${agent.name} skills</h1>
+      <p class="intro">${escape(agent.intro)}</p>
+    </div></div>
+    <div class="wrap detail-body detail-layout">
+      <div class="detail-main">
+        <section class="panel-card agent-start">
+          <h2>Install one skill for ${agent.name}</h2>
+          ${projectSetup()}
+          ${trySkill(agent, agent.start)}
+        </section>
+        <details class="panel-card workflow-index">
+          <summary>All ${workflows.size} skills in the catalog</summary>
+          <ul>${[...workflows.keys()].sort().map(skill => `<li>${skillLink(skill, skill)}</li>`).join('')}</ul>
+        </details>
+      </div>
+      <aside class="detail-rail">
+        <section class="rail-card">
+          <h2>Check your setup</h2>
+          <p>${escape(agent.tip)}</p>
+          <p>Look for <code>${agent.folder}/${agent.start}/SKILL.md</code>. Keep project dependencies installed. Other agents may also read the shared <code>.agents/skills</code> directory.</p>
+          <a href="../../packages/agent-skills/index.html#download">Install from the ZIP without npm →</a>
+        </section>
+        <section class="rail-card"><h2>More ${agent.name} skills</h2>
+          <div class="docs-links">${agent.next.map(skill => skillLink(skill)).join('')}</div>
+          <p>Portable skills include instructions and helpers. Native Pi commands, tools and interfaces still require Pi.</p>
+        </section>
+      </aside>
+    </div>
+  </article>`;
 }
 
 function setup(entry) {
@@ -249,9 +321,6 @@ function setup(entry) {
     Read the <a href="${url}">setup instructions and limitations ${arrow}</a> before running commands.
     ${!entry.commands.length ? 'The package guide describes npm installation after publication.' : ''}</p>
     ${entry.commands.map(command).join('')}
-    ${isBundle ? `<hr class="rail-divider"><h2>Enable one skill</h2><p>Read the instructions and review any scripts before enabling a skill. Keep the filter to avoid enabling every skill in the project.</p>
-      ${skillCommands('architecture-review')}
-      <p>Restart your agent in the project and ask Architecture Review to trace one design decision.</p>` : ''}
   </section>`;
 }
 
@@ -309,6 +378,7 @@ function detail(entry, ranking, assets) {
       ${safety(entry, guide)}
       <div class="detail-main">
         ${id === webUI ? screenshot(assets) : ''}
+        ${id === bundle ? agentLinks('../../') : ''}
         ${id === bundle ? portableDownload(assets.download) : ''}
         ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
         ${skills.length ? `<aside class="portable-notice"><strong>Codex, Claude Code and Antigravity</strong>
@@ -391,6 +461,9 @@ export async function build(verification = '', fetcher, releaseFetcher) {
   emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills and packages by task. Find install commands and check agent compatibility.', home(entries, ranking, assets));
   for (const entry of entries) {
     emit(`packages/${entry.id}/`, entry.title, entry.description, detail(entry, ranking, assets));
+  }
+  for (const agent of agents) {
+    emit(`agents/${agent.id}/`, agent.name + ' skills', agent.intro, agentPage(agent, entries));
   }
   for (const guide of guides) {
     emit(`guides/${guide.id}/`, guide.title, guide.intro, tutorial(guide, entries.find(e => e.id === guide.pkg), assets));

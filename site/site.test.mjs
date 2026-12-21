@@ -8,6 +8,7 @@ import { catalog } from './catalog.mjs';
 import { catalogSections } from './client.js';
 import { examples } from './examples.mjs';
 import { guides } from './guides.mjs';
+import { portableArguments, portableExamples } from './portable-examples.mjs';
 
 function cards(html) {
   return [...html.matchAll(/class="entry" href="packages\/([^/]+)\//g)].map(m => m[1]);
@@ -119,7 +120,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       assert.ok(extra.startsWith(' hidden>'));
     }
   }
-  assert.deepEqual(readdirSync(out).sort(), ['client.js', 'forge.svg', 'guides', 'images', 'index.html', 'layers.svg', 'packages', 'sitemap.xml', 'style.css', 'web-ui.png']);
+  assert.deepEqual(readdirSync(out).sort(), ['agents', 'client.js', 'forge.svg', 'guides', 'images', 'index.html', 'layers.svg', 'packages', 'sitemap.xml', 'style.css', 'web-ui.png']);
   assert.ok(!/#find-what-you-need|\/home\/firstpick\/|\/mnt\/SSD_/.test(home), 'Unexpected catalog footer or local path');
 
   const byId = id => entries.find(e => e.id === id);
@@ -151,7 +152,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
 
   const sitemap = read('sitemap.xml');
   const pages = readdirSync(out, {recursive: true}).filter(f => f.endsWith('index.html'));
-  assert.equal(pages.length, ids.size + guides.length + 1);
+  assert.equal(pages.length, ids.size + guides.length + 3 + 1);
   assert.equal((sitemap.match(/<loc>/g) || []).length, pages.length);
   const version = file => createHash('sha256').update(readFileSync(join(out, file))).digest('hex').slice(0, 12);
   const css = version('style.css');
@@ -171,6 +172,45 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       const target = path ? resolve(dirname(join(out, file)), path) : join(out, file);
       assert.ok(target.startsWith(out) && existsSync(target), file + ' → ' + link);
       if (fragment) assert.ok(readFileSync(target, 'utf8').includes(`id="${fragment}"`), file + ' → ' + link);
+    }
+  }
+});
+
+test('keep Pi first and link every portable skill to a single-agent setup and example', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const read = path => readFileSync(join(out, path, 'index.html'), 'utf8');
+  const home = read('.');
+  const bundle = read('packages/agent-skills');
+  const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '../agent-skills/package.json'), 'utf8'));
+  assert.equal(manifest.homepage, 'https://firstp1ck.github.io/pi-coding-agent-forge/packages/agent-skills/');
+  assert.match(home, /<h1>[^]*?Pi coding agent[^]*?Browse \d+ tools[^]*?<h2>Portable skills<\/h2>/);
+  const entries = catalog();
+  assert.deepEqual(Object.keys(portableExamples).sort(), entries.flatMap(entry => entry.skills).sort());
+  for (const skill of Object.keys(portableArguments)) assert.ok(portableExamples[skill], skill);
+  for (const [id, name, start, prefix] of [
+    ['codex', 'Codex', 'architecture-review', '$'],
+    ['claude-code', 'Claude Code', 'code-quality', '/'],
+    ['antigravity', 'Antigravity', 'frontend-design', 'Use the '],
+  ]) {
+    assert.ok(manifest.keywords.includes(id + '-skills'));
+    for (const html of [home, bundle]) assert.ok(html.includes(`agents/${id}/index.html`));
+    const guide = read('agents/' + id);
+    assert.ok(guide.includes(`<h1>${name} skills</h1>`));
+    assert.ok(guide.includes(`<code>${prefix}${start} `));
+    assert.ok(guide.includes(`sync -a ${id} --include '@firstpick/agent-skills#${start}'`));
+    for (const entry of entries) {
+      const detail = read('packages/' + entry.id);
+      assert.equal(detail.includes(`id="portable-${id}"`), entry.skills.length > 0, entry.id);
+      for (const skill of entry.skills) {
+        const fragment = 'portable-' + id + (entry.skills.length > 1 ? '-' + skill : '');
+        assert.ok(guide.includes(`packages/${entry.id}/index.html#${fragment}">${skill}</a>`), skill);
+        const panel = detail.split(`id="${fragment}"`)[1].split('</details>')[0];
+        assert.ok(panel.includes(`npx --offline firstpick-skills --show ${skill}</code>`), skill);
+        assert.ok(panel.includes(`npx --offline skills sync -a ${id} --include '@firstpick/agent-skills#${skill}' --no-remote --no-cleanup -y</code>`), skill);
+        assert.ok(panel.includes(`<code>${prefix}${skill} `), skill);
+        if (skill === 'recomended') assert.ok(panel.includes('2, 3</code>'), id);
+      }
     }
   }
 });
@@ -227,10 +267,11 @@ test('rank weekly npm totals by exact catalog name, separating zero from missing
   assert.ok(!ids.includes('pi-utils'));
   assert.match(html, /Data for 4 of /);
   assert.deepEqual(ids.slice(0, 4), ['pi-extension-docx', 'agent-skills', 'pi-package-webui', 'pi-extension-grill-me']);
-  assert.deepEqual(cards(html.split('</section>')[0]), ids.slice(0, 4));
+  const highlights = html.split('<section data-group="popular"')[1].split('</section>')[0];
+  assert.deepEqual(cards(highlights), ids.slice(0, 4));
   assert.equal(new Set(ids).size, ids.length);
   assert.match(html, /Most downloaded on npm/);
-  assert.ok(!html.split('</section>')[0].includes('class="total"'), 'the highlights have no count badge');
+  assert.ok(!highlights.includes('class="total"'), 'the highlights have no count badge');
   assert.match(html, /Weekly totals as of 19 Dec 2026 UTC/);
   const docx = listing(html, 'pi-extension-docx');
   assert.match(docx, /test&lt;user&gt;/);

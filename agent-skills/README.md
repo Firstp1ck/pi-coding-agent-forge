@@ -2,6 +2,8 @@
 
 Pick reusable coding and writing workflows for a project and share them across Codex, Claude Code, Antigravity and other agents that read Agent Skills.
 
+Choose a setup guide with a first task for [Codex](https://firstp1ck.github.io/pi-coding-agent-forge/agents/codex/), [Claude Code](https://firstp1ck.github.io/pi-coding-agent-forge/agents/claude-code/) or [Antigravity](https://firstp1ck.github.io/pi-coding-agent-forge/agents/antigravity/). You can use these skills without installing Pi.
+
 ## What you can do
 
 - Review an architecture, explore an unfamiliar repository or plan a refactor.

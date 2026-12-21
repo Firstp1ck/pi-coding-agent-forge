@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { agents, installBundle } from './agents.mjs';
 import { catalogFromSources, source } from '../agent-skills/catalog.mjs';
 
 const read = name => readFileSync(join(import.meta.dirname, '..', name), 'utf8');
-const portableHosts = ['Codex', 'Claude Code', 'Antigravity'];
+const portableHosts = agents.map(agent => agent.name);
 const bundle = 'agent-skills';
 
 function section(markdown, heading) {
@@ -18,7 +19,7 @@ function plain(text) {
 }
 
 function installSteps(id, name, readme) {
-  if (id === bundle) return ['npm install -D --ignore-scripts skills @firstpick/agent-skills'];
+  if (id === bundle) return [installBundle];
   if (/Once published|After publication/.test(readme)) return [];
   const commands = readme.split('\n').filter(line => /^pi install npm:@firstpick\/[a-z0-9-]+$/.test(line));
   if (!commands.includes('pi install npm:' + name)) throw Error('Check the install command for ' + id);
