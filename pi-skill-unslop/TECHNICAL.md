@@ -4,7 +4,7 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
 
-A Pi skill that rewrites prose to remove AI writing patterns and restore a human voice. It covers 31 numbered patterns across content, language, style, communication artifacts, filler, jargon, and plain speech.
+A Pi skill that rewrites prose to remove AI writing patterns while keeping its facts, conditions and the author's position. When the separate `stop-slop` skill is installed, it uses that linter to find places worth a second look in English text.
 
 ## Install
 
@@ -35,11 +35,11 @@ Use Unslop when you ask for an editorial pass or a draft needs substantial style
 
 ## Two rules that override common house styles
 
-Pattern 13 bans em dashes and every substitute for them, including parentheses, en dashes, and hyphen-as-dash. Pattern 19 replaces curly quotes with straight quotes. Both are absolute in the skill text. If your style guide requires either, state the exception in your request, because the skill will otherwise rewrite around it.
+The skill removes em dashes and does not use parentheses or hyphens as a stand-in for them. It also replaces curly quotes with straight quotes. If your style guide requires either, state the exception in your request, because the skill will otherwise rewrite around it. Parentheses for units, references and short qualifiers stay.
 
 ## Keeping exact strings intact
 
-Nothing in the skill distinguishes prose from a literal. Commands, version pins, error strings, and quoted user text can all be reworded if they sit in a sentence the skill decides to rewrite. Name what must stay byte for byte:
+The skill tells the agent to leave commands, identifiers, versions, UI labels, code and quoted text unchanged. That is guidance, not enforcement, so name the strings that matter and review the result:
 
 ```text
 User: Unslop docs/install.md. Do not touch anything inside fenced code blocks, and keep the exact text of the two error messages I quoted.
@@ -50,10 +50,10 @@ Agent: Rewrites the prose, reports the patterns it removed, and leaves the fence
 
 ```text
 User: Unslop this release note. It currently reads: "This pivotal release underscores our commitment to a seamless developer experience, delivering not just faster builds, but a more intuitive workflow."
-Agent: Proposes "Builds are 40% faster. The config file moved to the repo root." and flags that the 40% figure needs a real measurement or should be cut.
+Agent: Proposes "Builds are faster in this release." and asks for the measured difference and for the change behind "more intuitive workflow".
 ```
 
-Notice the second half of the reply. When a claim has no number behind it, pattern 27 asks you to supply one or drop the sentence, so the skill will surface gaps rather than invent figures.
+Notice the second half of the reply. When a claim has nothing behind it, the skill asks you to supply it or drops the claim. It does not invent figures.
 
 ## Compatibility
 
