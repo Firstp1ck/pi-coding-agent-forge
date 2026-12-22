@@ -81,7 +81,7 @@ test('startup warning can recheck and retry reloading the active thread', async 
   const warning = page.locator('#optionalFeatureMigrationSurface');
   const reload = warning.getByRole('button', { name: 'Reload', exact: true });
   await expect(warning).toContainText('Web UI started safely without optional companions');
-  await expect(warning.getByRole('button', { name: 'Recheck', exact: true })).toBeEnabled();
+  await expect(warning.getByRole('button', { name: 'Recheck', exact: true })).toHaveCount(0);
   await expect(reload).toBeEnabled();
   await page.screenshot({ path: info.outputPath('optional-feature-startup-reload.png'), animations: 'disabled' });
   await reload.click();

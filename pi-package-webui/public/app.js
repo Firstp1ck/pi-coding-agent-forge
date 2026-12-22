@@ -15969,9 +15969,6 @@ function setActiveTabId(tabId, { remember = false } = {}) {
   renderSessionSummaryControls();
   renderAppRunnerInfoDialog();
   gitFooterController.syncVisibilityDialogOnTabChange();
-  if (tabChanged && (optionalFeatureMigrationSnapshot.phase === "degraded" || optionalFeatureStartupReload)) {
-    renderOptionalFeatureMigrationSurface();
-  }
   if (remember) rememberActiveTab();
   return activeTabContext(nextTabId);
 }
@@ -47771,12 +47768,12 @@ async function restartOptionalFeatureTab() {
 
 async function reloadOptionalFeatureStartup() {
   const tabId = activeTabId;
-  if (!tabId || optionalFeatureStartupReload?.pending) return;
-  optionalFeatureStartupReload = { pending: true };
+  if (optionalFeatureStartupReload?.pending) return;
+  optionalFeatureStartupReload = { pending: true, tabId };
   renderOptionalFeatureMigrationSurface();
   try {
     const snapshot = await recheckOptionalFeatureMigration({ throwOnError: true });
-    if (["ready", "action-required"].includes(snapshot.phase) && snapshot.summary?.ready > 0) {
+    if (tabId && ["ready", "action-required"].includes(snapshot.phase) && snapshot.summary?.ready > 0) {
       await sendPrompt("prompt", "/reload", { targetTabId: tabId, throwOnError: true });
     }
     optionalFeatureStartupReload = null;
@@ -47836,8 +47833,8 @@ function renderOptionalFeatureMigrationSurface() {
   const actions = make("div", "optional-feature-migration-actions");
 
   if (startupReload?.pending) {
-    title.textContent = "Reloading optional companions…";
-    detail.textContent = "Checking packages before reloading the Pi thread.";
+    title.textContent = startupReload.tabId ? "Reloading optional companions…" : "Checking optional features…";
+    detail.textContent = startupReload.tabId ? "Checking packages before reloading the Pi thread." : "Checking which companions are ready to load.";
   } else if (snapshot.phase === "checking") {
     title.textContent = "Checking optional features…";
     const elapsed = optionalFeatureMigrationElapsedMs();
@@ -47845,8 +47842,7 @@ function renderOptionalFeatureMigrationSurface() {
   } else if (snapshot.phase === "degraded" || startupReload?.error) {
     title.textContent = startupReload?.error ? "Could not reload optional companions" : "Web UI started safely without optional companions";
     detail.textContent = startupReload?.error || snapshot.diagnostic?.message || "The optional-feature audit could not establish a safe configuration.";
-    if (snapshot.phase === "degraded") actions.append(optionalFeatureMigrationAction("Recheck", () => recheckOptionalFeatureMigration(), activeTabId ? "" : "primary"));
-    if (activeTabId) actions.append(optionalFeatureMigrationAction("Reload", reloadOptionalFeatureStartup, "primary"));
+    actions.append(optionalFeatureMigrationAction("Reload", reloadOptionalFeatureStartup, "primary"));
   } else if (snapshot.phase === "migrating") {
     title.textContent = "Migrating optional features";
     detail.textContent = optionalFeatureMigrationProgressText(progress) || "Preparing sequential Pi installs…";

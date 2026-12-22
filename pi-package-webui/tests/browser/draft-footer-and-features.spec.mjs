@@ -111,3 +111,21 @@ test('draft Optional features read as enabled for registered packages instead of
   expect(await emptyStartup.starts()).toEqual([]);
   await capture(page, info, 'draft-optional-features');
 });
+
+test('startup warning Reload also retries the package check on a draft', async ({ page, emptyStartup }) => {
+  let audit = { revision: 'draft-audit', phase: 'degraded', features: [], summary: {} };
+  await page.route('**/api/optional-features', route => route.fulfill({ json: { ok: true, data: audit } }));
+  await page.route('**/api/optional-feature-migration/recheck', route => {
+    audit = { ...audit, phase: 'ready' };
+    return route.fulfill({ json: { ok: true, data: audit } });
+  });
+  await page.goto(emptyStartup.baseURL);
+  await expect(page.locator('#promptInput')).toBeEditable();
+
+  const warning = page.locator('#optionalFeatureMigrationSurface');
+  await expect(warning).toContainText('Web UI started safely without optional companions');
+  await warning.getByRole('button', { name: 'Reload', exact: true }).click();
+  await expect(warning).toBeHidden();
+  expect(audit.phase).toBe('ready');
+  expect(await emptyStartup.starts()).toEqual([]);
+});
