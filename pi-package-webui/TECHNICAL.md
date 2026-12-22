@@ -388,6 +388,7 @@ Prompt-impact indicators distinguish initial system-prompt text (`+`), condition
 - **Retry failed** retries only failed package installs.
 - **Copy commands** provides manual Pi install commands.
 - **Recheck** repeats the read-only package check.
+- **Reload** in the startup warning repeats the package check and reloads the active Pi thread when companions are ready. If the thread is busy, wait for it to finish and try again.
 - **Install all** selects companions eligible for bulk installation. A section's **Install missing** limits that selection to its section. Both use one confirmation, install sequentially, and continue after individual failures. Features with unknown status, registration problems, conflicts, updates or disabled access may need individual review. The summary explains exclusions; check each card's available action before proceeding.
 - Configurable loaded companions show separate **Enable/Disable** and **Setup** actions. The loaded **TUI Skills command** and **TUI Tools command** rows open the browser-native Skills Setup and Tools Setup dialogs. Native questionnaires use the real active-session `questionnaire` tool state and expose only direct **Enable/Disable** access controls.
 

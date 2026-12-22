@@ -5066,6 +5066,7 @@ let optionalFeatureMigrationDialogState = null;
 let optionalFeatureMigrationLastPhase = "";
 let optionalFeatureMigrationCompletionFocusKey = "";
 let optionalFeatureRestartNotice = null;
+let optionalFeatureStartupReload = null;
 let optionalFeaturePackageStatusesLoaded = false;
 let optionalFeaturePackageStatusError = "";
 const gitFooterController = createGitFooterController({
@@ -15968,6 +15969,9 @@ function setActiveTabId(tabId, { remember = false } = {}) {
   renderSessionSummaryControls();
   renderAppRunnerInfoDialog();
   gitFooterController.syncVisibilityDialogOnTabChange();
+  if (tabChanged && (optionalFeatureMigrationSnapshot.phase === "degraded" || optionalFeatureStartupReload)) {
+    renderOptionalFeatureMigrationSurface();
+  }
   if (remember) rememberActiveTab();
   return activeTabContext(nextTabId);
 }
@@ -47615,6 +47619,7 @@ function applyOptionalFeatureProgressStates(snapshot) {
 }
 
 function refreshOptionalFeatureMigrationElapsedText() {
+  if (optionalFeatureStartupReload?.pending) return;
   const detail = elements.optionalFeatureMigrationSurface?.querySelector(".optional-feature-migration-detail");
   if (!detail) return;
   if (optionalFeatureMigrationSnapshot.phase === "checking") {
@@ -47690,8 +47695,9 @@ function dismissOptionalFeatureMigrationCompletion() {
 
 function dismissOptionalFeatureMigrationNotice() {
   const key = optionalFeatureMigrationNoticeDismissKey();
-  if (!key) return;
+  if (!key && !optionalFeatureStartupReload?.error) return;
   optionalFeatureMigrationDismissedNoticeKey = key;
+  optionalFeatureStartupReload = null;
   clearOptionalFeatureReadyDismissTimer();
   renderOptionalFeatureMigrationSurface();
 }
@@ -47763,6 +47769,24 @@ async function restartOptionalFeatureTab() {
   }
 }
 
+async function reloadOptionalFeatureStartup() {
+  const tabId = activeTabId;
+  if (!tabId || optionalFeatureStartupReload?.pending) return;
+  optionalFeatureStartupReload = { pending: true };
+  renderOptionalFeatureMigrationSurface();
+  try {
+    const snapshot = await recheckOptionalFeatureMigration({ throwOnError: true });
+    if (["ready", "action-required"].includes(snapshot.phase) && snapshot.summary?.ready > 0) {
+      await sendPrompt("prompt", "/reload", { targetTabId: tabId, throwOnError: true });
+    }
+    optionalFeatureStartupReload = null;
+  } catch (error) {
+    optionalFeatureStartupReload = { error: error.message || String(error) };
+  } finally {
+    renderOptionalFeatureMigrationSurface();
+  }
+}
+
 function renderOptionalFeatureMigrationSurface() {
   const surface = elements.optionalFeatureMigrationSurface;
   if (!surface) return;
@@ -47771,9 +47795,10 @@ function renderOptionalFeatureMigrationSurface() {
   const summary = snapshot.summary || {};
   const conflicts = (snapshot.features || []).filter((feature) => feature.state === "conflict");
   const progress = snapshot.progress;
+  const startupReload = optionalFeatureStartupReload;
   const readyDismissKey = optionalFeatureReadyDismissKey(snapshot);
   const noticeDismissKey = optionalFeatureMigrationNoticeDismissKey(snapshot);
-  const readyCanAutoDismiss = Boolean(readyDismissKey && !optionalFeatureRestartNotice);
+  const readyCanAutoDismiss = Boolean(readyDismissKey && !optionalFeatureRestartNotice && !startupReload);
   if (optionalFeatureMigrationCompletionIsDismissed(snapshot)) {
     clearOptionalFeatureReadyDismissTimer();
     optionalFeatureRestartNotice = null;
@@ -47791,33 +47816,37 @@ function renderOptionalFeatureMigrationSurface() {
   // A healthy "ready" audit is not actionable: don't cover the header with a banner on every
   // page load. The summary stays available in Optional features and the Events log; only a
   // deferred migration (restorable companions) still surfaces here.
-  if (snapshot.phase === "ready" && !optionalFeatureRestartNotice && !(summary.migratable > 0) && !conflicts.length) {
+  if (snapshot.phase === "ready" && !optionalFeatureRestartNotice && !startupReload && !(summary.migratable > 0) && !conflicts.length) {
     clearOptionalFeatureReadyDismissTimer();
     surface.replaceChildren();
     surface.hidden = true;
     ensureOptionalFeatureMigrationRenderTimer();
     return;
   }
-  if (noticeDismissKey && optionalFeatureMigrationDismissedNoticeKey === noticeDismissKey) {
+  if (noticeDismissKey && optionalFeatureMigrationDismissedNoticeKey === noticeDismissKey && !startupReload) {
     surface.replaceChildren();
     surface.hidden = true;
     ensureOptionalFeatureMigrationRenderTimer();
     return;
   }
-  const card = make("div", `optional-feature-migration-card phase-${snapshot.phase}`);
+  const card = make("div", `optional-feature-migration-card phase-${startupReload?.error ? "degraded" : snapshot.phase}`);
   const copy = make("div", "optional-feature-migration-copy");
   const title = make("strong", "optional-feature-migration-title");
   const detail = make("span", "optional-feature-migration-detail");
   const actions = make("div", "optional-feature-migration-actions");
 
-  if (snapshot.phase === "checking") {
+  if (startupReload?.pending) {
+    title.textContent = "Reloading optional companions…";
+    detail.textContent = "Checking packages before reloading the Pi thread.";
+  } else if (snapshot.phase === "checking") {
     title.textContent = "Checking optional features…";
     const elapsed = optionalFeatureMigrationElapsedMs();
     detail.textContent = elapsed >= 1000 ? `Read-only startup audit · elapsed ${formatDuration(elapsed)}` : "Read-only startup audit";
-  } else if (snapshot.phase === "degraded") {
-    title.textContent = "Web UI started safely without optional companions";
-    detail.textContent = snapshot.diagnostic?.message || "The optional-feature audit could not establish a safe configuration.";
-    actions.append(optionalFeatureMigrationAction("Recheck", () => recheckOptionalFeatureMigration(), "primary"));
+  } else if (snapshot.phase === "degraded" || startupReload?.error) {
+    title.textContent = startupReload?.error ? "Could not reload optional companions" : "Web UI started safely without optional companions";
+    detail.textContent = startupReload?.error || snapshot.diagnostic?.message || "The optional-feature audit could not establish a safe configuration.";
+    if (snapshot.phase === "degraded") actions.append(optionalFeatureMigrationAction("Recheck", () => recheckOptionalFeatureMigration(), activeTabId ? "" : "primary"));
+    if (activeTabId) actions.append(optionalFeatureMigrationAction("Reload", reloadOptionalFeatureStartup, "primary"));
   } else if (snapshot.phase === "migrating") {
     title.textContent = "Migrating optional features";
     detail.textContent = optionalFeatureMigrationProgressText(progress) || "Preparing sequential Pi installs…";
@@ -47852,7 +47881,7 @@ function renderOptionalFeatureMigrationSurface() {
   copy.append(title, detail);
   card.append(copy);
   if (actions.childElementCount) card.append(actions);
-  if (noticeDismissKey) {
+  if ((noticeDismissKey || startupReload?.error) && !startupReload?.pending) {
     const dismissButton = optionalFeatureMigrationAction("×", dismissOptionalFeatureMigrationNotice, "optional-feature-migration-dismiss");
     dismissButton.setAttribute("aria-label", "Close optional feature startup notice");
     dismissButton.title = "Close";
@@ -47918,13 +47947,15 @@ function applyOptionalFeatureMigrationSnapshot(snapshot, { announce = true } = {
   return true;
 }
 
-async function recheckOptionalFeatureMigration() {
+async function recheckOptionalFeatureMigration({ throwOnError = false } = {}) {
   addEvent("rechecking optional features", "info");
   try {
     const response = await api("/api/optional-feature-migration/recheck", { method: "POST", body: {}, scoped: false });
     applyOptionalFeatureMigrationSnapshot(response.data);
+    return response.data;
   } catch (error) {
     addEvent(`optional feature recheck failed: ${error.message || String(error)}`, "error");
+    if (throwOnError) throw error;
   }
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-package-webui",
-  "version": "0.12.4",
+  "version": "0.12.5",
   "description": "Local browser UI for Pi or OMP with streaming sessions, model controls, and /webui-start.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-webui#readme",
@@ -36,7 +36,7 @@
     "test:browser": "playwright test"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.3.3",
+    "@firstpick/pi-utils": "^0.3.5",
     "mermaid": "^12.2.0"
   },
   "peerDependencies": {

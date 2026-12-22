@@ -1021,6 +1021,7 @@ Duplicate package/top-level ownership is never loaded twice. The audit safely ex
 Troubleshooting:
 
 - **Recheck** reruns the bounded read-only audit after a timeout, malformed settings fix, or manual ownership repair. Degraded mode keeps the minimal core usable while optional companions stay excluded.
+- **Reload** in the startup warning runs the read-only audit again. If companions are ready, it sends `/reload` to the thread that was active when you clicked. The warning shows any failure and lets you retry.
 - **Retry failed** reruns only failed migration packages; successful registrations remain intact. **Copy commands** copies exact allowlisted `pi install npm:<package>` commands for manual host-side diagnostics.
 - `pi-not-found`, permission, network, timeout, and post-install verification failures remain per-package terminal states with an actionable hint and bounded output tail.
 - A stale confirmation is rejected with `409`; the browser silently refetches and retries when the candidate set is unchanged, or reopens the same combined confirmation when choices materially changed.

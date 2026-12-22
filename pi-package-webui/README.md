@@ -134,6 +134,8 @@ Press `Ctrl/Cmd+K` for **All tools** in Compact. Try asking “Use medium thinki
 
 Open **Settings → Features** in Compact or **Optional features** in Classic to add Pi stats, voice, or `/btw` side questions. The **TUI Skills command** and **TUI Tools command** rows offer **Setup** when loaded.
 
+If WebUI starts without optional companions, choose **Reload** in the startup warning to check again and load the companions that are ready.
+
 The [feature list](TECHNICAL.md#optional-features) shows how each package affects Pi’s instructions. `+` adds text to the initial system prompt, `+...` can add text while a session is running, and `-` means no measured system-prompt text.
 
 ### Guided Git

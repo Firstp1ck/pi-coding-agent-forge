@@ -370,7 +370,7 @@ async function runOptionalFeatureFocus() {
 
   const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
   assert.deepEqual(manifest.optionalDependencies, { "node-pty": "^1.1.0" });
-  assert.equal(manifest.dependencies?.["@firstpick/pi-utils"], "^0.3.3");
+  assert.equal(manifest.dependencies?.["@firstpick/pi-utils"], "^0.3.5");
   assert.equal(JSON.stringify(manifest.pi).includes("node_modules/@firstpick"), false);
 
   const initial = await request("127.0.0.1", "/api/optional-features");
@@ -438,7 +438,8 @@ async function runOptionalFeatureFocus() {
   assert.match(batchRevision || "", /^sha256:[a-f0-9]{64}$/);
   assert.equal((await request("127.0.0.1", "/api/optional-feature-install-batch", { method: "POST", body: { tab: tabId, revision: batchRevision, featureIds: "aurReview" } })).status, 400);
   assert.equal((await request("127.0.0.1", "/api/optional-feature-install-batch", { method: "POST", body: { tab: tabId, revision: batchRevision, featureIds: ["not-allowlisted"] } })).status, 400);
-  assert.equal((await request("127.0.0.1", "/api/optional-feature-install-batch", { method: "POST", body: { tab: tabId, revision: batchRevision, featureIds: Array(20).fill("aurReview") } })).status, 400);
+  const oversizedBatch = Array(initial.body.data.features.length + 1).fill("aurReview");
+  assert.equal((await request("127.0.0.1", "/api/optional-feature-install-batch", { method: "POST", body: { tab: tabId, revision: batchRevision, featureIds: oversizedBatch } })).status, 400);
   assert.equal((await request("127.0.0.1", "/api/optional-feature-install-batch", { method: "POST", body: { tab: tabId, revision: "sha256:stale", featureIds: ["aurReview"] } })).status, 409);
 
   const logOffset = (await readJsonLines(fakePiCliLog)).length;
@@ -1350,7 +1351,7 @@ try {
 
   const webuiManifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
   assert.deepEqual(webuiManifest.optionalDependencies, { "node-pty": "^1.1.0" }, "node-pty should be the only optional dependency");
-  assert.equal(webuiManifest.dependencies?.["@firstpick/pi-utils"], "^0.3.3", "the required pi-utils runtime dependency must remain regular");
+  assert.equal(webuiManifest.dependencies?.["@firstpick/pi-utils"], "^0.3.5", "the required pi-utils runtime dependency must remain regular");
   assert.equal(JSON.stringify(webuiManifest.pi).includes("node_modules/@firstpick"), false, "the WebUI manifest must not claim optional companion resources");
 
   const optionalFeatures = await request("127.0.0.1", "/api/optional-features");

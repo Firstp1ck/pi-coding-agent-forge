@@ -49,6 +49,60 @@ test('only established ready states get all-ready language', async ({ page, owne
   await expect(page.locator('.optional-feature-section').first().getByRole('button', { name: /All features are registered/ })).toBeDisabled();
 });
 
+test('startup warning can recheck and retry reloading the active thread', async ({ page, ownership }, info) => {
+  const [active, other] = ownership.tabs;
+  let audit = snapshot({}, {
+    phase: 'degraded',
+    diagnostic: { message: 'The optional feature check timed out.' },
+    features: [],
+  });
+  let rechecks = 0;
+  const reloads = [];
+  await page.route('**/api/optional-features', route => route.fulfill(ok(audit)));
+  await page.route('**/api/optional-feature-migration/recheck', route => {
+    rechecks += 1;
+    if (rechecks > 1) audit = snapshot({}, { summary: { ready: OPTIONAL_FEATURE_CATALOG.length } });
+    return route.fulfill(ok(audit));
+  });
+  await page.route('**/api/prompt?*', route => {
+    const request = route.request();
+    reloads.push([new URL(request.url()).searchParams.get('tab'), request.postDataJSON().message]);
+    if (reloads.length === 1) {
+      return route.fulfill({ status: 409, json: { ok: false, error: 'Wait for compaction to finish before reloading.' } });
+    }
+    return route.fallback();
+  });
+  await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
+  await page.goto(`${ownership.baseURL}/?tab=${active.id}`);
+  const composer = page.locator('#promptInput');
+  await expect(composer).toBeEditable();
+  await composer.fill('Keep this unsent draft.');
+
+  const warning = page.locator('#optionalFeatureMigrationSurface');
+  const reload = warning.getByRole('button', { name: 'Reload', exact: true });
+  await expect(warning).toContainText('Web UI started safely without optional companions');
+  await expect(warning.getByRole('button', { name: 'Recheck', exact: true })).toBeEnabled();
+  await expect(reload).toBeEnabled();
+  await page.screenshot({ path: info.outputPath('optional-feature-startup-reload.png'), animations: 'disabled' });
+  await reload.click();
+  await expect(reload).toBeEnabled();
+  expect(rechecks).toBe(1);
+  expect(reloads).toEqual([]);
+
+  await reload.click();
+  await expect(warning).toContainText('Wait for compaction to finish before reloading.');
+  await expect(reload).toBeEnabled();
+
+  await reload.click();
+  await expect(warning).toBeHidden();
+  await expect(composer).toHaveValue('Keep this unsent draft.');
+  expect(rechecks).toBe(3);
+  expect(reloads).toEqual([[active.id, '/reload'], [active.id, '/reload']]);
+  const { tabs } = await ownership.api('/api/tabs');
+  expect(tabs.find(tab => tab.id === active.id).pid).not.toBe(active.pid);
+  expect(tabs.find(tab => tab.id === other.id).pid).toBe(other.pid);
+});
+
 test('disabled and unknown-only states explain why no bulk action is offered', async ({ page, ownership }) => {
   await openFeatures(page, ownership, ok(snapshot(Object.fromEntries(OPTIONAL_FEATURE_CATALOG.map((f, i) => [f.featureId, i ? { state: 'disabled' } : { state: 'unknown', installed: false, configured: false }])))));
   await expect(toolbar(page)).toContainText('disabled features');
