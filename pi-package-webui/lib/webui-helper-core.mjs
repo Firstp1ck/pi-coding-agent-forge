@@ -5,6 +5,7 @@ import {
   installActiveCommandSessionCapture,
   installRpcUserBashSupport,
 } from "./helper/pi-session-shims.mjs";
+import { createSessionRewind } from "./helper/session-rewind.mjs";
 import { createResourceSamplingPolicy } from "./helper/resource-sampling-policy.mjs";
 import {
   createSubagentObserver,
@@ -95,6 +96,7 @@ export default function webuiRpcHelper(pi, runtime = {}) {
 
   const policy = createResourceSamplingPolicy(pi, runtime);
   const subagents = createSubagentObserver(pi);
+  const sessionRewind = createSessionRewind(pi, runtime);
 
   function transferAppRunnerContext(ctx, payload) {
     const content = String(payload?.content || "").trimEnd();
@@ -156,6 +158,10 @@ export default function webuiRpcHelper(pi, runtime = {}) {
         return removeQueuedPrompt(payload);
       case "queue-mutate":
         return mutateQueuedFollowUp(payload);
+      case "session-rewind":
+        return sessionRewind.rewind(payload, ctx);
+      case "session-rewind-status":
+        return sessionRewind.rewindStatus(payload);
       default:
         throw new Error(`Unknown ${HELPER_COMMAND} action: ${action}`);
     }
@@ -196,6 +202,7 @@ export default function webuiRpcHelper(pi, runtime = {}) {
   pi.on("session_start", async (_event, ctx) => {
     await policy.handleSessionStart(ctx);
     await subagents.handleSessionReset(ctx);
+    await sessionRewind.handleSessionStart(ctx);
   });
 
   pi.on("session_tree", async (_event, ctx) => {
@@ -223,12 +230,16 @@ export default function webuiRpcHelper(pi, runtime = {}) {
   pi.on("tool_execution_update", (event, ctx) => subagents.handleToolExecutionUpdate(event, ctx));
   pi.on("tool_execution_end", (event) => subagents.handleToolExecutionEnd(event));
 
-  pi.on("session_shutdown", () => {
+  pi.on("session_shutdown", async (_event, ctx) => {
     policy.handleShutdown();
     subagents.handleShutdown();
+    await sessionRewind.handleShutdown(ctx);
   });
 
   pi.on("before_provider_request", async (event, ctx) => policy.handleBeforeProviderRequest(event, ctx));
   pi.on("input", async (event, ctx) => policy.handleInput(event, ctx));
-  pi.on("before_agent_start", async (event, ctx) => policy.handleBeforeAgentStart(event, ctx, subagents.getLaunchSlotStatus()));
+  pi.on("before_agent_start", async (event, ctx) => {
+    await sessionRewind.handleBeforeAgentStart(ctx);
+    return policy.handleBeforeAgentStart(event, ctx, subagents.getLaunchSlotStatus());
+  });
 }

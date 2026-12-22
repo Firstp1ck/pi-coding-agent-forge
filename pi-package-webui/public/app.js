@@ -674,6 +674,12 @@ const elements = {
   editRetryCancelButton: $("#editRetryCancelButton"),
   editRetryForkButton: $("#editRetryForkButton"),
   editRetrySendButton: $("#editRetrySendButton"),
+  editRetryKeepButton: $("#editRetryKeepButton"),
+  editRetryRevertButton: $("#editRetryRevertButton"),
+  editRetrySessionHint: $("#editRetrySessionHint"),
+  editRetryFilesHint: $("#editRetryFilesHint"),
+  editRetryFiles: $("#editRetryFiles"),
+  editRetryFilesList: $("#editRetryFilesList"),
   nativeCommandDialog: $("#nativeCommandDialog"),
   nativeCommandTitle: $("#nativeCommandTitle"),
   nativeCommandMessage: $("#nativeCommandMessage"),
@@ -11967,10 +11973,85 @@ function setEditRetryStatus(message = "", level = "info") {
   elements.editRetryStatus.className = `edit-retry-status ${level} ${message ? "" : "muted"}`.trim();
 }
 
-function setEditRetryBusy(busy, label = "Working…") {
+const EDIT_RETRY_SESSION_HINT = "Rewinds this chat to just before this message and puts your edited prompt in the composer. Later messages stay in the session tree.";
+const sessionRewindsInFlight = new Set();
+
+function setEditRetryBusy(busy, { forking = false } = {}) {
   for (const button of [elements.editRetryForkButton, elements.editRetrySendButton, elements.editRetryCancelButton].filter(Boolean)) button.disabled = !!busy;
-  if (elements.editRetrySendButton) elements.editRetrySendButton.textContent = busy ? label : "Fork & run";
-  if (elements.editRetryForkButton) elements.editRetryForkButton.textContent = busy ? "Forking…" : "Fork only";
+  if (elements.editRetrySendButton) elements.editRetrySendButton.textContent = forking ? "Forking…" : "Fork & run";
+  if (elements.editRetryForkButton) elements.editRetryForkButton.textContent = forking ? "Forking…" : "Fork only";
+  renderEditRetrySession(busy);
+}
+
+function fileCountText(count) {
+  return `${count} ${count === 1 ? "file" : "files"}`;
+}
+
+function describeRewindFiles(files) {
+  const parts = [];
+  if (files.restored.count) parts.push(`${fileCountText(files.restored.count)} will be restored`);
+  if (files.deleted.count) parts.push(`${fileCountText(files.deleted.count)} added since then will be deleted`);
+  if (files.stagedChanged) parts.push("staged changes will be reset to that point");
+  if (files.kept.count) parts.push(`${fileCountText(files.kept.count)} ignored at that point will stay`);
+  return parts.length ? `Reverting files: ${parts.join(", ")}. This includes your own edits since this message.` : "No files changed in this worktree since this message.";
+}
+
+function renderEditRetryFileList(files) {
+  const rows = [["Restore", files?.restored], ["Delete", files?.deleted], ["Keep", files?.kept]].flatMap(([action, list]) => {
+    const items = (list?.paths || []).map((path) => make("li", "", `${action} ${path}`));
+    const hidden = (list?.count || 0) - items.length;
+    if (hidden > 0) items.push(make("li", "", `${action} ${hidden} more`));
+    return items;
+  });
+  elements.editRetryFilesList.replaceChildren(...rows);
+  elements.editRetryFiles.hidden = rows.length === 0;
+  if (!rows.length) elements.editRetryFiles.open = false;
+}
+
+/** Show what "This session" offers for the open dialog. A missing answer never enables a button. */
+function renderEditRetrySession(busy = false) {
+  if (!elements.editRetryKeepButton) return;
+  const { session, files } = activeEditRetry || {};
+  elements.editRetryKeepButton.disabled = busy || session?.available !== true;
+  elements.editRetryRevertButton.disabled = busy || files?.available !== true;
+  elements.editRetrySessionHint.textContent = session?.available === false ? `Not available: ${session.reason}` : EDIT_RETRY_SESSION_HINT;
+  elements.editRetryFilesHint.textContent = session?.available === false ? ""
+    : !files ? "Checking whether files can be reverted…"
+      : files.available ? describeRewindFiles(files) : `Files cannot be reverted: ${files.reason}`;
+  renderEditRetryFileList(files?.available ? files : null);
+}
+
+/**
+ * Ask the server which stored entry this message is and what can be rewound.
+ * The file check can take longer, so the conversation part is answered first.
+ */
+async function loadEditRetrySession(target) {
+  const isOpen = () => activeEditRetry === target;
+  const entryId = messageEntryId(target.message);
+  const timestamp = Number(target.message?.timestamp);
+  const query = entryId ? `entryId=${encodeURIComponent(entryId)}` : `timestamp=${encodeURIComponent(timestamp)}`;
+  try {
+    if (!entryId && !Number.isSafeInteger(timestamp)) throw new Error("this message has no saved position in the session.");
+    const { data } = await api(`/api/session-rewind?${query}`, { tabId: target.tabId });
+    Object.assign(target, { entryId: data.entryId, sessionId: data.sessionId, leafId: data.leafId, session: data.session });
+  } catch (error) {
+    target.session = { available: false, reason: error.message || String(error) };
+  }
+  if (isOpen()) renderEditRetrySession(target.busy);
+  if (!target.session.available) return;
+  await loadEditRetryFiles(target);
+}
+
+async function loadEditRetryFiles(target) {
+  target.files = null;
+  if (activeEditRetry === target) renderEditRetrySession(target.busy);
+  try {
+    const { data } = await api(`/api/session-rewind?files=1&entryId=${encodeURIComponent(target.entryId)}`, { tabId: target.tabId });
+    target.files = data.files;
+  } catch (error) {
+    target.files = { available: false, reason: error.message || String(error) };
+  }
+  if (activeEditRetry === target) renderEditRetrySession(target.busy);
 }
 
 function openEditRetryDialog(message, messageIndex = -1) {
@@ -11979,8 +12060,10 @@ function openEditRetryDialog(message, messageIndex = -1) {
     addEvent("user message has no editable text", "warn");
     return;
   }
-  activeEditRetry = { message, messageIndex, tabId: activeTabId };
-  if (elements.editRetryMessage) elements.editRetryMessage.textContent = `Fork from user message #${messageIndex >= 0 ? messageIndex + 1 : "?"}, edit it, then run or leave the edited prompt in the composer.`;
+  const target = { message, messageIndex, tabId: activeTabId, busy: false, session: null, files: null };
+  activeEditRetry = target;
+  void loadEditRetrySession(target);
+  if (elements.editRetryMessage) elements.editRetryMessage.textContent = `Edit user message #${messageIndex >= 0 ? messageIndex + 1 : "?"}, then choose where to continue.`;
   if (elements.editRetryText) {
     elements.editRetryText.value = text;
     elements.editRetryText.style.height = "auto";
@@ -11992,6 +12075,130 @@ function openEditRetryDialog(message, messageIndex = -1) {
     elements.editRetryText?.focus();
     elements.editRetryText?.select();
   });
+}
+
+function attachmentRecord(file, source) {
+  const name = file.name || `${source}-attachment`;
+  const mimeType = file.type || inferMimeTypeFromName(name);
+  const kind = attachmentKind(mimeType, name);
+  return {
+    id: `att-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    file,
+    name,
+    mimeType,
+    size: file.size || 0,
+    source,
+    kind,
+    previewUrl: kind === "image" ? URL.createObjectURL(file) : undefined,
+  };
+}
+
+/** Remove the attachment lines whose files come back as attachments; sending adds them again. */
+function withoutRecoveredAttachmentLines(text, recoveredLines) {
+  const recovered = new Set(recoveredLines);
+  const lines = text.split("\n");
+  if (!recovered.size || !lines.some((line) => recovered.has(line.trim()))) return text;
+  const kept = lines.filter((line) => !recovered.has(line.trim()) && !/^\[Image: original \d+x\d+, displayed at .*\]$/.test(line.trim()));
+  const header = kept.lastIndexOf("Attached files:");
+  if (header !== -1 && !/^- \d+\. /.test(kept[header + 1] || "")) kept.splice(header, 1);
+  return kept.join("\n").trim();
+}
+
+function assertAttachmentsFit(tabId, files) {
+  const current = attachmentsForTab(tabId);
+  const bytes = [...current, ...files].reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+  if (current.length + files.length > ATTACHMENT_MAX_FILES || bytes > ATTACHMENT_MAX_TOTAL_BYTES) {
+    throw new Error("The original attachments do not fit next to the ones already in your composer. Remove some and try again.");
+  }
+}
+
+/** Put the prompt and files in the thread's own composer, after any draft already there. */
+function placeRewoundPrompt(tabId, text, files) {
+  const isActive = tabId === activeTabId;
+  const draft = String((isActive ? elements.promptInput.value : composerStore.getDraft(tabId)) || "");
+  const keepsDraft = Boolean(draft.trim()) && draft.trim() !== text.trim();
+  const combined = keepsDraft ? `${text}\n\n${draft}` : text;
+  if (files.length) ensureAttachmentsForTab(tabId).push(...files.map((file) => attachmentRecord(file, "rewound message")));
+  if (isActive) {
+    elements.promptInput.value = combined;
+    resizePromptInput();
+    renderAttachmentTray();
+    saveActiveDraft();
+  } else {
+    composerStore.setDraft(tabId, combined);
+    persistMobileContinuityState();
+    persistDesktopDrafts();
+  }
+  return keepsDraft;
+}
+
+function rewindResultText({ files, durable }, { keepsDraft, attached, missing }) {
+  const parts = ["Rewound this chat. Your edited prompt is in the composer."];
+  if (files.reverted) parts.push(`Reverted ${fileCountText(files.restored + files.deleted)}. The previous state is saved as ${files.backupRef}.`);
+  if (keepsDraft) parts.push("Your earlier draft follows the edited prompt.");
+  if (attached) parts.push(`${fileCountText(attached)} attached again.`);
+  if (missing.length) parts.push(`No longer available: ${missing.join(", ")}.`);
+  if (!durable) parts.push("The rewind could not be saved to the session file, so reopening this thread may show the later messages again until you send a prompt.");
+  return parts.join(" ");
+}
+
+async function submitSessionRewind(fileMode) {
+  const target = activeEditRetry;
+  if (!target || target.busy || target.session?.available !== true || (fileMode === "revert" && target.files?.available !== true)) return;
+  const editedText = String(elements.editRetryText?.value || "").trim();
+  if (!editedText) {
+    setEditRetryStatus("Prompt cannot be empty.", "error");
+    elements.editRetryText?.focus();
+    return;
+  }
+  const { tabId, entryId, sessionId, leafId, files: filePlan } = target;
+  const lifetime = sessionContext.captureLifetime(tabId);
+  const revert = fileMode === "revert";
+  target.busy = true;
+  setEditRetryBusy(true);
+  setEditRetryStatus("Loading the original attachments…");
+  sessionRewindsInFlight.add(tabId);
+  let requested = false;
+  try {
+    const { data: original } = await api(`/api/session-rewind/attachments?entryId=${encodeURIComponent(entryId)}&sessionId=${encodeURIComponent(sessionId)}`, { tabId });
+    const restoredFiles = original.files.map((file) => new File([Uint8Array.from(atob(file.data), (char) => char.charCodeAt(0))], file.name, { type: file.mimeType }));
+    assertAttachmentsFit(tabId, restoredFiles);
+    if (!sessionContext.isLifetimeCurrent(lifetime)) throw new Error("This thread changed. Close this dialog and try again.");
+    setEditRetryStatus(revert ? "Reverting files and rewinding this chat…" : "Rewinding this chat…");
+    requested = true;
+    const result = await api("/api/session-rewind", {
+      method: "POST",
+      body: { entryId, sessionId, leafId, files: fileMode, ...(revert ? { checkpointId: filePlan.checkpointId, token: filePlan.token } : {}) },
+      tabId,
+    });
+    const keepsDraft = placeRewoundPrompt(tabId, withoutRecoveredAttachmentLines(editedText, original.recoveredLines), restoredFiles);
+    if (activeEditRetry === target) closeEditRetryDialog();
+    applyResponseTab(result);
+    const message = rewindResultText(result.data, { keepsDraft, attached: restoredFiles.length, missing: original.missing });
+    showNoticeToast(message, result.data.durable && !original.missing.length ? "info" : "warn");
+    if (tabId === activeTabId) {
+      await refreshMessages(activeTabContext(tabId), { authoritative: true });
+      if (tabId === activeTabId) {
+        focusPromptInput({ defer: true });
+        await refreshAll(activeTabContext(tabId));
+      }
+    }
+  } catch (error) {
+    const message = error.message || String(error);
+    if (activeEditRetry === target) {
+      setEditRetryStatus(message, "error");
+      if (requested) {
+        // The server may have moved on, so show its current state and re-check
+        // the files before another attempt. The edited text stays in the dialog.
+        if (tabId === activeTabId) refreshMessages(activeTabContext(tabId), { authoritative: true }).catch(() => {});
+        void loadEditRetryFiles(target);
+      }
+    } else showNoticeToast(`Rewind failed: ${message}`, "error");
+  } finally {
+    sessionRewindsInFlight.delete(tabId);
+    target.busy = false;
+    if (activeEditRetry === target) setEditRetryBusy(false);
+  }
 }
 
 function closeEditRetryDialog() {
@@ -12007,12 +12214,14 @@ async function submitEditRetry({ send = false } = {}) {
     elements.editRetryText?.focus();
     return;
   }
-  const { message, messageIndex, tabId } = activeEditRetry;
+  const target = activeEditRetry;
+  const { message, messageIndex, tabId } = target;
+  target.busy = true;
   const tabContext = activeTabContext(tabId || activeTabId);
-  setEditRetryBusy(true, "Forking…");
+  setEditRetryBusy(true, { forking: true });
   setEditRetryStatus("Resolving fork point…");
   try {
-    const forkMessage = await resolveForkMessageForEdit(message, messageIndex, tabContext.tabId);
+    const forkMessage = target.entryId ? { entryId: target.entryId } : await resolveForkMessageForEdit(message, messageIndex, tabContext.tabId);
     setEditRetryStatus("Forking session…");
     const result = await api("/api/fork", { method: "POST", body: { entryId: forkMessage.entryId }, tabId: tabContext.tabId });
     const forkTab = await switchToResponseTab(result);
@@ -12034,6 +12243,7 @@ async function submitEditRetry({ send = false } = {}) {
       resizePromptInput();
     }
   } finally {
+    target.busy = false;
     setEditRetryBusy(false);
   }
 }
@@ -13266,18 +13476,7 @@ function addAttachmentFiles(fileList, source = "picker") {
       skipped.push(`${name}: total attachment limit is ${formatBytes(ATTACHMENT_MAX_TOTAL_BYTES)}`);
       continue;
     }
-    const mimeType = file.type || inferMimeTypeFromName(name);
-    const kind = attachmentKind(mimeType, name);
-    attachments.push({
-      id: `att-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-      file,
-      name,
-      mimeType,
-      size: file.size || 0,
-      source,
-      kind,
-      previewUrl: kind === "image" ? URL.createObjectURL(file) : undefined,
-    });
+    attachments.push(attachmentRecord(file, source));
     totalBytes += file.size || 0;
     added++;
   }
@@ -57337,6 +57536,12 @@ function handleEvent(event) {
       removeQueuedDialogRequests(event.ids || [], event.tabId || activeTabId);
       addEvent(`cancelled ${event.ids?.length || 0} pending extension UI request(s)`, "warn");
       break;
+    case "webui_session_rewound":
+      // Another browser window rewound this thread; the one that did it refreshes itself.
+      if ((event.tabId || activeTabId) === activeTabId && !sessionRewindsInFlight.has(activeTabId)) {
+        refreshMessages(activeTabContext(), { authoritative: true }).catch((error) => addEvent(error.message, "error"));
+      }
+      break;
     case "webui_extension_ui_resolved": {
       const closedActiveDialog = removeQueuedDialogRequests([event.id], event.tabId || activeTabId);
       if (closedActiveDialog) {
@@ -58449,7 +58654,7 @@ elements.commandPaletteInput?.addEventListener("keydown", (event) => {
 elements.editRetryDialog?.querySelector("form")?.addEventListener("submit", (event) => event.preventDefault());
 elements.editRetryDialog?.addEventListener("cancel", (event) => {
   event.preventDefault();
-  closeEditRetryDialog();
+  if (!sessionRewindsInFlight.has(activeEditRetry?.tabId)) closeEditRetryDialog();
 });
 elements.editRetryDialog?.addEventListener("close", () => {
   activeEditRetry = null;
@@ -58458,6 +58663,8 @@ elements.editRetryDialog?.addEventListener("close", () => {
 elements.editRetryCancelButton?.addEventListener("click", closeEditRetryDialog);
 elements.editRetryForkButton?.addEventListener("click", () => submitEditRetry({ send: false }));
 elements.editRetrySendButton?.addEventListener("click", () => submitEditRetry({ send: true }));
+elements.editRetryKeepButton?.addEventListener("click", () => submitSessionRewind("keep"));
+elements.editRetryRevertButton?.addEventListener("click", () => submitSessionRewind("revert"));
 
 function abortButtonHoldSeconds() {
   return String(Math.round(ABORT_LONG_PRESS_MS / 1000));

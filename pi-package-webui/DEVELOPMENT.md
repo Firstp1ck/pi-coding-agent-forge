@@ -785,6 +785,29 @@ Compact mode keeps live output lightweight, coalesces sustained live DOM/scroll 
 Web UI keeps a packaged parity matrix at `lib/WEBUI_TUI_NATIVE_PARITY.json` and exposes it at `GET /api/native-parity`.
 Discovery-path rules: at most 24 paths and direct children only (no recursive walk). Shell discovery supports `.sh`, `.bash`, `.zsh`, `.fish`, and matching extensionless shebang files. Python discovery supports `.py` and extensionless Python-shebang files, exposing `uv run` and/or the available `python3`/`python` interpreter. Required interpreters must be installed locally; duplicates and built-in overlaps do not duplicate menu entries. Absolute, drive/UNC, `..`, null-byte, missing, non-directory, or symlinked-outside-the-project paths are rejected. Stale or invalid stored paths surface diagnostics in the dialog instead of being scanned. `POST /api/app-runner-config` accepts either `{ "runner": { ... } }` or `{ "searchPaths": [...] }` (not both in one request) and preserves the other field.
 
+### Session rewind contract
+
+**Edit & retry from here > This session** rewinds the open session in place. `lib/server/session-rewind.mjs` owns the guards and ordering, `lib/helper/session-rewind.mjs` runs inside the agent, and `lib/rewind-checkpoints.mjs` is the Git layer with no session or HTTP knowledge.
+
+- `GET /api/session-rewind?entryId=<id>|timestamp=<ms>[&files=1]` returns `{ entryId, sessionId, leafId, session: { available, reason? }, files? }`. The transcript has no entry IDs, so the browser sends the message timestamp and the server requires one matching user entry on the active branch. Available `files` contain `{ checkpointId, token, checkpointAt, restored, deleted, kept, stagedChanged }`, where each list is `{ count, paths }`. The dialog requests this in two steps because the file plan takes longer.
+- `GET /api/session-rewind/attachments?entryId=&sessionId=` returns `{ files: [{ name, mimeType, size, data }], missing, recoveredLines }`. The browser loads it before the rewind, so a failure leaves everything unchanged. Upload paths come from message text and are only read inside the upload root.
+- `POST /api/session-rewind` accepts `{ entryId, sessionId, leafId, files: "keep" | "revert", checkpointId?, token? }` and returns `{ entryId, sessionId, durable, files }`. Stale identity, busy tabs and refused restores return 409. Reverting from a non-local request returns 403. An unconfirmed agent answer returns 502. Success broadcasts `webui_session_rewound` to the tab's viewers.
+
+The agent moves the leaf with `ctx.navigateTree(entryId, { summarize: false })`. That is an in-memory change, and a reopened session continues from the last entry in its file, so the helper appends a `webui-rewind` custom entry at the new position. The helper checks the session ID, leaf and idle state again and rejects expired requests. After a timeout, the server uses `session-rewind-status` and the active branch to settle the result.
+
+`sessionRewindInProgress` rejects prompts and session commands except abort. `inPlaceReplacementInProgress` keeps out close, reload, folder changes, clone and new session. `handlePromptRequest` checks the flag again next to `markTabWorking`, with no await in between.
+
+File restore runs before the session move:
+
+1. `before_agent_start` runs before the user message is stored. It appends a `webui-rewind-checkpoint` entry with either checkpoint metadata or an `unavailable` reason. Only the checkpoint directly before the user entry counts.
+2. A checkpoint is a commit-free tree under `refs/worktree/pi-webui/rewind/<id>` with `worktree/`, `staged/` and an `ignored` path list. Snapshots use a private index in `<gitdir>/pi-webui-rewind/` and raw bytes, without filters or line-ending conversion.
+3. The preview token hashes the checkpoint, HEAD, branch, current files and staged state. Restore recomputes it, saves `refs/worktree/pi-webui/rewind-backup/<id>`, applies the plan and verifies the result. A failed step puts back only files that really changed.
+4. If the agent definitely did not rewind, the server rolls the files back. If the result is unknown, it does not, because the session may already have moved.
+
+Sessions record their open period per worktree in `<gitdir>/pi-webui-rewind/sessions/`. A checkpoint is refused when another session was open after it. Overlap with open tabs is checked separately with real paths. Never fall back to HEAD or a stash when a checkpoint is missing.
+
+`session-rewind-agent.test.mjs` runs the server with a real Pi, a scripted loopback model and disposable worktrees. Set `PI_WEBUI_REWIND_AGENT=omp` to run the conversation case against an installed OMP. `rewind-checkpoints.test.mjs` covers the Git layer, and `tests/browser/ui-polish-session-actions.spec.mjs` covers the dialog, draft, attachments and tab ownership.
+
 ### Events session-tree target contract
 
 `GET /api/session-tree` includes `data.eventTargets`, a minimal projection of persisted tool boundaries. Each record has exactly `toolCallId`, `toolName`, `startEntryId`, and `finishEntryId`. Assistant tool calls supply the start entry; matching tool-result messages supply the finish entry. Missing boundaries remain `null`, the first persisted duplicate wins, and no message text, arguments, results, or output enters this projection.

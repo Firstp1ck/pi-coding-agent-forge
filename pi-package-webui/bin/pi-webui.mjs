@@ -192,6 +192,7 @@ import {
   OUTPUT_MODE_PROTOCOL_VERSION,
   resolveOutputModeDefault,
 } from "../lib/webui-output-mode.mjs";
+import { createSessionRewindService } from "../lib/server/session-rewind.mjs";
 import { enforceRoutePolicyPreamble } from "../lib/server/route-policy.mjs";
 import {
   evaluateApiRequestTrust,
@@ -5430,6 +5431,21 @@ const {
   promptRequestTimeoutMs: PROMPT_REQUEST_TIMEOUT_MS,
 });
 
+const sessionRewind = createSessionRewindService({
+  agent: options.agent,
+  noSession: options.noSession,
+  startCwd: options.cwd,
+  uploadRoot: UPLOAD_TEMP_ROOT,
+  attachmentLimits: { files: ATTACHMENT_UPLOAD_MAX_FILES, fileBytes: ATTACHMENT_UPLOAD_MAX_FILE_BYTES, totalBytes: ATTACHMENT_UPLOAD_MAX_TOTAL_BYTES },
+  makeHttpError, currentSessionState, safeRpcResponse, sendWebuiHelperCommand,
+  getOpenTabs: () => tabs.values(),
+  tabBusyReason: rewindBusyReason,
+  tabFileActivityReason: rewindFileActivityReason,
+  invalidateTabMessagesCache,
+  onRewound: finishSessionRewind,
+  requestTimeoutMs: REQUEST_TIMEOUT_MS,
+});
+
 const {
   startGitWorkflowGeneration, consumeGitWorkflowGenerationEvent,
   replayGitWorkflowFallbackLifecycle, cancelGitWorkflowGeneration,
@@ -7626,6 +7642,7 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
     noProjectResetInProgress: false,
     newSessionInProgress: false,
     inPlaceReplacementInProgress: false,
+    sessionRewindInProgress: false,
     transitionGeneration: 0,
     transitionInFlight: null,
     closing: false,
@@ -11232,6 +11249,61 @@ async function runForkCommand(tab, target) {
   });
 }
 
+function rewindBusyReason(tab) {
+  if (tab.activity?.isWorking === true) return "Wait for the current run to finish, then open this again.";
+  if (compactionQueueForTab(tab).length > 0) return "Send or remove the queued messages first.";
+  if (pendingExtensionUiRequests(tab).length > 0) return "Answer the open question in this thread first.";
+  return "";
+}
+
+function rewindFileActivityReason(tab) {
+  if (tab.appRunner && !tab.appRunner.endedAt) return "Stop the app runner in this thread before reverting files.";
+  if ((tab.webuiAgentRuns?.instances || []).some(agentRunIsActive)
+    || (tab.webuiSubagents?.runs || []).some((run) => run?.status === "running")
+    || (tab.webuiSubagents?.gates || []).some((gate) => gate?.status === "running")) return "Wait for the subagents in this thread to finish before reverting files.";
+  return "";
+}
+
+function assertTabNotRewinding(tab) {
+  if (tab?.sessionRewindInProgress) throw makeHttpError(409, `${tab.title || "Thread"} is being rewound. Try again when it has finished.`);
+}
+
+async function finishSessionRewind(tab) {
+  const state = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
+  if (state.ok) rememberTabState(tab, state.data);
+  if (sessionHistory) {
+    const sessionFile = tabRestorableSessionFile(tab);
+    sessionHistory.invalidate(sessionFile ? [sessionFile] : []);
+    bumpHistoryVersion("saved");
+  }
+  broadcastTabEvent(tab, { type: "webui_session_rewound", tabId: tab.id });
+}
+
+async function runSessionRewind(tab, body, req) {
+  if (
+    tab.closing
+    || tabs.get(tab.id) !== tab
+    || tab.transitionInFlight
+    || tab.cwdChangeInProgress
+    || tab.noProjectResetInProgress
+    || tab.newSessionInProgress
+    || tab.inPlaceReplacementInProgress
+    || tabSessionBeingMutated(tab)
+  ) {
+    throw makeHttpError(409, `${tab.title || "Thread"} is changing. Try again when it has finished.`);
+  }
+  // The shared flag keeps close, reload, folder changes, clone and new session
+  // out. The second one also holds back prompts and other session commands.
+  tab.inPlaceReplacementInProgress = true;
+  tab.sessionRewindInProgress = true;
+  try {
+    return await sessionRewind.rewind(tab, body, { local: isLocalRequest(req) });
+  } finally {
+    tab.sessionRewindInProgress = false;
+    tab.inPlaceReplacementInProgress = false;
+  }
+}
+
 async function runCloneCommand(tab) {
   if (options.agent === "omp") throw makeHttpError(501, "OMP session cloning is unavailable in this Web UI version. Use OMP native branching instead.");
   if (
@@ -11536,6 +11608,7 @@ async function logoutAuthProviderData(body) {
 }
 
 async function navigateSessionTree(tab, body) {
+  assertTabNotRewinding(tab);
   requirePersistentSessions();
   await requireIdleForSessionAction(tab, "navigating the session tree");
   const entryId = String(body.entryId || body.targetId || "").trim();
@@ -13641,6 +13714,7 @@ async function webuiStatus({ detailed = false, eventLimit = 40, includeAuthPin =
 }
 
 async function handlePromptRequest(tab, body, req) {
+  assertTabNotRewinding(tab);
   if (isNaturalConversationActive(tab) && naturalConversationSlashCommandName(body.message) && !isNaturalConversationSlashCommand(body.message)) {
     blockNaturalConversationAction("slash commands are blocked from the Web UI shell");
   }
@@ -13670,6 +13744,8 @@ async function handlePromptRequest(tab, body, req) {
     }
     const startsVisibleWork = commandStartsVisibleWork(command);
     const wasWorkingBeforeSend = tab.activity?.isWorking === true;
+    // A rewind may have started during the awaits above.
+    assertTabNotRewinding(tab);
     if (startsVisibleWork) {
       maybeNameTabForConversation(tab, command);
       markTabWorking(tab);
@@ -14916,6 +14992,36 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (url.pathname === "/api/session-rewind" && req.method === "GET") {
+      const tab = getRequestedTab(req, url);
+      ensureNaturalConversationRouteAllowed(tab, "session rewind actions are blocked");
+      const timestamp = url.searchParams.get("timestamp");
+      const target = {
+        entryId: url.searchParams.get("entryId") || "",
+        timestamp: timestamp ? Number(timestamp) : undefined,
+      };
+      sendJson(res, 200, { ok: true, data: await sessionRewind.preview(tab, target, { includeFiles: url.searchParams.get("files") === "1", local: isLocalRequest(req) }) });
+      return;
+    }
+
+    if (url.pathname === "/api/session-rewind/attachments" && req.method === "GET") {
+      const tab = getRequestedTab(req, url);
+      ensureNaturalConversationRouteAllowed(tab, "session rewind actions are blocked");
+      const target = { entryId: url.searchParams.get("entryId") || "", sessionId: url.searchParams.get("sessionId") || "" };
+      sendJson(res, 200, { ok: true, data: await sessionRewind.attachments(tab, target) });
+      return;
+    }
+
+    if (url.pathname === "/api/session-rewind" && req.method === "POST") {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+      const body = await readJsonBody(req);
+      const tab = getRequestedTab(req, url, body);
+      ensureNaturalConversationRouteAllowed(tab, "session rewind actions are blocked");
+      const data = await runSessionRewind(tab, body, req);
+      sendJson(res, 200, { ok: true, data, tab: tabMeta(tab) });
+      return;
+    }
+
     if (url.pathname === "/api/clone" && req.method === "POST") {
       if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
@@ -15595,6 +15701,7 @@ const server = createServer(async (req, res) => {
           throw workspaceSwitchConflictError();
         }
         const tab = getRequestedTab(req, url, body);
+        if (command.type !== "abort") assertTabNotRewinding(tab);
         enforceNaturalConversationCommandAllowed(tab, command);
         if (command.type === "new_session" && shouldOpenSeparateNewSessionTab(tab, command)) {
           const created = await createFreshConversationTab(tab);

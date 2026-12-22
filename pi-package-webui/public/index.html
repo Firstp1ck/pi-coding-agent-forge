@@ -1845,14 +1845,35 @@
     <dialog id="editRetryDialog" class="extension-dialog edit-retry-dialog" aria-labelledby="editRetryDialogTitle">
       <form method="dialog">
         <h2 id="editRetryDialogTitle">Edit &amp; retry from here</h2>
-        <p id="editRetryMessage" class="muted">Fork the session from this user message, optionally edit it, then run the new prompt.</p>
+        <p id="editRetryMessage" class="muted">Edit this message, then choose where to continue.</p>
         <textarea id="editRetryText" class="dialog-editor edit-retry-text" spellcheck="true" aria-label="Edited prompt"></textarea>
         <p id="editRetryStatus" class="edit-retry-status muted" role="status" aria-live="polite"></p>
-        <menu>
-          <button id="editRetryCancelButton" type="button">Cancel</button>
-          <button id="editRetryForkButton" type="button">Fork only</button>
-          <button id="editRetrySendButton" class="primary" type="button">Fork &amp; run</button>
-        </menu>
+        <div class="edit-retry-choices">
+          <section class="edit-retry-choice" aria-labelledby="editRetrySessionTitle">
+            <h3 id="editRetrySessionTitle">This session</h3>
+            <p id="editRetrySessionHint">Rewinds this chat to just before this message and puts your edited prompt in the composer. Later messages stay in the session tree.</p>
+            <p id="editRetryFilesHint" class="edit-retry-files-hint" aria-live="polite"></p>
+            <details id="editRetryFiles" class="edit-retry-files" hidden>
+              <summary>Show affected files</summary>
+              <ul id="editRetryFilesList"></ul>
+            </details>
+            <div class="edit-retry-choice-actions">
+              <button id="editRetryRevertButton" class="danger" type="button" aria-describedby="editRetryFilesHint" disabled>Revert files too</button>
+              <button id="editRetryKeepButton" type="button" aria-describedby="editRetrySessionHint" disabled>Keep file changes</button>
+            </div>
+          </section>
+          <section class="edit-retry-choice" aria-labelledby="editRetryForkTitle">
+            <h3 id="editRetryForkTitle">New fork</h3>
+            <p>Opens a new thread from this point and leaves this one as it is. Files are not changed.</p>
+            <div class="edit-retry-choice-actions">
+              <button id="editRetryForkButton" type="button">Fork only</button>
+              <button id="editRetrySendButton" class="primary" type="button">Fork &amp; run</button>
+            </div>
+          </section>
+          <menu>
+            <button id="editRetryCancelButton" type="button">Cancel</button>
+          </menu>
+        </div>
       </form>
     </dialog>
 

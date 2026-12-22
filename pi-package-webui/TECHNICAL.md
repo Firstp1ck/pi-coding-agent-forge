@@ -279,7 +279,7 @@ These controls require the host CLI in OMP mode:
 
 - Pi package updates, optional companion installation/migration, credential management and the native Settings editor. Web UI refuses these operations before changing host state.
 - Editing or reordering native queued prompts. Sending follow-ups and aborting are still available.
-- Cross-thread fork/clone operations and offline session renaming. Use OMP's native branching and session naming instead.
+- Cross-thread fork/clone operations and offline session renaming. Use OMP's native branching and session naming instead. You can still [rewind the open thread](#rewind-this-session), without reverting files.
 - Reviewer model defaults applied to Pi's subagent protocol. When those defaults are configured, OMP `task` and `eval` fail closed because that protocol cannot enforce the configured slots. With no configured reviewer defaults and readable preferences, enabled native `task` and `eval` remain available. No default permits a reviewer mismatch.
 - Shared server-side sidebar organization for cross-device pin and settlement sync and **Automatic draft** workspace sync, as well as separate-thread **New session** / `/new` creation. OMP keeps browser-local sidebar behavior, existing workspace switching, and in-place thread switching on **New session** and `/new`.
 
@@ -550,9 +550,61 @@ An unpersisted, removed, or stale boundary produces visible feedback and leaves 
 
 ## Fork from a completed answer
 
-Choose **Fork from here** beside **Copy** to open a new thread with the conversation through that answer. The composer starts empty. Your original thread keeps its later messages and unsent draft. To edit an earlier prompt instead, use `/fork` to start just before that prompt.
+Choose **Fork from here** beside **Copy** to open a new thread with the conversation through that answer. The composer starts empty. Your original thread keeps its later messages and unsent draft. To change an earlier prompt instead, see [Edit an earlier message](#edit-an-earlier-message).
 
 Forking requires Pi with session storage enabled. It is unavailable with OMP or `--no-session`. Wait for compaction to finish. If the session or branch changed, reload the thread and select the answer again.
+
+## Edit an earlier message
+
+Choose **Edit & retry from here** (`↺`) on one of your messages, edit the text, then decide where to continue:
+
+| Choice | Conversation | Files |
+| --- | --- | --- |
+| **This session: Keep file changes** | Rewinds the open thread to just before the message | Not changed |
+| **This session: Revert files too** | Rewinds the open thread to just before the message | Restored to the checkpoint saved before the message |
+| **New fork: Fork only** | Opens a new thread and puts the edited prompt in its composer | Not changed |
+| **New fork: Fork & run** | Opens a new thread and sends the edited prompt | Not changed |
+
+### Rewind this session
+
+A rewind keeps the same session and all earlier messages. Later messages leave the active conversation, but remain in the session file. Use `/tree` to return to them.
+
+Your edited prompt goes into the composer and is not sent. If the composer already holds a draft, the draft follows the edited prompt. Original images and uploads are attached again. Uploads other than images are kept for about 24 hours; Web UI names any file it can no longer attach.
+
+Rewinding needs session storage, so it is unavailable with `--no-session`. Finish or stop the current run, send or remove queued messages, and answer any open question first. If the conversation changed after you opened the dialog, close it and open it again. Rewinding with **Keep file changes** also works with OMP.
+
+### Revert files
+
+Before each prompt you send from a separate Git worktree, Web UI saves a checkpoint of its files. **Revert files too** is available only when that checkpoint exists. The dialog lists every file it will restore or delete, up to 200 of each. If a file changes after the list was shown, nothing is reverted and you can check the new list.
+
+> [!WARNING]
+> Reverting covers every change in the worktree since that message, including your own edits and changes made by other programs. Web UI cannot tell who made a change.
+
+Reverting restores tracked files, untracked files and staged changes. It does not touch ignored files, commits, submodules, databases or anything outside the worktree.
+
+**Revert files too** stays disabled, with the reason shown, when:
+
+- the thread uses the main checkout or a folder without Git;
+- another open thread uses the same worktree or an overlapping folder, or another session has used it since the message;
+- the branch or its commits changed since the message;
+- an app runner or subagent in the thread is still working;
+- the message was sent before this feature was available, or was steered or queued into a running turn;
+- the worktree uses submodules, nested repositories or sparse checkout, or a merge or rebase is in progress;
+- you use OMP, Windows, Git older than 2.41, or a remote browser. Files can only be reverted from the computer that runs Web UI.
+
+Each worktree keeps its latest 100 checkpoints. Web UI skips a checkpoint when more than 50,000 files or 512 MiB changed, or when saving takes longer than 15 seconds. After such a timeout, it saves no more checkpoints until the thread is reopened. Checkpoints and backups are stored in the repository's Git data, not on a branch, and are not pushed by a normal `git push`. They contain untracked files that Git does not ignore, so keep secrets in ignored files.
+
+### Undo a file revert
+
+Before changing files, Web UI saves their current state as a backup and shows its name, such as `refs/worktree/pi-webui/rewind-backup/<id>`. The latest 20 backups per worktree are kept until the worktree is removed. To bring back the files from a backup, run this in the worktree:
+
+```bash
+git restore --source=refs/worktree/pi-webui/rewind-backup/<id>:worktree -- .
+```
+
+This overwrites the current versions of the files in that backup. Files that exist only in the current state stay in place.
+
+If the conversation cannot be rewound after files were reverted, Web UI puts the files back. If the agent does not answer, Web UI cannot tell whether the rewind happened. It leaves the files reverted, shows the backup name, and asks you to reload the thread.
 
 ## Cite an assistant reply
 
