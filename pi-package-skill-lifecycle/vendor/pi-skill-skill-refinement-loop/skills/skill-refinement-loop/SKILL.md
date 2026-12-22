@@ -46,7 +46,7 @@ In Pi, call `skill_refinement_plan` with `skill`, `failure`, `evidence`, `rootCa
 - `writeMemory=false` skips the memory entry. Use it if the user did not want one, and on a second call for the same failure, which would append a duplicate.
 - Pass `skillPackagePath` if the skill is not in Pi's own skill folder. Otherwise the proposal names a guessed path.
 
-Use `outputPath` and `memoryUpdated` from the result, and read that file. Without the tool, give the proposal in the reply and write no memory.
+Use `outputPath` and `memoryUpdated` from the result, and read that file. Without the tool, give the proposal in the reply and append a short, secret-free entry to `~/.pi/agent/memory/skills/<skill>.md` unless the user only asked for an assessment or did not want an entry. Match the tool's format: `## YYYY-MM-DDTHH:MM:SSZ` with bullets for `Failure/correction`, `Root cause hypothesis`, `Proposed refinement`, `Regression check`, `Proposal`, and `Evidence` with indented sub-bullets.
 
 ## Finish
 

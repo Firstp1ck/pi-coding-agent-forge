@@ -27,8 +27,9 @@ Only level 4 supports the sentence "we can restore this". Test the newest copy a
 - **Sync and mirrors are not backups.** RAID, Syncthing, OneDrive and `rsync --delete` copy a deletion or encryption by malware to every place. At least one copy needs versions and must not be writable from the machine it protects.
 - **Copying the files of a running database gives a broken backup.** Use its dump tool or a snapshot, and restore the dump to test it. A SQLite file with a WAL needs `.backup` or `VACUUM INTO`.
 - **A pipeline hides failures.** In `pg_dump | gzip > file` the exit code is the one of `gzip`. Use `set -o pipefail`, write to a temporary name, check it, then rename.
-- **Pruning after a failed backup** can remove the last good copy. Retention runs only after a successful check.
-- **An unmounted target** turns the backup into files on the local disk. The script must test the mount (`mountpoint -q`).
+- **Pruning after a failed or incomplete backup** can remove the last good copy. Retention runs only after a clean check.
+- **A warning followed by "backup OK"** hides an incomplete backup. A run that misses an expected source, or whose offsite copy is on the same disk as the live data, has failed: log it as failed, exit non-zero and never report OK.
+- **An unmounted target** turns the backup into files on the local disk. `mountpoint -q` proves only that something is mounted, not that it is another disk; find the device with `findmnt -no SOURCE --nofsroot --target DIR` and compare the physical disks that `lsblk -nso NAME,TYPE DEVICE` lists for source and target.
 - A Git remote contains only pushed refs. Uncommitted and ignored files, LFS objects, issues and settings of the forge are missing. `git push --mirror` also deletes refs on the target.
 - The encryption key is stored only on the machine that is backed up.
 - A silent job: failure is noticed only if something reports missing success, for example a systemd timer with `OnFailure=` plus a check of the age.

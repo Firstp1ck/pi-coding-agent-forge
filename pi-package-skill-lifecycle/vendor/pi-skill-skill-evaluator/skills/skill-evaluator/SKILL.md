@@ -17,7 +17,7 @@ Say whether a skill is ready, and what must change first. The bundled checker fi
    python3 scripts/skill_eval.py run /path/to/skill --skip-tests --format json
    ```
 
-   In Pi, the tool `skill_eval_run` does the same with `skipTests: true`. Exit 0 means no blocking failure, warnings are possible. Exit 1 means blocking failures, but only if a JSON report came out. No report means the evaluation did not happen.
+   In Pi, the tool `skill_eval_run` does the same with `skipTests: true` and `format: "json"`. Exit 0 means no blocking failure, warnings are possible. Exit 1 means blocking failures, but only if a JSON report came out. No report means the evaluation did not happen.
 
 3. **For several skills, run it once per skill.** `skill_eval.py all` always adds the global and project skill folders, also with `--no-settings --skill-root DIR`, and would run their tests too. Use it only for "check everything installed", with `--skip-tests`, and name packages listed in `discovery_warnings` as not checked.
 
@@ -25,6 +25,7 @@ Say whether a skill is ready, and what must change first. The bundled checker fi
    - A destructive command passes when a word such as "ask before" stands nearby, even if it refers to something else. Read each one.
    - A path named as an example is reported as a missing reference.
    - Missing "Workflow", "Verification" or "Safety" headings are style hints. Do not recommend empty sections to silence them.
+   - Pi allows a skill name that differs from its parent directory; the checker warns for Agent Skills portability and does not fail.
 
 5. **Read the skill as the agent that must follow it.** Look for:
    - **Routing:** one request that should start it, and one near miss that should not. Does the description separate them? Does it collide with a sibling skill?
