@@ -4,7 +4,7 @@
   "packageBaseline": "6e42bb8a3b8b9a835128143a27027d7033150ab5",
   "contract": "plans/archive/omp-supported-inventory-registration.md",
   "contractSha256": "16810a99acb63eb5b34c638785e2085bbfb89650a19459393d01e1f2863ee0f5",
-  "workerTaskId": "node:delegated-task:command%3Amcp%3A2a1572e0-8a54-418a-8c17-24d88bcfff27%3Adelegate-task%3Aomp-supported-inventory-registration-opus-v1",
+  "workerTaskId": "omp-supported-inventory-registration-opus-v1",
   "workerManifest": "/path/to/reviews/omp-supported-inventory-registration-IqJzMm/SHA256SUMS",
   "workerManifestSha256": "b0505609b7ad9018e36ffa484ba2f789cab41c069486d18099ae0a63d4bea926",
   "workerResult": "/path/to/reviews/omp-supported-inventory-registration-IqJzMm/out/result.json",

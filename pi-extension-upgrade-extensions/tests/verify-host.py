@@ -95,7 +95,7 @@ if host == 'pi':
         if manifest.is_file() and not manifest.parent.is_symlink():
             manifest.write_text(json.dumps({'name': name, 'version': version, 'pi': {'extensions': []}}) + '\n')
     store = pi_store
-fixture_config = {'latest': latest, 'scenario': scenario, 'store': str(store), 'requests': str(out / 'requests.jsonl')}
+fixture_config = {'omp': OMP_BIN, 'latest': latest, 'scenario': scenario, 'store': str(store), 'requests': str(out / 'requests.jsonl')}
 fixture = scratch / 'fixture.json'; fixture.write_text(json.dumps(fixture_config))
 fixture_program = '''#!/usr/bin/python3
 import json, os, subprocess, sys
@@ -118,7 +118,7 @@ elif name == 'omp':
     if args==['plugin','list','--json']:
         if scenario=='malformed-list': stdout='[]'
         else:
-            result=subprocess.run([OMP_BIN,*args],capture_output=True,timeout=20)
+            result=subprocess.run([config['omp'],*args],capture_output=True,timeout=20)
             code,stdout,stderr=result.returncode,result.stdout.decode(),result.stderr.decode()
     else:
         assert len(args)==4 and args[:2]==['plugin','upgrade'] and args[3]=='--json', args

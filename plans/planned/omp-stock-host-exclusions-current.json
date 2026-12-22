@@ -2,13 +2,13 @@
   "status": "eleven-current-contract-stock-host-exclusions",
   "authorization": {
     "userQuote": "ok, if these packages have blockers they can be skipped with resp. documentation why they cannot be adapted to omp.",
-    "sourceThread": "cf8bd669-607d-438b-8b20-23d01274239f",
+    "sourceThread": "approval-thread",
     "messageId": "c47a11e3-2e7a-4f9d-b073-fed6a74adb17",
     "messagePosition": 15,
     "scope": "The preceding explanation lists these ten under current requirements; user permits skipping verified host blockers with documentation. Package redesign and verification waivers are not implied."
   },
   "previousTenExclusionRecord": "plans/planned/omp-stock-host-exclusions.json",
-  "previousTenExclusionRecordSha256": "b4ade06a3394a9f7907cff5c4614700e017fc0b4d0fbfbe0d24d755ef9333927",
+  "previousTenExclusionRecordSha256": "405a81d280cc57397c4ffa1d3e5b41b571efb20dd40c0c11d19a5aa2bbf86229",
   "stockHostSha256": "e8b937f9bf023baa147bdd300ad5421af0a6ef8b1f350c47a9a93d5fca94feca",
   "hostSourceRevision": "b55cd1bb664d8ab46ddc77f2a34eb47555dbf1ac",
   "additionalSourceSha256": {

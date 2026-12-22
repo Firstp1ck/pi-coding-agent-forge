@@ -3,7 +3,10 @@ import argparse, hashlib, json, os, re, shutil, subprocess, tarfile, tempfile
 from pathlib import Path
 PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
 OMP_BIN = os.environ.get('OMP_BIN') or shutil.which('omp') or 'omp'
-PI_ROOT = next(p for p in Path(PI_BIN).resolve().parents if p.name == 'pi-coding-agent')
+PI_ROOT = os.environ.get('PI_ROOT') or next((p for p in Path(PI_BIN).resolve().parents if p.name == 'pi-coding-agent'), None)
+if PI_ROOT is None:
+    raise SystemExit(f'Set PI_ROOT to the installed pi-coding-agent folder; {PI_BIN} does not lead to one')
+PI_ROOT = Path(PI_ROOT).resolve()
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--package',type=Path,required=True);p.add_argument('--utils',type=Path,required=True);p.add_argument('--omp-packages',type=Path,required=True,help='packages directory of an OMP source checkout');p.add_argument('--out',type=Path,required=True);a=p.parse_args()
 out=a.out.resolve();out.mkdir(parents=True,exist_ok=False);scratch=Path(tempfile.mkdtemp(prefix='release-aur-checks-'));pkg=scratch/'package';utils=scratch/'pi-utils'
 shutil.copytree(a.package,pkg,ignore=shutil.ignore_patterns('node_modules'));shutil.copytree(a.utils,utils,ignore=shutil.ignore_patterns('node_modules'))

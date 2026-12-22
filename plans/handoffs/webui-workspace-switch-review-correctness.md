@@ -2,7 +2,7 @@
 
 ## Run identity
 
-- **Review worker:** child review subagent (correctness angle) of parent Pi session `019faf8a-be9e-774c-9df5-d2a00edb9586` (resolved via `subagent-chat-019faf8a`).
+- **Review worker:** child review subagent (correctness angle) of the parent Pi session.
 - **Model/provider:** not exposed to this subagent's context; only the run identity above can be attested. Integration owner should record the actual model/provider from runtime metadata.
 - **Base reviewed:** uncommitted working-tree diff on top of `1b9a31f4e5e2fca243198c646fbd43b912436ea7` (per worker handoffs; diff inspected directly, handoffs not used as proof).
 - **Confidence:** 85/100. Static code and test evidence is strong; no live browser/manual UI verification was possible, which caps confidence on focus/dialog behavior.

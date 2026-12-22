@@ -233,7 +233,7 @@ class Terminal:
         flags = ['--no-extensions', '--no-skills', '--no-context-files', '--no-session', '--model', 'btw-fixture/fixture', '-e', str(observer)]
         if host == 'omp':
             flags += ['--no-rules', '--no-lsp', '--no-title', '--motion', 'none']
-        self.command = [host] + flags
+        self.command = [OMP_BIN if host == 'omp' else PI_BIN] + flags
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 52, 140, 0, 0))
         self.process = subprocess.Popen(self.command,cwd=work,env=env,stdin=slave,stdout=slave,stderr=slave,start_new_session=True)

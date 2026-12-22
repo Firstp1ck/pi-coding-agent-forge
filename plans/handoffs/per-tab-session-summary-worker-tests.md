@@ -7,7 +7,7 @@
 - Current run: output attempt 2 (`727f83ba-fc73-4ecd-9c0c-e032a6f88e2e`)
 - Status: implemented; static validation passed, but Playwright execution is blocked by absent installed dev dependencies
 - Classification: complex, retained despite the injected preliminary lightweight result because the canonical repository evidence crosses dynamic tab/session state, static markup, responsive styling, and browser/static contracts across two meaningful worker slices
-- Integration owner: parent Pi session (`019fd211-b14b-70a9-969e-f32dbdf556c0`)
+- Integration owner: parent Pi session
 
 ## Revisions
 

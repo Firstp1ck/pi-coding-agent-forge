@@ -5,7 +5,7 @@
 - Role: Wave 4 final acceptance reviewer B (UX usefulness, accessibility, responsive layout, maintainability, browser evidence) — fresh, read-only re-review of the corrected implementation.
 - Run/model identity: Moonshot AI (Kimi) review subagent, read-only; no project/source files modified; only this artifact was written. No subagents launched; no dispositions decided.
 - Base inspected: `ce2072e` plus current unstaged working tree.
-- Inputs: `plans/planned/prompt-context-native-dashboard.md`, handoffs `prompt-context-payload.md`, `prompt-context-webui-core.md`, `prompt-context-tests.md`, prior reviews `prompt-context-review-anthropic.md` and `prompt-context-review-moonshot.md`, screenshot `/tmp/pi-webui-uploads/d35f16fa-a571-445c-b943-8cf59bbdab2d/01-image.png`, and the actual source/diff/tests. Requested root `plan.md`/`progress.md` do not exist; the canonical plan under `plans/planned/` was used instead.
+- Inputs: `plans/planned/prompt-context-native-dashboard.md`, handoffs `prompt-context-payload.md`, `prompt-context-webui-core.md`, `prompt-context-tests.md`, prior reviews `prompt-context-review-anthropic.md` and `prompt-context-review-moonshot.md`, screenshot `01-image.png`, and the actual source/diff/tests. Requested root `plan.md`/`progress.md` do not exist; the canonical plan under `plans/planned/` was used instead.
 
 ## Disposition of prior findings (verified against current tree)
 

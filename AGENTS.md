@@ -280,7 +280,7 @@ For large documentation changes, also check local links and scan `TECHNICAL.md` 
 
 ## Keep personal references out
 
-This repository is public. Do not commit details of a contributor's own machine or accounts: home paths, mount points, host names, private network names, private project names, agent thread links, email addresses, access PINs, or names of personal tools. This applies to code, tests, plans, reports, screenshots, and commit messages.
+This repository is public. Do not commit details of a contributor's own machine or accounts: home paths, mount points, host names, private network names, private project names, agent thread links and IDs, email addresses, access PINs, names of personal tools, private style guides and preferences, or the employer, customers and colleagues you work with. This applies to code, tests, plans, reports, screenshots, and commit messages.
 
 Write `~/…`, `/path/to/repo`, or an invented user such as `/home/user` instead, and let scripts take machine-specific paths from arguments, environment variables, or `PATH`. Check screenshots by eye, because the automatic check reads text files only:
 

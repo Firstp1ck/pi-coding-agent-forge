@@ -1,6 +1,6 @@
 # Implementation plan: GUI Testing for Pi — Milestone M1
 
-Status: planned · created 2026-10-23 · integration owner: main session (Claude Opus 5.5, T3 thread `9e87038e-81a8-40bd-aa24-502d4581cc1a`; took over from thread `5dbb22a5-ffe4-446e-8cf3-2f6cd8db20be` on 2026-10-24)
+Status: planned · created 2026-10-23 · integration owner: main session (Claude Opus 5.5; took over from an earlier session on 2026-10-24)
 
 - Spec (source of truth for behaviour): [gui-testing-spec.md](gui-testing-spec.md)
 - Final report (created at completion): `../../reports/gui-testing-m1.html`

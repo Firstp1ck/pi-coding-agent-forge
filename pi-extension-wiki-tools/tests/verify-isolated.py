@@ -8,7 +8,10 @@ import subprocess
 import tempfile
 
 PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
-PI_ROOT = next(p for p in Path(PI_BIN).resolve().parents if p.name == 'pi-coding-agent')
+PI_ROOT = os.environ.get('PI_ROOT') or next((p for p in Path(PI_BIN).resolve().parents if p.name == 'pi-coding-agent'), None)
+if PI_ROOT is None:
+    raise SystemExit(f'Set PI_ROOT to the installed pi-coding-agent folder; {PI_BIN} does not lead to one')
+PI_ROOT = Path(PI_ROOT).resolve()
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--out', type=Path, required=True)
 args = parser.parse_args()

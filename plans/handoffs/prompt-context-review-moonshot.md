@@ -5,7 +5,7 @@
 - Role: Wave 4 independent reviewer B (UX usefulness, accessibility, responsive layout, maintainability, browser evidence)
 - Run/model identity: Moonshot (Kimi) review subagent, read-only; no project/source files modified; only this artifact written
 - Base inspected: `ce2072e` plus current unstaged working tree
-- Inputs: `plans/planned/prompt-context-native-dashboard.md`, handoffs `prompt-context-payload.md`, `prompt-context-webui-core.md`, `prompt-context-tests.md`, screenshot `/tmp/pi-webui-uploads/d35f16fa-a571-445c-b943-8cf59bbdab2d/01-image.png`, actual source/diff/tests
+- Inputs: `plans/planned/prompt-context-native-dashboard.md`, handoffs `prompt-context-payload.md`, `prompt-context-webui-core.md`, `prompt-context-tests.md`, screenshot `01-image.png`, actual source/diff/tests
 
 ## Review
 

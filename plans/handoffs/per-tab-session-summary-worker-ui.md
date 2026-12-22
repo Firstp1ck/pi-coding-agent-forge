@@ -7,7 +7,7 @@
 - Current run: output attempt 2 (`727f83ba-fc73-4ecd-9c0c-e032a6f88e2e`)
 - Status: implemented and locally validated; awaiting parent integration and W2 presentation/regression work
 - Classification: complex, retained from the canonical plan because the feature crosses static markup, dynamic per-tab/catalog/state rendering, setup target continuity, styling, and browser regression coverage across two implementation workstreams
-- Integration owner: parent Pi session (`019fd211-b14b-70a9-969e-f32dbdf556c0`)
+- Integration owner: parent Pi session
 
 ## Revisions
 

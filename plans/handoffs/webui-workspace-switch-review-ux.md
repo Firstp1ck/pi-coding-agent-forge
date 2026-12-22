@@ -3,7 +3,7 @@
 - Plan: `plans/planned/webui-workspace-switch.md`
 - Review angle: user flow from a newly opened tab, saved-workspace picker, current-tab disclosure, save/discard/cancel semantics, dialog focus/keyboard/accessibility, responsive CSS, error/overwrite UX, tests, simplicity, maintainability; plus independent architecture/correctness/security/edge-case and success-criteria compliance assessment.
 - Mode: read-only. No project, source, plan, or test file was modified by this review.
-- Run identity: `PI_SUBAGENT_RUN_ID=8a5f6480-515f-4c8e-8049-ff52141b65d3`, child `reviewer` index 1, depth 1, session `019fafac-9a49-7087-a363-837e778596ec`, orchestrator `019faf8a-be9e-774c-9df5-d2a00edb9586`.
+- Run identity: child `reviewer` index 1, depth 1.
 - Model / provider: `PI_MODEL=claude-opus-5`, `PI_PROVIDER=anthropic`, `PI_REASONING_LEVEL=high`.
 
 ## Verdict

@@ -54,5 +54,5 @@
     "excludedUserScope": 3,
     "remainingPackageLocalOpen": 0
   },
-  "pendingIntegrationTask": "node:delegated-task:command%3Amcp%3A683f4758-3845-43a5-a19d-e3299d124d34%3Adelegate-task%3Aomp-final-pi-and-supported-inventory-opus-v1"
+  "pendingIntegrationTask": "omp-final-pi-and-supported-inventory-opus-v1"
 }

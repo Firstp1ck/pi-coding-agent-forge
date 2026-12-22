@@ -139,7 +139,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
     }
   }
   assert.deepEqual(readdirSync(out).sort(), ['agents', 'client.js', 'forge.svg', 'guides', 'images', 'index.html', 'layers.svg', 'packages', 'sitemap.xml', 'style.css', 'web-ui.png']);
-  assert.ok(!/#find-what-you-need|\/home\/firstpick\/|\/mnt\/SSD_/.test(home), 'Unexpected catalog footer or local path');
+  assert.ok(!/#find-what-you-need|\/home\/\w|\/Users\/\w|\/mnt\/\w/.test(home), 'Unexpected catalog footer or local path');
 
   const byId = id => entries.find(e => e.id === id);
   assert.match(byId('pi-package-webui').search, /\/webui-start/);

@@ -102,12 +102,12 @@ providers = {provider: {'baseUrl': f'http://127.0.0.1:{server.server_port}', 'ap
 if args.linked:
     assert args.host == 'omp', '--linked is an OMP-only check'
     env['FAST_LINKED'] = '1'
-    link_command = ['omp', 'plugin', 'link', str(target)]
+    link_command = [OMP_BIN, 'plugin', 'link', str(target)]
     linked = subprocess.run(link_command, cwd=work, env=env, text=True, capture_output=True, timeout=30)
     (out / 'link.json').write_text(json.dumps({'command': link_command, 'cwd': str(work), 'env': env,
         'exitCode': linked.returncode, 'stdout': linked.stdout, 'stderr': linked.stderr}, indent=2))
     linked.check_returncode()
-command = [args.host, '--no-skills']
+command = [OMP_BIN if args.host == 'omp' else PI_BIN, '--no-skills']
 if not args.linked:
     command.append('--no-extensions')
 if args.host == 'omp':

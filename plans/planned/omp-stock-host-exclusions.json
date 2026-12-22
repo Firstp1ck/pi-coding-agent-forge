@@ -9,7 +9,7 @@
   "canonicalBranch": "feat/omp-package-readiness",
   "authorization": {
     "userQuote": "ok, if these packages have blockers they can be skipped with resp. documentation why they cannot be adapted to omp.",
-    "sourceThread": "cf8bd669-607d-438b-8b20-23d01274239f",
+    "sourceThread": "approval-thread",
     "messageId": "c47a11e3-2e7a-4f9d-b073-fed6a74adb17",
     "messagePosition": 15,
     "scope": "The preceding explanation lists these ten under current requirements; user permits skipping verified host blockers with documentation. Package redesign and verification waivers are not implied."
@@ -30,7 +30,7 @@
   "assessment": {
     "model": "claude-opus-5-5",
     "effort": "medium",
-    "taskId": "node:delegated-task:command%3Amcp%3A44367be1-c43c-4a57-8e65-f46d06903d4d%3Adelegate-task%3Aomp-stock-host-exclusion-evidence-opus-v1",
+    "taskId": "omp-stock-host-exclusion-evidence-opus-v1",
     "rows": "reports/omp-readiness/waves/stock-host-exclusions-e1515a7a/assessment-rows.json",
     "rowsSha256": "0828b2e3ef7e5209225146d342ad9b7b4ff19cab04d7154c63f7836ac82bc990",
     "report": "reports/omp-readiness/waves/stock-host-exclusions-e1515a7a/assessment-report.md",

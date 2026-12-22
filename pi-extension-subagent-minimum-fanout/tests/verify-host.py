@@ -22,7 +22,10 @@ import time
 
 PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
 OMP_BIN = os.environ.get('OMP_BIN') or shutil.which('omp') or 'omp'
-PI_ROOT = next(p for p in Path(PI_BIN).resolve().parents if p.name == 'pi-coding-agent')
+PI_ROOT = os.environ.get('PI_ROOT') or next((p for p in Path(PI_BIN).resolve().parents if p.name == 'pi-coding-agent'), None)
+if PI_ROOT is None:
+    raise SystemExit(f'Set PI_ROOT to the installed pi-coding-agent folder; {PI_BIN} does not lead to one')
+PI_ROOT = Path(PI_ROOT).resolve()
 package, root, out = map(lambda arg: Path(arg).resolve(), sys.argv[1:4])
 host, scenario = sys.argv[4:6]
 assert host in ('omp', 'pi')
