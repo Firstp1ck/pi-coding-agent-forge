@@ -9,7 +9,7 @@ Start or resume work and carry it to a verified result. Input is the text after 
 
 ## Existing work: decide first
 
-Do not continue from a summary. Read the conversation, plan, issue and PR with their later corrections, and a referenced thread through the host's tools. Then check on the current default branch if the problem still exists, and look for merged fixes, competing PRs and changed requirements. Compare an existing PR with its actual base. Say what you could not verify.
+Do not continue from a summary. Read the conversation, plan, issue and PR with their later corrections, and a referenced thread through the host's tools. Fetch the relevant remote refs when you can. Then check on the current default branch if the problem still exists, and look for merged fixes, competing PRs and changed requirements. Compare an existing PR with its actual base. Say what you could not verify.
 
 Open with one decision and its evidence:
 
@@ -27,8 +27,8 @@ Neither decision allows more than the user did. Deleting files or branches, clos
 3. Decide routine questions yourself. If a requirement is expensive, state the cost and a cheaper alternative before you build it.
 4. Verify through the normal entry point a user would take, then run the relevant checks.
 
-For work over several sessions, keep one active plan with the last verified result and the next unfinished step.
+For work over several sessions, keep one active plan with the last verified result and the next unfinished step. Follow the project's plan lifecycle, and archive the plan once completion is verified.
 
 ## Report
 
-For existing work, lead with DROP or CONTINUE and why. Then the goal in a sentence, what is verified and how, what is not, what remains or blocks, and one next action. Keep proposed and finished work apart. A small completed change needs only a few sentences.
+For existing work, lead with DROP or CONTINUE and why. Then the goal in a sentence, what is verified and how, what is not, what remains or blocks, one next action, and your confidence with what limits it. Keep observed facts apart from judgment, and proposed work apart from finished work. A small completed change needs only a few sentences.

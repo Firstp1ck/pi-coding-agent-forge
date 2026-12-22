@@ -8,6 +8,7 @@ license: MIT
 
 Answer the question the scene depends on, with a source, and say what it changes on the page.
 
+- Read the references the author already has before you search.
 - **Protect the manuscript.** Search for the fact, not the plot: "lighthouse supply boat schedule 1880s", never a passage, a character or a twist. Send private text to a service only when the author asks for it.
 - Fix place, year and social setting first. "Victorian" covers sixty years, and customs differ between countries.
 - Prefer sources from the time or from specialists: manuals, timetables, museum pages, trade histories. Other novels and films repeat each other's mistakes.
@@ -20,7 +21,7 @@ Form of an answer (invented source, do not reuse the fact):
 
 > Supplies came by boat about once a month when the sea allowed it (station log, 1884, one lighthouse only). So your keeper counts lamp oil in October, and a late boat is a threat, not bad luck.
 
-The author may depart from the facts. Record that as a choice. Save notes only when asked, as the [project workflow](../../references/project-workflow.md) describes.
+The author may depart from the facts. Record that as a choice once they have confirmed it. Save notes only when asked, as the [project workflow](../../references/project-workflow.md) describes.
 
 ## Pi adapter
 

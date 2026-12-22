@@ -18,9 +18,9 @@ Match the amount of story to the length. In German, "Roman" means a novel. It sa
 - A subplot must put pressure on the main line or show it from another side.
 - Vary the chapters. When each one opens with weather or waking up and closes with a quiet realization, the reader sees the machine.
 
-Estimate the length before drafting and tell the author what fits. A chapter of 3,000 words carries about two or three real scenes. Draft one unit at a time. Measure it with `wc -w`, and do not report an estimate as a count.
+Settle length, genre, audience, language and viewpoint, and whether the author wants a plan or a draft. Estimate the length before drafting and tell the author what fits. A chapter of 3,000 words carries about two or three real scenes. Draft one unit at a time, with the `writer-prose` skill if it is available, and check it against the intended reader effect and the author's voice. Measure it with `wc -w`, and do not report an estimate as a count.
 
-Ask before a structural change that makes finished chapters wrong. See [format guidance](../../references/formats.md) for other forms and the [project workflow](../../references/project-workflow.md) for saving and resuming.
+Ask before a structural change that makes finished chapters wrong, and save revisions as separate files. See [format guidance](../../references/formats.md) for other forms and the [project workflow](../../references/project-workflow.md) for saving and resuming.
 
 ## Pi adapter
 

@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 Tell the user if the current feature or fix is still worth finishing, where it stands and what comes next. Use the context given with the command to identify the work, otherwise the active task. If the target is unclear, ask one question.
 
-This is read-only. You may fetch refs. Editing files or plans, rebasing, pushing, commenting, closing or deleting is not part of it, whatever the decision is.
+This is read-only. Fetch the relevant remote refs first when you can. Editing files or plans, rebasing, pushing, commenting, closing or deleting is not part of it, whatever the decision is.
 
 ## Check before you judge
 

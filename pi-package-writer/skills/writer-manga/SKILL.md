@@ -25,7 +25,7 @@ Panel 4, close: Her thumb stops above "Send".
   Dialogue: none
 ```
 
-Write camera distance only where it matters. Keep positions and light consistent between panels. Then count the pages, the panels and the longest balloon. Read [format guidance](../../references/formats.md) for a longer sample and the [project workflow](../../references/project-workflow.md) for saving. Do not call an image service.
+Write camera distance only where it matters. Keep positions and light consistent between panels. Then count the pages, the panels and the longest balloon. Read [format guidance](../../references/formats.md) for a longer sample and the [project workflow](../../references/project-workflow.md) for saving. An adapted script is a new file; the source chapter stays unchanged. Do not call an image service.
 
 ## Pi adapter
 

@@ -13,14 +13,14 @@ If the input is a review finding labeled low, minor, P3, P4, nit, optional or su
 
 1. **List the requirements.** Take them from the request and the project's sources, including behavior that must stay. Keep assumptions separate. Note checks that already fail before your change.
 2. **See it fail.** Get a repeatable signal for the actual symptom: a failing test, a command, a request, a replayed trace. If the cause is not obvious, reduce the case and test one hypothesis at a time, with a check whose result differs if you are wrong. If the environment is not available, work from logs and code, call the cause inferred, and name the evidence that would confirm it.
-3. **Fix the cause.** Make the smallest coherent change at the place where the wrong state is created, not where it becomes visible. Look for sibling callers with the same mistake. Keep compatibility, validation, cleanup and cancellation as they are.
+3. **Fix the cause.** When practical, write the regression test from step 4 first. Make the smallest coherent change at the place where the wrong state is created, not where it becomes visible. Look for sibling callers with the same mistake. Keep compatibility, validation, cleanup and cancellation as they are.
 4. **Add a test that would have caught it**, at the boundary where the bug occurs, when practical. Take the expected value from the requirement, not from the new code. See it fail without the fix for the intended reason.
 5. **Run the original scenario again**, then the affected checks. For a performance fix, compare equal workloads and check that the results are the same. Remove temporary instrumentation.
 6. **Compare the final diff with the list from step 1.** Each requirement is satisfied, unmet or unverified, with a code reference or an observed result. Fix deviations inside the scope and check again. Do not say done while a required behavior is unmet or unverified. Name the gap.
 
 Do not reset, stash or commit other work to get a clean reproduction, and do not weaken or skip a check to get a green result. Redact secrets in commands, traces and reports.
 
-Report the cause, the change, the commands with their results, and what is not verified. A simple fix needs a few sentences.
+Report the cause, the change, the commands with their results, the outcome of the comparison in step 6, and what is not verified. A simple fix needs a few sentences.
 
 ## Low-impact review findings
 

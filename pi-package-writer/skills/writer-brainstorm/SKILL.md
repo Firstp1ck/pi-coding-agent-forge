@@ -8,7 +8,7 @@ license: MIT
 
 Give the author a real choice: three to five options for the exact question they asked, and your favorite with the reason.
 
-- Work inside what is fixed. A question about one scene does not reopen the premise. Read the approved decisions of a saved project first.
+- Work inside what is fixed. If it is not clear, ask what the reader should feel and what must not change. A question about one scene does not reopen the premise. Read the approved decisions of a saved project first.
 - Write down the two or three answers that come to mind first, because every reader expects those too. Use at most one of them.
 - Options must differ in **cause**, not in decoration. "He left to protect them", "he left because he was paid" and "he never left" lead to different stories. Three secret guilts do not.
 - For each option say what the reader gains, what must be planted earlier, and what it makes impossible later. Two or three sentences are enough.

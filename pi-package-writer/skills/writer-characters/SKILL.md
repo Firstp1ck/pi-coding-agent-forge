@@ -21,7 +21,7 @@ Deliver what the next scene needs, not a questionnaire with eye color and birthd
 
 Avoid the names that come to mind first. Choose names that fit place, year, class and family, and that a reader can tell apart at a glance.
 
-An interview or improvised scene is a test, not an event in the story. Label it. Ask before you change an established motive, and save proposals apart from accepted facts, as the [project workflow](../../references/project-workflow.md) describes.
+Test a new character in a short exchange or a hard choice. Such an interview or improvised scene is a test, not an event in the story. Label it. Ask before you change an established identity or motive, and save proposals apart from accepted facts, as the [project workflow](../../references/project-workflow.md) describes.
 
 ## Pi adapter
 

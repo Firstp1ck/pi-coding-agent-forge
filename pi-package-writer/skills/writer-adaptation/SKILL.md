@@ -8,7 +8,7 @@ license: MIT
 
 Deliver a new file in the target form plus a short change list. The source stays untouched.
 
-1. Fix the target: medium, length in pages, episodes or words, language, and what must not change. Read [format guidance](../../references/formats.md) for the target.
+1. Fix the target: medium, length in pages, episodes or words, language, and what must not change. Read [format guidance](../../references/formats.md) for the source and the target.
 2. List the beats the story cannot lose: who learns what and when, each decision, each turn in feeling. Keep the order in which the reader learns things unless the author accepts a change.
 3. Count before you draft. A manga page holds about four to six panels and a webtoon episode has its own rhythm. If the beats do not fit the budget, name the cuts instead of squeezing.
 4. Rebuild each beat with the tools of the target. A thought can become a look, an object, a silence or one caption. Do not move narration into speech bubbles, and do not follow the source paragraph by paragraph.

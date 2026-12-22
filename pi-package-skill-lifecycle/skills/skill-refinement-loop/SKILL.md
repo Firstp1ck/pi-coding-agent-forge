@@ -52,4 +52,4 @@ Use `outputPath` and `memoryUpdated` from the result, and read that file. Withou
 
 Reply with the cause and your confidence, the change before and after, the regression check, the file written, and what is not tested. Then ask whether to apply it.
 
-After approval, change the source of the skill and not an installed or generated copy, run the regression check and the package's tests, and report the results. Enabling, publishing or retiring a skill needs its own approval; the rules are in `references/SKILL-LIFECYCLE-POLICY.md`.
+After approval, change the source of the skill and not an installed or generated copy, run the regression check, `skill_eval_run` when it is available and the package's tests, and report the results. Enabling, publishing or retiring a skill needs its own approval; the rules are in `references/SKILL-LIFECYCLE-POLICY.md`.

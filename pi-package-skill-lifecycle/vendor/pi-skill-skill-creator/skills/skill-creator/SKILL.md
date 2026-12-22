@@ -32,7 +32,7 @@ For a skill that verifies one application, follow [references/PROJECT-VERIFICATI
 
 4. **Check it.** Run every command in the draft that is safe to run, from the skill's directory. Follow the draft on one real case without using what you know from this conversation. Fix what you had to add from memory. If you cannot do this, report the draft as untested.
 
-Open `references/SKILL-PORTABILITY.md` if the skill should work in several agents, and `references/SKILL-QUALITY-GUIDE.md` to review a draft that is long or triggers badly. The full vocabulary is in `references/writing-great-skills/SKILL.md`.
+Open `references/SKILL-PORTABILITY.md` if the skill should work in several agents, and `references/SKILL-QUALITY-GUIDE.md` to review a draft for no-ops, duplication, sediment and sprawl, or when it triggers badly. The full vocabulary is in `references/writing-great-skills/SKILL.md`.
 
 ## Where the draft goes
 
@@ -61,4 +61,4 @@ If the `skill-evaluator` skill is available, run its check on the draft. It cove
 
 ## Finish
 
-Reply with the draft's path, what an agent would do differently with it, the requests that should and should not load it, what you ran with the result, and what is untested. The draft stays disabled: installing, linking, moving it into a skill folder or publishing it needs the user's approval.
+Reply with the draft's path, what an agent would do differently with it, the requests that should and should not load it, what you ran with the result, what the quality review removed, and what is untested. The draft stays disabled: installing, linking, moving it into a skill folder or publishing it needs the user's approval.

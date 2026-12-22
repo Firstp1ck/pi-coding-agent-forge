@@ -17,7 +17,7 @@ Small models vary between runs, so one better run is not an improvement. Decide 
 4. **Run each task several times per configuration,** at least three, alternating the configurations. Keep timeouts, crashes and refusals as failures.
 5. **Compare per task,** not only the totals. A total can stay equal while a task that always worked now fails.
 
-Live runs need the user's request, because they use a GPU for a long time or cost money. Never replace a missing model with another one. Without a run, deliver the plan and report zero calls.
+Live runs need the user's request, because they use a GPU for a long time or cost money. Fix the total number of runs before the first one. Never replace a missing model with another one. Without a run, deliver the plan and report zero calls with the reason.
 
 ## Report
 
@@ -45,4 +45,4 @@ Only when the reliability extension is present:
 /reliability eval --suite retrieval|agentic|coding|all [--model provider/id] [--run] [--write]
 ```
 
-Without `--run` it reports the fixed cases offline and makes zero calls. `--run` needs one exact configured model, a matching native adapter, and the user's confirmation of the shown case packet. Redaction there is pattern-based, so read the packet before confirming. After a changed instruction, the user runs `/reliability input confirm` first.
+Without `--run` it reports the fixed cases offline and makes zero calls. `--run` needs one exact configured model, a matching native adapter, and the user's confirmation of the shown case packet in a dialog. Without a user interface it makes zero calls. Redaction there is pattern-based, so read the packet before confirming. After a changed instruction, the user runs `/reliability input confirm` first.

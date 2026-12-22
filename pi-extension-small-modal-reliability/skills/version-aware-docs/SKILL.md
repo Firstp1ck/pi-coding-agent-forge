@@ -46,6 +46,6 @@ If no source for the installed version is available, say that the advice is unve
 Only when the `reliability_*` tools are present:
 
 - Record the result with `reliability_evidence`, action `record-dependency`: exact package and version, manifest path, source kind and ID, passage IDs. Add `lockfilePath` only for a supported npm lockfile that exists.
-- Files must be real workspace files, not symlinks, and at most 2 MiB. The claimed passage must match the bytes that were read.
-- The coding completion gate needs current dependency evidence for every external package it finds in changed static imports.
+- Files must be real workspace files, not symlinks, and at most 2 MiB. Linked packages, virtual stores and other unsupported layouts stay unknown. The claimed passage must match the bytes that were read.
+- The coding completion gate needs current dependency evidence for every external package it finds in changed static imports. Dynamic, aliased, unreadable, deleted and non-code changes need an exact-diff review instead.
 - After an instruction pause, `/reliability input confirm` is the user's step.

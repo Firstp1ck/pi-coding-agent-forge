@@ -14,7 +14,7 @@ Input is the version, without a leading `v` (`<version>` below). If it is missin
 - `v<version>` is tagged: from `git describe --tags --abbrev=0 v<version>^` to the tag. Otherwise from `git describe --tags --abbrev=0` to `HEAD`.
 - A stable version compares with the last stable one, not with its own beta or release candidate.
 - Check that the found tag belongs to this product. A repository can hold tags for several packages.
-- Without a tag, use the changelog or the last release commit.
+- Without a tag, use the changelog or the last release commit, and end the announcement with that assumption in one short line.
 
 If `dev/RELEASES/RELEASE_v<version>.md` exists, use it for selection and wording, and check it against the diff.
 
@@ -36,4 +36,4 @@ If `dev/RELEASES/RELEASE_v<version>.md` exists, use it for selection and wording
 
 Check with `wc -m < dev/ANNOUNCEMENTS/version_announcement_content.md`. If it is too long, drop the least important bullet instead of cutting words out of every line.
 
-Reply with the path, the character count, the range you compared, and any assumption about the previous release.
+Reply with the path, the character count, and the range you compared.

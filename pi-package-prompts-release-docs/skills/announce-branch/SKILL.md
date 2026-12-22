@@ -18,7 +18,7 @@ Write a short announcement of what this branch gives its users. Save it locally.
 - Improvement: ...
 ```
 
-- Most important change first. Leave out categories without content and merge commits that serve one result.
+- Keep the categories in the order Feature, Fix, Improvement, Chore, Refactor, with the most important change first in each. Leave out categories without content and merge commits that serve one result.
 - Each bullet is a result in the words of someone who does not read code: `- Fix: Drafts survive a reload`, not `- Fix: Refactor draft store`.
 - Skip formatting, lockfiles and internal work. Use `Chore:` or `Refactor:` only for something users notice, such as a new minimum version.
 - A breaking change or required action always gets a place.

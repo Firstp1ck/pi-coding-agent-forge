@@ -17,4 +17,4 @@ Input is the text after the command, or the rest of the invoking message. **Ever
 
 Choosing a recommendation is not approval for external or destructive actions inside it, such as pushing, publishing, deleting data or installing global packages. Prepare those and ask.
 
-Report by original number: done with the observed check result, skipped by the user, or not done with the reason.
+Report by original number: done with the changed files and the observed check result, skipped by the user, or not done with the reason.
