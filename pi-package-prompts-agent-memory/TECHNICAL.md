@@ -13,8 +13,8 @@ Reusable Agent Skills for curating durable agent memory from daily and session n
 | `update-memory` | Optional date range, topic, or `recent` | Promote durable, general facts from daily memory into `~/.pi/agent/MEMORY.md`. |
 | `memory-summarize` | Optional date range, topic, or `recent` | Summarize recent daily memory into a concise context brief. Without input, it uses the newest daily files. |
 | `memory-search-context` | Topic | Search memory for topic-specific facts with sources and confidence. Only user-approved `rule-*` notes are reported as active rules; other notes are context. |
-| `memory-prune` | Optional section or topic | Review long-term memory for stale, duplicate, or low-signal entries. |
-| `memory-rule-add` | The rule or preference | Draft a scoped rule note under `~/.pi/agent/memory/notes/rule-<short-slug>.md`, after checking that the agent's global instructions (for example `~/.pi/agent/AGENTS.md`), `MEMORY.md`, and existing rule notes do not already cover it. |
+| `memory-prune` | Optional section or topic | Propose a patch for stale, duplicate, or low-signal entries in long-term memory. The file changes only after you approve the patch. |
+| `memory-rule-add` | The rule or preference | Show a draft for `~/.pi/agent/memory/notes/rule-<short-slug>.md` and write it only after you approve it, because a rule note is active as soon as it exists. The skill first checks that the agent's global instructions (for example `~/.pi/agent/AGENTS.md`), `MEMORY.md`, and existing rule notes do not already cover it. |
 | `memory-session-save` | Optional summary or context | Append a concise end-of-session note to `~/.pi/agent/memory/YYYY-MM-DD.md`. |
 
 ## Starting a skill
@@ -55,7 +55,7 @@ A link follows updates to your checkout or installed package. A copy stays at th
 
 ## Configuration
 
-No settings or environment variables. The skills always use Pi's memory files under `~/.pi/agent/`, including when you start them from OMP, Claude Code, Codex, or Antigravity.
+No settings or environment variables. Daily notes are read from `~/.pi/agent/memory/` and from its monthly `YYYY-MM/` folders. The skills always use Pi's memory files under `~/.pi/agent/`, including when you start them from OMP, Claude Code, Codex, or Antigravity.
 
 ## Compatibility
 
@@ -71,7 +71,7 @@ Versions before 0.1.6 shipped prompt templates instead of skills.
 
 ## Security and privacy
 
-The skills are instructions, not enforcement. Host permissions control what the agent can actually read or change. `update-memory`, `memory-prune`, `memory-rule-add`, and `memory-session-save` ask the agent to edit memory files. Memory content and your input reach your configured model provider. Keep secrets, credentials, and private customer data out of memory.
+The skills are instructions, not enforcement. Host permissions control what the agent can actually read or change. `update-memory`, `memory-prune`, `memory-rule-add`, and `memory-session-save` can edit memory files; `memory-prune` and `memory-rule-add` ask for your approval first. Memory content and your input reach your configured model provider. Keep secrets, credentials, and private customer data out of memory.
 
 ## Troubleshooting
 

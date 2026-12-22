@@ -29,6 +29,7 @@
   },
   "files": [
     "skills/requirements-engineering/SKILL.md",
+    "skills/requirements-engineering/scripts/check_requirements.py",
     "skills/requirements-engineering/references/EXAMPLES.md",
     "skills/requirements-engineering/references/GLOSSARY.md",
     "skills/requirements-engineering/references/RECORDS.md",

@@ -21,14 +21,14 @@ Work out why a device or service cannot connect, one safe check at a time.
 ## What you’ll get
 
 - A likely cause based on evidence
-- Safe checks in a useful order
+- The first layer that fails: name, route, connection or certificate
 - Clear next steps and what each one proves
 
 ## Keep in mind
 
-Diagnosis should begin with read-only checks. Changes to firewalls, routes, or services need your approval.
+Diagnosis begins with a bundled read-only probe. It makes single connections to the service you name and does not scan. Changes to firewalls, routes, or services need your approval.
 
-Authorize the target and scope before any probing, port scan, remote login, or privileged action. Loading the skill does not authorize its example commands.
+Authorize the target and scope before any probing, port scan, remote login, or privileged action. Loading the skill does not authorize its example commands. The output lists addresses and DNS servers from your network, so review it before sharing it.
 
 ## Install
 

@@ -23,6 +23,32 @@ migration/
 
 Commit or ignore these files according to the project's policy; say which in the contract.
 
+## Assessment summary
+
+```text
+Boundary:     src/parser/ (C, ~4k lines) behind parse_file(); the CLI and other modules stay in C.
+Scale:        small; 14 files, no crate-level cycles, one platform family.
+Motivation:   memory-safety defects found by fuzzing; performance must stay within 10% of the original.
+Verification: the original builds; 212 fixture files exercise parse_file() through the CLI; 31 unit tests import internals.
+Build system: the Makefile also installs man pages and runs a fixture generator; both stay (D-TARGET-03 recommended).
+Redesign:     node back-pointers and longjmp error recovery have no safe direct translation.
+Estimate:     band: tens of millions of tokens, driven by the 31 internal tests and the longjmp redesign; refine after the pilot.
+Open:         D-SCOPE-04, D-TARGET-01, D-TARGET-03, D-ORACLE-02, D-ORACLE-03, D-RUST-02, D-PROC-01, D-PROC-05; 18 entries discovered, 5 dropped (31 in total).
+Recommend:    incremental replacement behind the existing C ABI; the FFI wrapper is the only unsafe code.
+```
+
+## Pilot set
+
+Difficult units first. An example for a C parser:
+
+```text
+tree.c       back-pointers -> arena with NodeId (exercises R-OWN-03 and the safe-redesign path)
+error.c      longjmp recovery -> Result propagation (exercises R-ERR-01 and partial-result behavior)
+lexer.c      hot loop; benchmark the safe version against the 10% budget before allowing any unsafe
+callbacks.c  user callbacks with void *ctx -> closures; check reentrancy and call order
+tree_test.c  internal test port; shows what a test unit costs and what it still asserts in Rust
+```
+
 ## Contract
 
 ```markdown
@@ -39,7 +65,7 @@ The ranking from D-SCOPE-03 and the evidence each rank requires.
 
 ## Decisions
 | ID | Answer | Source | Date |
-(every catalogue entry, including discovered and dropped ones)
+(every round-one catalogue entry, including discovered and dropped ones; `scripts/check-migration.mjs` checks this)
 
 ## Compatibility surface
 One line per D-COMPAT entry: keep, deviation ID, or not applicable.

@@ -1,6 +1,6 @@
 # EndeavourOS Troubleshooting Notes
 
-EndeavourOS is the primary Arch-based distro target for this user. Prioritize EndeavourOS-specific context when `/etc/os-release` or the prompt indicates EndeavourOS.
+Use these notes when `/etc/os-release` or the prompt indicates EndeavourOS.
 
 ## How to identify
 

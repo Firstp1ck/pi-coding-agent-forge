@@ -38,45 +38,20 @@ class HtmlReportContractTests(unittest.TestCase):
             text,
             r"^---\s*\n[\s\S]*?name:\s*html-report[\s\S]*?description:\s*.+[\s\S]*?license:\s*MIT[\s\S]*?\n---",
         )
-        for section in [
-            "## When to Use",
-            "## Invocation Design",
-            "## Inputs and Assumptions",
-            "## Portable Workflow",
-            "## Output Contract",
-            "## Scripts, References, and Dependencies",
-            "## Verification",
-            "## Quality Review",
-            "## Safety and Failure Modes",
-            "## Pi Adapter",
-        ]:
-            self.assertIn(section, text)
-        self.assertIn("### Should trigger", text)
-        self.assertIn("### Should not trigger", text)
-        self.assertIn("Completion criterion:", text)
 
-    def test_requested_capabilities_are_contractual(self):
-        text = SKILL.read_text(encoding="utf-8").lower()
-        for phrase in [
-            "overview table",
-            "graphs only for quantitative data",
-            "diagrams only for meaningful relationships",
-            "inline svg",
-            "accessible tabs",
-            "2,500",
-            "print css",
-            "interactive controls only when they serve a concrete reader task",
-            "progressive enhancement",
-            "no runtime package or browser build dependency",
-        ]:
-            self.assertIn(phrase, text)
+    def test_skill_names_existing_files_and_the_markup_the_validator_needs(self):
+        text = SKILL.read_text(encoding="utf-8")
+        paths = set(re.findall(r"(?:assets|examples|references|scripts)/[A-Za-z0-9_-]+\.[a-z]+", text))
+        self.assertGreaterEqual(len(paths), 8)
+        for path in paths:
+            self.assertTrue((SKILL_DIR / path).is_file(), path)
+        self.assertIn("scripts/validate_report.py /absolute/path/report.html --strict", text)
+        for marker in ["data-overview", "data-visual-kind", "data-purpose", "data-source"]:
+            self.assertIn(marker, text)
 
     def test_final_response_requires_clickable_report_link(self):
         text = SKILL.read_text(encoding="utf-8")
-        self.assertIn("final assistant response must always end", text.lower())
-        self.assertIn("standalone clickable Markdown link", text)
         self.assertIn("[report-name.html](/absolute/path/to/report-name.html)", text)
-        self.assertIn("final non-empty line", text)
 
     def test_bundled_resources_exist(self):
         expected = [

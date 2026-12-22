@@ -1,128 +1,45 @@
 ---
 name: learnings
-description: Use for repeated-looking troubleshooting, solved-issue recall, adding durable troubleshooting notes, and maintaining the local LEARNINGS archive. Reads LEARNINGS-SUMMARY.md first, follows referenced archive/source files before applying lessons, and verifies against current system evidence.
+description: Look up and record solved problems in the local LEARNINGS archive. Use when an error or setup problem may have been solved before, when a fix worth remembering was verified, or when the user asks about LEARNINGS, `ret-learnings` or `sum-learnings`.
 ---
 
 # LEARNINGS
 
-This skill manages and uses your durable troubleshooting LEARNINGS archive.
+The archive is a folder of short notes about solved problems. It outlives the session, so a note is a lead from the past and not proof about today's system.
 
-The archive is not chat memory. It is a local, file-based knowledge base of short solved-issue notes plus generated indexes and summaries.
+Pi and OMP have the tools `learnings_search`, `learnings_read`, `learnings_add` and `learnings_sync`. Use them when they exist. Everywhere else, run the script from this skill's directory. It finds the archive through `LEARNINGS_DIR`, `~/.pi/agent/learnings.env`, or the link `~/.pi/agent/LEARNINGS`. If there is no archive, ask before you create one.
 
-## When to use
-
-Use this skill when:
-
-- a troubleshooting issue looks similar to something solved before
-- the user asks about LEARNINGS or names the `ret-learnings` or `sum-learnings` skill
-- a troubleshooting session ended with a real solution and should be recorded
-- the LEARNINGS symlink/env/timer/scripts need inspection or repair
-
-Do **not** blindly apply a past solution. Always verify against current files, commands, logs, and system state.
-
-## Path resolution
-
-Resolve the archive root in this order:
-
-1. Source `~/.pi/agent/learnings.env` if present and use `$LEARNINGS_DIR`.
-2. Otherwise use the stable symlink `~/.pi/agent/LEARNINGS`.
-3. Otherwise ask before creating a new archive.
-
-Portable shell snippet:
+## Look up
 
 ```bash
-source "$HOME/.pi/agent/learnings.env" 2>/dev/null || true
-LEARNINGS_DIR="${LEARNINGS_DIR:-$HOME/.pi/agent/LEARNINGS}"
+python3 scripts/learnings.py search dhcp lease no default route
 ```
 
-## Retrieval workflow
+This reads only. Search with the words of the symptom: error text, tool, component. If nothing fits, try once with other words, then go on without it. Do not read `LEARNINGS-SUMMARY.md` as a whole, because it can be very large.
 
-1. Resolve `LEARNINGS_DIR`.
-2. Read `$LEARNINGS_DIR/LEARNINGS-SUMMARY.md`.
-3. Identify relevant entries.
-4. Read the referenced `source` or `archive` file for each relevant entry.
-5. Apply the lesson only after verifying the current system/repo state.
-6. In the final answer, briefly cite which LEARNINGS files influenced the solution.
+Open each note you want to rely on. Before you apply its fix, check that the cause it describes exists here: same component, comparable version, same evidence. When the note and the system disagree, the system is right. Say which note helped and what you checked, or that a note looked similar and did not apply.
 
-If `LEARNINGS-SUMMARY.md` is missing or stale, run:
+## Record
+
+Save a note without being asked when a troubleshooting task ends with a verified fix that a later session could need: the cause was not obvious, the error was misleading, or the solution is specific to this setup. Skip routine edits, facts that one documentation page answers, and anything unverified. Record an unsolved problem only when knowing that saves someone time. Do not write when the user asked for a read-only task or for no notes.
 
 ```bash
-~/.pi/agent/bin/learnings-summary
+python3 scripts/learnings.py add <<'NOTE'
+# networkmanager-lease-without-default-route-2026-11-03
+
+- Issue: Wired connection had a DHCP lease but no internet. `ip route` showed no default route.
+- Tried: Restarted NetworkManager and renewed the lease. No change.
+- Solution: The profile had `ipv4.never-default yes` left from a VPN test. `nmcli con mod NAME ipv4.never-default no`.
+- Verification: `ip route` shows the gateway, also after a reboot.
+NOTE
 ```
 
-or, from this skill directory, using paths relative to the skill root:
+The title carries the search words and the date. Write the cause and not only the command. Leave out passwords, tokens and private customer data. In Verification, name what you observed. "Should work now" is not a verification.
 
-```bash
-../../scripts/sync-learnings.py
-../../scripts/summarize-learnings.py
-```
+The script refuses an incomplete note and one that resembles an existing note. In that case edit the existing note when the new facts change it, then run `python3 scripts/learnings.py refresh`. Use `--distinct` only for a different problem.
 
-## Adding a learning
+Tell the user the path of the note in one line. If the output says the index failed or did not run, say that too. The note itself is saved.
 
-This is an implicit completion requirement, not an optional reminder.
+## Maintain
 
-At the end of every troubleshooting/configuration/repair task where a real solution was found, automatically create or update one concise LEARNINGS `.md` note before the final answer. Do not wait for the user to ask. This applies especially when this skill was used for inspection, repair, cleanup, setup, repeated-issue retrieval, or LEARNINGS maintenance.
-
-Skip writing a note only when one of these is true:
-
-- no solution was found
-- the task was pure explanation/research with no fix or reusable operational lesson
-- the user explicitly says not to write a learning
-- writing would duplicate an existing note; in that case update the existing note only if the new solution materially changes it
-
-Use this format:
-
-```markdown
-# concise-title-date
-
-- Issue: what happened.
-- Tried: key diagnostics/fixes attempted.
-- Solution: what worked at the end.
-- Verification: command/output or observed behavior proving it worked.
-```
-
-If no solution was found, skip creating a note unless the user explicitly asks for a failed-attempt record.
-
-After adding or updating a note, always regenerate summary/index:
-
-```bash
-~/.pi/agent/bin/learnings-summary
-```
-
-Before the final answer, verify the note exists and mention the path briefly.
-
-## Maintenance workflow
-
-Health check:
-
-```bash
-source "$HOME/.pi/agent/learnings.env" 2>/dev/null || true
-LEARNINGS_DIR="${LEARNINGS_DIR:-$HOME/.pi/agent/LEARNINGS}"
-ls -la "$HOME/.pi/agent/LEARNINGS" "$HOME/.pi/agent/learnings.env" "$LEARNINGS_DIR"
-python -m json.tool "$LEARNINGS_DIR/manifest.json" >/dev/null
-systemctl --user list-timers sync-learnings.timer --all --no-pager
-```
-
-Expected core files:
-
-```text
-README.md
-INDEX.md
-manifest.json
-LEARNINGS-SUMMARY.md
-archive/
-logs/
-sync-learnings.py
-summarize-learnings.py
-run-sync-with-notification.sh
-```
-
-## Package scripts
-
-This package includes maintenance scripts in `scripts/`:
-
-- `sync-learnings.py` — archives root learning notes and writes `manifest.json` + `INDEX.md`.
-- `summarize-learnings.py` — generates `LEARNINGS-SUMMARY.md` from `manifest.json`.
-- `run-sync-with-notification.sh` — runs both and writes `logs/latest.log`.
-
-When referenced from this skill, package-level helper scripts use explicit paths relative to this skill root, e.g. `../../scripts/sync-learnings.py`.
+Notes in the archive root are the source. `archive/`, `manifest.json`, `INDEX.md` and `LEARNINGS-SUMMARY.md` are generated by `refresh`, so never edit them. Check the daily refresh with `systemctl --user list-timers sync-learnings.timer --all`. In Pi and OMP, `/learnings-setup --check` reports the health of the whole setup.

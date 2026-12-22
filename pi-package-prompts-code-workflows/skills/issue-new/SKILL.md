@@ -5,29 +5,26 @@ argument-hint: "<problem-or-feature-request>"
 disable-model-invocation: true
 ---
 
-The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. It may be empty. Expected form: `<problem-or-feature-request>`.
+Write an issue draft and return it in the reply. Do not create it on GitHub. Posting needs a separate request.
 
-Create a GitHub issue for the request in the invocation input.
+Input is the text after the command, or the request in the invoking message.
 
-Requirements:
-- Plain language, maintainer-friendly, no jargon-heavy phrasing
-- No duplicated information
-- Write as user-reported
+If the repository has issue templates or forms (`.github/ISSUE_TEMPLATE/`), use their fields, title style and labels. Otherwise:
 
-Title format:
-- `[Type]: [Title]`
-- Type must be one of: `Feature | Bug | Improvement | Doc | Question`
-
-Body format:
 ```markdown
+Title: <Feature|Bug|Improvement|Doc|Question>: <what happens or what is wanted>
+
 ### Short Summary
-<max 2 sentences>
+<at most 2 sentences>
 
 ### Body
-<only if needed; concrete details, list style preferred>
+<only when details are needed>
 ```
 
-Quality bar:
-- Repro/expectation should be obvious for bugs
-- Value/goal should be obvious for features
-- Keep concise
+- Write as the person who uses the product and hit this. The summary makes sense to a maintainer who knows nothing about the conversation.
+- **Bug:** what triggers it, what happens, what was expected, and the effect on the user. The body has the shortest steps that reproduce it, the version and the exact error text. The title names the symptom: `Bug: Save stays disabled after a failed request`, not `Bug: Fix save button state`.
+- **Feature or improvement:** what the user wants to get done and what is missing today. A proposed solution is one option, marked as such.
+- Do not invent steps, versions, frequency or how many people are affected. Write a missing fact that a maintainer needs as `Not known yet: ...`, and ask for it in the reply. Mark a suspected cause as suspected.
+- Say each thing once. Leave out private paths, names, hosts and secrets from logs.
+
+If you can search the tracker, name an open issue about the same problem instead of only drafting a duplicate.

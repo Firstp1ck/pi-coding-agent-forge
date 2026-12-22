@@ -37,5 +37,5 @@ Use this when turning the template into a real documentation wiki package.
 - [ ] Evaluate accuracy: top search results, titles, sections, extraction citations, smoke-test output, and source fidelity.
 - [ ] Evaluate effectiveness: setup/status behavior, missing-docs handling, prompt detection, diagnostics, and safety guidance.
 - [ ] Evaluate token output: compact search/extract/read byte sizes, truncation, omitted section counts, and `maxChars`/`maxSections` overrides.
-- [ ] Run at least five realistic prompt simulations and record scores/caveats in `references/evaluation.md` or a dated report.
+- [ ] Run at least five realistic prompt questions and record hits and misses in `references/evaluation.md` or a dated report.
 - [ ] Trigger the skill from a realistic user prompt and verify local-docs-first routing.

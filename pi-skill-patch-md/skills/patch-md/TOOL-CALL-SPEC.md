@@ -52,6 +52,7 @@ Each fixed heading must exist exactly once. Each change declares either `**File:
 ```bash
 PATCHCTL=/path/to/scripts/patchctl.mjs
 node "$PATCHCTL" status   --patch /path/to/PATCH.md
+node "$PATCHCTL" status-all --dir <app-config>/patches
 node "$PATCHCTL" plan     --patch /path/to/PATCH.md
 node "$PATCHCTL" apply    --patch /path/to/PATCH.md --plan-hash <reviewed-sha256>
 node "$PATCHCTL" verify   --patch /path/to/PATCH.md
@@ -70,11 +71,12 @@ Apply additionally receives `--plan-file`; rollback receives `--receipt-file`.
 
 Handlers must print exactly one JSON object to stdout and send diagnostics to stderr.
 
+- Every result includes a boolean `ok`. Output that contains a credential is rejected.
 - `status`: read-only target classifications.
 - `plan`: read-only deterministic plan. It must report blocked/unsupported required targets.
-- `apply`: consume the reviewed plan, revalidate preconditions, prepare all outputs, then commit atomically or roll back.
+- `apply`: consume the reviewed plan, revalidate preconditions, prepare all outputs in temporary files beside the targets, back up the originals, then commit with atomic renames or restore everything. Return a `receipt` with package versions and before/after hashes.
 - `verify`: offline by default and test the actual discovered runtime entrypoints.
-- `rollback`: verify after-hashes against the receipt before restoring backups.
+- `rollback`: verify after-hashes against the receipt before restoring backups, then verify that the restored files match the before-hashes. `patchctl` archives the receipt.
 
 `patchctl` binds apply to a SHA-256 plan hash, serializes apply/rollback with a lock, and stores a mode-0600 receipt under the patch state directory.
 
@@ -91,7 +93,36 @@ Required fields:
 - `verification[]` with network/billing metadata
 - `rollback.supported: true`
 
-See `patch-manifest-v2.schema.json` for the full schema.
+See `patch-manifest-v2.schema.json` for the full schema. A small valid manifest:
+
+```json
+{
+  "schemaVersion": "2.0",
+  "id": "example-app.keep-window-size",
+  "version": "1.0.0",
+  "title": "Keep the window size",
+  "description": "Stops the app from resetting its window size on start.",
+  "risk": { "level": "medium", "mutatesInstalledPackages": true, "network": "none", "billing": "none" },
+  "lifecycle": { "handler": "./scripts/keep-window-size.mjs" },
+  "support": {
+    "platforms": ["linux"],
+    "packages": [{ "name": "example-app", "range": ">=2.4.0 <2.6.0" }]
+  },
+  "targets": [
+    {
+      "id": "main-bundle",
+      "role": "app entry",
+      "required": true,
+      "discover": { "kind": "executable" },
+      "package": "example-app",
+      "fileCandidates": ["dist/main.js"],
+      "fingerprints": ["win.setSize(defaultSize)"]
+    }
+  ],
+  "verification": [{ "id": "offline", "phase": "post-apply", "runner": "handler", "network": false, "billing": false }],
+  "rollback": { "supported": true, "strategy": "receipt-backup" }
+}
+```
 
 ## Error behavior
 

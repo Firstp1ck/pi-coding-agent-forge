@@ -33,6 +33,8 @@
     "skills/project-readme/references/PROJECT-TECHNICAL-TEMPLATE.md",
     "skills/project-readme/references/PROJECT-DEVELOPMENT-TEMPLATE.md",
     "skills/project-readme/references/SECTION-DECISIONS.md",
+    "skills/project-readme/scripts/check_readme.py",
+    "skills/project-readme/tests/test_check_readme.py",
     "skills/project-readme/tests/test_skill_contract.py",
     "tests/routing/project-readme.json",
     "README.md",

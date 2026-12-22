@@ -21,12 +21,15 @@ Review a Linux server for avoidable exposure and practical ways to make it safer
 ## What you’ll get
 
 - A simple security overview
-- Findings ordered by seriousness
-- Practical fixes with verification steps
+- Findings ordered by seriousness, with who can reach each exposed service
+- Fixes in an order that keeps your remote access, with a check for each
+- A list of what could not be checked
 
 ## Keep in mind
 
 The audit should start read-only. Firewall, account, package, and service changes require explicit approval.
+
+The bundled collector only reads. Its output names users, ports and services on your server, so review it before sharing it.
 
 ## Install
 

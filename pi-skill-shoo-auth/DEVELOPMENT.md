@@ -13,7 +13,7 @@ t3-build npm test
 t3-build npm pack --dry-run --json --ignore-scripts
 ```
 
-The existing five Python contract tests read the skill and reference relative to the test file. Both inputs and the tests ship in the archive, so run `npm test` again in an extracted archive outside the checkout. Compare every archive entry with source bytes and verify that README, TECHNICAL, DEVELOPMENT, license, skill, reference, and test are present. Preserve the skill, reference, and test hashes when making host documentation changes.
+The Python contract tests read the skill and reference relative to the test file. Both inputs and the tests ship in the archive, so run `npm test` again in an extracted archive outside the checkout. Compare every archive entry with source bytes and verify that README, TECHNICAL, DEVELOPMENT, license, skill, reference, and test are present. Preserve the skill, reference, and test hashes when making host documentation changes. When refreshing the snapshot, compare the live docs and update the date and package versions in both files.
 
 ## Host verification
 
@@ -22,7 +22,7 @@ Use disposable HOME, XDG directories, agent directories, and two empty project d
 For both source and the extracted final archive:
 
 1. Confirm OMP 19.2.1, link the absolute package directory, then run `omp read skill://shoo-auth` and `omp read skill://shoo-auth/references/shoo-docs-summary.md` from each project directory.
-2. Compare the complete delivered bodies with their files. Independently assert the draft approval warning and prohibition on authorizing from browser identity or unverified claims.
+2. Compare the complete delivered bodies with their files. Independently assert the prohibition on authorizing from browser identity or unverified claims.
 3. Confirm Pi 1.6.0, install the local directory in an isolated agent home, then query RPC `get_commands` in a fresh process and assert `skill:shoo-auth` discovery.
 4. Capture actual OMP PTY bytes and replay them with pinned xterm.js 6.0.0 in headless Chromium. Retain exact arguments, environment, cwd, statuses, failed attempts, source and archive hashes, raw bytes, and PNG hashes. Inspect the rendered instructions.
 

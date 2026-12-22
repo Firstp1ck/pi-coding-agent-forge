@@ -20,10 +20,10 @@ const QUERY_EXPANSIONS: Record<string, string[]> = {
   nvidia: ["NVIDIA", "env", "Wayland", "GBM"], keyboard: ["input", "kb_layout", "keybinds", "bind"],
   mouse: ["input", "cursor", "sensitivity"], touchpad: ["input", "gestures", "natural_scroll"],
   bind: ["keybinds", "binds", "dispatcher"], keybind: ["bind", "dispatcher", "hyprctl dispatch"],
-  rules: ["windowrule", "windowrulev2", "workspace rules"], windowrule: ["window rules", "windowrulev2", "rules"],
+  rules: ["windowrule", "window_rule", "windowrulev2", "workspace rules"], windowrule: ["window rules", "window_rule", "windowrulev2", "rules"],
   portal: ["xdg-desktop-portal-hyprland", "screenshare", "screen sharing"],
   screenshots: ["grim", "slurp", "portal", "screenshare"], crash: ["crashes", "debug", "logs", "coredump"],
-  config: ["hyprland.conf", "variables", "keywords"], plugin: ["plugins", "hyprpm"], hyprpm: ["plugins", "plugin"],
+  config: ["hyprland.lua", "hyprland.conf", "variables", "keywords"], plugin: ["plugins", "hyprpm"], hyprpm: ["plugins", "plugin"],
 };
 const SEARCH_STOPWORDS = ["a", "an", "and", "are", "as", "at", "be", "by", "can", "docs", "for", "from", "help", "how", "hypr", "hyprland", "i", "in", "is", "it", "of", "on", "or", "the", "this", "to", "use", "using", "wiki", "with", "you", "your"];
 const TERM_WEIGHTS: Record<string, number> = { basics: 0.6, config: 0.65, configuring: 0.65, ecosystem: 0.7, general: 0.6, installation: 0.75, variables: 0.75, wayland: 0.75 };
@@ -75,16 +75,17 @@ async function executeSmokeTest(params: { maxSearchResults?: number } = {}) {
   if (!status.available) return { ok: false, status, checks };
 
   const limit = Math.max(3, Math.min(params.maxSearchResults ?? 5, 10));
+  // The wiki moved its pages in 2026; older checkouts still use the capitalised layout.
   const searchCases = [
-    { name: "monitors", query: "monitor resolution scale", expectedPath: "content/Configuring/Basics/Monitors.md" },
-    { name: "window rules", query: "windowrule float opacity", expectedPath: "content/Configuring/Basics/Window-Rules.md" },
-    { name: "portal", query: "xdg desktop portal screenshare", expectedPath: "content/Hypr Ecosystem/xdg-desktop-portal-hyprland.md" },
-    { name: "plugins", query: "hyprpm plugins", expectedPath: "content/Plugins/Using-Plugins.md" },
-    { name: "nvidia", query: "nvidia wayland hyprland env", expectedPath: "content/Nvidia/_index.md" },
+    { name: "monitors", query: "monitor resolution scale", expectedPaths: ["content/configuring/core/monitors/_index.md", "content/Configuring/Basics/Monitors.md"] },
+    { name: "window rules", query: "windowrule float opacity", expectedPaths: ["content/configuring/core/rules/window-rules.md", "content/Configuring/Basics/Window-Rules.md"] },
+    { name: "portal", query: "xdg desktop portal screenshare", expectedPaths: ["content/hypr-ecosystem/user/xdg-desktop-portal-hyprland.md", "content/Hypr Ecosystem/xdg-desktop-portal-hyprland.md"] },
+    { name: "plugins", query: "hyprpm plugins", expectedPaths: ["content/hyprland-plugins/using-plugins.md", "content/Plugins/Using-Plugins.md"] },
+    { name: "nvidia", query: "nvidia wayland hyprland env", expectedPaths: ["content/nvidia/_index.md", "content/Nvidia/_index.md"] },
   ];
   for (const testCase of searchCases) {
     const result = await wiki.search({ query: testCase.query, limit, includeSnippets: false });
-    addCheck(`search: ${testCase.name}`, result.results.some((entry) => entry.path.endsWith(testCase.expectedPath)), `expected page found in top ${limit}`, result.results);
+    addCheck(`search: ${testCase.name}`, result.results.some((entry) => testCase.expectedPaths.some((expected) => entry.path.endsWith(expected))), `expected page found in top ${limit}`, result.results);
   }
   const sections = await wiki.sections({ page: "Window-Rules", maxSections: 40 });
   addCheck("sections: window rules title", sections.title === "Window Rules" && sections.sections.some((section) => section.title === "Window Rules"), `${sections.title}; ${sections.sections.length}/${sections.sectionCount} headings`, sections.sections);

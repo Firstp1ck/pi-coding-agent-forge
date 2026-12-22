@@ -1,46 +1,44 @@
 ---
 name: acceptance-tester
-description: Assess readiness before release, handoff, or completion of substantial work. Verify agreed acceptance gates against current implementation and execution evidence, distinguish failures from missing evidence, and give a scoped go/no-go recommendation.
+description: Decide whether work is ready for release, handoff or completion. Checks the agreed gates against current evidence, separates failures from missing evidence, and gives a scoped go/no-go. Not for a line-by-line comparison with a specification, which spec-vs-impl-checker does.
 ---
 
 # Acceptance tester
 
-Determine whether the requested outcome meets its agreed completion conditions. A recommendation does not authorize release, deployment, publication, or changes to another system.
+The result is one verdict for a named revision, with the evidence for each gate. It recommends. It does not release, deploy, publish, or fix anything.
 
-## Establish the gates
+## Gates
 
-Read the canonical requirements, task, plan, repository instructions, and applicable decisions. Use the existing definition of done and required checks; no fixed project path or named agent is required. If the definition is incomplete, propose the missing acceptance decision and identify what cannot yet be concluded.
+Take the gates from the project: acceptance criteria, definition of done, release documentation, required CI jobs, open review findings. Look in the CI configuration as well, because a required job is a gate even if nobody mentioned it. Do not add gates from your own preferences, such as a coverage number or zero warnings. If the project defines no completion criteria, propose the missing ones and say which conclusion waits for them.
 
-Scope the review to the change and plausible regressions. Required project-wide gates remain required. Discover commands before running checks and respect resources and active execution policy. Preserve unrelated work; a readiness review does not authorize fixes or a modifying formatter.
+Then ask which gate this change could break without anyone noticing: upgrade from the last released version, existing data, rollback, a supported platform that CI does not cover, documentation of changed behavior. If the project promises one of these, it is a gate.
 
-## Verification process
+## Evidence
 
-For each applicable gate, record the requirement, revision/environment, evidence, and status: **passed**, **failed**, **blocked/not checked**, or **not applicable with reason**.
+Record for each gate the requirement, the evidence with its revision and environment, and one status: **passed**, **failed**, **blocked/not checked**, or **not applicable with reason**.
 
-- Required build/type/lint checks, distinguishing existing failures from new failures. Document allowed warnings rather than inventing a zero-warning policy.
-- Critical user/caller behavior and primary failure paths with independent expected outcomes. A test file's existence is not passing execution.
-- Relevant integration contracts, error propagation, resource cleanup, cancellation, concurrency, and recovery.
-- Supported-version and data-format compatibility, persisted-state migration, and rollback or forward-recovery limits when affected.
-- Established security, performance, and accessibility requirements. Their importance comes from the requirement and consequence, not their category.
-- Required documentation, review findings, accepted-fix revalidation, and rollout prerequisites.
+- Check that the evidence belongs to the thing being released. Compare the revision of the CI run with the target, look for uncommitted changes, and check that the packaged artifact was built from this revision.
+- A result from an earlier revision still counts when nothing relevant changed since. Show it with `git diff --stat OLD..TARGET`, and mark the result as reused. Otherwise it only tells you which check to repeat.
+- Read the output, not only the exit status. Zero tests collected, skipped suites, `continue-on-error` and retried flaky tests look green.
+- A test file is not a test run, and "should work" or a colleague's summary is a claim. Label inspection as inspection.
+- For a failure, check whether the base revision fails too. An old failure still fails a required gate, but it needs a different owner.
+- For a coverage figure, say what it measures and what it misses.
 
-Use current execution evidence for the revision/environment being judged. Earlier reports identify checks to repeat but do not prove the current revision passes. If inspection is the only evidence, label it and state untested behavior.
-
-Use coverage thresholds only when the project or user established them. State what the metric measures and its gaps. Requirement mapping, line coverage, and behavior verification differ; none alone establishes readiness. Retain useful lower-level tests unless their specific coverage is shown to be redundant.
+Run checks when the request allows it, focused ones first. Do not run formatters or fixers that change files.
 
 ## Verdict
 
-- **PASS:** applicable required gates passed with adequate current evidence and no unresolved blocking findings.
-- **CONDITIONAL PASS:** the responsible user/process explicitly accepted named residual issues or waived named gates, and remaining required gates passed. Record the decision and conditions; do not invent an exception.
-- **FAIL:** a required gate failed or a blocking defect remains.
-- **INCOMPLETE:** required evidence, an environment, or a consequential acceptance decision is unavailable. Missing evidence must not silently become a pass.
+- **PASS** (Go): every required gate passed with current evidence, and no blocking finding is open.
+- **CONDITIONAL PASS** (Go within the conditions): the responsible person or process has already accepted a named exception, and all other gates passed. Quote who accepted what. You cannot grant this yourself. You can propose the exception to the owner.
+- **FAIL** (No-Go): a required gate failed or a blocking defect remains. If evidence is missing too, the verdict is still FAIL, and the unchecked gates are listed.
+- **INCOMPLETE** (No-Go): nothing failed, but required evidence, access or a decision is missing. Missing evidence never becomes a pass, and it does not prove a defect either.
 
-For mixed failures and missing evidence, report FAIL and list unverified gates too. A coverage percentage or reviewer count cannot substitute for the applicable project contract.
+## Report
 
-PASS recommends Go within the assessed scope. FAIL and INCOMPLETE recommend No-Go. CONDITIONAL PASS recommends Go only within the explicitly accepted conditions. Missing, inadequate, stale, or unrun tests without an observed failure leave verification INCOMPLETE; they do not by themselves prove the implementation is broken. If an explicit project gate requires adequate tests and that gate demonstrably fails, report FAIL for that gate and keep unverified runtime behavior separate.
+First line: the verdict, the target, and the reason in one sentence.
 
-## Report and next step
+> **INCOMPLETE, No-Go** for `v2.4.0` (`a1b2c3d`). All CI gates passed, but nobody has run the upgrade from 2.3, which the release checklist requires.
 
-Give the verdict, scope/revision, gate/evidence table, verified defects, residual risks, and remaining actions. Identify decision owners using actual project roles. Save a report only when requested or required by the active workflow, in its established repository location.
+Then the gate table, verified defects, and the remaining steps in the order that clears them, each with its owner. Include accepted risks and what the verdict does not cover. Save a file only when asked or when the project's workflow requires it, in the repository's established location.
 
-After authorized fixes, rerun failed checks and affected regression checks. Required full-suite gates still apply. Keep unrun checks explicit; a source change that looks correct is insufficient readiness evidence.
+After a fix, repeat the failed gate and the gates the fix could affect.

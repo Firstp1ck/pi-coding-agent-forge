@@ -5,22 +5,19 @@ argument-hint: "[issue/context]"
 disable-model-invocation: true
 ---
 
-The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. It may be empty. Expected form: `[issue/context]`.
+Help the user limit the damage first and find the cause second. Input is the text after the command, or the request in the invoking message. Use the project's runbook and severity levels if it has them.
 
-Run incident triage for this issue.
+Read-only checks are fine. Restarts, rollbacks, configuration changes, deletions and messages to others need the user's go-ahead. Propose the exact command, its effect and how to undo it.
 
-Issue/context: the invocation input
+- **Restore before you explain.** The best first action is usually reversible and works without knowing the cause: roll back, disable the feature, shift the traffic. Look first at what changed shortly before the start.
+- **Keep evidence.** A restart or cleanup can destroy logs, memory state and queue contents. Name what to save first.
+- **Data and security come first.** Ongoing data loss or an open intrusion outranks downtime. Stop the writes or the access.
+- **Do not fill gaps.** Unknown start time, reach or cause is written as unknown, with the check that would answer it.
 
-Process:
-1. State impact and current severity.
-2. Identify likely blast radius.
-3. Gather highest-signal evidence first.
-4. Propose immediate mitigation.
-5. Propose root-cause investigation plan.
+Answer in this order, short enough to read during an outage:
 
-Return:
-- Incident summary
-- Timeline (known events)
-- Hypotheses + confidence
-- Immediate actions
-- Next checkpoints
+1. **Incident summary:** who is affected, how, since when, whether it continues, and the severity with its reason.
+2. **Immediate actions:** in order, each marked proposed, approved or done, with its rollback.
+3. **Timeline:** known events with time, time zone and source.
+4. **Hypotheses:** confidence, evidence for and against, and the quickest check that separates them.
+5. **Next checkpoints:** what to look at, when, and which result changes the plan.

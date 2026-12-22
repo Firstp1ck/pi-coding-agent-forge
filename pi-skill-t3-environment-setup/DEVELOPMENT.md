@@ -10,6 +10,8 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 `scripts/backup.py` opens source SQLite files read-only. It recognizes the orchestration-v2 run projection conservatively: any nonterminal/unknown status blocks restart readiness. SQLite backup and quick_check have a progress deadline. File preservation is intended for small service configuration and launcher files, not arbitrary trees; an outer process bound is needed for potentially blocking file I/O. A failed backup is retained with an incomplete marker. The ephemeral ownership database is excluded because a running backend holds it locked.
 
+`scripts/serve_route.py` is a pure check of `tailscale serve status --json` output. It merges `TCP`, `Web`, `AllowFunnel` and the nested `Foreground` configurations. Empty input is an error, because a failed remote command must not look like a host without routes. Tailscale Services (`Services`) have their own addresses and are ignored.
+
 The package has no npm dependencies or lifecycle hooks. Its explicit publication allowlist includes the example registry, instructions and helpers; it excludes real dotenv files, tests, local backups and bytecode. Personal device metadata is written only to the ignored `.env`. Do not copy that file into a reference, test fixture, package description or published example.
 
 ## Local validation
@@ -23,7 +25,7 @@ python3 ~/.codex/skills/.system/skill-creator/scripts/quick_validate.py skills/t
 git diff --check
 ```
 
-Tests use temporary registries, a local HTTP server and real WAL-mode SQLite databases. They check registry round trips and rejection, intentional replacement, protocol comparison, redirect refusal, active-run guards, ownership-lock exclusion, backup integrity and deadline failure. Fixtures contain no real host addresses or credentials. Local tests do not install T3/Tailscale, change services or operate on the saved devices.
+Tests use temporary registries, a local HTTP server and real WAL-mode SQLite databases. They check registry round trips and rejection, intentional replacement, protocol comparison, redirect refusal, active-run guards, Serve port decisions, ownership-lock exclusion, backup integrity and deadline failure. Fixtures contain no real host addresses or credentials. Local tests do not install T3/Tailscale, change services or operate on the saved devices.
 
 The independent creation review found one credential-location defect, accepted and fixed. Stateful CLI operations now carry the verified T3 home with `--base-dir`, separately from the helper's `userdata` path. A real CLI check in disposable directories, with a conflicting `T3CODE_HOME`, confirmed that a pairing credential was written only to the explicit home. Its returned secret was neither printed nor retained; the disposable directories were removed. The review reported no other demonstrated defects.
 

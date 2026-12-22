@@ -33,7 +33,7 @@ OMP stores this link at user level, so it works across projects. Keep the checko
 
 These portable instructions are verified with Pi 1.6.0 and OMP 19.2.1 on Linux. OMP discovers the existing Pi skill manifest without a separate adapter. Instruction delivery does not prove that a model follows the guidance or that its summary is accurate.
 
-The skill asks for a claim-evidence map with section, figure, table, or page locations, plus a reliability assessment. It cannot supply inaccessible full text. When a paper is behind a paywall, the instructions say to disclose that limit and use the abstract and available supplementary material. Check important claims against the paper yourself.
+The skill ties each finding to a section, figure, table, or page and gives a reasoned reliability assessment. Ask for a claim table when you want every claim listed. It cannot supply inaccessible full text. When a paper is behind a paywall, the instructions say to disclose that limit and use the abstract and available supplementary material. Check important claims against the paper yourself.
 
 ## Security and privacy
 

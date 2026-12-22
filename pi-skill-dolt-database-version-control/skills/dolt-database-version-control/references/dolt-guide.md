@@ -4,7 +4,7 @@ This reference is a source-backed baseline for the `dolt-database-version-contro
 
 ## Source baseline
 
-Checked on 2026-06-06 against these primary sources:
+First collected on 2026-06-06. The merge, transaction, permission, garbage collection and replication statements here and in the skill were checked again on 2026-12-21 (Dolt 2.8.6, Doltgres 1.5.6). Primary sources:
 
 - Dolt docs, Version Controlled Database: https://docs.dolthub.com/introduction/getting-started/database
 - Dolt docs, Git for Data: https://docs.dolthub.com/introduction/getting-started/git-for-data
@@ -14,6 +14,11 @@ Checked on 2026-06-06 against these primary sources:
 - Dolt docs, MySQL to Dolt Replication: https://docs.dolthub.com/guides/binlog-replication
 - Dolt FAQ: https://docs.dolthub.com/other/faq.md
 - Dolt GitHub repository: https://github.com/dolthub/dolt
+- Doltgres repository and 1.0 announcement: https://github.com/dolthub/doltgresql, https://www.dolthub.com/blog/2026-08-06-doltgres-1-0/
+- Merges and conflicts: https://dolthub.com/docs/sql-reference/version-control/merges.md
+- Stored procedures: https://dolthub.com/docs/sql-reference/version-control/dolt-sql-procedures.md
+- Branch permissions: https://dolthub.com/docs/sql-reference/server/branch-permissions.md
+- Garbage collection: https://dolthub.com/docs/sql-reference/server/garbage-collection.md
 
 ## What Dolt is
 
@@ -71,7 +76,7 @@ Pause before adopting Dolt when:
 - The team does not need branches, merges, diffs, history, rollback, or review workflows.
 - The workload is write-throughput bound beyond a single-primary architecture.
 - The application depends on unsupported MySQL syntax or behavior; Dolt aims for broad MySQL compatibility but still requires workload-specific validation.
-- Postgres compatibility is mandatory. Doltgres/DoltgreSQL exists, but its maturity should be verified separately before production commitments.
+- Postgres compatibility is mandatory. Doltgres reached 1.0 in August 2026; test the application's extensions, drivers and queries on it.
 - Immutable history conflicts with privacy, retention, right-to-erasure, or secret-management obligations.
 - No team or workflow owns branch conflict resolution.
 - The problem is primarily analytics warehousing, search, event streaming, or multi-primary global writes rather than versioned relational OLTP data.
@@ -124,7 +129,8 @@ SELECT * FROM dolt_status;
 CALL DOLT_CHECKOUT('-b', 'review-branch');
 SELECT * FROM customers AS OF 'main';
 SELECT * FROM dolt_diff('main', 'review-branch', 'customers');
-CALL DOLT_MERGE('review-branch');
+START TRANSACTION;
+CALL DOLT_MERGE('review-branch');  -- with autocommit, a conflict rolls the merge back
 ```
 
 Remember: SQL `COMMIT` commits a transaction / working-set change. `DOLT_COMMIT()` creates a Dolt commit on the current branch.
@@ -141,6 +147,14 @@ Before using MySQL/MariaDB -> Dolt replication, validate at least:
 - Drift detection or reconciliation approach.
 
 The official replication docs list limitations including syntax gaps, only the default replication channel, limited filter support, and no replication checksum validation in the documented implementation.
+
+## Operations worth knowing
+
+- `dolt_push`, `dolt_pull`, `dolt_fetch`, `dolt_clone`, `dolt_remote`, `dolt_backup` and `dolt_gc` need an explicit `EXECUTE` grant. All users of the server share one credential for remotes.
+- The commit author is the SQL user, not `user.name`, unless `--author` is given.
+- Garbage collection is automatic since Dolt 1.75. A manual `CALL dolt_gc()` breaks all open connections.
+- `DOLT_SQUASH_HISTORY` and `dolt filter-branch` rewrite history. Old data stays on disk until `dolt gc --full`, and in every clone, remote and backup.
+- Dolt sends anonymous usage metrics to DoltHub. `dolt config --global --add metrics.disabled true` turns this off.
 
 ## Evaluation scorecard
 
@@ -172,4 +186,4 @@ Use precise language:
 - "Dolt is a strong fit if the product needs Git-like branch/merge/diff/review semantics over relational data."
 - "Dolt can be trialed as a versioned MySQL replica before replacing a primary database."
 - "Dolt is not automatically a safe drop-in for this workload; validate SQL compatibility, migrations, client behavior, and performance."
-- "If Postgres compatibility is mandatory, evaluate Doltgres separately and verify current maturity from official sources."
+- "If Postgres compatibility is mandatory, evaluate Doltgres as a separate product with its own compatibility tests."

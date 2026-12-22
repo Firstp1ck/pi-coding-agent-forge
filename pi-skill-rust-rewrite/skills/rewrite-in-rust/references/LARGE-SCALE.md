@@ -2,7 +2,7 @@
 
 Read this when the assessment in [SKILL.md](../SKILL.md) classifies the migration as large-scale. The numbered steps still apply. This file adds the mechanics that a single-session, single-worker port can skip: a dependency map, cycle breaking, dependency tiers, a survey-build loop, build ownership, worker isolation, resource bounds, and records that let another session continue.
 
-Whole-application rewrites are large-scale by default. The skill ships no executable tooling for this path. The agent creates the helpers listed below inside the target project or a scoped workspace, verifies each against the acceptance criterion given, and treats them as project code: reviewed, versioned, and documented.
+Whole-application rewrites are large-scale by default. The skill ships one read-only checker for the decision table, the unsafe register and placeholders (`scripts/check-migration.mjs`). The agent creates the helpers listed below inside the target project or a scoped workspace, verifies each against the acceptance criterion given, and treats them as project code: reviewed, versioned, and documented.
 
 ## When this path applies
 

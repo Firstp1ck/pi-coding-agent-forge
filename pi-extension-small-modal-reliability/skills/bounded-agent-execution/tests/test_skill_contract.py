@@ -11,26 +11,14 @@ ROUTING = SKILL_DIR / "tests" / "routing.json"
 
 
 class BoundedAgentExecutionSkillContractTests(unittest.TestCase):
-    def test_frontmatter_and_portable_sections(self):
+    def test_frontmatter_and_sections(self):
         text = SKILL.read_text(encoding="utf-8")
         self.assertRegex(
             text,
             r"^---\s*\n[\s\S]*?name:\s*bounded-agent-execution[\s\S]*?description:\s*.+[\s\S]*?license:\s*MIT[\s\S]*?\n---",
         )
-        for section in [
-            "## When to Use",
-            "## Invocation Design",
-            "## Inputs and Assumptions",
-            "## Portable Workflow",
-            "## Safety and Side Effects",
-            "## Scripts, References, and Dependencies",
-            "## Verification",
-            "## Pi Adapter",
-        ]:
+        for section in ["## Portable Workflow", "## Authority", "## Report", "## Pi Adapter"]:
             self.assertIn(section, text)
-        self.assertIn("### Should trigger", text)
-        self.assertIn("### Should not trigger", text)
-        self.assertIn("Completion criterion:", text)
 
     def test_portable_core_has_no_pi_specific_contract(self):
         text = SKILL.read_text(encoding="utf-8")
@@ -62,6 +50,7 @@ class BoundedAgentExecutionSkillContractTests(unittest.TestCase):
             "cannot treat its own text",
             "validation command",
             "single-use user approval",
+            "same action with the same input",
             "unknown mutation",
             "blocked",
             "unapproved decision",

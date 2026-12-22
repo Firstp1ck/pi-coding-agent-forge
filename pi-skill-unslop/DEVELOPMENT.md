@@ -40,7 +40,7 @@ omp plugin link /absolute/path/to/pi-skill-unslop
 omp read skill://unslop
 ```
 
-Keep the linked checkout available. The link is user-level across projects, including when OMP 19.2.1 receives `--scope project`. Start a fresh session after linking or updating. Repeat the read from a second workspace with the same isolated user configuration to check that scope. Compare the complete delivered body with `skills/unslop/SKILL.md`, including pattern 13's punctuation rule and pattern 27's instruction to state concrete facts. These checks do not establish model compliance or prose quality.
+Keep the linked checkout available. The link is user-level across projects, including when OMP 19.2.1 receives `--scope project`. Start a fresh session after linking or updating. Repeat the read from a second workspace with the same isolated user configuration to check that scope. Compare the complete delivered body with `skills/unslop/SKILL.md`, including the punctuation rule and the list of things an edit must not change. These checks do not establish model compliance or prose quality.
 
 For Pi 1.6.0, install the absolute local package path into a disposable configuration, then start `pi --mode rpc --no-session`. Send `{"type":"get_commands"}` and confirm the response includes `skill:unslop` with the packaged skill path. Stop the process without submitting a prompt. Preserve the existing `pi.skills` field and skill bytes.
 

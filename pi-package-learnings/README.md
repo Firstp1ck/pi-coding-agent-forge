@@ -5,6 +5,7 @@ Keep a durable, searchable record of solved problems that Pi and OMP can reuse l
 ## What you can do
 
 - Save short notes about a problem, attempted fixes, solution, and verification.
+- Let your agent save a verified fix and warn it when a similar note exists.
 - Search summaries and read the original notes before applying an old fix.
 - Regenerate the archive index and summary with local helpers.
 - Share one archive between Pi and OMP, with optional daily sync.

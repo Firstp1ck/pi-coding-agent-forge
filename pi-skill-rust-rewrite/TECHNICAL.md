@@ -6,7 +6,7 @@ Advanced usage, requirements, decision rounds, records, compatibility, and opera
 
 ## Requirements
 
-Use a Pi installation that supports skill packages, or OMP with local plugin linking. Instruction discovery was checked on Linux with Pi 1.6.0 and OMP 19.2.1. Other host versions and platforms have not been verified. The package has no runtime dependencies or required settings, API keys, or services. Your host may need a configured model to carry out a migration, but reading the packaged instructions does not require inference.
+Use a Pi installation that supports skill packages, or OMP with local plugin linking. Instruction discovery was checked on Linux with Pi 1.6.0 and OMP 19.2.1. Other host versions and platforms have not been verified. The package has no npm dependencies or required settings, API keys, or services. Your host may need a configured model to carry out a migration, but reading the packaged instructions does not require inference.
 
 Assessment needs access to the source repository and its documented contracts. Implementation and verification need the source-language toolchain, an appropriate Rust toolchain, and any project-specific libraries or services. Diagnostic tools such as Miri, sanitizers, or fuzzers are optional and depend on the migration's risks and supported targets. The skill does not install these tools automatically.
 
@@ -41,11 +41,11 @@ OMP 19.2.1 stores this link at user level. It remains available when you change 
 
 In your project, ask OMP to read `skill://rewrite-in-rust` and assess only the named module, without changing files. Share the source revision, compatibility requirements and available fixtures before authorizing implementation. The skill's relative reference documents remain accessible through the link, including the decision catalogue and large-scale migration records.
 
-The Linux delivery checks cover the complete instructions and all five references from two project directories, plus Pi discovery. They do not exercise migration, compilation, model compliance, or the optional Grill Me interview. Outside Pi, answer the decision rounds in the conversation. Independent review and parallel execution still depend on your host's available, authorized facilities.
+The Linux delivery checks cover the instructions and references from two project directories for an earlier version, plus Pi discovery. They do not exercise migration, compilation, model compliance, or the optional Grill Me interview. Outside Pi, answer the decision rounds in the conversation. Independent review and parallel execution still depend on your host's available, authorized facilities.
 
 ## Scope and expected results
 
-- **Assessment:** feasibility, risks, a scale classification (bounded unit or large-scale), required evidence, a recommended boundary, a banded cost estimate, and the list of decisions that need you. A partial migration or no migration may be the right conclusion.
+- **Assessment:** feasibility, risks, a scale classification (small or large), required evidence, a recommended boundary, a banded cost estimate, and the list of decisions that need you. A partial migration or no migration may be the right conclusion.
 - **Decisions:** a fixed list with recommended answers, collected once after the assessment and once after the pilot. See [Your decisions](#your-decisions).
 - **Planning:** an incremental replacement, separate complete port, or explicitly requested redesign with compatibility requirements, a migration contract, and acceptance checks.
 - **Implementation:** scoped Rust changes, integration, and verification where the repository and available tools permit it.
@@ -55,7 +55,7 @@ Specify whether you want assessment, planning, or implementation. Keep architect
 
 ## Your decisions
 
-Some choices cannot be read from the code, so Pi asks you for them instead of guessing. They fall into seven groups:
+Some choices cannot be read from the code. For a large migration, Pi asks you for them instead of guessing. For a small module it uses the recommended answers, tells you which ones matter, and asks only when an answer changes public behavior or scope. They fall into seven groups:
 
 - scope and strategy, including what to do with source changes made during the port;
 - the compatibility surface: public API, command line, file formats, protocols, error text, locale, configuration;
@@ -103,11 +103,11 @@ A whole application, a boundary above roughly thirty thousand lines or fifty uni
 - a cost estimate from the pilot that you approve before the bulk of the work, and a stop at the cap you set;
 - more than a few sessions, each resumed from the manifest and the latest build log rather than from a summary.
 
-No executable tooling is bundled. The helpers are created per project and stay with it.
+These helpers are created per project and stay with it.
 
 ## Safety and verification limits
 
-The package provides instructions and reference documents, not executable migration helpers. An agent following it may run builds, create project-specific comparison tools and helpers, and edit the target project within the authorized scope.
+The package provides instructions, reference documents and one read-only checker. It needs Node.js 18 or later, and lists missing or open decisions, `unsafe` code without a justification, and unfinished placeholders. It cannot tell whether a safety argument is correct. Without Node.js, the agent does these checks by hand. An agent following it may run builds, create project-specific comparison tools and helpers, and edit the target project within the authorized scope.
 
 Preserve a recoverable original and compare both implementations through an appropriate external interface. Use isolated fixtures rather than replaying production writes. Do not reproduce undefined behavior or introduce unsound Rust merely to imitate the original.
 
@@ -130,7 +130,7 @@ No package-specific configuration is required. The workflow is portable Agent Sk
 
 Independent reviewers and parallel workers are optional and require available, authorized facilities. Without them, the agent should disclose that review was not independent.
 
-Background links in the skill are optional reading. Running the workflow does not require fetching those sources, although the target project's builds or dependencies may need network access.
+Running the workflow does not require network access, although the target project's builds or dependencies may need network access.
 
 ## Updates and removal
 

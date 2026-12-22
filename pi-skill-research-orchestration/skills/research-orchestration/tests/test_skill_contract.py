@@ -29,7 +29,8 @@ class ResearchOrchestrationSkillContractTests(unittest.TestCase):
             "## Pi adapter",
         ]:
             self.assertIn(section, text)
-        self.assertIn("Completion criterion:", text)
+        for outcome in ["`supported`", "`partial`", "`conflicting`", "`insufficient`"]:
+            self.assertIn(outcome, text)
         self.assertNotIn("tech-deep-dive", text)
         self.assertNotIn("evidence-first-retrieval", text)
 
@@ -40,8 +41,9 @@ class ResearchOrchestrationSkillContractTests(unittest.TestCase):
         self.assertTrue(adapter.strip())
         self.assertIsNone(re.search(r"\bPi\b", core))
         self.assertNotIn("reliability_evidence", core)
-        self.assertIn("reliability_evidence", adapter)
         self.assertIn("small-modal-reliability extension", adapter)
+        self.assertIn("references/PI-ADAPTER.md", adapter)
+        self.assertIn("reliability_evidence", (SKILL_DIR / "references/PI-ADAPTER.md").read_text(encoding="utf-8"))
 
     def test_references_and_routing_fixture_are_specific(self):
         for path in [SOURCE_SELECTION, CONFLICT_POLICY, TECH_SELECTION, ROUTING]:
@@ -88,9 +90,7 @@ class ResearchOrchestrationSkillContractTests(unittest.TestCase):
         self.assertIn("**≥ 3**", text)
         self.assertIn("**≥ 8**", text)
         self.assertIn("awesome-*", text)
-        self.assertIn("## Parallel evaluation", text)
-        for step in ["Step 3 — Evaluate each candidate", "Step 4 — Compare", "Step 5 — Recommend"]:
-            self.assertIn(step, text)
+        self.assertIn("must-have", text)
         self.assertNotIn("OpenClaw", text)
         self.assertEqual(text.count("```") % 2, 0)
 

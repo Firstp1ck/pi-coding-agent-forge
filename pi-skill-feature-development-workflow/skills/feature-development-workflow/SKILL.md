@@ -1,32 +1,47 @@
 ---
 name: feature-development-workflow
-description: Plan and deliver substantial new capabilities that need coordination, compatibility decisions, migration planning, or risk-based review. Routine features and bug fixes use the normal project workflow.
+description: Plan and build a substantial new feature that crosses several parts of a project, changes stored data or a public interface, or adds a second path to an existing rule. Not for bug fixes, refactors or routine features.
 license: MIT
 ---
 
 # Feature development workflow
 
-Use for substantial new capabilities. Implementation requires repository access and the tools needed for the requested changes and checks. Bug fixes, refactors, documentation, research, and routine features follow the normal project workflow unless the user requests this skill.
+The result is a feature that works end to end and breaks none of the rules the product already had. Big features usually fail in two places: a decision nobody noticed until the code was written, and a new path that skips an existing rule.
 
-## Scope and decisions
+## 1. Settle what decides the design
 
-Establish the intended behavior, acceptance checks, existing callers, and relevant project constraints. Resolve material product, security, compatibility, data, and deployment decisions before dependent implementation. Use existing decisions instead of asking again.
+Read the code that does the closest existing thing, its callers and its tests. Then write down:
 
-For work with significant dependencies, migrations, or recovery risks, read [the substantial-feature guidance](references/COMPLEX-FEATURE-CONTRACT.md). Keep the plan proportional to the work and follow the repository's planning convention.
+- what a user can do afterwards, as checks you can run
+- what must stay the same
+- which component owns each rule the feature touches, such as permissions, limits, pricing or audit entries
 
-## Implementation and verification
+Ask only questions whose answer changes the design, all at once, each with your recommendation. Typical ones: who may use it, what happens to existing data, whether old clients must keep working, and what happens when it stops halfway. Look for the answer in the repository first. For the rest, choose a sensible default and say so.
 
-- Use one implementation agent by default. Delegate only when useful independent workstreams or an explicit workflow justify it, and the active runtime permits it.
-- Preserve one writer per shared tree. Concurrent implementation uses isolated worktrees with explicit ownership and dependencies.
-- Add independent review for consequential authorization, persisted-data, migration, or recovery changes. Follow explicit user and repository review requirements.
-- Verify the integrated result with relevant project checks. Independently confirm review findings before applying fixes, then recheck the affected behavior.
-- When the design assigns a rule to a component and identifies a shortcut that would bypass it, trace the changed callers to that component. Check for the shortcut, rerun the behavior that must stay unchanged and say which guarantees you verified only by inspection.
-- Report the delivered behavior, actual verification, and remaining limitations. Save a separate report only when requested or required by the repository.
+When the work has dependent steps, stored data, a public interface or several contributors, read [the substantial-feature guidance](references/COMPLEX-FEATURE-CONTRACT.md) before you plan.
 
-This skill imposes no minimum worker count, reviewer count, provider diversity, report format, or capability waiver. Explicit user and repository requirements still apply. If a required check or review is unavailable, state the missing evidence and do not claim it passed.
+## 2. Build a thin path first
 
-## Authorization
+Make one real action work through every layer, including storage and the permission check, before you widen any layer. It shows wrong assumptions while they are cheap. Then add cases in slices that can each be checked alone.
 
-Implementation authorization covers the agreed change. It does not grant unrelated rewrites, installation, publication, deployment, destructive data changes, or other unapproved external effects. Preserve existing work and resolve material departures from the agreed scope before continuing.
+Use one implementation agent. Delegate only independent workstreams or when a workflow asks for it.
 
-Use the active runtime's tools and delegation rules. This skill does not install tools, configure providers, widen permissions, or enforce a runtime boundary.
+If the code contradicts the plan, change the plan and say what changed. Stop and ask when the change affects behavior, data or scope that the user agreed to.
+
+## 3. Look for the bypass
+
+For each rule from step 1, follow every new caller to the component that owns it: UI, API, bulk action, import, background job, admin tool. A copied condition passes today's tests and drifts at the next policy change.
+
+Example: single edits call `can_edit(user, project)`. A new bulk endpoint checks `user.role != "viewer"` itself. Both reject viewers today. Next month archived projects become read-only in `can_edit`, and bulk edit still changes them. The fix is to call `can_edit` for each project, with a test for a mixed selection where one project is not allowed.
+
+Search for the rule's terms and stored fields to find copies you did not write. Report an old bypass you find; do not fix it silently.
+
+## 4. Verify the whole thing
+
+Run the checks from step 1 against the integrated result. Passing parts do not prove that they fit together. Include one failure in the middle and the old behavior that had to stay.
+
+Get an independent review when the change touches authorization, stored data, a migration or recovery. Confirm each finding in the code before you act on it.
+
+Then report what a user can do now, what you ran and its result, which rules you checked only by reading, and what is missing. A check or review that could not run is "not run", never passed. Save the report as a file only when the user or repository requires one.
+
+Building the feature does not include deploying, publishing or changing live data.

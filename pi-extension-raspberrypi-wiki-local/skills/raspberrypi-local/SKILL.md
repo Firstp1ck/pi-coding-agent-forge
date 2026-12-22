@@ -1,125 +1,57 @@
 ---
 name: raspberrypi-local
-description: Use automatically for Raspberry Pi computers, Raspberry Pi OS, Raspberry Pi Imager, raspi-config, config.txt/cmdline.txt, GPIO, HATs/accessories, camera/rpicam/libcamera/Picamera2, SSH/VNC/Connect, bootloader/EEPROM/NVMe/USB boot, Compute Module, Pico/RP2040/RP2350/Pico SDK/MicroPython, and Raspberry Pi documentation questions. Prefer local Raspberry Pi Documentation evidence via raspberrypi_wiki tools before web sources.
+description: Answer Raspberry Pi and Pico questions from the local official documentation - Raspberry Pi OS, Imager, config.txt, GPIO, HATs, rpicam and Picamera2, NVMe, USB and network boot, EEPROM, Compute Module, RP2040 and RP2350 SDK and MicroPython. Not for general Linux server security or network faults.
 ---
 
 # Raspberry Pi Documentation Local Wiki
 
-Use the local official Raspberry Pi Documentation corpus before web sources. Optimize for source-backed answers with bounded output and local path citations.
+Use the local official documentation before web sources. Many guides online still describe older models and OS releases, and their paths and tool names no longer apply.
 
-## Corpus profile
+## Identify the board and OS
 
-- Local checkout path: `~/.raspberrypiwiki`
-- Indexed source: official `raspberrypi/documentation` repository, primarily `documentation/asciidoc/`
-- Parser/format: AsciiDoc
-- Indexed extensions: `.adoc`, `.asciidoc`, `.asc`
-- Setup command: `/raspberrypi-wiki-local-setup`
-- Smoke test: `/raspberrypi_wiki-smoke-test` or `raspberrypi_wiki_smoke_test({ maxSearchResults: 5 })`
-
-The repository contains source files used to build the public Raspberry Pi Documentation site. It also has build/tooling Markdown files; the local wiki intentionally indexes only AsciiDoc documentation files to avoid build-doc noise in support searches.
-
-## Confidence target
-
-Aim for **90-95/100 confidence** by combining local documentation evidence, exact section citations, read-only local evidence when relevant, and explicit caveats when docs/output are incomplete.
-
-If confidence is below 90/100, improve it by searching a second wording, listing sections, extracting exact sections, checking related pages, checking official online docs for freshness, or asking for missing hardware/OS details.
-
-## Required workflow
-
-1. Start with `raspberrypi_wiki_search({ query, limit: 5, includeSnippets: false })`.
-2. If the page is large or aggregate-like, run `raspberrypi_wiki_sections({ page, maxSections: 40-80 })`.
-3. Prefer exact section extraction for final evidence:
-   - `raspberrypi_wiki_extract({ page, section, maxChars: 4000-8000, maxSections: 2-5 })`
-4. Use query extraction only for exploration, then switch to exact headings when available.
-5. Use `raspberrypi_wiki_read({ page, maxChars })` only for broad context or when no relevant heading is identifiable.
-6. Use `raspberrypi_wiki_related({ page, limit: 5-10 })` when the issue spans linked topics.
-7. Run read-only local diagnostics when system/project evidence is relevant.
-8. Compare documentation guidance with observed local state.
-9. Cite local paths and section names in final answers.
-10. Ask before destructive, persistent, hardware-risk, or user-facing changes.
-
-## Search hints
-
-Use specific Raspberry Pi terms and current tool names:
-
-- SSH/headless: `ssh headless setup`, `raspi-config ssh`, `imager remote access`.
-- Camera: `rpicam libcamera picamera2`, `rpicam options`, `camera_auto_detect`, `camera module`.
-- Boot/config: `config.txt dtoverlay dtparam`, `cmdline.txt`, `device tree overlay`.
-- GPIO: `gpio pinout pinctrl`, `40-pin header`, `raspi-gpio`.
-- Storage/boot: `nvme boot pi 5`, `usb boot`, `bootloader eeprom BOOT_ORDER`.
-- Network/remote desktop: `wifi networkmanager nmcli`, `vnc`, `raspberry pi connect`.
-- Pico/microcontrollers: `pico sdk blink`, `rp2040`, `rp2350`, `micropython`.
-- Accessories/HATs: include the product name, e.g. `sense hat`, `ai camera`, `m.2 hat+`.
-
-## Source priority
-
-1. Local Raspberry Pi Documentation corpus via `raspberrypi_wiki_*` tools.
-2. Local project/system evidence relevant to the user's current Raspberry Pi or host environment.
-3. Official online Raspberry Pi Documentation/GitHub only when local docs are missing, stale, or insufficient.
-4. Other sources only when necessary and clearly labeled.
-
-## Tool usage
-
-- `raspberrypi_wiki_search({ query, limit, includeSnippets })`: find candidate pages. Keep `limit` at 5 unless exploring broadly; snippets default off.
-- `raspberrypi_wiki_sections({ page, maxSections })`: inspect headings before extracting from large pages.
-- `raspberrypi_wiki_extract({ page, section, maxChars, maxSections })`: retrieve focused exact sections; best for final answers.
-- `raspberrypi_wiki_extract({ page, query, maxChars, maxSections })`: retrieve query-relevant sections; best for exploration.
-- `raspberrypi_wiki_read({ page, maxChars })`: retrieve broad page text; use sparingly.
-- `raspberrypi_wiki_related({ page, limit })`: discover linked local pages.
-- `raspberrypi_wiki_smoke_test({ maxSearchResults })`: verify parser/search/extract/read/related behavior after package or corpus updates.
-
-## Diagnostics policy
-
-Prefer read-only commands first and only run commands relevant to the user's issue/environment. Useful Raspberry Pi diagnostics include:
+The Pi is usually a different machine from the one you are working on. Check where the shell runs before reading local files as evidence, and run diagnostics over SSH if access is already set up:
 
 ```bash
-uname -a
-tr -d '\0' </proc/device-tree/model 2>/dev/null || cat /proc/device-tree/model 2>/dev/null || true
-cat /etc/os-release
-vcgencmd version 2>/dev/null || true
-vcgencmd get_throttled 2>/dev/null || true
-command -v raspi-config >/dev/null && raspi-config nonint get_config_var arm_64bit /boot/firmware/config.txt 2>/dev/null || true
-grep -RsnE '^(dtoverlay|dtparam|camera_auto_detect|display_auto_detect|arm_64bit|boot_order|program_usb_boot_mode)' /boot/config.txt /boot/firmware/config.txt 2>/dev/null || true
-ip -brief addr 2>/dev/null || true
-systemctl status ssh --no-pager 2>/dev/null || true
-lsblk -f 2>/dev/null || true
+ssh <pi> 'tr -d "\0" </proc/device-tree/model; echo; . /etc/os-release; echo "$PRETTY_NAME"; uname -m; vcgencmd get_throttled'
 ```
 
-For Pico/Pico SDK work, prefer read-only project checks first:
+Without access, ask for the model and the OS release, or state the ones you assume. Do not assume other Linux boards behave like Raspberry Pi OS.
+
+- Boot files are in `/boot/firmware/` from Bookworm on, and in `/boot/` before. An edit to the wrong file has no effect.
+- `get_throttled` returning anything other than `0x0` points to power or heat. Bits 0 to 3 mean now, bits 16 to 19 mean since boot. Check this before blaming software for random crashes, USB dropouts or failed NVMe drives.
+
+## Find the passage
+
+With the wiki tools: `raspberrypi_wiki_search` (`limit: 5`, snippets off), then `raspberrypi_wiki_extract` with an exact heading from `raspberrypi_wiki_sections`. Ask for 40 to 80 headings, and for 2 to 5 sections with 4000 to 8000 characters. Use `raspberrypi_wiki_related` for linked topics, and `raspberrypi_wiki_read` only when no heading fits. Without them:
 
 ```bash
-cmake --version 2>/dev/null || true
-python3 --version 2>/dev/null || true
-printenv PICO_SDK_PATH PICO_TOOLCHAIN_PATH 2>/dev/null || true
-find . -maxdepth 3 -name CMakeLists.txt -o -name pico_sdk_import.cmake 2>/dev/null
+rg -n 'BOOT_ORDER' ~/.raspberrypiwiki/documentation/asciidoc -g '*.adoc'
 ```
 
-## Safety policy
+Top-level files such as `computers/remote-access.adoc` only include others; read the file in the subdirectory. Useful terms:
 
-Ask before mutation, especially:
+| Topic | Search for |
+| --- | --- |
+| Camera | `rpicam`, `Picamera2`, `camera_auto_detect` (not `raspistill` or `libcamera-still`) |
+| GPIO from the shell | `pinctrl` (replaces `raspi-gpio`) |
+| Boot order, NVMe | `BOOT_ORDER`, `boot-nvme`, `PCIE_PROBE` |
+| Display and overlays | `dtoverlay`, `dtparam`, KMS; `computers/legacy_config_txt/` does not apply to the KMS driver |
+| Pico | `pico-sdk`, `rp2040`, `rp2350`, `PICO_BOARD` |
 
-- Editing `/boot/firmware/config.txt`, `/boot/config.txt`, `/boot/firmware/cmdline.txt`, EEPROM/bootloader configuration, NetworkManager profiles, or system services.
-- Running `rpi-eeprom-update`, `rpi-update`, firmware flashing, SD-card/USB/NVMe imaging, partitioning, formatting, or boot-order changes.
-- Installing/removing packages, enabling remote access, changing passwords/SSH keys, or exposing services to a network.
-- GPIO, HAT, camera, display, or power-supply wiring changes. Tell the user to power down before physical wiring changes when appropriate.
+An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial, so say so when it lowers your confidence. If the copy is missing, name `/raspberrypi-wiki-local-setup` and use the official online documentation. After an update, run `/raspberrypi_wiki-smoke-test`.
 
-Do not assume non-Raspberry-Pi Linux hosts behave like Raspberry Pi OS. Verify model, OS release, boot path, and relevant commands first.
+## Changes
 
-## Token/output discipline
+Ask before editing boot files, changing the EEPROM or boot order, writing or partitioning a disk, installing packages, or opening remote access. Give the way back with each boot change: a copy of the old file, and how to edit the card from another computer if the Pi does not start.
 
-- Keep search limits small (`limit: 5-10`) and leave snippets off unless they are needed.
-- Prefer `search -> sections -> exact section extract` for final answers.
-- Use query extraction only to discover likely sections on large pages.
-- Use `maxChars` around 4000-8000 and `maxSections` around 2-5 for focused answers.
-- Use `read` only when the relevant section cannot be identified.
-- If a tool reports `omittedSectionCount` or `truncated: true`, mention it when it affects confidence.
+- Use `apt` for normal firmware updates. `rpi-update` installs pre-release firmware and is only for testing.
+- Shut down and disconnect power before changing wires, a HAT or a camera cable. GPIO pins use 3.3 V; 5 V on a pin can destroy the board.
+- Before an image is written, have the target disk confirmed by size and model, not only by its device name.
 
-## Citation format
+## Answer
 
-Use local source citations like:
+Give the setting, command or cause first and say which models and OS releases it applies to. Separate what the documentation says from what was measured on the board. Aim for a confidence of 90 to 95/100 and state it. Below 90, try other search terms, related pages or the online documentation, or ask for the missing board or OS details. Then cite:
 
 ```txt
-Sources:
-- ~/.raspberrypiwiki/documentation/asciidoc/computers/remote-access/ssh.adoc — Enable the SSH server
-- ~/.raspberrypiwiki/documentation/asciidoc/computers/raspberry-pi/boot-nvme.adoc — NVMe SSD boot
+Source: ~/.raspberrypiwiki/documentation/asciidoc/computers/raspberry-pi/boot-nvme.adoc - NVMe SSD boot
 ```

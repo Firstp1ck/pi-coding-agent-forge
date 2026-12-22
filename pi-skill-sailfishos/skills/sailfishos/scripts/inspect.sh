@@ -1,5 +1,8 @@
 #!/bin/sh
 # Read-only, bounded Sailfish inventory. Does not elevate or refresh repositories.
+# The braces make sh read the whole file first: with `ssh HOST sh -s < file`, a child
+# process that reads stdin could otherwise swallow the rest of the script.
+{
 export LC_ALL=C
 case "${1-}" in
     -h|--help)
@@ -93,3 +96,4 @@ else
 fi
 printf '\n%s\n' "Inspection complete. Re-query mutable state immediately before a change."
 exit 0
+}

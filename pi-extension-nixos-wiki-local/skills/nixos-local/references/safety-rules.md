@@ -6,7 +6,7 @@ Use commands that inspect state before mutation:
 
 ```bash
 nix --version
-nix show-config
+nix config show          # `nix show-config` before Nix 2.20
 nix flake metadata --no-write-lock-file .
 nix flake check --no-build .
 nix eval .#<attr>
@@ -22,7 +22,7 @@ Use `--no-write-lock-file` for flake metadata/inspection when possible. Use `--n
 Ask before running commands that:
 
 - modify `flake.lock` or other project files (`nix flake update`, `nix flake lock`, formatting with writes)
-- install/remove packages or mutate profiles (`nix profile install/remove/upgrade`, `nix-env -i/-e`)
+- install/remove packages or mutate profiles (`nix profile add/install/remove/upgrade`, `nix-env -i/-e`)
 - switch system/user generations (`nixos-rebuild switch`, `home-manager switch`, `darwin-rebuild switch`)
 - edit `/etc/nix/nix.conf`, daemon settings, substituters, trusted users, or trusted public keys
 - start long builds or downloads with significant resource use

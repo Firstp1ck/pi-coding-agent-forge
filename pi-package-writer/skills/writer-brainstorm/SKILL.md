@@ -1,40 +1,23 @@
 ---
 name: writer-brainstorm
-description: Explore fiction premises, conflicts, endings, character dilemmas, and alternate story directions without prematurely making them canon.
+description: Explore premises, conflicts, twists, endings or motives for a story when the author wants alternatives before deciding. Ideas stay proposals.
 license: MIT
 ---
 
 # Story brainstorming
 
-## When to use
+Give the author a real choice: three to five options for the exact question they asked, and your favorite with the reason.
 
-Use when a story has an unresolved creative question or the author wants alternatives before committing.
+- Work inside what is fixed. If it is not clear, ask what the reader should feel and what must not change. A question about one scene does not reopen the premise. Read the approved decisions of a saved project first.
+- Write down the two or three answers that come to mind first, because every reader expects those too. Use at most one of them.
+- Options must differ in **cause**, not in decoration. "He left to protect them", "he left because he was paid" and "he never left" lead to different stories. Three secret guilts do not.
+- For each option say what the reader gains, what must be planted earlier, and what it makes impossible later. Two or three sentences are enough.
+- Use the particular people, places and objects of this story. An option that fits any novel is too vague.
 
-## Inputs and assumptions
-
-Ask for the specific uncertainty, existing constraints, desired reader effect, and what must remain unchanged. Do not restart the entire premise to solve a small scene problem.
-
-## Portable workflow
-
-1. Read relevant project decisions using [the project workflow](../../references/project-workflow.md).
-2. Frame the actual choice, such as whether a betrayal should change trust, status, or knowledge.
-3. Offer a small set of distinct options with different causal mechanisms, not renamed versions of one idea.
-4. For each option, explain what the reader gains, what must be set up, and what later consequences it creates.
-5. Include a less obvious option when it serves the brief. Ask the author which direction to develop.
-6. Preserve useful rejected options as proposals only when saving is requested.
-
-## Safety and side effects
-
-Default to discussion. Do not overwrite approved plans or convert exploratory suggestions into established events.
-
-## Scripts, references, and dependencies
-
-No external dependencies. Use the shared project workflow for approval and saved-state handling.
-
-## Verification
-
-Options should differ in stakes or consequences. Check each against the author's constraints and identify the decision still awaiting approval.
+End with the decision the author has to make. Do not write the ideas into the outline or the established facts. If the author wants them saved, put them under proposals as the [project workflow](../../references/project-workflow.md) describes.
 
 ## Pi adapter
 
-Use `/writer brainstorm --brief "Find three motives for the mentor's disappearance"` in an existing project.
+`/writer brainstorm --brief "Find three motives for the mentor's disappearance"`
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/project-workflow.md"`.

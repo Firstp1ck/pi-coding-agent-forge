@@ -30,7 +30,8 @@ There are no runtime npm dependencies. The extension imports Pi types only. Pi l
 - `src/command.ts` owns command parsing, option validation, supported formats, and help text.
 - `src/store.ts` handles scaffolding, manifests, active selection, safe paths, bounded metadata reads, and exclusive numbered-file creation.
 - `src/workflow.ts` maps tasks and formats to bundled skills and constructs the model handoff.
-- `skills/` contains 18 original portable Agent Skills. Host-specific command advice lives under each skill's Pi adapter section.
+- `skills/` contains 18 original portable Agent Skills. Host-specific command advice lives under each skill's final `## Pi adapter` section, and the rest must work without Pi.
+- `skills/writer-workflow/scripts/check-project.mjs` is a read-only Node helper without dependencies. It reports JSON and exits 0 (no finding), 1 (findings) or 2 (usage). `tests/check-project.test.ts` runs it against projects made by `src/store.ts`, so a changed placeholder marker or folder name fails there.
 - `references/` contains shared project, format, style, and review guidance.
 
 No model calls happen in extension code. `pi.sendUserMessage()` starts the normal agent turn after local preparation. The command does not change models, tools, or system prompts. No hooks inject writing guidance into unrelated turns.

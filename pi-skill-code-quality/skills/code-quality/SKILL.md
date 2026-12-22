@@ -1,96 +1,76 @@
 ---
 name: code-quality
-description: Review code quality, guide substantial cleanup, or collect optional local scanner measurements; plan or carry out behavior-preserving refactors, duplication removal and migrations. Use for dedicated quality work; routine edits follow the project's normal coding and verification rules.
+description: Review code quality, clean up or refactor code without changing its behavior, remove duplication, or plan a code migration. Includes an optional scanner that measures a change before and after cleanup. For dedicated quality work; routine edits follow the project's normal rules.
 license: MIT
-compatibility: Requires access to the code being written. Guidance works without analyzers. The optional scanner needs Node.js; Git comparisons need Git. The Git-only path has Linux evidence. Optional structural evidence remains Windows x64-pinned only.
+compatibility: Guidance needs only access to the code. The optional scanner needs Node.js, and Git for comparisons. Its Git-only path has Linux evidence; its optional structural analyzers are Windows x64 only.
 ---
 
-# Code Quality
+# Code quality
 
-Write code that is correct, clear, and easy to change. Improve it as you write it, rather than leaving avoidable problems for a later review.
+The result is code that is easier to change and still does the same thing, or a short list of findings that would make it so. A smaller diff, fewer lines or a better metric is not the goal.
 
-Use for a requested quality review, a substantial cleanup, a planned refactor or migration, or optional scanner measurements. Routine code edits follow the project's normal coding and verification rules without loading this skill.
+First settle which job this is:
 
-## Work inside the requested task
+| Request | You deliver | You may edit |
+| --- | --- | --- |
+| Review, audit, "what do you think of" | Findings with evidence | No, and no formatter that rewrites files |
+| Clean up, simplify, refactor | The change, plus proof that behavior held | The named code and its tests |
+| Plan a refactor or migration | Steps with a check for each | No |
 
-A request to write or change code authorizes applying these quality practices to that code. Make justified local improvements directly; do not ask for a separate cleanup approval merely to write the requested code well.
+For an edit job, ask before you change a public interface, add a dependency or clean up code outside the request. Make other improvements directly instead of listing them.
 
-An explicit **review-only** or **do not edit** request stays read-only. Inspect and explain findings without applying them. Loading the skill never grants permission to write code when the user only asked a question or requested a review.
+## Find problems worth fixing
 
-Preserve the user's existing changes and the requested behavior. Ask before unrelated cleanup, public-interface changes beyond the request, broad architectural work, new dependencies or edits outside the authorized scope. Existing project policy takes precedence over language examples and measurements.
+A finding needs a cost you can point to: a bug it allows, a policy that must be edited in several places, or a caller that must know internal order. Name the file and line, that cost, and the smallest fix. Without such a cost, leave the code alone. "The code is fine as it is" is a valid result.
 
-## Writing process
+These usually look like cleanup and are not:
 
-### 1. Understand the code before changing it
+- **Similar code with different owners.** Two validators that match today may follow different rules tomorrow. Merge them only when they must always change together.
+- **A guard that seems redundant.** Before you remove a check, wrapper, retry or odd branch, find out who relies on it: callers, `git log -S`, tests. If you cannot tell, keep it and say so.
+- **An error path that got shorter.** Compare what callers see on failure before and after: error type, message, return value, cleanup and partial writes.
+- **Splitting by size.** Split a function because it has two jobs, not because it is long.
 
-Read the applicable instructions, nearby implementation, callers and relevant tests. Identify the intended behavior, trust boundaries, failure modes and compatibility constraints.
+## Change it safely
 
-Inspect staged, unstaged and relevant untracked changes. Distinguish your edits from existing work. `HEAD` is not the task's starting state in a dirty workspace. Find an existing implementation before adding a helper, wrapper or dependency.
+1. Look at staged, unstaged and untracked work first. In a dirty tree, `HEAD` is not your starting point, so a diff against it credits you with someone else's edits. Note what was already there.
+2. Run the relevant tests before you edit. Record failures that already exist.
+3. If nothing protects the behavior you are about to move, write a test for the current behavior first, including one failure case.
+4. Keep structural changes apart from behavior changes. If you find a bug during a refactor, report it or fix it as its own step. Do not fix it silently.
+5. Rerun the same checks and read the final diff. To undo a failed step, reverse only your own edits. Never reset or restore files that hold the user's work.
 
-Choose the smallest coherent change and the checks that can verify it. For a small edit, a focused inspection is enough; do not turn it into a repository-wide audit.
+Do not weaken a test or regenerate a snapshot to get a pass. If expected output changed, behavior changed.
 
-### 2. Write and improve together
+Example of a useful close:
 
-Use these criteria within the requested review or cleanup:
+> Merged the three copies of the retry delay in `client.ts`, `upload.ts` and `sync.ts` into `retryDelay()`. `poll.ts` looks the same but has no upper limit on purpose (commit 4f1c2aa), so I left it. The 41 client and sync tests passed before and after. Not run: the upload integration tests, which need a bucket.
+> Found while reading: `sync.ts:88` retries on 401. I did not change it.
 
-- **Keep correctness first.** Implement the requested behavior, including failure cases. Do not remove validation, security checks, error handling or compatibility guards to shorten the code.
-- **Make control flow explicit.** Prefer straightforward branches, clear names and cohesive functions over clever expressions or layers of forwarding wrappers.
-- **Keep responsibilities together.** Split a function when it owns distinct responsibilities, not to satisfy an invented line or complexity limit. Avoid a maze of tiny helpers.
-- **Reuse actual shared behavior.** Remove accidental duplication when the behavior and ownership really match. Similar-looking code with different contracts need not share an abstraction.
-- **Validate at real boundaries.** Check external or untrusted inputs where they enter. Avoid repeated defensive checks for invariants already established inside the same trusted boundary.
-- **Make failures and lifetimes visible.** Handle errors deliberately, release resources and account for cancellation, timeouts and partial work where relevant. Do not swallow a failure or retry without a bound.
-- **Avoid speculative machinery.** Do not add generic frameworks, fallback paths, configuration, dependencies or extension points without a present requirement.
-- **Use comments for reasons.** Explain non-obvious constraints and trade-offs, not what each line does. Remove stale comments and debugging residue from task-owned code.
-- **Write meaningful tests.** Verify behavior and important edge cases. Keep characterization tests when behavior must be preserved; do not weaken tests to make a cleanup pass.
+## Measure only when it answers a question
 
-For detailed test guidance, read [test boundaries, independent assertions, and justified doubles](references/testing.md). Keep the chosen checks proportional to the behavior and failure risk.
+The scanner helps when a change spans several modules and you need to separate the size of the feature from the effect of the cleanup. Skip it for a small edit.
 
-A useful temporary variable, wrapper, explicit type or extra branch can improve clarity or safety. Fewer lines are not automatically better code.
-
-### 3. Inspect and finish the change
-
-Read the resulting diff and changed code before declaring completion. Correct concrete problems you introduced or touched within scope rather than merely listing them as suggestions.
-
-Keep cleanup within the authorized scope. Ask before unrelated changes or a broader redesign. Do not force a change when the code is already clear.
-
-Run the relevant authorized project tests, type checks, lint checks, formatter checks or build. Rerun affected checks after an improvement. **Failed checks take priority** over optional structural cleanup. Tests and check-mode tools can execute code or write caches; choose actual project commands and respect their authorization. Do not run a modifying formatter in a read-only review.
-
-If an improvement fails, correct it or undo only your isolated edits when safe. Never use a blanket Git rollback that discards the user's work.
-
-### 4. Close with evidence, not ceremony
-
-For small edits, briefly report what changed and what was checked. For larger changes, also identify important quality improvements, accepted trade-offs, deferred findings and missing evidence. Do not invent verification or claim that passing tests prove correctness.
-
-Do not save workspace memory or a separate report unless the user requests a destination. The normal response is enough.
-
-## Refactors and migrations
-
-For a behavior-preserving refactor, duplication removal, interface cleanup, or migration that needs a plan, read [refactors and migrations](references/refactoring.md). It covers baselines and characterization tests, incremental steps with an explicit justification for any atomic cutover, expand-contract, branch-by-abstraction and incremental-replacement migrations, persisted data across versions (a Git revert is not a data rollback), and the plan deliverable. Keep behavior changes separate from structural changes so each can be assessed, and update a project tracker only when that write is authorized.
-
-## Optional measurement feedback
-
-Measurement is optional. Use the local scanner when scoped evidence can clarify a larger change, suspected duplication or a growing responsibility. Missing tools do not block writing good code.
-
-When useful, capture or describe **S0** before task-owned edits, **S1** after implementation, and **S2** after a justified cleanup. Keep scope, tools and definitions compatible so feature cost and cleanup effects remain distinct. If no pre-task S0 exists, say so; do not reconstruct it from a dirty `HEAD` comparison.
-
-The scanner only collects evidence. It never installs tools, runs project checks, applies fixes, formats files, commits, stashes, resets or publishes. Its existing operations are:
+Run it from the target repository, with this skill's directory as `<skill-dir>`. `--out` must be a new file outside every scope:
 
 ```bash
-node <installed-skill-dir>/scripts/scan.mjs scan --base HEAD --scope src --format human
-node <installed-skill-dir>/scripts/scan.mjs snapshot --scope src --format human
-node <installed-skill-dir>/scripts/scan.mjs compare --before <saved-s0-or-s1.json> --after <saved-s2.json> --format human
+node <skill-dir>/scripts/scan.mjs snapshot --scope src --include-untracked --format json --out /tmp/s0.json
+node <skill-dir>/scripts/scan.mjs compare --before /tmp/s0.json --after /tmp/s2.json
+node <skill-dir>/scripts/scan.mjs scan --base HEAD --scope src --include-untracked
 ```
 
-Persistent snapshots require an explicit `--out` destination outside selected source roots. See [scanner options and safety](../../TECHNICAL.md) before using optional tools or saved output.
+- Take S0 before your first edit, S1 when the work is complete and S2 after cleanup, always with the same options. If you have no S0, say that. You cannot rebuild it from `HEAD` in a dirty tree.
+- Scopes are relative to the repository root, even from a subdirectory. A wrong path gives `Capture coverage: complete` with 0 physical lines, so check that number first.
+- Without `--include-untracked`, new files are missing from the numbers.
+- Exit 0 means a report was written, not that the code is good. Exit 2 means there is no report.
+- `partial` and `unavailable` are never a clean result. Complexity, analyzer-defined SLOC and erosion are always unavailable, and line counts are not a substitute.
 
-Treat increases as prompts to inspect, not automatic defects or merge blockers. Keep physical lines, direct dependencies, AST candidates and token clones separate. Missing or partial evidence is never a clean result. Live callable complexity, analyzer-defined SLOC, erosion and the combined verbosity proxy remain unavailable. Do not substitute line counts or lint warnings for these measurements.
+An increase is a place to look, not a defect.
 
-## Related workflows and references
+## Read more when needed
 
-An available architecture-review skill can help with broad design decisions, module boundaries and design-pattern choices, and code-security with a dedicated security assessment. They are optional workflows, not dependencies or automatic handoffs. Refactor and migration planning is part of this skill.
+- [Refactors and migrations](references/refactoring.md): before a refactor in several steps, a cutover, or any change to stored data. A Git revert does not undo written data.
+- [Tests](references/testing.md): before you write or delete tests.
+- [Measurements](references/measurement-guide.md): when a scanner report is partial or snapshots do not match.
+- [Language examples](references/language-checks.md): only when the user wants a lint or compiler profile for Rust, TypeScript or Python.
+- [Scanner options and safety](../../TECHNICAL.md): before you use an optional analyzer or save output.
 
-- [Refactors and migrations](references/refactoring.md)
-- [Opt-in language checks and security guidance](references/language-checks.md)
-- [How to interpret measurements](references/measurement-guide.md)
-- [Scanner commands, optional tools, limits and privacy](../../TECHNICAL.md)
-- [Contributor contract and evaluation protocol](../../DEVELOPMENT.md)
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../TECHNICAL.md"`.

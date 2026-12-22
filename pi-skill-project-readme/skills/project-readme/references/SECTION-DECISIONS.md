@@ -1,6 +1,6 @@
 # README section decisions
 
-This catalog explains how the `project-readme` skill decides whether common project README material belongs in the root README. Its starting point is a recorded heading inventory from 14 non-forge README files across 12 project directories, with this repository and two representative skill packages used only for secondary package conventions. Repository evidence and local documentation rules remain authoritative for every project.
+This catalog explains how the `project-readme` skill decides whether common project README material belongs in the root README. Repository evidence and local documentation rules remain authoritative for every project.
 
 ## Start with the reader
 
@@ -13,50 +13,6 @@ Start with the [project outline and length guidance](PROJECT-README-TEMPLATE.md)
 | Where do I start? | Link to Quick start. Group common launch choices there and walk through one shared task before the feature list. |
 | What happens next? | Show how to repeat common tasks, check results and recover. |
 | Where can I go deeper? | Link to the relevant task guides, uncommon setup options and support channels. |
-
-## Inspected heading inventory
-
-The source corpus was inspected before package implementation. Project identifiers below are repository-relative labels; private host paths are deliberately omitted. Short stubs remain in the inventory because they show that the template must scale down. Test fixtures, vendored documentation, command templates, copied third-party READMEs, memory files, and narrow operational notes were excluded because they are not project landing pages.
-
-| README | Observed H2 headings |
-| --- | --- |
-| `Abweichungsprozess/README.md` | What Changed; Requirements; Install; Run From Source; Build Single EXE (PyInstaller); Build NSIS Installer; Output; Troubleshooting |
-| `Abweichungsprozess/Documents/README.md` | None; title and one-sentence stub only |
-| `Abweichungsprozess-rewrite/README.md` | Development; Tests and checks; Desktop build; Release |
-| `Budget-Planer/README.md` | Features; Screenshots; Quick Start; Getting Started; Desktop Application; Currency Support; Supported Languages; Contributing; License; Support; Acknowledgments |
-| `Databases/README.md` | None; title and one-line description only |
-| `Externe-Analytik-rewrite/README.md` | Status; Repository layout; Prerequisites (all install per-user, no admin); Dev loop; Runtime assets (dev vs bundle); License |
-| `Hyprland-Simple-Setup/README.md` | Example Images; Example Terminal and Musik Visualizer; Table of Contents; Introduction; TUI Testing; Environment Setup; Prerequisites; Installation Details; Project Structure; Setup Script Execution; Package Installations; Manuell Installation & Configuration; Change Wallpaper with the Wallpaper Script; Terminal Experience; Customization; Troubleshooting; Additional Resources; Contributing & Support; License |
-| `Laboratory-Dashboard-App/README.md` | Features; Technology Stack; Project Structure; Getting Started |
-| `Lagerverwaltung-Web/README.md` | Features; Tech Stack; Getting Started; Quick Reference; Project Structure |
-| `Pacsea/README.md` | Community; Supported Platforms; Demo; Table of Contents; Quick start; Features; Security-first approach for AUR Packages; Usage; CLI Commands; Configuration; Optional: build from source; Troubleshooting; Roadmap; Credits; License; Wiki; Contributing |
-| `UniPack/README.md` | Features; Supported Package Managers; Installation; Keyboard Shortcuts; Usage; Built With; License |
-| `UsrGrp-Manager-TUI/README.md` | Safety model; Build and run; Configuration; Verification |
-| `laboratory-planner/README.md` | Combined-product status; Vacation planner (existing foundation); Feature overview; Stack; Prerequisites; Run the app locally; Demo accounts; User guide; Data and configuration; Build and release; Project layout; Troubleshooting |
-| `laboratory-planner/backend/README.md` | Development |
-| `pi-coding-agent-forge/README.md` *(secondary)* | Start here; Find what you need; Technical and contributor information |
-| `pi-skill-feature-development-workflow/README.md` *(secondary)* | Helpful when; What to share with Pi; Try asking; What you’ll get; Keep in mind; Install; Technical details |
-| `pi-skill-html-report/README.md` *(secondary)* | Helpful when; What to share with Pi; Try asking; What you’ll get; Keep in mind; Install; Technical details |
-
-### Normalized section families
-
-Exact headings vary while serving the same reader need. The inventory supports these normalized families:
-
-| Family | Representative headings | Observed use |
-| --- | --- | --- |
-| Purpose and outcome | Intro text; Introduction; status summaries | Present in every usable project README; essential. |
-| Capabilities | Features; Feature overview | Common for user-facing products; absent mainly from stubs and narrow developer notes. |
-| Fast setup | Quick Start; Getting Started; Install; Build and run; Dev loop | Dominant actionable pattern across mature projects. |
-| Requirements | Requirements; Prerequisites; Environment Setup; Supported Platforms | Used when runtime or platform constraints affect adoption. |
-| Usage | Usage; User guide; CLI Commands; Keyboard Shortcuts | Common for interactive products, with project-specific depth. |
-| Configuration and data | Configuration; Data and configuration; Runtime assets; Customization | Important when users control state, paths, environment, or behavior. |
-| Safety and security | Safety model; Security-first approach; privilege notes | Infrequent as a heading but mandatory when consequences are material. |
-| Technical orientation | Stack; Tech Stack; Technology Stack; Built With; project layout | Common in contributor or integration-oriented repositories, but not a universal user need. |
-| Verification and release | Tests and checks; Verification; Desktop build; Release | Conditional on reader role and distribution model. |
-| Troubleshooting and support | Troubleshooting; Community; Contributing; Support | Recurs in setup-heavy and public projects. |
-| Legal and credit | License; Credits; Acknowledgments | License is expected when verified; other credit is conditional. |
-| Navigation and media | Table of Contents; Screenshots; Demo; Wiki | Useful only when product type or document length justifies it. |
-| Status and history | Status; What Changed; Roadmap | Useful for current lifecycle context; long history becomes stale. |
 
 ## Decision meanings
 
@@ -137,17 +93,3 @@ For each missing companion, explain the proposed content and ask for its exact-p
 Do not create an empty or duplicate companion. If creation is declined or unsupported, keep verified content reachable and report the blocked move. Remove missing companion links. If preserving the content would conflict with local policy, ask for a decision rather than silently deleting it.
 
 `TECHNICAL.md` contains advanced user operations, not endpoint catalogs, payloads, schemas, tool contracts, architecture, algorithms, source maps, development setup, tests, fixtures, benchmarks, or publication internals. Those details belong in `DEVELOPMENT.md` or an existing canonical implementation reference. Essential first-use and safety information stays in the README.
-
-## Evidence and adaptation record
-
-For each README task, the workflow should be able to state:
-
-1. the selected audience profile and project-type refinement;
-2. the repository-local rules consulted;
-3. the evidence used for project claims and visuals;
-4. which conditional sections were included or omitted and why;
-5. what verified content was preserved or relocated in update mode;
-6. the independent creation decisions and paths for companion documents, including unchanged existing files and blocked moves; and
-7. unresolved evidence gaps, visual requests, or explicit opt-outs.
-
-This catalog does not claim that any section is universal or statistically common. It is a policy-driven starting point approved for this package and must yield to verified project needs.

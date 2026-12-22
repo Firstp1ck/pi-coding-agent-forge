@@ -26,6 +26,8 @@ Look for realistic security problems before they put users, data, or systems at 
 
 ## Keep in mind
 
+The secret check needs the free `gitleaks` tool. It shows where a secret is, never its value. Without `gitleaks`, that check is reported as not run.
+
 A review can find important risks, but it cannot prove complete security. Redact any discovered secret values, and require explicit approval before installing scanners, changing dependencies, rewriting Git history, rotating credentials, or force pushing.
 
 ## Install

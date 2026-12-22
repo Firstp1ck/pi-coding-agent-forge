@@ -1,5 +1,8 @@
 #!/bin/sh
 # Query only: never refresh, elevate, install, remove, or change a repository.
+# The braces make sh read the whole file first: with `ssh HOST sh -s < file`, a child
+# process that reads stdin could otherwise swallow the rest of the script.
+{
 export LC_ALL=C
 usage() {
     printf '%s\n' "Usage: package-available.sh PACKAGE [PACKAGE ...]" \
@@ -37,3 +40,4 @@ for package do
 done
 [ "$missing" -eq 0 ] || exit 3
 exit 0
+}

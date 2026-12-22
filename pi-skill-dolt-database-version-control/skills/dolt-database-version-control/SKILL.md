@@ -1,126 +1,63 @@
 ---
 name: dolt-database-version-control
-description: Use automatically when evaluating or applying Dolt, the Git-like version-controlled SQL database, for database branching, merging, diffs, audit history, rollback, data collaboration, DoltHub, or versioned MySQL replica workflows.
+description: Evaluate, set up or use Dolt or Doltgres, the SQL databases with Git-like version control - branches, merges, diffs, history, rollback, DoltHub, or a versioned MySQL replica. Also for choosing between Dolt and audit tables, CDC or temporal tables. Not for Git or ordinary MySQL/Postgres work.
 license: MIT
 ---
 
-# Dolt Database Version Control
+# Dolt database version control
 
-Use this skill to decide how, when, why, and where to use Dolt, and to produce safe adoption plans for Dolt-backed systems.
+Dolt looks like MySQL plus Git, and most mistakes come from trusting one half too much: a SQL `COMMIT` is not a version, a failed merge can disappear silently, and deleted data stays in the history.
 
-## When to use
+## Is it a fit?
 
-Use this skill when the user asks about any of the following:
+Dolt is worth its cost when the product needs to **branch, review, merge or revert data**. If the user needs only backups, an audit log or rollback after a bad deployment, compare the simpler option first: point-in-time recovery, an audit table, or temporal tables.
 
-- Dolt, DoltHub, Hosted Dolt, DoltLab, DoltgreSQL/Doltgres, or "Git for data".
-- Version-controlling relational data with branches, commits, diffs, merges, remotes, or pull-request-like workflows.
-- Adding audit history, rollback, review-before-publish, or branch-per-user changes to an application database.
-- Creating a versioned MySQL or MariaDB replica for queryable history, disaster recovery, debugging, or change-data-capture-like workflows.
-- Comparing Dolt against Git+CSV, temporal tables, soft deletes, slowly changing dimensions, CDC pipelines, event sourcing, plain MySQL, or Postgres.
-- Designing commands, SQL procedures, or rollout checks for a Dolt proof of concept.
+Settle these before recommending it, from the project where possible:
 
-Do not use this skill for generic Git, generic SQL, or generic MySQL/Postgres administration unless Dolt or database version control is materially involved.
+- **Who resolves merge conflicts**, and in which interface? Without an answer, branches are a liability.
+- **May the data stay forever?** Treat Dolt history as durable. A `DELETE` leaves the row in older commits, clones and remotes. Removing it means rewriting history, garbage collection, and replacing every copy. Do not import secrets or personal data without a retention plan.
+- **Does every table have a stable primary key?** Without one, a diff shows only added and deleted rows, never a changed cell.
+- **Do the real schema, migrations and slowest queries run on it?** Compatibility is broad, not complete. Vendor benchmarks do not answer this for one workload.
 
-## Inputs and assumptions
+Choose the smallest role that gives the benefit:
 
-Before recommending Dolt, identify:
+| Role | Use when | Watch |
+| --- | --- | --- |
+| Dataset repository (CLI, DoltHub) | a team exchanges CSV files or dumps | keys, and who may push |
+| MySQL or MariaDB stays primary, Dolt is a **versioned replica** | history is wanted without migration risk | documented as a preview; see below |
+| Dolt is the application database (MySQL-compatible) | the application itself needs branches or review | compatibility, conflicts, restore test |
+| Doltgres | the application needs Postgres | 1.0 since August 2026, SQL only (no Git-like CLI), few extensions; test drivers and queries |
 
-- The current database engine, SQL dialect, schema size, write/read throughput, data sensitivity, and deployment topology.
-- Whether the goal is application-primary storage, collaborative dataset management, audit/disaster recovery, local agent memory, or a versioned replica beside an existing database.
-- Whether MySQL-compatible clients are acceptable. If Postgres compatibility is mandatory, treat Doltgres/DoltgreSQL as a separate maturity decision and verify current status from official sources.
-- Whether immutable history conflicts with retention, privacy, right-to-erasure, or secret-handling requirements.
-- Whether users need branch/merge conflict resolution and who will review or resolve conflicts.
+## Traps
 
-Use `references/dolt-guide.md` as the packaged baseline. For current versions, installation commands, hosted offerings, maturity labels, or production claims, verify against official Dolt docs or the DoltHub GitHub repositories before finalizing.
+- **`COMMIT` only saves the working set.** `CALL DOLT_COMMIT('-A', '-m', '...')` creates the version. `-a` leaves out newly created tables. `AS OF` and `dolt_log` see only Dolt commits.
+- **Merge inside a transaction.** With autocommit on, a merge with conflicts is rolled back:
 
-## Portable workflow
+  ```sql
+  START TRANSACTION;
+  CALL DOLT_MERGE('feature');          -- check the "conflicts" column
+  SELECT * FROM dolt_conflicts;        -- then dolt_conflicts_<table>
+  -- resolve the rows, then:
+  CALL DOLT_COMMIT('-A', '-m', 'Merge feature');
+  ```
 
-1. **Classify the Dolt job**
-   - `primary-app-db`: Dolt is the serving SQL database and the app uses branches, diffs, logs, rollback, or review workflows.
-   - `collaborative-data-repo`: Dolt is used from the CLI for CSV/table data collaboration, remotes, pull/push, and reproducible datasets.
-   - `versioned-replica`: Dolt follows an existing MySQL/MariaDB primary to provide an immutable, queryable audit log and recovery aid.
-   - `evaluation-only`: the user needs a recommendation, comparison, architecture review, or proof-of-concept plan.
+- **`--ours` and `--theirs` discard data.** For a schema conflict they take the whole table from one side, including its rows. Show the user what would be lost.
+- **The branch belongs to the session.** With a connection pool, `DOLT_CHECKOUT` can leave the next request on the wrong branch. Connect to `mydb/feature` instead.
+- **Branch permissions protect only server logins.** The local `dolt` CLI bypasses them, and every user can read every branch. They do not hide data.
+- **A new server has `root@localhost` without a password.** Set one before listening on another interface.
+- **Undo differs.** Use `DOLT_REVERT` for a shared commit. After `DOLT_RESET('--hard')` or a deleted branch, `dolt_reflog()` can find old commits, but uncommitted changes are gone.
+- **Doltgres calls the functions with `SELECT dolt_commit(...)`,** not `CALL`.
 
-2. **State why Dolt is or is not a fit**
-   - Strong fit: relational data needs Git-like branch/merge/diff/log/rollback semantics; application users need review-before-publish; teams need local clones/remotes for data; auditors need row/cell history; operators want a versioned replica of MySQL.
-   - Weak fit: the system only needs ordinary backups, simple CRUD, or append-only analytics; the team cannot tolerate MySQL-compatibility gaps; write throughput requires multi-primary horizontal scaling; conflict resolution has no clear owner; immutable history is a liability.
+**Replica:** the source needs row-based binlog, GTID and a unique `server_id`. Replica filters are lost at a restart, table definitions pass through them, and binlog checksums are not checked. So plan a drift comparison. Do not change binlog or GTID settings on a production primary without the user's decision.
 
-3. **Choose where Dolt belongs**
-   - In the serving path as a MySQL-compatible database server when app features require branchable versioned data.
-   - Next to an existing MySQL/MariaDB primary as a read-only/versioned replica when migration risk is high but audit/history is valuable.
-   - On developer machines or CI for import/diff/merge validation of tabular datasets.
-   - In DoltHub/Hosted Dolt/DoltLab workflows when the team needs hosted collaboration, cloud operation, or self-hosted sharing.
+## Try it safely
 
-4. **Plan how to use it**
-   - Start with a throwaway repository or isolated server; never begin on production data.
-   - Configure commit identity with `dolt config --global --add user.name ...` and `dolt config --global --add user.email ...`.
-   - For CLI workflows, use Git-like commands: `dolt init`, `dolt table import`, `dolt status`, `dolt add`, `dolt commit`, `dolt diff`, `dolt branch`, `dolt checkout`, `dolt merge`, `dolt log`, `dolt push`, and `dolt pull`.
-   - For SQL workflows, use a MySQL-compatible client with `dolt sql-server`; read version-control state through system tables/table functions such as `dolt_log`, `dolt_status`, `dolt_diff(...)`, and `dolt_history_<table>`; write version-control state through procedures such as `DOLT_ADD`, `DOLT_COMMIT`, `DOLT_CHECKOUT`, and `DOLT_MERGE`.
-   - Prefer primary keys for tables so diffs and merges are meaningful.
-   - For versioned replicas, validate row-based binlog replication, GTID auto-positioning, unique `server_id`, replica warming, and restart/filter behavior before relying on it.
+Use a new directory or a local server with a copy of representative data without personal details. The trial should show the feature that justifies Dolt: change the same row on two branches, merge, resolve, and revert. Also run the application's migrations and slowest queries, and restore a backup.
 
-5. **Produce an adoption recommendation**
-   - Include: recommended Dolt role, fit rationale, commands or SQL sketch, migration/rollback path, operational risks, validation checklist, and a confidence level.
-   - Separate verified facts from assumptions and explicitly name anything that still needs benchmark, compatibility, or production testing.
+Reads such as `dolt status`, `dolt diff`, `SELECT * FROM dolt_log` and `SELECT active_branch()` are safe on an existing database. `DOLT_COMMIT`, merges, `reset`, `clean`, `filter-branch`, `push` and replication changes are not checks. Run them on a database the user keeps only when they asked for that change. A push to DoltHub can make data public.
 
-## Decision checklist
+## Answer
 
-Answer these before saying "use Dolt":
+Give the role or "do not use Dolt", the deciding reason, the main risk, and the smallest trial with its pass condition. If you recommend adoption, add the first commands or SQL and the way to migrate and to go back. End with a confidence level and what lowers it. Keep apart what was run, what the documentation says, and what is assumed. Versions, limits and hosted offers change, so check them in the [documentation index](https://docs.dolthub.com/llms.txt).
 
-- What exact version-control feature is needed: branch, merge, diff, log, blame/history, rollback, remote sync, or pull-request-style review?
-- Is MySQL compatibility acceptable for the application and tooling?
-- Can the workload fit a single primary write bottleneck with read replicas, or is a different database architecture required?
-- How will branch conflicts be detected, reviewed, and resolved?
-- Which data may not be stored in immutable history?
-- What proof will show Dolt works here: client compatibility tests, SQL syntax coverage, import size, write throughput, merge behavior, replication drift checks, backup/restore, or disaster-recovery drill?
-
-## Safety and side effects
-
-- Ask for confirmation before commands that mutate, delete, rewrite, publish, or connect production systems: `dolt reset --hard`, `dolt clean`, `dolt gc`, `dolt filter-branch`, destructive SQL, replication reconfiguration, remote `push`, or production imports.
-- Do not run install commands requiring root/admin privileges unless the user explicitly approves.
-- Do not claim Dolt is a drop-in replacement for a specific MySQL workload until the user's schema, queries, migrations, clients, and operational requirements have been tested.
-- Treat Dolt history as durable. Do not import secrets, regulated data, or personal data without an explicit retention/privacy plan.
-- For replication, do not change binlog/GTID settings on a production primary without a reviewed database operations plan.
-- Prefer read-only diagnostics and disposable proof-of-concept repositories before touching live databases.
-
-## Scripts, references, and dependencies
-
-- Reference guide: `references/dolt-guide.md`.
-- Contract tests: `tests/test_contract.py`.
-- No runtime dependencies are bundled.
-- Optional external tools, depending on the user's task: `dolt`, a MySQL-compatible client, Docker, or access to official Dolt documentation.
-
-## Verification
-
-For skill/package maintenance, from the package root run:
-
-```bash
-npm test
-npm pack --dry-run
-```
-
-For a Dolt recommendation or proof of concept, verify with the smallest relevant checks:
-
-```bash
-dolt version
-dolt status
-dolt log
-dolt diff
-```
-
-SQL server checks, when applicable:
-
-```sql
-SELECT active_branch();
-SELECT * FROM dolt_log LIMIT 5;
-SELECT * FROM dolt_status;
-CALL DOLT_COMMIT('-am', 'test commit');
-```
-
-Application checks should include client/ORM connection, migration replay, representative queries, branch/merge scenarios, backup/restore, and workload benchmarks before production use.
-
-## Pi adapter
-
-- In Pi, use web/documentation search for current Dolt facts before making version-specific, release-specific, or hosted-service claims.
-- For unfamiliar repositories, inspect the project structure before recommending Dolt integration points.
-- If the user wants this skill enabled after installation, ask before changing Pi settings or symlinks.
+For commands, more patterns, sources and a trial checklist, read [references/dolt-guide.md](references/dolt-guide.md).

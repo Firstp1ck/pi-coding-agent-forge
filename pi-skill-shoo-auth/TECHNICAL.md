@@ -10,7 +10,7 @@ A Pi skill for evaluating, implementing, reviewing, and debugging Shoo auth (`sh
 
 This instruction-only package works with Pi and Oh My Pi. Local delivery and discovery were checked on Linux with Pi 1.6.0 and OMP 19.2.1. Other platforms and host versions have not been verified. No runtime dependencies or auth integration are installed by this package.
 
-Review the draft before making it discoverable. For Pi:
+For Pi:
 
 ```bash
 pi install npm:@firstpick/pi-skill-shoo-auth
@@ -40,7 +40,7 @@ Reading the instructions does not contact Shoo or Google. Following the sign-in 
 
 ## Limits and updates
 
-The skill and its reference are a draft snapshot. Review current Shoo documentation and adoption risk before a production or security-sensitive decision. Installing the package makes the draft discoverable even though the preserved skill text describes its original disabled draft location. Installation or linking therefore requires your prior review.
+The skill and its reference are a snapshot dated 2026-12-21 for `@shoojs/auth` and `@shoojs/react` 0.3.0. Review current Shoo documentation and adoption risk before a production or security-sensitive decision.
 
 Instruction delivery proves that the host can read the guidance. It does not prove model compliance, working authentication, or production security. Review proposed code and run application-specific checks before deployment.
 

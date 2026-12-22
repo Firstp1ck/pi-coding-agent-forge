@@ -53,7 +53,11 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'overview-card';
-      button.innerHTML = `<span>${String(idx + 1).padStart(2, '0')}</span><strong>${slide.dataset.title || `Folie ${idx + 1}`}</strong>`;
+      const number = document.createElement('span');
+      number.textContent = String(idx + 1).padStart(2, '0');
+      const title = document.createElement('strong');
+      title.textContent = slide.dataset.title || `Folie ${idx + 1}`;
+      button.append(number, title);
       button.addEventListener('click', () => {
         showSlide(idx);
         hideOverview();

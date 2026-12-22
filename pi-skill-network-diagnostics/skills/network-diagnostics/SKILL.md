@@ -1,251 +1,47 @@
 ---
 name: network-diagnostics
-description: Agents should invoke this skill for connectivity, DNS, Pi-hole, port reachability, routing, firewall reachability, TLS/network timeouts, or service access failures. Provides structured network troubleshooting commands and interpretation.
+description: Diagnose why a device, site or service cannot be reached. Use for connectivity, DNS, Pi-hole, closed ports, routing, firewall, TLS or timeout problems. Finds the first failing layer with a read-only probe and separates observed facts from suspected causes.
 ---
 
 # Network Diagnostics
 
-Diagnose and troubleshoot network issues including connectivity, DNS, ports, and routing.
+The result names the first layer that fails, the evidence for it, and the one check or fix that follows. Say what you observed and what you only suspect. Diagnosis changes nothing: DNS, firewall, route and service changes need approval.
 
-## Quick Start
+## Probe first
 
-### Connectivity Check
-
-```bash
-# Check internet connectivity
-ping -c 3 1.1.1.1
-
-# Check DNS resolution
-dig google.com +short
-
-# Check a local service
-curl -s -o /dev/null -w "%{http_code}" http://pi.hole/admin/
-```
-
----
-
-## DNS Diagnostics
-
-### Basic DNS Resolution
+Run from this skill's directory:
 
 ```bash
-# Resolve via system DNS (Pi-hole)
-dig example.com +short
-
-# Resolve via specific DNS server
-dig @1.1.1.1 example.com +short   # Cloudflare
-dig @8.8.8.8 example.com +short   # Google
-dig @pi.hole example.com +short   # Pi-hole
-
-# Reverse DNS lookup
-dig -x <ip-address> +short
-
-# Full DNS trace
-dig example.com +trace
+python3 scripts/netdiag.py HOST PORT
+python3 scripts/netdiag.py HOST PORT --dns SERVER_IP   # compare the answer of one DNS server
 ```
 
-### Pi-hole DNS Analysis
+It checks name, route and link, TCP, then TLS, and returns JSON with `first_failure`. It opens single connections to the port you give and scans nothing. `--dns` sends the name to that server, so do not name a public server for a private host.
 
-```bash
-# Check if Pi-hole is blocking correctly
-# Query a known ad domain — should return 0.0.0.0 or NXDOMAIN
-dig @pi.hole ads.google.com +short
+One machine sees one side. When it works here and fails for the user, run the probe where it fails: `ssh CLIENT python3 - HOST PORT < scripts/netdiag.py`. Port scans, sweeps and remote logins need the user's authorization for that target.
 
-# Check Pi-hole query log (recent queries via API)
-curl -s "http://pi.hole/admin/api.php?getAllQueries=100" | jq '.data | length'
+## Read the result
 
-# Check upstream DNS health
-curl -s "http://pi.hole/admin/api.php?getForwardDestinations" | jq '.'
+| Observation | What it shows | Next |
+|---|---|---|
+| `tcp-refused` | The host is up. Nothing listens on that address and port, or a firewall rejects. | On the server: `ss -tlnp`. A bind to `127.0.0.1` looks exactly like this from outside. |
+| `tcp-timeout` | Packets are dropped, or the answer takes another path. | Compare a port known to be open on the same host, then the firewalls on both sides. |
+| `next_hop_neighbour: FAILED` | The gateway or a host in the same network does not answer. | Power, cable, VLAN, wrong address. A firewall on the target does not cause this. |
+| One address works, one fails | Often broken IPv6 or a stale record. Clients appear slow or fail at random. | Fix or remove the bad address. |
+| `system` and `uncached` differ | A cached answer or a hosts-file entry. | `resolvectl flush-caches`, `getent hosts NAME`. |
 
-# Check if Pi-hole is enabled
-curl -s "http://pi.hole/admin/api.php?status" | jq '.status'
-```
+A failed ping proves little, because many hosts drop ICMP. An open port does not prove that the service works, so finish with a real request.
 
-### DNS Troubleshooting Flow
+## DNS traps
 
-```
-DNS not resolving?
-├── Can you ping 1.1.1.1?
-│   ├── No → Network/routing issue (not DNS)
-│   └── Yes → DNS issue confirmed
-│       ├── Does dig @1.1.1.1 work?
-│       │   ├── No → Upstream DNS blocked (firewall?)
-│       │   └── Yes → Local DNS problem
-│       │       ├── Does dig @pi.hole work?
-│       │       │   ├── No → Pi-hole issue
-│       │       │   │   ├── Is pihole-FTL running?
-│       │       │   │   ├── Is port 53 listening?
-│       │       │   │   └── Check Pi-hole logs
-│       │       │   └── Yes → Client DNS config issue
-│       │       │       └── Check /etc/resolv.conf
-│       │       └── Is /etc/resolv.conf pointing to Pi-hole?
-```
+- `nameserver 127.0.0.53` in `/etc/resolv.conf` is the local systemd-resolved stub. The real servers are per interface in `resolvectl status`, and the probe lists them. A VPN can own some domains only.
+- `dig` reads `/etc/resolv.conf`. Applications also use the hosts file and other name services, so compare with `getent ahosts NAME`.
+- Several DNS servers on one client are alternatives, not an order. A second public server lets clients skip Pi-hole without a visible error.
+- Negative answers are cached too. A record that was just created can stay NXDOMAIN until the zone's negative TTL ends.
+- A browser with DNS over HTTPS ignores all of this.
 
----
+## Pi-hole
 
-## Connectivity Testing
+Find the version with `pihole version`. Version 6 replaced `/admin/api.php` with `/api`: `POST /api/auth` with `{"password": "..."}` returns `session.sid`, send it as the `X-FTL-SID` header, and end with `DELETE /api/auth`. `GET /api/dns/blocking` tells if blocking is paused. The installed version documents itself at `http://pi.hole/api/docs`. Keep the password and session ID out of commands you print.
 
-### Layer-by-Layer Diagnosis
-
-```bash
-# Layer 1-2: Physical/Link
-ip link show              # Interface status
-ethtool <interface>       # Link speed, duplex
-
-# Layer 3: Network
-ip addr show              # IP addresses
-ip route show             # Routing table
-ping -c 3 <gateway>      # Gateway reachable?
-ping -c 3 1.1.1.1        # Internet reachable?
-
-# Layer 4: Transport
-ss -tlnp                  # Listening TCP ports
-ss -ulnp                  # Listening UDP ports
-
-# Layer 7: Application
-curl -v http://example.com  # HTTP connectivity
-```
-
-### Traceroute
-
-```bash
-# Standard traceroute
-traceroute <host>
-
-# TCP traceroute (bypasses ICMP blocks)
-traceroute -T -p 443 <host>
-
-# MTR for continuous monitoring
-mtr --report <host>
-```
-
----
-
-## Port Reachability
-
-### Check if a Port is Open
-
-```bash
-# From this machine to a target
-nc -zv <host> <port>           # Netcat
-timeout 3 bash -c "echo > /dev/tcp/<host>/<port>" && echo "open" || echo "closed"
-
-# Check multiple ports
-for port in 22 53 80 443 3000 8080 11434; do
-  nc -zv <host> $port 2>&1 | grep -E "succeeded|refused"
-done
-```
-
-### Port Scan (Local Network)
-
-```bash
-# Quick scan of a host
-nmap -F <host>
-
-# Scan specific ports
-nmap -p 22,53,80,443,3000,8080,11434 <host>
-
-# Scan entire local subnet
-nmap -sn <local-subnet-cidr>    # Ping sweep (who's online?)
-```
-
-### Known Service Ports
-
-| Host | Port | Service | Protocol |
-|---|---|---|---|
-| pi.hole | 53 | DNS | UDP/TCP |
-| pi.hole | 80 | Web UI | HTTP |
-| <gitea-host> | 3000 | Gitea | HTTP |
-| <nas-host> | <ssh-port> | NAS SSH | SSH |
-| <ssh-host> | 22 | SSH server | SSH |
-| <ollama-host> | 11434 | Ollama | HTTP |
-
----
-
-## Network Topology
-
-### Local Network Map
-
-```
-Internet
-  │
-  ▼
-[Router/Gateway]
-  │
-  ├── Pi-hole (DNS) ─── pi.hole:53, :80
-  │
-  ├── <gitea-or-nas-host> ─── Gitea :3000, NAS SSH :<ssh-port>
-  │
-  ├── <ssh-host> ─── SSH server :22
-  │
-  ├── <ollama-host> ─── Ollama :11434
-  │
-  └── [This machine] ── Workstation
-```
-
-### Discover Network Devices
-
-```bash
-# ARP table (devices recently seen)
-ip neigh show
-
-# Ping sweep
-nmap -sn <local-subnet-cidr>
-
-# Check DHCP leases (if accessible)
-# Often at router admin page
-```
-
----
-
-## Troubleshooting Workflows
-
-### "Service X is Unreachable"
-
-1. **Ping the host:** `ping -c 3 <host>` — Is the machine up?
-2. **Check the port:** `nc -zv <host> <port>` — Is the service listening?
-3. **Check locally:** SSH in, run `ss -tlnp | grep <port>` — Is it bound?
-4. **Check firewall:** Is the port allowed through?
-5. **Check the service:** `systemctl status <service>` — Is it running?
-6. **Check logs:** `journalctl -u <service> -n 20` — Any errors?
-
-### "Internet is Slow"
-
-1. **Check DNS:** `time dig google.com` — Slow DNS resolution?
-2. **Check latency:** `ping -c 10 1.1.1.1` — High latency?
-3. **Check bandwidth:** `curl -o /dev/null -w "%{speed_download}" https://speed.cloudflare.com/__down?bytes=10000000`
-4. **Check for packet loss:** `mtr --report -c 20 1.1.1.1`
-5. **Check local network:** `iperf3 -c <local-host>` — LAN speed OK?
-
-### "Pi-hole Stopped Blocking Ads"
-
-1. **Check status:** `curl -s "http://pi.hole/admin/api.php?status" | jq '.status'`
-2. **Check if disabled:** Someone might have paused it
-3. **Check blocklists:** `curl -s "http://pi.hole/admin/api.php?summary" | jq '.gravity_last_updated'`
-4. **Update gravity:** `pihole -g` (requires SSH to Pi-hole host)
-5. **Check client DNS:** Is the client actually using Pi-hole? `cat /etc/resolv.conf`
-
----
-
-## Useful One-Liners
-
-```bash
-# What's my public IP?
-curl -s ifconfig.me
-
-# What's my local IP?
-ip -4 addr show | grep -oP '(?<=inet\s)\d+(\.\d+){3}' | grep -v 127.0.0.1
-
-# Check if a domain is blocked by Pi-hole
-dig @pi.hole <domain> +short  # 0.0.0.0 = blocked
-
-# DNS response time
-time dig google.com @pi.hole > /dev/null
-
-# Check all network interfaces
-ip -br link show
-```
-
----
-
-_Kai skill — Network diagnostics and troubleshooting_
+To see if a name is blocked, ask Pi-hole directly and compare it with another resolver. `0.0.0.0` or `::` from Pi-hole only is a block. If Pi-hole blocks correctly but ads appear, the client does not use it: check the client's resolvers, IPv6 DNS from the router, and DNS over HTTPS.

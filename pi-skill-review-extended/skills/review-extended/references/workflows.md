@@ -231,7 +231,8 @@ the repair loop. Keep optional improvements separate from failures.
 
 The main agent owns delegation and the list of findings across rounds. Children
 return results to the main agent and never launch the next agent. Set a deadline,
-a maximum number of fresh rounds and a per-defect attempt limit. Reserve time
+a maximum number of fresh rounds (default three) and a per-defect attempt limit
+(default two). Reserve time
 for rechecks and at least one fresh round after repairs. Apply the limits across
 rounds, including when a previous defect recurs.
 

@@ -67,6 +67,35 @@ def find_files_by_glob(root: Path, pattern: str) -> list[Path]:
     return list(root.glob(pattern))
 
 
+def read_rust_sources(root: Path) -> str:
+    for src in (root / "frontend/src-tauri/src", root / "src-tauri/src"):
+        if src.is_dir():
+            return "\n".join(read_text(p) for p in sorted(src.rglob("*.rs")))
+    return ""
+
+
+def rust_port_range(rust: str) -> tuple[int, int] | None:
+    start = re.search(r"DEFAULT_BACKEND_PORT[^=;]*=\s*(\d+)", rust)
+    offset = re.search(r"MAX_PORT_OFFSET[^=;]*=\s*(\d+)", rust)
+    if not start:
+        return None
+    first = int(start.group(1))
+    return first, first + (int(offset.group(1)) if offset else 0)
+
+
+def csp_sources(csp: object, directive: str) -> list[str]:
+    """Sources of a directive. Like the browser, falls back to default-src."""
+    if isinstance(csp, dict):
+        parsed = {k: v.split() if isinstance(v, str) else list(v) for k, v in csp.items()}
+    else:
+        parsed = {}
+        for part in str(csp).split(";"):
+            words = part.split()
+            if words:
+                parsed.setdefault(words[0], words[1:])
+    return parsed.get(directive, parsed.get("default-src", []))
+
+
 # ---------------------------------------------------------------------------
 # Tauri layer checks
 # ---------------------------------------------------------------------------
@@ -111,7 +140,8 @@ def check_tauri_conf(root: Path) -> list[Result]:
             layer=layer,
         ))
     else:
-        if "ipc:" not in csp:
+        connect = csp_sources(csp, "connect-src")
+        if "ipc:" not in connect:
             results.append(Result(
                 Result.FAIL, "CSP connect-src missing 'ipc:' (Tauri IPC)",
                 fix="Add 'ipc:' to connect-src in CSP",
@@ -120,7 +150,7 @@ def check_tauri_conf(root: Path) -> list[Result]:
         else:
             results.append(Result(Result.PASS, "CSP includes ipc: origin", layer=layer))
 
-        if "http://ipc.localhost" not in csp:
+        if "http://ipc.localhost" not in connect:
             results.append(Result(
                 Result.FAIL, "CSP connect-src missing 'http://ipc.localhost'",
                 fix="Add 'http://ipc.localhost' to connect-src in CSP",
@@ -129,20 +159,29 @@ def check_tauri_conf(root: Path) -> list[Result]:
         else:
             results.append(Result(Result.PASS, "CSP includes http://ipc.localhost", layer=layer))
 
-        has_localhost = "http://localhost:" in csp or "http://localhost " in csp
-        has_127 = "http://127.0.0.1:" in csp or "http://127.0.0.1 " in csp
-        if has_localhost or has_127:
+        ports = rust_port_range(read_rust_sources(root))
+        if ports is None:
             results.append(Result(
-                Result.PASS, "CSP connect-src includes backend localhost origins",
+                Result.SKIP, "CSP not compared with the backend ports (no port range found in Rust)",
                 layer=layer,
             ))
         else:
-            results.append(Result(
-                Result.FAIL,
-                "CSP connect-src missing backend origins (http://localhost:PORT or http://127.0.0.1:PORT)",
-                fix="Add 'http://localhost:8000 http://127.0.0.1:8000' to connect-src",
-                layer=layer,
-            ))
+            missing = [
+                port for port in range(ports[0], ports[1] + 1)
+                if not {f"http://127.0.0.1:{port}", "http://127.0.0.1:*"} & set(connect)
+            ]
+            if missing:
+                results.append(Result(
+                    Result.FAIL,
+                    "CSP connect-src blocks backend ports " + ", ".join(map(str, missing)),
+                    fix="Add http://127.0.0.1:PORT to connect-src for every port the backend may take",
+                    layer=layer,
+                ))
+            else:
+                results.append(Result(
+                    Result.PASS, f"CSP connect-src allows backend ports {ports[0]}-{ports[1]}",
+                    layer=layer,
+                ))
 
     # Bundle resources
     resources = []
@@ -151,17 +190,33 @@ def check_tauri_conf(root: Path) -> list[Result]:
     except AttributeError:
         pass
 
-    resource_strs = [r if isinstance(r, str) else str(r) for r in resources]
-    has_backend_resource = any("python-backend" in r for r in resource_strs)
-    if has_backend_resource:
+    backend_resources = [str(r) for r in resources if "backend" in str(r)]
+    if not backend_resources:
         results.append(Result(
-            Result.PASS, "Bundle resources include python-backend", layer=layer,
+            Result.FAIL, "Bundle resources missing the backend directory",
+            fix='Set bundle.resources to {"resources/python-backend/": "python-backend/"}',
+            layer=layer,
+        ))
+    elif any("*" in r for r in backend_resources) and isinstance(resources, dict):
+        results.append(Result(
+            Result.FAIL, "Bundle resources use a glob key, which flattens the backend directory",
+            fix='Use the directory as key: {"resources/python-backend/": "python-backend/"}',
+            layer=layer,
+        ))
+    elif (
+        isinstance(resources, list)
+        and any(r.startswith("resources/") for r in backend_resources)
+        and "resources/" not in read_rust_sources(root)
+    ):
+        results.append(Result(
+            Result.FAIL,
+            "Bundle resources in list form install below resources/, but Rust does not look there",
+            fix='Use the map form {"resources/python-backend/": "python-backend/"}',
+            layer=layer,
         ))
     else:
         results.append(Result(
-            Result.FAIL, "Bundle resources missing python-backend directory",
-            fix='Add "resources/python-backend/**/*" to bundle.resources',
-            layer=layer,
+            Result.PASS, "Bundle resources include the backend directory", layer=layer,
         ))
 
     # devUrl
@@ -278,7 +333,7 @@ def check_build_rs(root: Path) -> list[Result]:
 
     content = read_text(build_rs)
 
-    if "tauri_build::build()" in content:
+    if re.search(r"tauri_build::(try_)?build\(", content):
         results.append(Result(Result.PASS, "build.rs calls tauri_build::build()", layer=layer))
     else:
         results.append(Result(
@@ -309,7 +364,7 @@ def check_lib_rs(root: Path) -> list[Result]:
         ))
         return results
 
-    content = read_text(lib_rs)
+    content = read_rust_sources(root)
 
     if "find_available_port" in content or "TcpListener::bind" in content:
         results.append(Result(
@@ -493,6 +548,13 @@ def check_django_settings(root: Path) -> list[Result]:
         results.append(Result(
             Result.WARN, "CSRF_TRUSTED_ORIGINS may be missing Tauri origins",
             fix='Add "tauri://localhost" and "https://tauri.localhost" to CSRF_TRUSTED_ORIGINS',
+            layer=layer,
+        ))
+
+    if has_tauri_cors and not re.search(r"http(s\?)?://tauri\\?\.localhost", content):
+        results.append(Result(
+            Result.FAIL, "http://tauri.localhost missing (the app's origin on Windows in Tauri v2)",
+            fix="Add http://tauri.localhost to the CORS and CSRF origins",
             layer=layer,
         ))
 
@@ -708,8 +770,20 @@ def check_static_tauri_imports(root: Path) -> list[Result]:
         return results
 
     static_import_pattern = re.compile(
-        r'^\s*import\s+.*from\s+["\']@tauri-apps/', re.MULTILINE
+        r'^\s*import\s+(?!type\b)[^;"\']*?from\s+["\']@tauri-apps/', re.MULTILINE
     )
+
+    # The opener plugin (v2) exports openUrl, openPath and revealItemInDir.
+    wrong_opener = re.compile(
+        r'\{[^}]*\bopen\b[^}]*\}\s*(?:=\s*await\s+import\(|from\s+)["\']@tauri-apps/plugin-opener'
+    )
+    for f in ts_files:
+        if wrong_opener.search(read_text(f)):
+            results.append(Result(
+                Result.FAIL, f"{f.relative_to(root)} uses 'open', which plugin-opener does not export",
+                fix="Use openUrl for URLs and openPath for files",
+                layer=layer,
+            ))
 
     bad_files = []
     for f in ts_files:
@@ -723,7 +797,7 @@ def check_static_tauri_imports(root: Path) -> list[Result]:
         file_list = ", ".join(bad_files[:5])
         suffix = f" (+{len(bad_files) - 5} more)" if len(bad_files) > 5 else ""
         results.append(Result(
-            Result.FAIL,
+            Result.WARN,
             f"Static @tauri-apps imports found in: {file_list}{suffix}",
             fix="Use dynamic imports: await import('@tauri-apps/...') behind isTauriApp() guard",
             layer=layer,
@@ -821,14 +895,14 @@ def check_loading_screen(root: Path) -> list[Result]:
             layer=layer,
         ))
 
-    if "health" in content.lower() or "/api/health" in content:
+    if "backend_status" in content or "backend_port" in content or "/api/health" in content:
         results.append(Result(
-            Result.PASS, "LoadingScreen has health polling fallback", layer=layer,
+            Result.PASS, "LoadingScreen has a fallback for a missed event", layer=layer,
         ))
     else:
         results.append(Result(
-            Result.WARN, "LoadingScreen may lack a health polling fallback",
-            fix="Add polling to /api/health/ as a fallback if the Tauri event is missed",
+            Result.WARN, "LoadingScreen may lack a fallback for a missed event",
+            fix="Poll a Rust command that returns the chosen port and the startup error",
             layer=layer,
         ))
 
@@ -992,52 +1066,6 @@ def check_port_consistency(root: Path) -> list[Result]:
     results = []
     layer = "cross-layer"
 
-    # Extract port range from lib.rs
-    lib_rs = find_file(root, [
-        "frontend/src-tauri/src/lib.rs",
-        "src-tauri/src/lib.rs",
-    ])
-    rust_port_start = None
-    rust_port_end = None
-
-    if lib_rs:
-        content = read_text(lib_rs)
-        m_start = re.search(r"DEFAULT_BACKEND_PORT.*?(\d{4,5})", content)
-        m_offset = re.search(r"MAX_PORT_OFFSET.*?(\d+)", content)
-        if m_start:
-            rust_port_start = int(m_start.group(1))
-        if m_offset and rust_port_start:
-            rust_port_end = rust_port_start + int(m_offset.group(1))
-
-    # Check Django CSRF includes the port range
-    settings_path = find_file(root, [
-        "backend/config/settings/base.py",
-        "backend/config/settings.py",
-        "backend/settings/base.py",
-        "backend/settings.py",
-    ])
-
-    if rust_port_start and settings_path:
-        settings_content = read_text(settings_path)
-        port_str = str(rust_port_start)
-        if port_str in settings_content:
-            results.append(Result(
-                Result.PASS,
-                f"Django settings reference port {rust_port_start} (matches Rust default)",
-                layer=layer,
-            ))
-        else:
-            results.append(Result(
-                Result.WARN,
-                f"Django settings may not cover Rust port range ({rust_port_start}-{rust_port_end})",
-                fix=f"Ensure CORS and CSRF settings cover ports {rust_port_start}-{rust_port_end}",
-                layer=layer,
-            ))
-    elif not rust_port_start:
-        results.append(Result(
-            Result.SKIP, "Could not extract port range from Rust code", layer=layer,
-        ))
-
     # Check tauri.conf.json devUrl vs Vite config
     conf_path = find_file(root, [
         "frontend/src-tauri/tauri.conf.json",
@@ -1117,17 +1145,6 @@ def check_env_files(root: Path) -> list[Result]:
         ))
         return results
 
-    if has_signing_key:
-        results.append(Result(
-            Result.PASS, "TAURI_SIGNING_PRIVATE_KEY documented in env", layer=layer,
-        ))
-    else:
-        results.append(Result(
-            Result.WARN, "TAURI_SIGNING_PRIVATE_KEY not found in any env file",
-            fix="Add TAURI_SIGNING_PRIVATE_KEY to .env.example (required for signed builds)",
-            layer=layer,
-        ))
-
     # Only warn about PAT if updater is configured
     conf_path = find_file(root, [
         "frontend/src-tauri/tauri.conf.json",
@@ -1140,6 +1157,17 @@ def check_env_files(root: Path) -> list[Result]:
             has_updater = bool(conf.get("plugins", {}).get("updater", {}))
         except (json.JSONDecodeError, AttributeError):
             pass
+
+    if has_updater and has_signing_key:
+        results.append(Result(
+            Result.PASS, "TAURI_SIGNING_PRIVATE_KEY documented in env", layer=layer,
+        ))
+    elif has_updater:
+        results.append(Result(
+            Result.WARN, "TAURI_SIGNING_PRIVATE_KEY not found in any env file",
+            fix="Add TAURI_SIGNING_PRIVATE_KEY to .env.example (required for signed builds)",
+            layer=layer,
+        ))
 
     if has_updater and not has_updater_pat:
         results.append(Result(
@@ -1369,8 +1397,9 @@ def format_text(all_results: list[tuple[str, list[Result]]], fix_suggestions: bo
         lines.append(f"  {section}")
         lines.append(f"{'='*60}")
         for r in results:
-            color = COLORS.get(r.status, "")
-            lines.append(f"  {color}[{r.status:4s}]{RESET} {r.message}")
+            color = COLORS.get(r.status, "") if sys.stdout.isatty() else ""
+            reset = RESET if color else ""
+            lines.append(f"  {color}[{r.status:4s}]{reset} {r.message}")
             if fix_suggestions and r.fix:
                 lines.append(f"         Fix: {r.fix}")
     return "\n".join(lines)

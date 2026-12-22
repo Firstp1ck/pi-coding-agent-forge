@@ -1,87 +1,67 @@
 ---
 name: hyprland-local
-description: Use automatically for Hyprland troubleshooting, configuration, Wayland compositor issues, monitors, input, keybinds, rules, animations, decoration, portals, plugins, crashes, NVIDIA, or hyprctl/hyprpm questions. Prefer local official Hyprland Wiki evidence via hyprwiki tools before web sources.
+description: Answer Hyprland questions and fix Hyprland setups from the local official wiki - config, monitors, binds, window and layer rules, input, portals and screen sharing, NVIDIA, plugins, crashes, hyprctl, hyprpm. Not for general Arch packages or Quickshell components.
 ---
 
 # Hyprland Local Wiki
 
-Use the local official Hyprland Wiki clone before web sources. Optimize for source-backed answers with bounded output and local path citations.
+Use the local official Hyprland Wiki clone before web sources. Hyprland changes its config syntax often, so remembered snippets are frequently wrong for the installed version.
 
-## Corpus profile
-
-- Local checkout path: `~/.hyprwiki`
-- Upstream repository: `https://github.com/hyprwm/hyprland-wiki.git`
-- Parser/format: Markdown with frontmatter-title handling and fenced-code-aware heading extraction
-- Indexed extensions: `.md`, `.mdx`
-- Setup command: `/hyprwiki-local-setup`
-- Smoke test: `/hyprwiki-smoke-test` or `hyprwiki_smoke_test({ maxSearchResults: 5 })`
-
-## Required workflow
-
-1. Run `hyprwiki_search({ query, limit: 5, includeSnippets: false })` for the user's Hyprland topic.
-2. Use `hyprwiki_sections({ page, maxSections: 40-80 })` when the right page is found but the relevant heading is unclear.
-3. Prefer exact `hyprwiki_extract({ page, section, maxChars: 4000-8000, maxSections: 2-5 })` for final evidence.
-4. Use query extraction only for exploration, then switch to exact section headings when available.
-5. Use `hyprwiki_read({ page, maxChars })` only for broad context or when no relevant heading is identifiable.
-6. Use `hyprwiki_related({ page, limit: 5-10 })` when the issue spans connected Hyprland topics.
-7. Compare documentation guidance with local config/system evidence when relevant.
-8. Cite local paths and section names in final answers.
-9. Prefer read-only diagnostics and ask before destructive or user-facing changes.
-
-## Search hints
-
-- Monitors: `monitor resolution scale`, `hyprctl monitors`, `workspace monitor`.
-- Window rules: `windowrule float opacity`, `window rules class title`, `workspace rules`.
-- Input/keybinds: `keyboard kb_layout keybinds`, `bind dispatcher`, `touchpad gestures`.
-- Portals/screen sharing: `xdg desktop portal screenshare`, `xdg-desktop-portal-hyprland`.
-- NVIDIA: `nvidia wayland env`, `nvidia multi gpu`, `GBM`.
-- Plugins: `hyprpm plugins`, `using plugins`, `plugin guidelines`.
-
-## Source priority
-
-1. Local official Hyprland Wiki via `hyprwiki_*` tools.
-2. Local user config/system evidence (`hyprctl`, config files, logs) when relevant.
-3. Official online Hyprland Wiki/GitHub only when local docs are missing, stale, or insufficient.
-4. Other sources only when necessary and clearly labeled.
-
-## Tool usage
-
-- `hyprwiki_search({ query, limit, includeSnippets })`: find candidate pages. Keep `limit` at 5 unless exploring broadly; snippets default off.
-- `hyprwiki_sections({ page, maxSections })`: inspect headings before extracting from large pages.
-- `hyprwiki_extract({ page, section, maxChars, maxSections })`: retrieve focused exact sections; best for final answers.
-- `hyprwiki_extract({ page, query, maxChars, maxSections })`: retrieve query-relevant sections; best for exploration.
-- `hyprwiki_read({ page, maxChars })`: retrieve broad page text; use sparingly.
-- `hyprwiki_related({ page, limit })`: discover linked local pages.
-- `hyprwiki_smoke_test({ maxSearchResults })`: verify parser/search/extract/read behavior after package or corpus updates.
-
-## Read-only diagnostics examples
-
-Use only when relevant:
+## Establish the version first
 
 ```bash
 hyprctl version
-hyprctl monitors
-hyprctl clients
-hyprctl activewindow
-hyprctl getoption general:gaps_in
-journalctl --user -b -u hyprland --no-pager
+ls "${XDG_CONFIG_HOME:-$HOME/.config}/hypr/"
+git -C ~/.hyprwiki log -1 --format='%h %cs'
 ```
 
-Ask before editing Hyprland config, restarting the compositor/session, disabling portals, changing GPU environment, or installing/removing plugins.
+- `hyprland.lua` means the Lua API: `hl.config()`, `hl.monitor()`, `hl.bind()`, `hl.window_rule()`. `hyprland.conf` means the older `keyword = value` syntax. Answer in the syntax the user has, and never mix them.
+- The wiki clone follows Hyprland's development branch. If it is newer than the installed release, an option it lists may not exist yet; if it is older, a rename may be missing. Say which case applies. For an old `.conf` setup, use the online wiki for that release, because the current pages only show Lua.
 
-## Token/output discipline
+## Find the passage
 
-- Prefer `search -> sections -> exact section extract` for final answers.
-- Keep search limits small (`limit: 5-10`) and snippets off unless needed.
-- Use `maxSections` around 2-5 and `maxChars` around 4000-8000 for focused extracts.
-- If `omittedSectionCount` or `truncated: true` affects confidence, say so explicitly.
+With the wiki tools: `hyprwiki_search` (`limit: 5`, snippets off), then `hyprwiki_extract` with an exact heading from `hyprwiki_sections`. Ask for 40 to 80 headings, and for 2 to 5 sections with 4000 to 8000 characters. Use `hyprwiki_related` (`limit: 5` to 10) across topics, and `hyprwiki_read` only for broad context or when no heading fits. Without them:
 
-## Citation format
+```bash
+rg -n -i 'initial_title' ~/.hyprwiki/content
+```
 
-Use local source citations like:
+Start from the matching page (paths under `~/.hyprwiki/content/`):
+
+| Topic | Page |
+| --- | --- |
+| Options and their defaults | `configuring/core/config-options.md` |
+| Monitors | `configuring/core/monitors/_index.md` |
+| Window, layer, workspace rules | `configuring/core/rules/` |
+| Binds, gestures, submaps | `configuring/core/binds/` |
+| Dispatchers | `configuring/core/dispatchers.md` |
+| Events and hyprctl | `configuring/core/advanced-configuration/` |
+| Screen sharing | `hypr-ecosystem/user/xdg-desktop-portal-hyprland.md` |
+| Hybrid graphics, NVIDIA | `configuring/extra/multi-gpu.md`, `nvidia/_index.md` |
+| Plugins | `hyprland-plugins/using-plugins.md` |
+
+If a page is gone, the wiki was reorganised again: search for the heading instead. If the clone is missing, name `/hyprwiki-local-setup` and use the official online wiki. After an update, run `/hyprwiki-smoke-test`.
+
+An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial, so say so when it lowers your confidence. Read the rest before saying that something is undocumented.
+
+## Compare with the running system
+
+Match rules against real values from `hyprctl clients`, not guessed class names. Read `hyprctl configerrors` for rejected lines and `hyprctl getoption <option>` for the value in effect.
+
+Static rule effects such as `float` are applied once, when the window opens. A rule matching a title that the application sets later never fires, however correct it looks. Match the initial class or title, or use an event listener.
+
+Check a proposed config from a separate file before it goes live:
+
+```bash
+Hyprland --verify-config -c /path/to/candidate.lua
+```
+
+Hyprland reloads its config on save, so an edit takes effect immediately. Ask before editing the live config, running `hyprctl reload`, `eval`, `dispatch` or `keyword`, restarting the session, restarting or disabling a portal, changing GPU variables, or adding or removing plugins. A question about the setup is not permission to change it.
+
+## Answer
+
+Give the cause or the config lines first, then the installed version, the wiki page and heading, and what you observed on the system. Mark anything not tested on the running compositor.
 
 ```txt
-Sources:
-- ~/.hyprwiki/content/Configuring/Basics/Monitors.md — General
-- ~/.hyprwiki/content/Configuring/Basics/Window-Rules.md — Window Rules
+Source: ~/.hyprwiki/content/configuring/core/rules/window-rules.md - Static effects
 ```

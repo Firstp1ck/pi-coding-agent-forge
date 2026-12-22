@@ -26,6 +26,8 @@ EXPECTED_FILES = [
     "skills/project-readme/references/PROJECT-TECHNICAL-TEMPLATE.md",
     "skills/project-readme/references/PROJECT-DEVELOPMENT-TEMPLATE.md",
     "skills/project-readme/references/SECTION-DECISIONS.md",
+    "skills/project-readme/scripts/check_readme.py",
+    "skills/project-readme/tests/test_check_readme.py",
     "skills/project-readme/tests/test_skill_contract.py",
     "tests/routing/project-readme.json",
     "README.md",
@@ -42,122 +44,23 @@ MODEL_ID = re.compile(r"(?i)\b(?:gpt|claude|gemini|grok|llama|sonnet|haiku|opus)
 
 
 class ProjectReadmeContractTests(unittest.TestCase):
-    def test_frontmatter_and_contract_sections(self):
+    def test_skill_states_the_boundaries_a_reader_relies_on(self):
         text = SKILL.read_text(encoding="utf-8")
-        self.assertRegex(
-            text,
-            r"^---\s*\n[\s\S]*?name:\s*project-readme[\s\S]*?description:\s*.+[\s\S]*?license:\s*MIT[\s\S]*?\n---",
-        )
-        for section in [
-            "## When to Use",
-            "## Invocation Design",
-            "## Inputs and Assumptions",
-            "## Evidence and Audience Rules",
-            "## Portable Workflow",
-            "## Output Contract",
-            "## Scripts, References, and Dependencies",
-            "## Verification",
-            "## Safety and Failure Modes",
-            "## Pi Adapter",
-        ]:
-            self.assertIn(section, text)
-        for heading in ["### Should trigger", "### Should not trigger", "### Ambiguous requests"]:
-            self.assertIn(heading, text)
-        self.assertGreaterEqual(text.count("Completion criterion:"), 9)
-
-    def test_routing_is_narrow_and_modes_are_explicit(self):
-        text = SKILL.read_text(encoding="utf-8").lower()
+        self.assertRegex(text, r"^---\nname: project-readme\ndescription: .+\nlicense: MIT\n")
+        self.assertIsNone(re.search(r"\bPi\b", text), "the skill must stay portable")
         for phrase in [
-            "create a missing project readme",
-            "update, restructure, or harmonize",
-            "audit or review a project readme",
-            "general copywriting, release notes, blog posts",
-            "writing api references",
-            "review mode is read-only",
-            "**create branch**",
-            "**update or harmonize branch**",
-            "**review branch**",
+            "Repository-local documentation rules win",
+            "**User-oriented**",
+            "**Developer/library-oriented**",
+            "A README request does not authorize creating companion files.",
+            "Approval for one does not approve the other",
+            "silence is not approval",
+            "**Review:** read-only.",
+            "Capture needs that approval.",
+            "scripts/check_readme.py",
         ]:
-            self.assertIn(phrase, text)
-
-    def test_repository_policy_precedence_and_evidence_first_are_contractual(self):
-        text = SKILL.read_text(encoding="utf-8")
-        required = [
-            "Treat repository-local policy as authoritative over this generic skill and template.",
-            "follow the most specific applicable rule",
-            "Inspect relevant evidence before writing claims.",
-            "Trace every substantive command, feature, requirement, platform, compatibility, configuration, status, support, badge, and license claim",
-            "Never invent commands, badges, screenshots, compatibility, license text, performance results, roadmap commitments, links, or features.",
-            "If evidence is missing, conflicting, or stale",
-            "Preserve essential safety, privacy, destructive-install, privilege, data-loss, and compatibility warnings",
-        ]
-        for phrase in required:
-            self.assertIn(phrase, text)
-
-    def test_audience_profiles_enforce_documentation_layers(self):
-        text = SKILL.read_text(encoding="utf-8")
-        self.assertIn("**User-oriented**", text)
-        self.assertIn("**Developer/library-oriented**", text)
-        user_profile = text.split("**User-oriented**", 1)[1].split("**Developer/library-oriented**", 1)[0].lower()
-        for prohibited in [
-            "api calls or endpoints",
-            "request/response examples",
-            "schemas",
-            "architecture",
-            "technology stack",
-            "repository or source layout",
-            "internal algorithms",
-            "test commands or fixtures",
-            "benchmarks",
-            "contributor setup",
-            "source-build instructions",
-            "packaging or publication internals",
-            "release-maintenance procedures",
-        ]:
-            self.assertIn(prohibited, user_profile)
-        for allowed_destination in [
-            "`technical.md`",
-            "`development.md`",
-            "`contributing.md`",
-            "api reference",
-        ]:
-            self.assertIn(allowed_destination, user_profile)
-        developer_profile = text.split("**Developer/library-oriented**", 1)[1].split("## Portable Workflow", 1)[0].lower()
-        for phrase in [
-            "public integration surface",
-            "one minimal working code example",
-            "supported runtimes",
-            "public api or documentation links",
-            "compatibility",
-            "verification",
-        ]:
-            self.assertIn(phrase, developer_profile)
-
-    def test_visual_gate_matches_approved_behavior(self):
-        text = SKILL.read_text(encoding="utf-8")
-        gate = text.split("4. **Apply the visual asset gate**", 1)[1].split("5. **Execute the selected branch**", 1)[0]
-        for phrase in [
-            "user-oriented product with a meaningful visual interface",
-            "Search verified repository assets and user-visible behavior",
-            "**Main Window** image",
-            "exact `Main Window` heading",
-            "two to four representative common visualizable features",
-            "ask the user to name them",
-            "capture screenshots of the running app",
-            "provide images or paths",
-            "omit the missing visuals",
-            "Honor an explicit choice already made",
-            "Capture only with explicit user approval",
-            "isolated demo or test data",
-            "Inspect each screenshot",
-            "If capture is unavailable or unsafe",
-            "In review-only mode, report missing views without capturing",
-            "Never fabricate screenshots",
-            "descriptive alt text",
-            "non-visual project or explicit user opt-out",
-            "record that reason",
-        ]:
-            self.assertIn(phrase, gate)
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, text)
 
     def test_screenshot_option_is_consistent_across_guidance(self):
         for path in [SKILL, TEMPLATE, SECTION_DECISIONS, README, TECHNICAL, DEVELOPMENT]:
@@ -167,53 +70,6 @@ class ProjectReadmeContractTests(unittest.TestCase):
                 self.assertNotIn("generate, capture, or silently substitute", text)
                 self.assertNotIn("does not invent or capture", text)
                 self.assertNotIn("deployment, capture, generation", text)
-
-    def test_update_branch_preserves_content_and_handles_missing_destinations_safely(self):
-        text = SKILL.read_text(encoding="utf-8")
-        update = text.split("**Update or harmonize branch**", 1)[1].split("**Review branch**", 1)[0]
-        for phrase in [
-            "Inventory existing content before editing.",
-            "Preserve verified useful content, links, warnings, reader paths, and intentional project voice.",
-            "Move misplaced detail only when the destination exists and is within write scope.",
-            "retain the material and report the proposed move",
-            "Do not delete content merely because the generic template omits it.",
-        ]:
-            self.assertIn(phrase, update)
-
-    def test_companion_creation_requires_independent_file_specific_consent(self):
-        text = SKILL.read_text(encoding="utf-8")
-        consent = text.split("## Companion document consent and layers", 1)[1].split("## Portable Workflow", 1)[0]
-        for phrase in [
-            "A README request does not authorize creating companion files.",
-            "Ask the user separately whether to create `TECHNICAL.md` and whether to create `DEVELOPMENT.md`",
-            "exact target paths",
-            "each needs its own explicit answer",
-            "either file, both files, or neither",
-            "approval for one does not approve the other",
-            "approved, declined, or unanswered",
-            "prior explicit approval naming the same file and creation scope",
-            "Never infer consent",
-            "silence",
-            "Declined or unanswered means do not create that file.",
-            "Do not overwrite or edit an existing companion",
-            "If a file unexpectedly exists at creation time, stop and ask",
-            "Do not create empty documents.",
-            "Create and verify the destination before removing relocated content",
-            "link only to destinations that actually exist",
-            "In review-only mode",
-            "keep verified content reachable",
-            "report blocked relocation",
-        ]:
-            with self.subTest(phrase=phrase):
-                self.assertIn(phrase, consent)
-
-        workflow = text.split("## Portable Workflow", 1)[1].split("## Output Contract", 1)[0]
-        self.assertIn("Apply the companion document consent step", workflow)
-        self.assertIn("Declined, unanswered, and review-only destinations must have no task-owned writes.", workflow)
-        self.assertIn("never leave a link to a declined or absent companion", workflow)
-        adapter = text.split("## Pi Adapter", 1)[1]
-        self.assertIn("separate single-select questions", adapter)
-        self.assertIn("Cancellation or an unavailable dialog grants no approval", adapter)
 
     def test_companion_templates_keep_advanced_user_and_contributor_layers_separate(self):
         expected_headings = {
@@ -283,26 +139,6 @@ class ProjectReadmeContractTests(unittest.TestCase):
         self.assertIn("Omit each missing or declined destination", readme_template)
         self.assertIn("(TECHNICAL.md)", readme_template)
         self.assertIn("(DEVELOPMENT.md)", readme_template)
-
-    def test_portable_core_is_separate_from_pi_adapter(self):
-        text = SKILL.read_text(encoding="utf-8")
-        core, marker, adapter = text.partition("## Pi Adapter")
-        self.assertEqual(marker, "## Pi Adapter")
-        self.assertTrue(adapter.strip())
-        self.assertIsNone(re.search(r"\bPi\b", core), "Pi-specific name outside adapter")
-        for forbidden in [
-            "pi install",
-            "settings.json",
-            "contact_supervisor",
-            "intercom",
-            "subagent(",
-            "functions.read",
-            "functions.write",
-        ]:
-            self.assertNotIn(forbidden, core)
-        self.assertIn("In Pi", adapter)
-        self.assertIn("`pi install`", adapter)
-        self.assertIn("No runtime package dependency is required.", core)
 
     def test_bundled_resources_and_package_metadata(self):
         expected_paths = [
@@ -487,8 +323,7 @@ class ProjectReadmeContractTests(unittest.TestCase):
         for phrase in ["not installed", "not enabled", "explicit authorization"]:
             self.assertIn(phrase, readme)
         self.assertIn("no runtime package", readme)
-        self.assertIn("does not install, enable, publish, or modify anything by itself", skill)
-        self.assertIn("do not run `pi install`", skill)
+        self.assertIn("does not authorize installing, publishing", skill)
 
     def test_routing_fixture_has_positive_negative_and_reviewed_ambiguous_cases(self):
         fixture = json.loads(ROUTING.read_text(encoding="utf-8"))

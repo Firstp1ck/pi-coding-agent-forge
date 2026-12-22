@@ -1,41 +1,31 @@
 ---
 name: writer-outline
-description: Plan fiction scenes, chapters, volumes, and series arcs with causal beats, character changes, setups, and payoffs. Use before drafting or when restructuring a story.
+description: Outline scenes, chapters, volumes or a series with cause, choice, setup and payoff. Use before drafting or when a structure does not hold.
 license: MIT
 ---
 
 # Story outlining
 
-## When to use
+Deliver beats someone can draft from, at the scale the author asked for.
 
-Use for a new opening, an upcoming chapter, a volume plan, or structural revision.
+Each beat names **who wants what, what stands in the way, what they choose, and what is different afterwards**:
 
-## Inputs and assumptions
+> 3. Mara needs the ferry list before noon. The clerk will give it to family only. She signs her brother's name. Now the police have her handwriting, and the clerk knows her face.
 
-Read the premise, approved canon, ending intentions, and requested scale. Distinguish a scene plan from a series plan.
+- Join beats with "therefore" or "but". If only "and then" fits, a cause is missing.
+- "They grow closer" is not a beat. Write the event that does it.
+- Characters act on what they know at that point, not on what the author knows.
+- Track each secret and promise: where it is planted, where it is used, and when the reader understands it. A payoff without a setup needs an earlier scene.
+- Give the opponents a plan of their own that moves while the hero is busy.
+- Do not solve the largest problem with a coincidence, a new power or a helper who appears at the end.
+- Close each chapter or volume with something settled and something open.
 
-## Portable workflow
+Choose a structure that suits the story and name it only if that helps. Mark uncertain beats and offer an alternative for the one that decides most. An outline is a proposal until the author agrees. Do not change finished chapters to fit it.
 
-1. Establish the central question and the change this unit must cause.
-2. Choose a suitable structure. Do not force every story into three acts or a hero's journey.
-3. For each beat, record the viewpoint character's goal, pressure, available information, choice, and consequence.
-4. Track what the reader expects, when information becomes available, and which promises need later payoffs.
-5. At chapter and volume boundaries, balance local satisfaction with intentionally open questions.
-6. Mark uncertain beats and offer alternatives rather than claiming the outline is approved.
-7. Save the plan at the requested scope following [the project workflow](../../references/project-workflow.md).
-
-## Safety and side effects
-
-Outline changes can affect later canon. Ask before replacing approved structure; keep existing drafts intact.
-
-## Scripts, references, and dependencies
-
-Use [format guidance](../../references/formats.md). No scripts or external dependencies.
-
-## Verification
-
-A beat should change the situation, knowledge, relationship, or expectation. Check that transitions have causes and major payoffs have setup. Identify any intentional open ending.
+See [format guidance](../../references/formats.md) for the needs of each medium and the [project workflow](../../references/project-workflow.md) for saving.
 
 ## Pi adapter
 
-Use `/writer outline --brief "Plan the next three chapters without resolving the identity mystery"` or `/writer new volume "The Winter Campaign"`.
+`/writer outline --brief "Plan the next three chapters without resolving the identity mystery"`, or `/writer new volume "The Winter Campaign"`
+
+Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/formats.md"`.

@@ -58,7 +58,7 @@ omp read skill://frontend-design
 
 Replace the path with your checkout location. The first command links the package for your OMP user across projects. Keep that checkout available while using the link. The second displays the skill instructions so you can check discovery without a model call.
 
-Start a fresh OMP session in your frontend project with `omp`. With skill commands enabled, try `/skill:frontend-design Redesign our cinema seat-selection flow. Keep the existing booking service and prices.` Share the existing code and constraints before implementation, and ask the agent to read the expected-behavior reference before coding.
+Start a fresh OMP session in your frontend project with `omp`. With skill commands enabled, try `/skill:frontend-design Redesign our cinema seat-selection flow. Keep the existing booking service and prices.` Share the existing code and constraints before implementation, so the agent can keep them.
 
 ## Source and license
 

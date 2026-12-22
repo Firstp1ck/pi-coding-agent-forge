@@ -199,3 +199,34 @@ test("rollback refuses drifted targets", () => {
   assert.match(rollback.payload.error, /rollback.*failed|drift/iu);
   assert.equal(fs.readFileSync(fixture.target, "utf8"), "external drift\n");
 });
+
+test("status-all reports every package and keeps going after a broken one", () => {
+  const good = setup();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "patchctl-all-"));
+  fs.cpSync(good.dir, path.join(root, "b-good"), { recursive: true });
+  fs.mkdirSync(path.join(root, "a-broken"));
+  fs.writeFileSync(path.join(root, "a-broken", "PATCH.md"), "# not a patch\n");
+  fs.mkdirSync(path.join(root, "notes"));
+
+  const mixed = run(["status-all", "--dir", root], root);
+  assert.equal(mixed.status, 1);
+  assert.deepEqual(mixed.payload.packages.map((entry) => entry.ok), [false, true]);
+  assert.equal(mixed.payload.packages[1].targets[0].status, "applicable");
+  assert.equal(fs.readFileSync(good.target, "utf8"), "before\n");
+
+  fs.rmSync(path.join(root, "a-broken"), { recursive: true });
+  assert.equal(run(["status-all", "--dir", root], root).status, 0);
+  assert.equal(run(["status-all"], root).status, 1);
+  assert.equal(run(["status-all", "--dir", path.join(root, "missing")], root).status, 1);
+});
+
+test("the documented manifest example passes strict validation", () => {
+  const { dir } = setup();
+  const spec = fs.readFileSync(path.resolve("skills/patch-md/TOOL-CALL-SPEC.md"), "utf8");
+  const example = JSON.parse(spec.split("```json\n")[1].split("```")[0]);
+  example.lifecycle.handler = "./handler.mjs";
+  example.targets[0].id = "fixture";
+  fs.writeFileSync(path.join(dir, "patch.manifest.json"), JSON.stringify(example));
+  const child = spawnSync(process.execPath, [path.resolve("skills/patch-md/scripts/patch_md_extract.mjs"), "--patch", path.join(dir, "PATCH.md"), "--strict"], { encoding: "utf8" });
+  assert.equal(child.status, 0, child.stdout);
+});

@@ -27,9 +27,25 @@ omp read skill://network-diagnostics
 
 `omp read skill://network-diagnostics` displays the instructions without executing their examples or calling a model. In a session, ask OMP to load `network-diagnostics`, describe the failing connection, and confirm authorized targets and scope before any probe.
 
+## Run the probe yourself
+
+The probe needs Python 3 on Linux. Run it from the installed skill directory:
+
+```bash
+python3 scripts/netdiag.py example.com 443
+python3 scripts/netdiag.py nas.lan 22 --dns 192.168.1.2
+python3 scripts/netdiag.py app.lan 8443 --tls
+```
+
+- The port defaults to 443.
+- `--dns SERVER` also asks one DNS server directly and can be repeated. That server sees the host name, so do not send private names to a public one.
+- `--tls` checks the certificate on a port that is not a usual TLS port.
+
+The probe checks at most four addresses for each name and waits four seconds for each connection. It exits with 0 when everything works, 1 when a layer or one address fails, and 2 for wrong input. It cannot see firewalls on the server or between the networks. It reports what a client on this machine experiences.
+
 ## Requirements and limitations
 
-The package does not install diagnostic tools. Examples assume commands such as `dig`, `ping`, `ip`, `ss`, `curl`, `nc`, `nmap`, `traceroute`, `mtr`, or `iperf3` are available where needed. Many examples use Linux tools; select equivalents for your operating system. Pi-hole examples depend on your installed Pi-hole version and access controls.
+The package does not install diagnostic tools. The probe uses `ip`, `getent`, and, when present, `resolvectl` and `dig`. Pi-hole guidance covers version 6. Older versions use a different interface.
 
 Instruction delivery and skill discovery do not establish that an agent follows the guidance or that a particular network diagnosis is correct. Confirm each conclusion against observed results.
 

@@ -21,7 +21,7 @@ Language and tone:
 
 ## Brand and Visual Identity
 
-Use a modern professional green laboratory theme inspired by the previous deck.
+Use a modern professional green laboratory theme.
 
 ### Color tokens
 
@@ -80,7 +80,8 @@ Recommended slide classes/components:
 - `.risk-table` — two-column risk/control matrix.
 - `.matrix` — suitability or decision matrix.
 - `.timeline` — phased implementation or validation plan.
-- `.prompt-card` or `.code-card` — monospace blocks when relevant.
+- `.callout` and `.callout.warning` — key point or warning.
+- `pre code` — monospace blocks when relevant.
 
 ## Laboratory Motifs
 
@@ -118,32 +119,3 @@ Include `@media print` rules:
 - Hide controls, overview, ambient backgrounds, and speaker notes.
 - Render every slide as one page.
 - Use `print-color-adjust: exact` where supported.
-
-## Content Framing Patterns
-
-Good slide patterns for this domain:
-
-1. **Why this matters in QC lab work** — direct operational relevance.
-2. **Role-specific impact** — technician/scientist/teamleader cards.
-3. **Workflow map** — sample/data/instrument/report/review flow.
-4. **Risk and control** — QC-relevant controls, validation, traceability.
-5. **Checklist** — what to do before use or release.
-6. **30/60/90-day or phased plan** — if the content is implementation-oriented.
-7. **Close** — one operational principle and next action.
-
-Language examples:
-
-- Use German QC phrasing such as: “Rückverfolgbarkeit der Probe”, “Methodenvalidierung”, “Geräteexport”, “LIMS/ELN-Übergabe”, “Prüfnachweis”, “Abweichungsbearbeitung”.
-- Avoid English business-pitch phrases such as “executive alignment”, “market narrative”, “shareholder value”, “manager dashboard”, or “business transformation” unless explicitly present in source and needed.
-
-## Quality Bar
-
-A finished deck should be:
-
-- written in German by default for both presentation and generated documentation;
-- technically credible to QC lab staff;
-- visually coherent without relying on external CDNs;
-- navigable by keyboard;
-- printable/exportable to PDF;
-- locally self-contained except for user-approved assets;
-- clearly based on the current source material only.

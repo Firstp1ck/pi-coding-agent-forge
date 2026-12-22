@@ -16,10 +16,10 @@ The skill handles direct engineering investigations and broader multi-facet rese
 
 ## Merged skills (0.2.0)
 
-Version 0.2.0 absorbed two retired skills without dropping their workflow steps:
+Version 0.2.0 absorbed two retired skills. The fixed templates it carried over were later replaced by short format rules:
 
 - `tech-deep-dive` (`pi-skill-tech-deep-dive`, kept in the repository as deprecated): its rubric, source minimums, candidate discovery, parallel evaluation, and templates moved to `skills/research-orchestration/references/TECH-SELECTION.md`. Its OpenClaw delegation line and scout footer were dropped; delegation follows the investigation process.
-- `evidence-first-retrieval` (`pi-extension-small-modal-reliability/skills/evidence-first-retrieval`, still listed by that extension but deprecated): its workflow is the "Bounded lookup" section. `references/SOURCE-SELECTION.md` and `references/CONFLICT-AND-ABSTENTION.md` are byte-identical copies. Its Pi adapter section is carried verbatim under `## Pi adapter`, scoped to installs with the extension.
+- `evidence-first-retrieval` (`pi-extension-small-modal-reliability/skills/evidence-first-retrieval`, still listed by that extension but deprecated): its workflow is the "Bounded lookup" section. `references/SOURCE-SELECTION.md` and `references/CONFLICT-AND-ABSTENTION.md` are byte-identical copies. Its Pi adapter rules live in `references/PI-ADAPTER.md`, which the `## Pi adapter` section links for installs with the extension.
 
 The portable core (everything before `## Pi adapter`) must not mention Pi or `reliability_evidence`.
 
@@ -29,7 +29,7 @@ The portable core (everything before `## Pi adapter`) must not mention Pi or `re
 t3-build npm --prefix pi-skill-research-orchestration test
 ```
 
-`skills/research-orchestration/tests/test_skill_contract.py` checks frontmatter, the mode sections, the Pi-free portable core, the reference files, the technology-selection rubric and templates, and the safety phrases. `tests/routing.json` beside it is the package routing fixture carried over from `evidence-first-retrieval`; the repository-level fixture is `tests/routing/research-orchestration.json`.
+`skills/research-orchestration/tests/test_skill_contract.py` checks frontmatter, the mode sections, the Pi-free portable core, the reference files, the four lookup outcomes, the technology-selection rubric, and the safety phrases. `tests/routing.json` beside it is the package routing fixture carried over from `evidence-first-retrieval`; the repository-level fixture is `tests/routing/research-orchestration.json`.
 
 ## Install
 

@@ -1,99 +1,58 @@
 ---
 name: wiki-tools
-description: Use when creating, updating, validating, evaluating, or maintaining Pi local wiki/documentation extension packages from templates. Provides create_wiki, update_wiki, list_wiki_templates, and validate_wiki workflows, plus quality gates for accuracy, effectiveness, and token output.
+description: Create, update, tune and validate Pi and OMP packages that search a local documentation copy, using create_wiki, update_wiki, list_wiki_templates and validate_wiki. Use it to turn a documentation repository into a local wiki, or to repair one after its documentation moved.
 ---
 
 # Wiki Tools
 
-Use this skill to scaffold, tune, validate, and evaluate Pi local wiki extension packages.
+A generated package is finished when real questions find the right page and section. `validate_wiki` cannot show that: it only checks that the files and package entries exist.
 
-Reference: [generalized wiki quality improvements](references/generalized-wiki-quality-improvements.md).
+## 1. Profile the documentation
 
-## Quality target
+Before generating, find out where the documents are, their format (`markdown`, `asciidoc` or `html`), the file extensions, and whether pages are built from includes or partials. The format decides the parser, and the wrong one produces wrong titles and headings without an error.
 
-Aim for **90-95/100 confidence** before considering a generated wiki complete. Confidence must come from observed tool behavior against realistic prompts, not just successful file generation.
+## 2. Generate
 
-Score every generated wiki on:
+- `/wiki-create <repo-url-or-topic>` or `create_wiki`. In a terminal the command shows its inferred names and asks before it writes. Use `--dry-run` for a preview and `--yes --no-agent-review` for unattended scaffolding.
+- For a topic `Example` the defaults are package `@firstpick/pi-extension-example-wiki-local`, skill `example-local`, tools `example_wiki_*` and setup command `/example-wiki-local-setup`. If the repository is called `docs` or `wiki`, use the project name as topic.
+- `/wiki-update` or `update_wiki` previews by default. `--apply` adds missing files; `--overwrite --apply` replaces tuned files, so only use it when the user asked for that and has seen the preview.
 
-- **Accuracy**: corpus path/file types/format are correct; titles/headings match source; top search results include canonical pages; extracts answer the prompt with valid local citations.
-- **Effectiveness**: setup/status/missing-docs behavior is clear; prompt routing is specific; diagnostics and safety language fit the domain; workflow is repeatable.
-- **Token output**: search/read/extract outputs are bounded; exact-section extracts are preferred for final answers; omitted/truncated output is visible.
+Creating a package does not download the documentation. Running the setup command, installing or publishing the package is a separate request.
 
-If any category is below **90/100**, keep tuning or explicitly document why confidence remains lower.
+## 3. Tune from measured searches
 
-## Required workflow
+Write at least five questions a user would really ask, each with the expected page and heading, before looking at any search result. Include a renamed term and one question with very common words. Keep them in the package so they can be run again.
 
-1. Inspect available templates with `list_wiki_templates` or `/wiki-templates` when the template name is unclear.
-2. Profile the corpus before or immediately after creation:
-   - canonical docs path
-   - repo/source URL
-   - source format: `markdown`, `asciidoc`, or `html`
-   - indexed file extensions
-   - include/partial/generated-page behavior
-   - broad corpus/domain terms that may need downweighting or stopwording
-   - domain query expansions and aliases
-3. Use `create_wiki` or `/wiki-create` for new local wiki packages. Prefer `/wiki-create` for interactive creation because it previews inferred values, confirms creation, validates, and can queue an agent tuning/review pass.
-4. Tune generated package files before declaring success:
-   - `index.ts`: `CONFIG.format`, `CONFIG.fileExtensions`, prompt detection, query expansions, stopwords/downweights, parser assumptions, cache/schema behavior.
-   - For every created wiki, derive `CONFIG.searchStopwords` and `CONFIG.termWeights` from that wiki's own corpus/profile and simulation results. Keep generic language stopwords minimal, downweight only broad domain terms that demonstrably over-rank noisy pages, and do not reuse another wiki's terms without evidence.
-   - `skills/*/SKILL.md`: precise source priority, compact search, search/sections/extract workflow, diagnostics, safety warnings, token discipline.
-   - `README.md` and `references/*`: corpus profile, limitations, smoke-test findings, evaluation summary.
-5. Use `validate_wiki` or `/wiki-validate` after creation or manual edits.
-6. Run practical package checks when feasible:
-   ```bash
-   npm install --package-lock-only --ignore-scripts
-   npm pack --dry-run
-   bun build index.ts --target=node --outfile=/tmp/<pkg>-index-check.js
-   ```
-7. Run the generated smoke-test command/tool when docs are available to check title, heading, and link fidelity.
-8. Evaluate with at least five realistic simulations across difficulty levels:
-   - novice setup question
-   - beginner configuration question
-   - intermediate troubleshooting/API question
-   - advanced system/architecture question
-   - expert edge case or developer workflow
-9. For each simulation, record top search results, selected page, section list size, extract size, matched sections, omitted/truncated state, and accuracy/effectiveness/token-output scores.
-10. Prefer this answer workflow for generated wiki skills:
-   ```txt
-   search -> sections -> exact section extract -> final answer with local citation
-   ```
-   Query extraction is useful for exploration but can over-select sections on large pages.
-11. Use `update_wiki` or `/wiki-update` only when the user wants to refresh scaffolded files from the template. Avoid overwriting customized files unless explicitly requested or the dry-run shows safe changes.
+Run each through `<id>_wiki_search` with `limit: 5` and `<id>_wiki_extract`, and record:
 
-## User commands
+| Question | Expected page | Rank | Section text answers it | Extract size |
+| --- | --- | --- | --- | --- |
+| change the boot order | `boot-nvme.adoc` | 4 | yes | 3.1 KB |
 
-- `/wiki-templates`
-- `/wiki-create <repo-url-or-topic> [--repo-url URL] [--target-dir DIR] [--doc-format markdown|asciidoc|html] [--dry-run] [--overwrite] [--yes] [--agent-review] [--no-agent-review]`
-- `/wiki-update <repo-url-or-topic> --target-dir DIR [--overwrite] [--apply]`
-- `/wiki-validate <target-dir>`
+Report the result as a count, such as "4 of 5 in the top 5", and list the misses. From these results, score accuracy, effectiveness and token output out of 100. Below 90 in one of them, tune further or say what limits it.
 
-The create/update commands also accept a JSON object after the command. If the first argument is a repository URL, infer `repoUrl`, `topicName`, `extensionId`, package names, docs path, tool prefix, setup command, and only broadly safe corpus-format hints from the URL unless the user overrides them. Search stopwords/downweights should be tuned during the agent review from observed corpus behavior, not hard-coded into the general scaffold. Generic repository basenames like `documentation`, `docs`, `doc`, `wiki`, and `website` should not become the topic; use the repository owner or known project identity instead.
+For a miss, change one cause at a time in `index.ts` and rerun all the questions:
 
-`/wiki-create` is intentionally interactive in UI mode. Use `--yes --no-agent-review` only for old non-interactive scaffold-only behavior.
+- Right page absent: file extension, include handling, or a missing `CONFIG.queryExpansions` alias.
+- Generic pages rank first: `CONFIG.termWeights` or `CONFIG.searchStopwords`, taken from this documentation and not copied from another wiki.
+- Wrong or missing headings: `CONFIG.format`. In AsciiDoc and Markdown, check that `#` comments inside code blocks are not listed as headings, and that a page made only of includes returns useful text.
 
-## Naming defaults
+## 4. Finish the generated skill
 
-For a new topic named `Example`:
+The generated `SKILL.md` is a starting point. Add what the tools cannot know: how to find the installed version, which facts changed between versions, the traps, and the changes that need permission. Keep the plain `rg` command so the skill works without the wiki tools. Leave tool parameters to the tool descriptions.
 
-- package directory: `pi-extension-example-wiki-local`
-- package name: `@firstpick/pi-extension-example-wiki-local`
-- extension id: `example`
-- skill name: `example-local`
-- setup command: `/example-wiki-local-setup`
-- tool prefix: `example_wiki_*`
-- parser format: `markdown` by default; use `asciidoc` for `.adoc` corpora and `html` for rendered/static HTML corpora
-- search tuning: query expansions plus corpus-derived stopwords/downweights for broad terms
+Check that every cited page exists, here and after each documentation update, because upstream projects move their pages:
 
-## Evaluation report expectations
+```bash
+python3 scripts/check_cited_paths.py <package>/skills/<skill>/SKILL.md --base <documentation-root>
+```
 
-Save a concise report when tuning a generated wiki, typically under `references/` in the generated package. Include:
+The script is relative to this skill's directory. It exits 1 for missing pages and also when it found no path to check.
 
-- corpus profile
-- simulation table with scores
-- output-size observations
-- concrete failure modes
-- changes applied
-- remaining caveats
-- final confidence level
+Then run `/wiki-validate <folder>`, the generated smoke test, and `npm pack --dry-run`.
 
-For AsciiDoc corpora, explicitly verify that code comments and delimited blocks are not parsed as headings and that include-heavy parent pages produce useful output.
+## Report
+
+State the hit count with misses, the validation and smoke test results, the documentation revision used, and what was not run, for example because the documentation is not downloaded.
+
+For parser pitfalls and output-size targets, see [references/generalized-wiki-quality-improvements.md](references/generalized-wiki-quality-improvements.md).

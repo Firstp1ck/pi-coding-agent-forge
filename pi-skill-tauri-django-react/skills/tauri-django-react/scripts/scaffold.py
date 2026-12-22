@@ -27,6 +27,8 @@ def get_templates(ctx: dict) -> list[tuple[str, str]]:
     """Return list of (relative_path, content) tuples for all integration files."""
     return [
         ("frontend/src-tauri/src/lib.rs", _tmpl_lib_rs(ctx)),
+        ("frontend/src-tauri/src/main.rs", _tmpl_main_rs(ctx)),
+        ("frontend/src-tauri/resources/python-backend/.gitkeep", ""),
         ("frontend/src-tauri/build.rs", _tmpl_build_rs(ctx)),
         ("frontend/src-tauri/Cargo.toml", _tmpl_cargo_toml(ctx)),
         ("frontend/src-tauri/tauri.conf.json", _tmpl_tauri_conf(ctx)),
@@ -58,218 +60,260 @@ def get_templates(ctx: dict) -> list[tuple[str, str]]:
 # Tauri / Rust templates
 # ---------------------------------------------------------------------------
 
-def _tmpl_lib_rs(ctx: dict) -> str:
+def _tmpl_main_rs(ctx: dict) -> str:
     return dedent(f"""\
+        // Without this, a release build on Windows opens a console window.
+        #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+        fn main() {{
+            {ctx["crate_name"]}_lib::run();
+        }}
+    """)
+
+
+def _tmpl_lib_rs(ctx: dict) -> str:
+    return dedent(r"""
         use std::net::TcpListener;
-        use std::process::{{Child, Command}};
+        use std::path::{Path, PathBuf};
+        use std::process::{Child, Command};
         use std::sync::Mutex;
         use std::time::Duration;
 
+        use serde::Serialize;
         use serde_json::json;
-        use tauri::{{AppHandle, Emitter, Manager}};
+        use tauri::{AppHandle, Emitter, Manager, State};
 
-        const DEFAULT_BACKEND_PORT: u16 = {ctx["port_start"]};
-        const MAX_PORT_OFFSET: u16 = {ctx["port_end"] - ctx["port_start"]};
+        const DEFAULT_BACKEND_PORT: u16 = __PORT_START__;
+        const MAX_PORT_OFFSET: u16 = __PORT_OFFSET__;
         const HEALTH_CHECK_MAX_RETRIES: u32 = 60;
         const HEALTH_CHECK_INTERVAL_MS: u64 = 500;
 
-        struct BackendState {{
-            child: Child,
-            port: u16,
-        }}
+        type BackendChild = Mutex<Option<Child>>;
 
-        fn find_available_port() -> Option<u16> {{
-            for offset in 0..=MAX_PORT_OFFSET {{
-                let port = DEFAULT_BACKEND_PORT + offset;
-                if TcpListener::bind(("127.0.0.1", port)).is_ok() {{
-                    return Some(port);
-                }}
-            }}
-            None
-        }}
+        /// Last known startup result. The frontend polls it, because an event sent
+        /// before its listener is registered is lost.
+        #[derive(Clone, Default, Serialize)]
+        struct BackendStatus {
+            port: Option<u16>,
+            error: Option<String>,
+        }
 
-        fn resolve_backend_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {{
+        #[tauri::command]
+        fn backend_status(status: State<'_, Mutex<BackendStatus>>) -> BackendStatus {
+            status.lock().unwrap().clone()
+        }
+
+        #[tauri::command]
+        fn quit_app(app: AppHandle) {
+            app.exit(0);
+        }
+
+        fn report_ready(app: &AppHandle, port: u16) {
+            app.state::<Mutex<BackendStatus>>().lock().unwrap().port = Some(port);
+            let _ = app.emit("backend-ready", json!({ "port": port }));
+        }
+
+        fn report_error(app: &AppHandle, error: String) {
+            eprintln!("Backend startup failed: {error}");
+            app.state::<Mutex<BackendStatus>>().lock().unwrap().error = Some(error.clone());
+            let _ = app.emit("backend-error", json!({ "error": error }));
+        }
+
+        fn find_available_port() -> Option<u16> {
+            (0..=MAX_PORT_OFFSET)
+                .map(|offset| DEFAULT_BACKEND_PORT + offset)
+                .find(|port| TcpListener::bind(("127.0.0.1", *port)).is_ok())
+        }
+
+        /// Tauri returns `\\?\C:\...` paths on Windows, which Python cannot handle.
+        fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+            match path.to_string_lossy().strip_prefix(r"\\?\") {
+                Some(stripped) => PathBuf::from(stripped),
+                None => path,
+            }
+        }
+
+        fn packaged_backend(app: &AppHandle) -> Result<Command, String> {
             let resource_dir = app
                 .path()
                 .resource_dir()
-                .map_err(|e| format!("Failed to get resource dir: {{e}}"))?;
+                .map_err(|e| format!("Failed to get resource dir: {e}"))?;
+            let backend_dir = without_verbatim_prefix(resource_dir.join("python-backend"));
+            let executable =
+                backend_dir.join(format!("tauri_entry{}", std::env::consts::EXE_SUFFIX));
+            if !executable.is_file() {
+                return Err(format!(
+                    "Bundled backend not found at {}. Run scripts/build-backend before packaging.",
+                    executable.display()
+                ));
+            }
+            let mut cmd = Command::new(executable);
+            cmd.current_dir(backend_dir);
+            Ok(cmd)
+        }
 
-            let mut backend_dir = resource_dir.join("python-backend");
+        /// Debug builds run the source tree. The virtual environment's Python is started
+        /// directly, because killing `uv run` would leave its Python child running.
+        fn dev_backend() -> Result<Command, String> {
+            let backend_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../backend");
+            let python = backend_dir.join(if cfg!(windows) {
+                ".venv/Scripts/python.exe"
+            } else {
+                ".venv/bin/python"
+            });
+            if !python.is_file() {
+                return Err(format!("{} not found. Run `uv sync` in backend/.", python.display()));
+            }
+            let mut cmd = Command::new(python);
+            cmd.arg("tauri_entry.py").current_dir(backend_dir);
+            Ok(cmd)
+        }
 
-            // Strip Windows UNC prefix that Python cannot handle
-            #[cfg(target_os = "windows")]
-            {{
-                let s = backend_dir.to_string_lossy().to_string();
-                if let Some(stripped) = s.strip_prefix("\\\\\\\\?\\\\") {{
-                    backend_dir = std::path::PathBuf::from(stripped);
-                }}
-            }}
-
-            let exe_name = if cfg!(target_os = "windows") {{
-                "tauri_entry.exe"
-            }} else {{
-                "tauri_entry"
-            }};
-
-            let backend_path = backend_dir.join(exe_name);
-            if !backend_path.exists() {{
-                return Err(format!("Backend executable not found: {{backend_path:?}}"));
-            }}
-
-            Ok(backend_path)
-        }}
-
-        fn spawn_backend(app: &AppHandle, port: u16) -> Result<Child, String> {{
-            let backend_path =
-                resolve_backend_path(app).map_err(|e| format!("Resolve path: {{e}}"))?;
-            let backend_dir = backend_path.parent().unwrap();
+        fn spawn_backend(app: &AppHandle, port: u16) -> Result<Child, String> {
+            let mut cmd = if cfg!(debug_assertions) {
+                dev_backend()?
+            } else {
+                packaged_backend(app)?
+            };
 
             let app_data = app
                 .path()
                 .app_data_dir()
-                .map_err(|e| format!("App data dir: {{e}}"))?;
-            std::fs::create_dir_all(&app_data)
-                .map_err(|e| format!("Create app data dir: {{e}}"))?;
+                .map(without_verbatim_prefix)
+                .map_err(|e| format!("App data dir: {e}"))?;
+            std::fs::create_dir_all(&app_data).map_err(|e| format!("Create app data dir: {e}"))?;
 
-            let db_path = app_data.join("db.sqlite3");
-
-            let mut cmd = Command::new(&backend_path);
-            cmd.current_dir(backend_dir);
-            cmd.env("BACKEND_PORT", port.to_string());
-            cmd.env(
-                "DJANGO_DATABASE_PATH",
-                db_path.to_string_lossy().to_string(),
-            );
-            cmd.env(
-                "TAURI_APP_DATA_DIR",
-                app_data.to_string_lossy().to_string(),
-            );
-            cmd.env("TAURI_APP_VERSION", app.package_info().version.to_string());
-            cmd.env("APP_VERSION", app.package_info().version.to_string());
+            let version = app.package_info().version.to_string();
+            cmd.env("BACKEND_PORT", port.to_string())
+                .env("DJANGO_DATABASE_PATH", app_data.join("db.sqlite3"))
+                .env("TAURI_APP_DATA_DIR", &app_data)
+                .env("TAURI_APP_VERSION", &version)
+                .env("APP_VERSION", &version);
 
             #[cfg(target_os = "windows")]
-            {{
+            {
                 use std::os::windows::process::CommandExt;
                 cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-            }}
+            }
 
-            cmd.spawn()
-                .map_err(|e| format!("Failed to spawn backend: {{e}}"))
-        }}
+            cmd.spawn().map_err(|e| format!("Failed to spawn backend: {e}"))
+        }
 
-        fn poll_health(app: &AppHandle, port: u16) -> Result<(), String> {{
+        fn backend_exit_status(app: &AppHandle) -> Option<String> {
+            let state = app.state::<BackendChild>();
+            let mut guard = state.lock().unwrap();
+            let status = guard.as_mut()?.try_wait().ok()??;
+            Some(status.to_string())
+        }
+
+        fn poll_health(app: &AppHandle, port: u16) -> Result<(), String> {
             let client = reqwest::blocking::Client::builder()
                 .timeout(Duration::from_secs(2))
                 .build()
-                .map_err(|e| format!("HTTP client: {{e}}"))?;
+                .map_err(|e| format!("HTTP client: {e}"))?;
+            let url = format!("http://127.0.0.1:{port}/api/health/");
 
-            let url = format!("http://127.0.0.1:{{}}/api/health/", port);
+            for _attempt in 0..HEALTH_CHECK_MAX_RETRIES {
+                if let Some(status) = backend_exit_status(app) {
+                    return Err(format!("Backend stopped during startup ({status})"));
+                }
+                if matches!(client.get(&url).send(), Ok(resp) if resp.status().is_success()) {
+                    return Ok(());
+                }
+                std::thread::sleep(Duration::from_millis(HEALTH_CHECK_INTERVAL_MS));
+            }
+            Err(format!("Backend did not become healthy after {HEALTH_CHECK_MAX_RETRIES} attempts"))
+        }
 
-            for _attempt in 0..HEALTH_CHECK_MAX_RETRIES {{
-                match client.get(&url).send() {{
-                    Ok(resp) if resp.status().is_success() => {{
-                        let _ = app.emit("backend-ready", json!({{ "port": port }}));
-                        return Ok(());
-                    }}
-                    _ => std::thread::sleep(Duration::from_millis(HEALTH_CHECK_INTERVAL_MS)),
-                }}
-            }}
+        fn start_backend(app: &AppHandle) -> Result<u16, String> {
+            let port = find_available_port().ok_or("No available port")?;
+            let child = spawn_backend(app, port)?;
+            *app.state::<BackendChild>().lock().unwrap() = Some(child);
+            poll_health(app, port)?;
+            Ok(port)
+        }
 
-            let msg = format!("Backend did not become healthy after {{HEALTH_CHECK_MAX_RETRIES}} retries");
-            let _ = app.emit("backend-error", json!({{ "error": &msg }}));
-            Err(msg)
-        }}
+        fn kill_backend_process(app: &AppHandle) {
+            let Some(mut child) = app.state::<BackendChild>().lock().unwrap().take() else {
+                return;
+            };
+            // PyInstaller starts child processes that survive a plain kill on Windows.
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::process::CommandExt;
+                let _ = Command::new("taskkill")
+                    .args(["/F", "/T", "/PID", &child.id().to_string()])
+                    .creation_flags(0x08000000)
+                    .output();
+            }
+            #[cfg(not(target_os = "windows"))]
+            let _ = child.kill();
+            let _ = child.wait();
+        }
 
-        fn kill_backend_process(state: &Mutex<Option<BackendState>>) {{
-            if let Some(mut backend) = state.lock().unwrap().take() {{
-                #[cfg(target_os = "windows")]
-                {{
-                    use std::os::windows::process::CommandExt;
-                    let _ = Command::new("taskkill")
-                        .args(["/F", "/T", "/PID", &backend.child.id().to_string()])
-                        .creation_flags(0x08000000)
-                        .output();
-                }}
-                #[cfg(not(target_os = "windows"))]
-                {{
-                    let _ = backend.child.kill();
-                }}
-            }}
-        }}
+        /// Closing the window hides it on Windows, so the tray is the only way back.
+        #[cfg(target_os = "windows")]
+        fn create_tray(app: &tauri::App) -> tauri::Result<()> {
+            use tauri::menu::{Menu, MenuItem};
+            use tauri::tray::TrayIconBuilder;
+
+            let show = MenuItem::with_id(app, "show", "Open", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let mut tray = TrayIconBuilder::new()
+                .menu(&Menu::with_items(app, &[&show, &quit])?)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "show" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                    "quit" => app.exit(0),
+                    _ => {}
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+            Ok(())
+        }
 
         #[cfg_attr(mobile, tauri::mobile_entry_point)]
-        pub fn run() {{
+        pub fn run() {
             tauri::Builder::default()
-                .manage(Mutex::new(None::<BackendState>))
+                .manage(BackendChild::new(None))
+                .manage(Mutex::new(BackendStatus::default()))
                 .plugin(tauri_plugin_opener::init())
-                .plugin(tauri_plugin_fs::init())
-                .plugin(tauri_plugin_shell::init())
-                .plugin(tauri_plugin_process::init())
-                .plugin(tauri_plugin_notification::init())
-                .plugin(tauri_plugin_http::init())
-                .plugin(tauri_plugin_updater::Builder::new().build())
-                .setup(|app| {{
+                .invoke_handler(tauri::generate_handler![backend_status, quit_app])
+                .setup(|app| {
+                    #[cfg(target_os = "windows")]
+                    create_tray(app)?;
+
                     let handle = app.handle().clone();
-
-                    std::thread::spawn(move || {{
-                        let port = match find_available_port() {{
-                            Some(p) => p,
-                            None => {{
-                                let _ = handle.emit(
-                                    "backend-error",
-                                    json!({{ "error": "No available port" }}),
-                                );
-                                return;
-                            }}
-                        }};
-
-                        match spawn_backend(&handle, port) {{
-                            Ok(child) => {{
-                                if let Some(state) = handle.try_state::<Mutex<Option<BackendState>>>() {{
-                                    *state.lock().unwrap() = Some(BackendState {{ child, port }});
-                                }}
-                                if let Err(e) = poll_health(&handle, port) {{
-                                    log::error!("Health poll failed: {{e}}");
-                                }}
-                            }}
-                            Err(e) => {{
-                                let _ = handle.emit(
-                                    "backend-error",
-                                    json!({{ "error": e }}),
-                                );
-                            }}
-                        }}
-                    }});
-
+                    std::thread::spawn(move || match start_backend(&handle) {
+                        Ok(port) => report_ready(&handle, port),
+                        Err(error) => report_error(&handle, error),
+                    });
                     Ok(())
-                }})
-                .on_window_event(|window, event| {{
-                    if let tauri::WindowEvent::CloseRequested {{ api, .. }} = event {{
-                        #[cfg(target_os = "windows")]
-                        {{
-                            api.prevent_close();
-                            let _ = window.hide();
-                        }}
-                        #[cfg(not(target_os = "windows"))]
-                        {{
-                            let _ = api;
-                            if let Some(state) = window.try_state::<Mutex<Option<BackendState>>>() {{
-                                kill_backend_process(&state);
-                            }}
-                        }}
-                    }}
-                }})
+                })
+                .on_window_event(|_window, _event| {
+                    #[cfg(target_os = "windows")]
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = _event {
+                        api.prevent_close();
+                        let _ = _window.hide();
+                    }
+                })
                 .build(tauri::generate_context!())
                 .expect("error while building tauri application")
-                .run(|app, event| {{
-                    if let tauri::RunEvent::ExitRequested {{ .. }} = event {{
-                        if let Some(state) = app.try_state::<Mutex<Option<BackendState>>>() {{
-                            kill_backend_process(&state);
-                        }}
-                    }}
-                }});
-        }}
-    """)
+                .run(|app, event| {
+                    if let tauri::RunEvent::Exit = event {
+                        kill_backend_process(app);
+                    }
+                });
+        }
+    """).lstrip("\n").replace("__PORT_START__", str(ctx["port_start"])).replace(
+        "__PORT_OFFSET__", str(ctx["port_end"] - ctx["port_start"])
+    )
 
 
 def _tmpl_build_rs(ctx: dict) -> str:
@@ -279,6 +323,7 @@ def _tmpl_build_rs(ctx: dict) -> str:
 
         fn load_dotenv(repo_root: &Path) {
             let env_path = repo_root.join(".env");
+            println!("cargo:rerun-if-changed={}", env_path.display());
             if env_path.exists() {
                 if let Ok(content) = fs::read_to_string(&env_path) {
                     for line in content.lines() {
@@ -288,6 +333,10 @@ def _tmpl_build_rs(ctx: dict) -> str:
                         }
                         if let Some((key, value)) = line.split_once('=') {
                             let key = key.trim();
+                            // Signing keys belong to the build, never in compiler output.
+                            if key.starts_with("TAURI_SIGNING_") {
+                                continue;
+                            }
                             let value = value.trim().trim_matches('"');
                             println!("cargo:rustc-env={key}={value}");
                         }
@@ -338,30 +387,25 @@ def _tmpl_build_rs(ctx: dict) -> str:
 
 
 def _tmpl_cargo_toml(ctx: dict) -> str:
-    crate_name = ctx["app_id"].rsplit(".", 1)[-1].replace("-", "_")
+    crate_name = ctx["crate_name"]
     return dedent(f"""\
         [package]
         name = "{crate_name}"
         version = "0.1.0"
         edition = "2021"
 
+        [lib]
+        name = "{crate_name}_lib"
+
         [build-dependencies]
         tauri-build = {{ version = "2", features = [] }}
 
         [dependencies]
-        tauri = {{ version = "2", features = ["devtools", "tray-icon"] }}
+        tauri = {{ version = "2", features = ["tray-icon"] }}
         tauri-plugin-opener = "2"
-        tauri-plugin-fs = "2"
-        tauri-plugin-shell = "2"
-        tauri-plugin-process = "2"
-        tauri-plugin-notification = "2"
-        tauri-plugin-http = "2"
-        tauri-plugin-updater = "2"
         serde = {{ version = "1", features = ["derive"] }}
         serde_json = "1"
-        reqwest = {{ version = "0.12", features = ["blocking", "json"] }}
-        log = "0.4"
-        dotenvy = "0.15"
+        reqwest = {{ version = "0.12", default-features = false, features = ["blocking"] }}
 
         [profile.release]
         strip = true
@@ -371,9 +415,19 @@ def _tmpl_cargo_toml(ctx: dict) -> str:
 
 
 def _tmpl_tauri_conf(ctx: dict) -> str:
-    port_start = ctx["port_start"]
+    # The backend takes the first free port, so the CSP has to allow the whole range.
+    backend_origins = " ".join(
+        f"http://{host}:{port}"
+        for host in ("127.0.0.1", "localhost")
+        for port in range(ctx["port_start"], ctx["port_end"] + 1)
+    )
+    # A map, because the list form installs to resources/python-backend/. A directory key keeps
+    # subdirectories; a glob key would flatten them.
+    resources = {"resources/python-backend/": "python-backend/"}
+    if ctx["has_templates"]:
+        resources["resources/templates/"] = "templates/"
     conf = {
-        "$schema": "https://raw.githubusercontent.com/nicehash/tauri/master/.github/schema.json",
+        "$schema": "https://schema.tauri.app/config/2",
         "productName": ctx["app_name"],
         "version": "0.1.0",
         "identifier": ctx["app_id"],
@@ -397,9 +451,8 @@ def _tmpl_tauri_conf(ctx: dict) -> str:
                 "csp": (
                     f"default-src 'self'; "
                     f"connect-src 'self' ipc: http://ipc.localhost "
-                    f"http://localhost:{port_start} http://127.0.0.1:{port_start} https://*; "
-                    f"img-src 'self' data: https: "
-                    f"http://localhost:{port_start} http://127.0.0.1:{port_start}; "
+                    f"{backend_origins}; "
+                    f"img-src 'self' data: {backend_origins}; "
                     f"font-src 'self' data:; "
                     f"style-src 'self' 'unsafe-inline';"
                 )
@@ -414,18 +467,8 @@ def _tmpl_tauri_conf(ctx: dict) -> str:
                 "icons/icon.icns",
                 "icons/icon.ico",
             ],
-            "resources": [
-                "resources/python-backend/**/*",
-                "resources/templates/**/*",
-            ],
+            "resources": resources,
             "targets": ["nsis", "dmg", "deb", "appimage"],
-        },
-        "plugins": {
-            "updater": {
-                "pubkey": "YOUR_PUBLIC_KEY_HERE",
-                "endpoints": ["https://your-update-endpoint.example.com/update/{{{{target}}}}/{{{{arch}}}}/{{{{current_version}}}}"],
-                "windows": {"installMode": "passive"},
-            }
         },
     }
     return json.dumps(conf, indent=2) + "\n"
@@ -433,25 +476,13 @@ def _tmpl_tauri_conf(ctx: dict) -> str:
 
 def _tmpl_capabilities(ctx: dict) -> str:
     caps = {
-        "$schema": "https://raw.githubusercontent.com/nicehash/tauri/master/.github/capabilities-schema.json",
+        "$schema": "../gen/schemas/desktop-schema.json",
         "identifier": "default",
         "description": f"{ctx['app_name']} default capabilities",
         "windows": ["main"],
         "permissions": [
             "core:default",
             "opener:default",
-            "fs:default",
-            "shell:default",
-            "process:default",
-            "notification:default",
-            "http:default",
-            {
-                "identifier": "http:default",
-                "allow": [
-                    {"url": "http://localhost:*"},
-                    {"url": "http://127.0.0.1:*"},
-                ],
-            },
         ],
     }
     return json.dumps(caps, indent=2) + "\n"
@@ -469,7 +500,7 @@ def _tmpl_tauri_entry(ctx: dict) -> str:
         PyInstaller entry point for the Django backend when bundled inside Tauri.
 
         Modes:
-            Default:     Start the Django development server (--noreload)
+            Default:     Serve Django with Waitress when frozen, else runserver --noreload
             --init-db:   Run migrations and optionally create a superuser (called by installer)
         \"\"\"
         import argparse
@@ -482,6 +513,15 @@ def _tmpl_tauri_entry(ctx: dict) -> str:
             return getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS")
 
 
+        def ensure_standard_streams(app_data_dir: Path) -> None:
+            \"\"\"A windowed PyInstaller executable has no stdout, and manage.py commands write to it.\"\"\"
+            if sys.stdout is not None and sys.stderr is not None:
+                return
+            log = (app_data_dir / "backend.log").open("a", encoding="utf-8", buffering=1)
+            sys.stdout = sys.stdout or log
+            sys.stderr = sys.stderr or log
+
+
         def setup_environment(db_path: Path | None = None) -> tuple[Path, Path]:
             if is_frozen():
                 base_dir = Path(sys._MEIPASS)  # type: ignore[attr-defined]
@@ -492,19 +532,22 @@ def _tmpl_tauri_entry(ctx: dict) -> str:
             app_data_dir.mkdir(parents=True, exist_ok=True)
 
             if db_path is None:
-                db_path = app_data_dir / "db.sqlite3"
+                configured = os.environ.get("DJANGO_DATABASE_PATH")
+                db_path = Path(configured) if configured else app_data_dir / "db.sqlite3"
 
             os.environ.setdefault("DJANGO_SETTINGS_MODULE", "{settings_module}")
             os.environ["DJANGO_DATABASE_PATH"] = str(db_path)
             os.environ.setdefault(
-                "CORS_ALLOWED_ORIGINS", "tauri://localhost,https://tauri.localhost"
+                "CORS_ALLOWED_ORIGINS",
+                "tauri://localhost,http://tauri.localhost,https://tauri.localhost",
             )
+            ensure_standard_streams(app_data_dir)
 
             return app_data_dir, db_path
 
 
         def run_server() -> None:
-            app_data_dir, db_path = setup_environment()
+            setup_environment()
 
             import django
 
@@ -513,7 +556,13 @@ def _tmpl_tauri_entry(ctx: dict) -> str:
 
             execute_from_command_line(["manage.py", "migrate", "--noinput"])
 
-            port = os.environ.get("BACKEND_PORT", "8000")
+            port = os.environ.get("BACKEND_PORT", "{ctx["port_start"]}")
+            if is_frozen():
+                from django.core.wsgi import get_wsgi_application
+                from waitress import serve
+
+                serve(get_wsgi_application(), host="127.0.0.1", port=int(port), threads=4)
+                return
             execute_from_command_line(
                 ["manage.py", "runserver", f"127.0.0.1:{{port}}", "--noreload"]
             )
@@ -582,13 +631,13 @@ def _tmpl_authentication(ctx: dict) -> str:
         This module provides header-based session auth for Tauri alongside standard cookie
         auth for browsers.
         \"\"\"
+        from importlib import import_module
+        from types import SimpleNamespace
+
         from django.conf import settings
-        from django.contrib.auth import get_user_model
-        from django.contrib.sessions.backends.db import SessionStore
+        from django.contrib.auth import get_user
         from rest_framework import authentication
         from rest_framework.exceptions import AuthenticationFailed
-
-        User = get_user_model()
 
 
         class SessionTokenAuthentication:
@@ -599,23 +648,16 @@ def _tmpl_authentication(ctx: dict) -> str:
                 if not session_key:
                     return None
 
-                session = SessionStore(session_key=session_key)
-                if not session.exists(session_key):
+                engine = import_module(settings.SESSION_ENGINE)
+                session = engine.SessionStore(session_key=session_key)
+                # get_user() also rejects inactive users and sessions from before a
+                # password change. Reading _auth_user_id directly would accept both.
+                user = get_user(SimpleNamespace(session=session))
+                if not user.is_authenticated:
                     raise AuthenticationFailed("Invalid or expired session")
 
-                user_id = session.get("_auth_user_id")
-                if not user_id:
-                    raise AuthenticationFailed("Session has no associated user")
-
-                try:
-                    user = User.objects.get(pk=user_id)
-                except User.DoesNotExist:
-                    raise AuthenticationFailed("User not found")
-
                 # Sliding expiration
-                session["_session_expiry"] = getattr(
-                    settings, "SESSION_COOKIE_AGE", 1209600
-                )
+                session.set_expiry(settings.SESSION_COOKIE_AGE)
                 session.save()
 
                 return (user, None)
@@ -668,8 +710,7 @@ def _tmpl_update_service_py(ctx: dict) -> str:
         \"\"\"
         Configurable filesystem update checker for Tauri + Django desktop builds.
 
-        Pattern based on the Schulungen app: check a configured directory for installer
-        files named with semantic versions, compare against the current app version, and
+        Check a configured directory for installer files named with semantic versions, compare against the current app version, and
         launch the selected installer when the user confirms from the frontend.
         \"\"\"
         from __future__ import annotations
@@ -688,12 +729,13 @@ def _tmpl_update_service_py(ctx: dict) -> str:
         APP_SLUG = "__APP_SLUG__"
 
         DEFAULT_INSTALLER_PATTERNS = (
-            # Schulungen-style artifact: my-app-1.2.3-Setup.exe
+            # Slug artifact: my-app-1.2.3-Setup.exe
             rf"^{re.escape(APP_SLUG)}-(\\d+)\\.(\\d+)\\.(\\d+)-Setup\\.exe$",
             # Tauri/NSIS-style artifact: my-app_1.2.3_x64-setup.exe
             rf"^{re.escape(APP_SLUG)}_(\\d+)\\.(\\d+)\\.(\\d+)(?:_[A-Za-z0-9-]+)?-setup\\.exe$",
-            # Product-name variant: My App-1.2.3-Setup.exe
-            rf"^{re.escape(APP_NAME)}[-_ ](\\d+)\\.(\\d+)\\.(\\d+)(?:[-_ ].*)?setup\\.exe$",
+            # Product name, as Tauri writes it (My App_1.2.3_x64-setup.exe) or as GitHub
+            # renames it on upload (My.App_1.2.3_x64-setup.exe).
+            rf"^{'[ ._-]+'.join(re.escape(part) for part in APP_NAME.split())}[-_ ](\\d+)\\.(\\d+)\\.(\\d+)(?:[-_ ].*)?setup\\.exe$",
         )
 
 
@@ -776,6 +818,11 @@ def _tmpl_update_service_py(ctx: dict) -> str:
             config_path.parent.mkdir(parents=True, exist_ok=True)
             config_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
             return cleaned
+
+
+        def is_desktop_backend() -> bool:
+            \"\"\"True when Tauri started this backend. A web server must not launch installers.\"\"\"
+            return bool(os.environ.get("TAURI_APP_DATA_DIR"))
 
 
         def _configured_source_path() -> str:
@@ -954,9 +1001,13 @@ def _tmpl_update_views_py(ctx: dict) -> str:
         from api.services.update_service import (
             check_for_update,
             get_update_source_path,
+            is_desktop_backend,
             set_update_source_path,
             start_update_installer,
         )
+
+
+        DESKTOP_ONLY = {"error": "Updates are managed by the desktop app."}
 
 
         @api_view(["GET"])
@@ -976,6 +1027,8 @@ def _tmpl_update_views_py(ctx: dict) -> str:
         @permission_classes([IsAuthenticated])
         def update_settings(request):
             """Read or update the configurable filesystem update source path."""
+            if not is_desktop_backend():
+                return Response(DESKTOP_ONLY, status=status.HTTP_403_FORBIDDEN)
             if request.method == "GET":
                 return Response({"update_source_path": get_update_source_path()})
 
@@ -990,6 +1043,8 @@ def _tmpl_update_views_py(ctx: dict) -> str:
         @permission_classes([IsAuthenticated])
         def install_update(request):
             """Launch a validated installer from the configured update source path."""
+            if not is_desktop_backend():
+                return Response(DESKTOP_ONLY, status=status.HTTP_403_FORBIDDEN)
             installer_path = ""
             if isinstance(request.data, dict):
                 installer_path = str(request.data.get("installer_path", "") or "").strip()
@@ -1008,13 +1063,21 @@ def _tmpl_update_views_py(ctx: dict) -> str:
 
 
 def _tmpl_pyinstaller_spec(ctx: dict) -> str:
-    hidden = ", ".join(f'"{app}"' for app in ctx["django_apps"])
+    packages = json.dumps([*ctx["django_apps"], ctx["settings_module"].split(".", 1)[0]])
     return dedent(f"""\
         # -*- mode: python ; coding: utf-8 -*-
         # PyInstaller spec for bundling the Django backend inside Tauri.
         # Run: pyinstaller pyinstaller.spec
 
-        block_cipher = None
+        import sys
+
+        from PyInstaller.utils.hooks import collect_submodules
+
+        # Django imports settings, URLs and migrations by name, so PyInstaller cannot see them.
+        sys.path.insert(0, SPECPATH)
+        project_modules = [
+            module for package in {packages} for module in collect_submodules(package)
+        ]
 
         a = Analysis(
             ["tauri_entry.py"],
@@ -1022,7 +1085,7 @@ def _tmpl_pyinstaller_spec(ctx: dict) -> str:
             binaries=[],
             datas=[],
             hiddenimports=[
-                {hidden},
+                *project_modules,
                 "django.contrib.admin",
                 "django.contrib.auth",
                 "django.contrib.contenttypes",
@@ -1030,20 +1093,17 @@ def _tmpl_pyinstaller_spec(ctx: dict) -> str:
                 "django.contrib.messages",
                 "django.contrib.staticfiles",
                 "rest_framework",
-                "api.services.update_service",
-                "api.views.updates",
+                "corsheaders",
+                "waitress",
             ],
             hookspath=[],
             hooksconfig={{}},
             runtime_hooks=[],
             excludes=["pytest", "debug_toolbar", "django_extensions"],
-            win_no_prefer_redirects=False,
-            win_private_assemblies=False,
-            cipher=block_cipher,
             noarchive=False,
         )
 
-        pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
+        pyz = PYZ(a.pure)
 
         exe = EXE(
             pyz,
@@ -1054,18 +1114,16 @@ def _tmpl_pyinstaller_spec(ctx: dict) -> str:
             debug=False,
             bootloader_ignore_signals=False,
             strip=False,
-            upx=True,
+            upx=False,
             console=False,
         )
 
         coll = COLLECT(
             exe,
             a.binaries,
-            a.zipfiles,
             a.datas,
             strip=False,
-            upx=True,
-            upx_exclude=[],
+            upx=False,
             name="python-backend",
         )
     """)
@@ -1082,7 +1140,7 @@ def _tmpl_tauri_ts(ctx: dict) -> str:
          * All Tauri API imports are dynamic to maintain browser compatibility.
          */
 
-        let tauriBackendPort: number = 8000;
+        let tauriBackendPort: number = __PORT_START__;
 
         export function isTauriApp(): boolean {
             if (typeof window === "undefined") return false;
@@ -1099,20 +1157,21 @@ def _tmpl_tauri_ts(ctx: dict) -> str:
 
         export async function openUrlInBrowser(url: string): Promise<void> {
             if (isTauriApp()) {
-                const { open } = await import("@tauri-apps/plugin-opener");
-                await open(url);
+                const { openUrl } = await import("@tauri-apps/plugin-opener");
+                await openUrl(url);
             } else {
                 window.open(url, "_blank");
             }
         }
 
+        /** Needs an "opener:allow-open-path" permission with a path scope in capabilities. */
         export async function openFileWithDefaultApp(path: string): Promise<void> {
             if (isTauriApp()) {
-                const { open } = await import("@tauri-apps/plugin-opener");
-                await open(path);
+                const { openPath } = await import("@tauri-apps/plugin-opener");
+                await openPath(path);
             }
         }
-    """)
+    """).replace("__PORT_START__", str(ctx["port_start"]))
 
 
 def _tmpl_api_tauri_ts(ctx: dict) -> str:
@@ -1130,23 +1189,18 @@ def _tmpl_api_tauri_ts(ctx: dict) -> str:
 
         // --- Base URL ---
 
+        /** Backend origin without "/api". Empty means same origin (Vite proxy or Nginx). */
         export function getBackendBaseUrl(): string {
-            const envUrl = import.meta.env.VITE_API_BASE_URL;
-            if (envUrl) return envUrl;
-
+            // The port chosen at runtime wins over a URL fixed at build time.
             if (isTauriApp()) {
                 return `http://127.0.0.1:${getTauriBackendPort()}`;
             }
-
-            const { protocol, hostname } = window.location;
-            return `${protocol}//${hostname}:8000`;
+            const envUrl: string = import.meta.env.VITE_API_BASE_URL ?? "";
+            return envUrl.replace(/\\/+$/, "").replace(/\\/api$/, "");
         }
 
         export function getApiBaseUrl(): string {
-            if (isTauriApp()) {
-                return `${getBackendBaseUrl()}/api`;
-            }
-            return "/api";
+            return `${getBackendBaseUrl()}/api`;
         }
 
         // --- Axios client ---
@@ -1157,10 +1211,9 @@ def _tmpl_api_tauri_ts(ctx: dict) -> str:
             headers: { "Content-Type": "application/json" },
         });
 
-        export function updateApiBaseUrl(port: number): void {
-            apiClient.defaults.baseURL = isTauriApp()
-                ? `http://127.0.0.1:${port}/api`
-                : "/api";
+        /** Call after setTauriBackendPort(): axios keeps the URL it was created with. */
+        export function updateApiBaseUrl(): void {
+            apiClient.defaults.baseURL = getApiBaseUrl();
         }
 
         // --- Session token (Tauri path) ---
@@ -1279,8 +1332,8 @@ def _tmpl_update_button_tsx(ctx: dict) -> str:
                 }
 
                 const confirmed = window.confirm(
-                    `A new version is available: ${info.latest_version}\n` +
-                    `Current version: ${info.current_version}\n\n` +
+                    `A new version is available: ${info.latest_version}\\n` +
+                    `Current version: ${info.current_version}\\n\\n` +
                     "Start the installer now? The app should be closed afterwards.",
                 );
                 if (!confirmed) return;
@@ -1289,8 +1342,8 @@ def _tmpl_update_button_tsx(ctx: dict) -> str:
                     await installUpdate(info.installer_path ?? undefined);
                     if (isTauriApp()) {
                         window.alert("Installer started. The app will close now to finish the update.");
-                        const { exit } = await import("@tauri-apps/plugin-process");
-                        await exit(0);
+                        const { invoke } = await import("@tauri-apps/api/core");
+                        await invoke("quit_app");
                     } else {
                         window.alert("Installer started. Please close this browser session if needed.");
                     }
@@ -1323,114 +1376,79 @@ def _tmpl_update_button_tsx(ctx: dict) -> str:
 
 def _tmpl_loading_screen(ctx: dict) -> str:
     return dedent("""\
-        import { useCallback, useEffect, useRef, useState } from "react";
+        import { useEffect, useRef, useState } from "react";
         import { isTauriApp, setTauriBackendPort } from "../utils/tauri";
-        import { updateApiBaseUrl, getBackendBaseUrl } from "../services/api-tauri";
+        import { updateApiBaseUrl } from "../services/api-tauri";
+
+        interface BackendStatus {
+            port: number | null;
+            error: string | null;
+        }
 
         interface LoadingScreenProps {
             onReady: () => void;
-            maxRetries?: number;
-            retryDelayMs?: number;
+            pollIntervalMs?: number;
         }
 
-        export default function LoadingScreen({
-            onReady,
-            maxRetries = 60,
-            retryDelayMs = 500,
-        }: LoadingScreenProps) {
-            const [status, setStatus] = useState("Starting backend...");
+        export default function LoadingScreen({ onReady, pollIntervalMs = 500 }: LoadingScreenProps) {
             const [error, setError] = useState<string | null>(null);
-            const hasCalledReady = useRef(false);
+            const onReadyRef = useRef(onReady);
+            onReadyRef.current = onReady;
 
-            const checkBackendHealth = useCallback(async (): Promise<boolean> => {
-                try {
-                    const baseUrl = getBackendBaseUrl();
-                    const resp = await fetch(`${baseUrl}/api/health/`, {
-                        signal: AbortSignal.timeout(2000),
-                    });
-                    return resp.ok;
-                } catch {
-                    return false;
-                }
-            }, []);
-
-            // Tauri event listener (fast path)
             useEffect(() => {
                 if (!isTauriApp()) {
-                    onReady();
+                    onReadyRef.current();
                     return;
                 }
 
-                let unlistenReady: (() => void) | undefined;
-                let unlistenError: (() => void) | undefined;
+                let settled = false;
+                const cleanups: Array<() => void> = [];
+                const stop = () => {
+                    settled = true;
+                    cleanups.splice(0).forEach((cleanup) => cleanup());
+                };
 
-                const setupListeners = async () => {
+                const settle = (status: Partial<BackendStatus>) => {
+                    if (settled) return;
+                    if (status.port) {
+                        stop();
+                        setTauriBackendPort(status.port);
+                        updateApiBaseUrl();
+                        onReadyRef.current();
+                    } else if (status.error) {
+                        stop();
+                        setError(status.error);
+                    }
+                };
+
+                const connect = async () => {
                     const { listen } = await import("@tauri-apps/api/event");
-
-                    unlistenReady = await listen<{ port: number }>(
-                        "backend-ready",
-                        (event) => {
-                            if (event.payload?.port) {
-                                setTauriBackendPort(event.payload.port);
-                                updateApiBaseUrl(event.payload.port);
-                            }
-                            if (!hasCalledReady.current) {
-                                hasCalledReady.current = true;
-                                onReady();
-                            }
-                        },
-                    );
-
-                    unlistenError = await listen<{ error: string }>(
-                        "backend-error",
-                        (event) => {
-                            setError(event.payload?.error ?? "Backend failed to start");
-                        },
-                    );
-                };
-
-                void setupListeners();
-
-                return () => {
-                    unlistenReady?.();
-                    unlistenError?.();
-                };
-            }, [onReady]);
-
-            // Polling fallback
-            useEffect(() => {
-                if (!isTauriApp() || hasCalledReady.current) return;
-
-                let cancelled = false;
-
-                const poll = async () => {
-                    await new Promise((r) => setTimeout(r, 2000));
-
-                    for (let i = 0; i < maxRetries && !cancelled; i++) {
-                        setStatus(`Waiting for backend... (${i + 1}/${maxRetries})`);
-                        const ok = await checkBackendHealth();
-                        if (ok && !hasCalledReady.current) {
-                            hasCalledReady.current = true;
-                            onReady();
-                            return;
-                        }
-                        await new Promise((r) => setTimeout(r, retryDelayMs));
+                    const { invoke } = await import("@tauri-apps/api/core");
+                    const unlisten = await Promise.all([
+                        listen<{ port: number }>("backend-ready", (event) => settle(event.payload)),
+                        listen<{ error: string }>("backend-error", (event) => settle(event.payload)),
+                    ]);
+                    if (settled) {
+                        unlisten.forEach((cleanup) => cleanup());
+                        return;
                     }
+                    cleanups.push(...unlisten);
 
-                    if (!cancelled && !hasCalledReady.current) {
-                        setError("Backend did not start in time");
-                    }
+                    // Rust knows the port. Probing /api/health/ on the default port here could
+                    // reach another program. This also covers an event sent before listen().
+                    const poll = async () => settle(await invoke<BackendStatus>("backend_status"));
+                    const timer = window.setInterval(() => void poll(), pollIntervalMs);
+                    cleanups.push(() => window.clearInterval(timer));
+                    await poll();
                 };
 
-                void poll();
-                return () => {
-                    cancelled = true;
-                };
-            }, [checkBackendHealth, maxRetries, retryDelayMs, onReady]);
+                connect().catch((cause: unknown) => settle({ error: String(cause) }));
+                return stop;
+            }, [pollIntervalMs]);
 
             if (error) {
                 return (
-                    <div style={{ padding: 40, textAlign: "center" }}>
+                    <div role="alert" style={{ padding: 40, textAlign: "center" }}>
                         <h2>Failed to start</h2>
                         <p style={{ color: "#c33" }}>{error}</p>
                         <p>Try restarting the application.</p>
@@ -1439,9 +1457,9 @@ def _tmpl_loading_screen(ctx: dict) -> str:
             }
 
             return (
-                <div style={{ padding: 40, textAlign: "center" }}>
+                <div role="status" style={{ padding: 40, textAlign: "center" }}>
                     <h2>Loading...</h2>
-                    <p>{status}</p>
+                    <p>Starting backend...</p>
                 </div>
             );
         }
@@ -1464,11 +1482,12 @@ def _tmpl_build_backend_sh(ctx: dict) -> str:
 
         echo "==> Building Python backend with PyInstaller..."
         cd "$BACKEND_DIR"
-        pyinstaller pyinstaller.spec --noconfirm --clean
+        uv sync --all-groups
+        uv run pyinstaller pyinstaller.spec --noconfirm --clean
 
         echo "==> Copying backend to Tauri resources..."
         rm -rf "$RESOURCES_DIR"
-        cp -r "$BACKEND_DIR/dist/python-backend" "$RESOURCES_DIR"
+        cp -R "$BACKEND_DIR/dist/python-backend" "$RESOURCES_DIR"
 
         echo "==> Backend build complete."
         echo "    Output: $RESOURCES_DIR"
@@ -1486,7 +1505,10 @@ def _tmpl_build_backend_ps1(ctx: dict) -> str:
 
         Write-Host "==> Building Python backend with PyInstaller..."
         Set-Location $BackendDir
-        pyinstaller pyinstaller.spec --noconfirm --clean
+        uv sync --all-groups
+        if ($LASTEXITCODE -ne 0) { throw "uv sync failed" }
+        uv run pyinstaller pyinstaller.spec --noconfirm --clean
+        if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
         Write-Host "==> Copying backend to Tauri resources..."
         if (Test-Path $ResourcesDir) {
@@ -1510,7 +1532,7 @@ def _tmpl_start_sh(ctx: dict) -> str:
         FRONTEND_DIR="$ROOT_DIR/frontend"
 
         BACKEND_HOST="${BACKEND_HOST:-127.0.0.1}"
-        BACKEND_PORT="${BACKEND_PORT:-8000}"
+        BACKEND_PORT="${BACKEND_PORT:-__PORT_START__}"
         FRONTEND_URL="http://localhost:5173"
         BACKEND_URL="http://${BACKEND_HOST}:${BACKEND_PORT}"
 
@@ -1550,14 +1572,15 @@ def _tmpl_start_sh(ctx: dict) -> str:
         echo "Starting backend at $BACKEND_URL"
         (
           cd "$BACKEND_DIR"
-          uv run python manage.py runserver "${BACKEND_HOST}:${BACKEND_PORT}"
+          exec uv run python manage.py runserver "${BACKEND_HOST}:${BACKEND_PORT}"
         ) &
         backend_pid=$!
 
         echo "Starting frontend at $FRONTEND_URL"
         (
           cd "$FRONTEND_DIR"
-          VITE_API_BASE_URL="${VITE_API_BASE_URL:-${BACKEND_URL}/api}" bun run dev
+          export VITE_API_BASE_URL="${VITE_API_BASE_URL:-${BACKEND_URL}/api}"
+          exec bun run dev
         ) &
         frontend_pid=$!
 
@@ -1569,7 +1592,7 @@ def _tmpl_start_sh(ctx: dict) -> str:
         echo "Press Ctrl+C to stop both processes."
 
         wait -n "$backend_pid" "$frontend_pid"
-    """)
+    """).replace("__PORT_START__", str(ctx["port_start"]))
 
 
 
@@ -1638,9 +1661,11 @@ def _tmpl_release_workflow_yml(ctx: dict) -> str:
               - name: Get version and release notes
                 id: version
                 shell: bash
+                env:
+                  INPUT_VERSION: ${{ inputs.version }}
                 run: |
                   if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-                    VERSION="${{ github.event.inputs.version }}"
+                    VERSION="$INPUT_VERSION"
                     IS_TAG_PUSH="false"
                   else
                     VERSION=${GITHUB_REF#refs/tags/}
@@ -1805,7 +1830,7 @@ def _tmpl_release_workflow_yml(ctx: dict) -> str:
 
 
 def _tmpl_release_sh(ctx: dict) -> str:
-    return dedent("""\
+    return dedent(r"""
         #!/usr/bin/env bash
         # Release helper for Tauri + Django + React desktop apps.
         # Usage: ./scripts/release.sh 0.1.0
@@ -1873,7 +1898,7 @@ def _tmpl_release_sh(ctx: dict) -> str:
               exit 0
             fi
             VERSION_NUMBER="${VERSION_INPUT#v}"
-            if [[ "$VERSION_NUMBER" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+            if [[ "$VERSION_NUMBER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               break
             fi
             print_error "Invalid version: $VERSION_INPUT"
@@ -1882,7 +1907,7 @@ def _tmpl_release_sh(ctx: dict) -> str:
         else
           VERSION_INPUT="$1"
           VERSION_NUMBER="${VERSION_INPUT#v}"
-          if [[ ! "$VERSION_NUMBER" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
+          if [[ ! "$VERSION_NUMBER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             print_error "Invalid version: $VERSION_INPUT"
             echo "Expected X.X.X or vX.X.X, for example 0.1.0 or v0.1.0."
             exit 1
@@ -1897,7 +1922,7 @@ def _tmpl_release_sh(ctx: dict) -> str:
         fi
         REMOTE_URL="$(git remote get-url origin)"
         REPO_NAME=""
-        if [[ "$REMOTE_URL" =~ github\\.com[:/]([^/]+/[^/]+) ]]; then
+        if [[ "$REMOTE_URL" =~ github\.com[:/]([^/]+/[^/]+) ]]; then
           REPO_NAME="${BASH_REMATCH[1]}"
           REPO_NAME="${REPO_NAME%.git}"
         fi
@@ -1943,25 +1968,8 @@ def _tmpl_release_sh(ctx: dict) -> str:
         fi
 
         if [ "$RELEASE_EXISTS" = true ] || [ "$TAG_EXISTS_LOCAL" = true ] || [ "$TAG_EXISTS_REMOTE" = true ]; then
-          print_warning "Release and/or tag $VERSION already exists."
-          if ! confirm "Delete existing release/tag and recreate it?"; then
-            print_info "Release cancelled."
-            exit 0
-          fi
-          if [ "$RELEASE_EXISTS" = true ]; then
-            if [ "$GH_AVAILABLE" = true ]; then
-              gh release delete "$VERSION" --repo "$REPO_NAME" --yes
-            else
-              print_error "GitHub CLI is required to delete the existing GitHub release."
-              exit 1
-            fi
-          fi
-          if [ "$TAG_EXISTS_REMOTE" = true ]; then
-            git push origin ":refs/tags/$VERSION"
-          fi
-          if [ "$TAG_EXISTS_LOCAL" = true ]; then
-            git tag -d "$VERSION" >/dev/null 2>&1 || true
-          fi
+          print_error "Release or tag $VERSION already exists. Installed apps may have it; use a new version."
+          exit 1
         fi
 
         TAURI_CONF="$PROJECT_ROOT/frontend/src-tauri/tauri.conf.json"
@@ -1978,6 +1986,13 @@ def _tmpl_release_sh(ctx: dict) -> str:
           fi
         done
 
+        print_warning "This commits the version bump on $CURRENT_BRANCH, then pushes the branch and tag $VERSION."
+        print_info "The tag starts .github/workflows/release.yml, which publishes the release."
+        if ! confirm "Continue?"; then
+          print_info "Release cancelled."
+          exit 0
+        fi
+
         print_info "Updating version files..."
         sed_in_place "s/\"version\": \"[^\"]*\"/\"version\": \"$VERSION_NUMBER\"/" "$TAURI_CONF"
         sed_in_place "s/\"version\": \"[^\"]*\"/\"version\": \"$VERSION_NUMBER\"/" "$PACKAGE_JSON"
@@ -1990,8 +2005,8 @@ def _tmpl_release_sh(ctx: dict) -> str:
 
         if [ -f "$CARGO_LOCK" ] && command_exists cargo; then
           CARGO_PACKAGE_NAME="$(awk '
-            /^\\[package\\]/ { in_package=1; next }
-            /^\\[/ { in_package=0 }
+            /^\[package\]/ { in_package=1; next }
+            /^\[/ { in_package=0 }
             in_package && /^name[[:space:]]*=/ {
               value=$0
               sub(/^[^=]*=[[:space:]]*\"/, "", value)
@@ -2003,12 +2018,13 @@ def _tmpl_release_sh(ctx: dict) -> str:
           (cd "$PROJECT_ROOT/frontend/src-tauri" && cargo update --package "$CARGO_PACKAGE_NAME" >/dev/null 2>&1 || cargo generate-lockfile >/dev/null 2>&1)
         fi
 
-        git add "$TAURI_CONF" "$PACKAGE_JSON" "$CARGO_TOML" "$PYPROJECT_TOML"
-        [ -f "$UV_LOCK" ] && git add "$UV_LOCK"
-        [ -f "$CARGO_LOCK" ] && git add "$CARGO_LOCK"
+        VERSION_FILES=("$TAURI_CONF" "$PACKAGE_JSON" "$CARGO_TOML" "$PYPROJECT_TOML")
+        if [ -f "$UV_LOCK" ]; then VERSION_FILES+=("$UV_LOCK"); fi
+        if [ -f "$CARGO_LOCK" ]; then VERSION_FILES+=("$CARGO_LOCK"); fi
+        git add -- "${VERSION_FILES[@]}"
 
-        if [ -n "$(git diff --cached --name-only)" ]; then
-          git commit -m "chore: bump version to $VERSION_NUMBER"
+        if [ -n "$(git diff --cached --name-only -- "${VERSION_FILES[@]}")" ]; then
+          git commit -m "chore: bump version to $VERSION_NUMBER" -- "${VERSION_FILES[@]}"
           git push origin "$CURRENT_BRANCH"
         else
           print_warning "No version changes detected; continuing to tag creation."
@@ -2021,19 +2037,12 @@ def _tmpl_release_sh(ctx: dict) -> str:
           RELEASE_NOTES="$(cat "$RELEASE_FILE")"
           git add "$RELEASE_FILE"
           if [ -n "$(git diff --cached --name-only -- "$RELEASE_FILE")" ]; then
-            git commit -m "docs: add release notes for $VERSION"
+            git commit -m "docs: add release notes for $VERSION" -- "$RELEASE_FILE"
             git push origin "$CURRENT_BRANCH"
           fi
         else
           print_warning "Release notes not found: $RELEASE_FILE"
           RELEASE_NOTES="Release $VERSION"
-        fi
-
-        print_warning "About to create and push tag: $VERSION"
-        print_info "This triggers .github/workflows/release.yml."
-        if ! confirm "Continue?"; then
-          print_info "Release cancelled."
-          exit 0
         fi
 
         TEMP_NOTES_FILE="$(mktemp)"
@@ -2045,7 +2054,7 @@ def _tmpl_release_sh(ctx: dict) -> str:
         print_success "Release $VERSION triggered successfully."
         print_info "Actions:  https://github.com/$REPO_NAME/actions"
         print_info "Release:  https://github.com/$REPO_NAME/releases/tag/$VERSION"
-    """)
+    """).lstrip("\n")
 
 
 # ---------------------------------------------------------------------------
@@ -2071,7 +2080,10 @@ def build_context(args: argparse.Namespace) -> dict:
     app_slug = re.sub(r"[^a-z0-9]+", "-", args.app_name.lower()).strip("-")
     if not app_slug:
         app_slug = args.app_id.rsplit(".", 1)[-1].lower().replace("_", "-")
+    crate_name = re.sub(r"[^a-z0-9_]", "_", args.app_id.rsplit(".", 1)[-1].lower())
     return {
+        "crate_name": crate_name,
+        "has_templates": (args.project_root / "templates").is_dir(),
         "app_name": args.app_name,
         "app_id": args.app_id,
         "app_slug": app_slug,
@@ -2123,7 +2135,14 @@ def main() -> int:
         print(f"Error: project root does not exist: {project_root}", file=sys.stderr)
         return 2
 
-    ctx = build_context(args)
+    if re.search(r'["\\\n]', args.app_name):
+        parser.error("--app-name must not contain quotes or backslashes")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*(\.[A-Za-z][A-Za-z0-9-]*)+", args.app_id):
+        parser.error("--app-id must be a reverse-domain identifier such as com.example.myapp")
+    try:
+        ctx = build_context(args)
+    except argparse.ArgumentTypeError as exc:
+        parser.error(str(exc))
     templates = get_templates(ctx)
 
     created = []
@@ -2169,27 +2188,19 @@ def main() -> int:
             print(f"  ~ {path}")
 
     print("\n--- Next steps ---")
-    print("1. Install frontend Tauri dependencies:")
-    print("     cd frontend && bun add @tauri-apps/api @tauri-apps/plugin-opener \\")
-    print("       @tauri-apps/plugin-fs @tauri-apps/plugin-shell @tauri-apps/plugin-process \\")
-    print("       @tauri-apps/plugin-notification @tauri-apps/plugin-http @tauri-apps/plugin-updater")
-    print("2. Install backend dependencies:")
-    print("     pip install django djangorestframework django-cors-headers pyinstaller")
-    print("3. Add health and update URLs to your Django urls.py:")
-    print('     path("api/health/", health_check, name="health")')
-    print('     path("api/updates/check/", check_update, name="check-update")')
-    print('     path("api/updates/settings/", update_settings, name="update-settings")')
-    print('     path("api/updates/install/", install_update, name="install-update")')
-    print("4. Add HybridSessionAuthentication to DRF settings:")
-    print('     DEFAULT_AUTHENTICATION_CLASSES: ["api.authentication.HybridSessionAuthentication"]')
-    print("5. Add CORS/CSRF settings for Tauri origins (see SKILL.md)")
-    print("6. Configure the filesystem update source path via APP_UPDATE_SOURCE_PATH or settings.update_source_path")
-    print("7. Wire frontend/src/components/UpdateButton.tsx into your menu/options UI")
-    print("8. Use ./scripts/start.sh for local Django + React development")
-    print("9. Use ./scripts/release.sh X.Y.Z to create tagged GitHub releases")
-    print("10. Put release notes in dev/RELEASES/RELEASE_vX.Y.Z.md")
-    print("11. Run the validation script to check your setup:")
-    print("     python3 validate.py --project-root .")
+    print("1. cd frontend && bun add axios @tauri-apps/api @tauri-apps/plugin-opener && bun add -d @tauri-apps/cli")
+    print("2. cd backend && uv add django djangorestframework django-cors-headers waitress && uv add --dev pyinstaller")
+    print("3. Create icons from one PNG: cd frontend && bunx tauri icon path/to/icon.png")
+    print("4. Add the URLs to Django:")
+    print('     path("api/health/", health_check)')
+    print('     path("api/updates/check/", check_update)')
+    print('     path("api/updates/settings/", update_settings)')
+    print('     path("api/updates/install/", install_update)')
+    print("5. Add the CORS, CSRF, session and DRF settings shown in SKILL.md")
+    print("6. Make the login response return the session key, and store it only in the desktop app")
+    print("7. Render LoadingScreen until it calls onReady, and place UpdateButton in the menu")
+    print("8. Check the result: python3 validate.py --project-root . --fix-suggestions")
+    print("scripts/start.sh runs Django and React. scripts/release.sh X.Y.Z publishes a release.")
     print()
 
     return 0

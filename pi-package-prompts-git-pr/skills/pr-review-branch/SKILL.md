@@ -4,23 +4,43 @@ description: "Review the current branch against its intended PR base and save fi
 disable-model-invocation: true
 ---
 
-Use the target of the existing PR or the base named by the user. Otherwise review against the target repository's default branch.
+Review what this branch would merge and save a report. Do not change code, and do not post anything.
 
-Hard rule:
-- **Do not modify code**. Review only.
+**Range.** Use the target of the existing PR, then the base the user named, then the default branch. Review `git diff <remote>/<base>...HEAD`, because a local base branch may be old. Uncommitted changes are outside the review. Say so if there are any.
 
-Review scope:
-1. Read the combined diff. Use the issue, expected behavior, or prior release to establish what should happen.
-2. Trace the changed operation from a real caller to its result. Check the relevant failure path, stored state, permissions, and project conventions. For changes spanning clients, identify which client paths the evidence covers.
-3. Inspect whether the test exercises the condition that caused the bug. A fixture that forces a race needs a real caller that can produce that ordering. For a performance claim, check the workload and whether both versions returned equivalent results.
-4. Order findings by severity. Cite the changed code, reachable trigger, consequence, and smallest correction. Record material verification gaps separately in the summary.
+**What counts as a finding.** A defect that this change causes or makes reachable. For each one, follow the changed code from a real caller to its result and name the input or state that triggers it. Establish what should happen from the issue, the docs or the previous release, not from the new code or its tests. Follow the project's review criteria if it has some.
 
-Save report to:
-- `dev/PR/review-<current-branch>.md`
+Check these, because they are easy to miss:
 
-Output sections:
-- `## Summary`
-- `## High`
-- `## Medium`
-- `## Low`
-- `## Suggested Fixes`
+- The path after a failure: partial writes, retries, stored data from an older version, permissions of an ordinary account.
+- Callers outside the diff that rely on the old behavior, and other clients of the same API.
+- Whether each new test fails without the fix. A fixture that forces a race needs a real caller that can produce that order.
+- A performance claim needs the workload, and proof that both versions return the same result.
+
+Try to disprove each finding before you keep it. Weaknesses that existed before go into the summary as one line, not into the severity lists. No style remarks.
+
+**Severity.** High: wrong results, lost data, a security hole or a broken main path. Medium: a real failure with limited reach or an easy recovery. Low: worth fixing, but harmless if it stays.
+
+## Report
+
+Save to `dev/PR/review-<branch>.md` under the repository root, with `/` in the branch name written as `%2F`. Use these headings, and write "None." under an empty severity:
+
+```markdown
+Branch `feat/example` at `<head sha>`, base `origin/main`, merge base `<sha>`
+
+## Summary
+Verdict in one or two sentences. Then what was run with its result, and what was not verified.
+
+## High
+### H1. Saving twice drops the second edit (`src/store.ts:88`)
+Trigger, expected and actual result, evidence (reproduced, or traced in code), smallest correction.
+
+## Medium
+
+## Low
+
+## Suggested Fixes
+Order of work by finding ID. Say which fixes belong together. Do not repeat the findings.
+```
+
+The IDs and the head commit let `pr-review-implement` match the report to the code. Reply with the path, the verdict and the High findings.

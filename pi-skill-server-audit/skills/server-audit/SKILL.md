@@ -1,259 +1,48 @@
 ---
 name: server-audit
-description: Agents should invoke this skill for Linux server security reviews, SSH hardening, firewall/open-port audits, user/permission checks, exposed services, or host hardening requests. Produces severity-rated findings and practical remediation steps.
+description: Audit the security of a Linux server or host. Use for SSH hardening, firewall and open-port reviews, exposed services, user and sudo checks, or host hardening. Collects effective settings read-only, then reports ranked findings with fixes that do not lock anyone out.
 ---
 
 # Server Audit
 
-Security auditing and hardening for Linux systems. Covers SSH, firewalls, ports, users, and general hardening.
+The result is a short list of real exposures on this host, each with the evidence, who can reach it, and a fix that is safe to apply. An audit is read-only. Changing SSH, firewall, accounts, packages or services needs approval for that change.
 
-## Quick Start
+## Collect the facts
 
-### Run a Quick Security Audit
-
-Check the essentials in order:
+Run from this skill's directory:
 
 ```bash
-# 1. Open ports
-ss -tlnp
-
-# 2. SSH config
-grep -E "^(PasswordAuthentication|PermitRootLogin|PubkeyAuthentication)" /etc/ssh/sshd_config
-
-# 3. Firewall status
-sudo ufw status verbose   # Ubuntu/Debian
-sudo firewall-cmd --list-all  # RHEL/Arch (firewalld)
-sudo iptables -L -n        # Raw iptables
-
-# 4. Failed login attempts (last 24h)
-journalctl -u sshd --since "24 hours ago" | grep -c "Failed password"
-
-# 5. Users with login shells
-grep -v "nologin\|false" /etc/passwd | cut -d: -f1
+python3 scripts/server_facts.py                       # this host
+python3 scripts/server_facts.py --sudo                # root checks through sudo -n, never prompts
+ssh HOST python3 - --sudo < scripts/server_facts.py   # another host, nothing is copied there
 ```
 
----
+It returns JSON for SSH, listening sockets, firewall, Docker ports, users and failed units. Each section is `ok`, `partial` or `not-run` with a reason. Report `partial` and `not-run` as unchecked, never as fine. If you only have pasted output, use it and say what it cannot show.
 
-## SSH Hardening
+## Judge exposure
 
-### Audit Checklist
+A finding needs a path: someone who should not reach something can. Ask or infer what the host is for and which ports should be reachable from where, then report the differences.
 
-| Check | Command | Expected | Severity |
-|---|---|---|---|
-| Root login disabled | `grep PermitRootLogin /etc/ssh/sshd_config` | `no` | Critical |
-| Password auth disabled | `grep PasswordAuthentication /etc/ssh/sshd_config` | `no` | High |
-| Key auth enabled | `grep PubkeyAuthentication /etc/ssh/sshd_config` | `yes` | High |
-| Non-standard port | `grep "^Port" /etc/ssh/sshd_config` | Not 22 (optional) | Medium |
-| Max auth tries | `grep MaxAuthTries /etc/ssh/sshd_config` | `3` or less | Medium |
-| Idle timeout | `grep ClientAliveInterval /etc/ssh/sshd_config` | Set (e.g., 300) | Low |
-| Protocol 2 only | `grep Protocol /etc/ssh/sshd_config` | `2` (default in modern) | Low |
-| Allowed users set | `grep AllowUsers /etc/ssh/sshd_config` | Specific users listed | Medium |
+- **Effective SSH settings come from `sshd -T`.** `sshd_config` can include drop-in files, the first value wins, and unset options have defaults, so a grep of the main file can report the opposite of the truth. `Match` blocks need `sshd -T -C user=NAME,host=HOST,addr=ADDR`.
+- **Password login has two switches.** With `PasswordAuthentication no`, `KbdInteractiveAuthentication yes` plus PAM can still accept a password.
+- **Docker-published ports bypass ufw and firewalld input rules.** `0.0.0.0:5432->5432` is reachable even when the firewall lists only 22. Bind it to `127.0.0.1` or a private address, or filter in the `DOCKER-USER` chain.
+- **A listening socket is not yet exposure.** Combine bind address, host firewall, and any router or cloud firewall you cannot see. Say which of these you did not check. Check IPv6 separately.
+- **Membership in `docker` equals root.** So does a `NOPASSWD` rule for a program that can start a shell or write files.
+- Logs: use `journalctl -u sshd` or `-u ssh`. `/var/log/auth.log` does not exist on every distribution.
 
-### Recommended SSH Config
+Rank by who can reach it and what they gain. Unauthenticated access to data or a root shell from the internet is critical. A preference such as a different SSH port is not a finding. `Protocol 2` is obsolete, current OpenSSH has no such option.
 
-```
-# /etc/ssh/sshd_config — hardened
-PermitRootLogin no
-PasswordAuthentication no
-PubkeyAuthentication yes
-MaxAuthTries 3
-ClientAliveInterval 300
-ClientAliveCountMax 2
-X11Forwarding no
-AllowTcpForwarding no
-```
+## Propose fixes that keep access
 
-### After SSH Changes
+For SSH and firewall changes, give the steps in this order:
 
-```bash
-# Validate config before restarting
-sudo sshd -t
+1. Confirm that key login works for a named user with sudo, before turning off passwords or root login.
+2. Keep the current session open. For a remote firewall change, schedule an automatic rollback first.
+3. Put SSH changes in a drop-in that sorts before the ones that set the same option. Then run `sshd -t`, and `sshd -T` to see that the value applies.
+4. Reload, do not restart. Open a second new session, and only then close the first.
 
-# Restart SSH
-sudo systemctl restart sshd
-```
+Name what a setting breaks. `AllowTcpForwarding no` stops tunnels, and remote editors depend on them. `MaxAuthTries 3` rejects users whose agent offers many keys.
 
----
+## Report
 
-## Firewall Audit
-
-### UFW (Ubuntu/Debian)
-
-```bash
-# Status
-sudo ufw status verbose
-
-# List rules with numbers
-sudo ufw status numbered
-
-# Check default policies
-sudo ufw show raw | head -20
-```
-
-**Expected defaults:**
-- Incoming: DENY
-- Outgoing: ALLOW
-- Only required ports open (22/SSH, 80/443 if web server, etc.)
-
-### Firewalld (Arch/RHEL)
-
-```bash
-# Active zone and rules
-sudo firewall-cmd --list-all
-
-# List all zones
-sudo firewall-cmd --get-active-zones
-
-# Check specific port
-sudo firewall-cmd --query-port=8080/tcp
-```
-
-### Iptables (Raw)
-
-```bash
-# List all rules
-sudo iptables -L -n -v
-
-# Check for wide-open rules
-sudo iptables -L -n | grep "0.0.0.0/0.*ACCEPT"
-```
-
----
-
-## Open Port Audit
-
-### Discover Listening Ports
-
-```bash
-# All listening TCP ports with process names
-ss -tlnp
-
-# All listening UDP ports
-ss -ulnp
-
-# Combined with process info (requires root for all)
-sudo ss -tlnp
-```
-
-### Evaluate Open Ports
-
-| Port | Service | Should Be Open? | Notes |
-|---|---|---|---|
-| 22 | SSH | Yes (if needed) | Consider non-standard port |
-| 53 | DNS (Pi-hole) | Yes (local only) | Should not face internet |
-| 80/443 | HTTP/HTTPS | Depends | Only if serving web content |
-| 3000 | Gitea | Yes (local only) | Should not face internet |
-| 9222 | NAS SSH | Yes (local only) | Non-standard port, good |
-| 11434 | Ollama | Yes (local only) | AI inference endpoint |
-
-### Scan from External Perspective
-
-```bash
-# Scan a host from this machine
-nmap -sT -O <target-ip>
-
-# Quick scan common ports
-nmap -F <target-ip>
-
-# Scan specific port range
-nmap -p 1-1024 <target-ip>
-```
-
----
-
-## User and Permission Audit
-
-### Check Users
-
-```bash
-# Users with login shells (potential interactive users)
-grep -v "nologin\|false" /etc/passwd | cut -d: -f1
-
-# Users with UID 0 (root-level)
-awk -F: '$3 == 0 {print $1}' /etc/passwd
-
-# Users in sudo group
-getent group sudo | cut -d: -f4
-getent group wheel | cut -d: -f4  # Arch/RHEL
-```
-
-### Check Permissions
-
-```bash
-# World-writable files (security risk)
-find / -type f -perm -o+w 2>/dev/null | head -20
-
-# SUID binaries (potential privilege escalation)
-find / -type f -perm -4000 2>/dev/null
-
-# Check home directory permissions
-ls -la /home/
-```
-
-### Check Sudoers
-
-```bash
-# View sudoers (never edit directly, use visudo)
-sudo cat /etc/sudoers
-sudo ls -la /etc/sudoers.d/
-```
-
----
-
-## Fail2ban Integration
-
-### Check Status
-
-```bash
-# Fail2ban status
-sudo fail2ban-client status
-
-# SSH jail specifically
-sudo fail2ban-client status sshd
-
-# Banned IPs
-sudo fail2ban-client get sshd banip --with-time
-```
-
-### Recommended Jail Config
-
-```ini
-# /etc/fail2ban/jail.local
-[sshd]
-enabled = true
-port = ssh
-filter = sshd
-logpath = /var/log/auth.log
-maxretry = 5
-bantime = 3600
-findtime = 600
-```
-
----
-
-## Severity Ratings
-
-When reporting audit findings, rate each item:
-
-| Severity | Meaning | Action |
-|---|---|---|
-| Critical | Actively exploitable, immediate risk | Fix now |
-| High | Significant risk, should fix soon | Fix within 24h |
-| Medium | Moderate risk, best practice violation | Fix within a week |
-| Low | Minor improvement, defense-in-depth | Fix when convenient |
-| Info | Observation, no action needed | Document only |
-
----
-
-## Audit Report Format
-
-When delivering an audit, structure it as:
-
-1. **Executive Summary** — Overall health rating, critical findings count
-2. **Critical Findings** — Items that need immediate attention
-3. **Recommendations** — Prioritized list with severity, fix commands, and reasoning
-4. **What's Good** — Positive findings (acknowledge what's already well-configured)
-
----
-
-_Kai skill — Security auditing and server hardening_
+Open with an overall health rating and the number of critical findings, then the most serious exposure and whether action is needed now. Deadlines: critical now with no grace period, high within 24 hours, medium within a week, low when convenient. A deadline counts from the first report, and an unverified or failed fix does not stop it. For each finding give the severity, the evidence (setting or socket), who can reach it, the fix and how to check it. Then a short **What's Good** section with what is already well configured, without a full inventory of ports and settings unless the user asked for one. End with what was not checked.

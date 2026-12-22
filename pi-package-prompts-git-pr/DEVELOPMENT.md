@@ -13,7 +13,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 `package.json` declares `"pi": {"skills": ["./skills"]}`. There is no runtime extension, host adapter, or dependency. The npm name still contains `prompts` for continuity with the 0.1.x prompt-template releases, which shipped `commands/*.md`.
 
-Skills do not substitute placeholders. Each `SKILL.md` that takes input tells the agent to read "the invocation input". `check-pr`, `git-staged-msg`, and `pr` read whitespace-separated arguments in order with quoted phrases kept together. Do not reintroduce `$ARGUMENTS`, `$@`, `$1`, or `${...}` placeholders. Preserve the repository-root shell snippets and literal `$REPO_ROOT` references in `skills/git-staged-msg/SKILL.md`; the placeholder check does not match them.
+Skills do not substitute placeholders. Each `SKILL.md` that takes input tells the agent to read "the invocation input". `check-pr`, `git-staged-msg`, and `pr` read whitespace-separated arguments in order with quoted phrases kept together. Do not reintroduce `$ARGUMENTS`, `$@`, `$1`, or `${...}` placeholders. Preserve the repository-root shell snippets and literal `$REPO_ROOT` references in `skills/git-staged-msg/SKILL.md` and `skills/git-branch-name/SKILL.md`; the placeholder check does not match them.
 
 ## Aliases
 
@@ -46,7 +46,7 @@ git diff --check -- pi-package-prompts-git-pr
 - a `$ARGUMENTS`, `$@`, `$N`, or `${...}` placeholder remains;
 - `package.json` `pi` is not `{"skills":["./skills"]}` or `files` does not include `skills`.
 
-`tests/git-staged-msg.test.mjs` reads `skills/git-staged-msg/SKILL.md` and checks the repository-root output contract.
+`tests/git-staged-msg.test.mjs` checks the file contracts that Guided Git Workflow and the Web UI share with these skills: repository-root output paths, the blank line after the commit subject, and percent-encoded branch file names under `dev/PR`.
 
 The npm file list includes `skills`, `scripts`, `tests`, README, TECHNICAL, DEVELOPMENT, and LICENSE. The tests ship so `npm test` also runs inside an extracted archive. Inspect the pack output for all ten skill folders, the script, the test, and all three documentation layers. Check relative Markdown links and balanced code fences before committing.
 

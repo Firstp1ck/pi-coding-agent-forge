@@ -15,7 +15,8 @@ const references = readdirSync(path.join(root, referenceDir))
   .map((name) => `${referenceDir}/${name}`);
 const documents = ["README.md", "TECHNICAL.md", "DEVELOPMENT.md"];
 const markdownFiles = [...documents, skillPath, ...references];
-const publishedFiles = [skillPath, ...references, ...documents, "LICENSE"];
+const scripts = [`${skillDir}/scripts/check-migration.mjs`];
+const publishedFiles = [skillPath, ...references, ...scripts, ...documents, "LICENSE"];
 
 // GitHub-style heading anchors: lowercase, drop punctuation except underscores and
 // hyphens, spaces to hyphens. Headings inside fenced code blocks are not anchors.
@@ -52,20 +53,21 @@ test("manifest declares a public, discoverable skill package", () => {
   assert.deepEqual(manifest.pi, { skills: ["./skills"] });
 });
 
-test("package ships the skill, its references, and documentation without runtime code", () => {
+test("package ships the skill, its references, and documentation without dependencies", () => {
   for (const field of [
     "dependencies", "optionalDependencies", "peerDependencies",
     "bundledDependencies", "bundleDependencies", "bin",
   ]) {
     assert.equal(manifest[field], undefined, field);
   }
-  assert.deepEqual(manifest.scripts, { test: "node --test tests/package.test.mjs" });
+  assert.deepEqual(manifest.scripts, { test: "node --test tests/package.test.mjs tests/check-migration.test.mjs" });
   assert.deepEqual(manifest.files.filter((entry) => !entry.startsWith("!")).sort(), [...publishedFiles].sort());
   for (const file of publishedFiles) {
     assert.ok(statSync(path.join(root, file)).isFile(), file);
   }
   assert.deepEqual(readdirSync(path.join(root, "skills")), ["rewrite-in-rust"]);
-  assert.deepEqual(readdirSync(path.join(root, skillDir)).sort(), ["SKILL.md", "references"]);
+  assert.deepEqual(readdirSync(path.join(root, skillDir)).sort(), ["SKILL.md", "references", "scripts"]);
+  assert.deepEqual(readdirSync(path.join(root, skillDir, "scripts")).map((name) => `${skillDir}/scripts/${name}`), scripts);
   assert.ok(references.length > 0, "the skill bundles at least one reference");
   for (const file of references) {
     assert.match(file, /\.md$/, `${file}: references are Markdown documents, not scripts`);
@@ -100,7 +102,7 @@ test("skill frontmatter is portable and matches the resource directory", () => {
   assert.equal(name, path.basename(skillDir));
   assert.match(name, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
   assert.ok(name.length <= 64);
-  assert.ok(description?.length > 0 && description.length <= 1024);
+  assert.ok(description?.length > 0 && description.length <= 350);
   assert.equal(license, "MIT");
   for (const file of [skillPath, ...references]) {
     assert.doesNotMatch(read(file), /\/home\/|\/Users\/|[A-Z]:\\Users\\/, `${file}: private path`);

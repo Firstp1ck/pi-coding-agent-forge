@@ -27,7 +27,7 @@ npm pack --dry-run --json --ignore-scripts /absolute/path/to/pi-skill-paper-summ
 npm pack --json --ignore-scripts /absolute/path/to/pi-skill-paper-summarizer
 ```
 
-Require OMP 19.2.1 and compare the complete delivered policy with the source. Independently assert the instruction to anchor each finding to the paper and the paywall disclosure instruction. Repeat the read in a second isolated project to confirm user-level linking across projects. Pi's RPC response must list `skill:paper-summarizer` with source `skill`.
+Require OMP 19.2.1 and compare the complete delivered policy with the source. Independently assert the instruction to tie each finding to its location in the paper and the instruction to disclose abstract-only reading. Repeat the read in a second isolated project to confirm user-level linking across projects. Pi's RPC response must list `skill:paper-summarizer` with source `skill`.
 
 Inspect the actual final-version archive and compare every file byte-for-byte with source. Require all three guides, the manifest, license, policy, and any future bundled resources. Check relative Markdown links, balanced fences, and `git diff --check -- pi-skill-paper-summarizer`.
 

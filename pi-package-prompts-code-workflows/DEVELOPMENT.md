@@ -13,7 +13,7 @@ Each skill lives in `skills/<name>/` with two files:
 
 `package.json` declares `"pi": {"skills": ["./skills"]}` and ships `skills` in `files`. There is no runtime extension or dependency. The npm name still contains `prompts` for continuity with the 0.1.x prompt-template releases, which shipped `commands/*.md`.
 
-Skills do not substitute placeholders. Each `SKILL.md` that takes input tells the agent to read "the invocation input": the text after the command, or the request in the invoking message. `implement` additionally reads whitespace-separated arguments in order with quoted phrases kept together. Do not reintroduce `$ARGUMENTS`, `$@`, `$1`, or `${...}` placeholders.
+Skills do not substitute placeholders. Each `SKILL.md` that takes input tells the agent to read the text after the command, or the request in the invoking message. `implement` takes the first argument as the plan path and keeps a quoted path together. Do not reintroduce `$ARGUMENTS`, `$@`, `$1`, or `${...}` placeholders.
 
 ## Skill contracts
 
@@ -21,10 +21,10 @@ Skills do not substitute placeholders. Each `SKILL.md` that takes input tells th
 - `test-audit` — audit test quality and runtime; `--fix` permits confirmed test and test-setup corrections only.
 - `edge-case-review` — request a read-only Neon edge-case search and independently verify candidates.
 - `work-on` — start or update work from an outcome; assess existing work with DROP or CONTINUE before proceeding.
-- `implement` — implement a complete plan document through delegated waves, review, edge-case search, and VM or GUI verification, ending in an unmerged pull request.
+- `implement` — implement a complete plan document through delegated waves, review, edge-case search, and VM or GUI verification, ending in an unmerged pull request. Model fallbacks belong to host guidance, not to this skill. A blocking defect left after two review rounds blocks the pull request.
 - `incident` — triage incidents with impact, severity, mitigation, and investigation plan.
-- `issue-fix` — turn an issue into root-cause analysis and implementation plan.
-- `issue-new` — draft a clean maintainer-friendly issue.
+- `issue-fix` — turn an issue into root-cause analysis and implementation plan, one file per issue in the repository's plan folder.
+- `issue-new` — draft a clean maintainer-friendly issue in the reply; it never posts.
 - `land-page` — build five distinct landing-page concepts at `/1` through `/5`.
 - `recomended` — implement the latest agent recommendations, excluding any points supplied in the invocation input.
 - `review`, plus the generated, deprecated alias `code-review-prompt` — review code for correctness, security, performance, and maintainability.
@@ -66,7 +66,7 @@ The skill distinguishes observed failures, baseline failures, and inferred cause
 
 Before edits, it records the issue's requirements and applicable preservation constraints from the request and project sources. Before completion, it reviews the final diff and verification evidence against that checklist, marks each item satisfied, unmet, or unverified, and resolves confirmed deviations within scope. Changes made during review require affected checks and requirements to be reassessed. Unmet or unverified required behavior prevents a completion claim and must appear in the final report. Review effort follows risk and the project's independent review rules; delegation and new dependencies are not mandatory for every fix.
 
-Review findings labeled low, minor, P3, P4, nit, optional, or suggestion pass a gate before any edit. The worker answers nine questions from the user's side: a realistic path, the cost of breakage, one-way versus two-way damage, whether the user would notice, the fix's own cost, frequency, an existing boundary check, the fix's risk, and a cheaper mitigation. One-way damage is fixed regardless of the label, and a cheaper mitigation replaces a larger fix when it removes the one-way or silent damage. Other findings without a realistic, costly path are deferred with those answers. Pre-existing weaknesses are reported, not fixed. The low-impact fixes from one review stay inside the reviewed change's files and functions and add no more production lines than it did, not counting tests. A larger fix is reported as a design decision for separate approval. This keeps a small reviewed change from growing into a rewrite through accepted nits: session analysis showed 76% of low and 61% of nit findings were implemented, against 86% of high ones.
+Review findings labeled low, minor, P3, P4, nit, optional, or suggestion pass a gate before any edit. The worker answers nine questions from the user's side: a realistic path, the cost of breakage, one-way versus two-way damage, whether the user would notice, the fix's own cost, frequency, an existing boundary check, the fix's risk, and a cheaper mitigation. One-way damage is fixed regardless of the label, and a cheaper mitigation replaces a larger fix when it removes the one-way or silent damage. Other findings without a realistic, costly path are deferred with those answers. Pre-existing weaknesses are reported, not fixed. The low-impact fixes from one review stay inside the reviewed change's files and functions and add no more production lines than it did, not counting tests. A larger fix is reported as a design decision for separate approval. Shared host policy refers to the gate by its heading, "Low-impact review findings", so keep that heading. This keeps a small reviewed change from growing into a rewrite through accepted nits: session analysis showed 76% of low and 61% of nit findings were implemented, against 86% of high ones.
 
 ## Focused review skills
 

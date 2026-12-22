@@ -27,9 +27,15 @@ The link is stored in your OMP user configuration and is available across projec
 
 No required configuration.
 
+## Format and severity
+
+Your project's issue template and severity names take precedence. Fields without content are left out. When several bugs are reported in one pass and there is no tracker, they are numbered `BUG-001`, `BUG-002` and keep that number after a fix.
+
+For a retest, name the version that contains the fix. The skill does not pull or switch branches in your checkout.
+
 ## Example view
 
 ```text
-User: Turn this failing checkout flow into a reproducible bug report with severity, exact evidence, environment, likely cause, and any workaround.
-Agent: Produces the required bug-report structure while separating confirmed facts from analysis.
+User: Turn this failing checkout flow into a bug report for our tracker.
+Agent: Reads your issue template, checks for an existing issue, reproduces the failure and returns a draft with the shortest steps.
 ```

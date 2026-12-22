@@ -1,117 +1,37 @@
 ---
 name: competitor-analysis
-description: Agents should invoke this skill when comparing competing products, services, libraries, tools, vendors, or approaches for market/product positioning, feature matrices, strategic trade-offs, pricing, adoption, or differentiation.
+description: Compare competing products, services, tools or vendors for a market or buying decision, with positioning, dated prices, feature gaps and what buyers say. Use for product strategy, pricing or differentiation. Not for choosing a library or database for your own code.
 ---
 
-# Competitor Analysis
+# Competitor analysis
 
-Research competitive landscape and produce actionable comparisons.
+Help the user decide what to build, charge, say or buy. A full table without a consequence is not the result.
 
-## Product stream vs market stream
+Settle first what is decided, for which customer, and in which market. If the user does not name competitors, choose three to five and say why. Include what customers do today without such a product, often a spreadsheet or nothing. That is frequently the strongest competitor.
 
-Split investigation to mirror parallel research patterns; merge before strategic recommendations.
+## Keep two kinds of evidence apart
 
-| Stream | Focus | Typical sources |
-|--------|--------|-----------------|
-| **Product** | Feature matrix, specs, APIs, pricing tables, integrations, release cadence | Official docs, changelogs, pricing pages, registries |
-| **Market** | Positioning, messaging, ICP, reviews, sentiment, analyst takes, share/narrative | G2/Capterra, HN/Reddit, landing copy, news, reports |
+- **What the product does:** documentation, changelog, price page, terms, or a trial you ran.
+- **What people say about it:** the vendor's own words, reviews, forums, analysts.
 
-**Execution:** Run both streams **in parallel** (batched searches/fetches per stream) when possible. If using subagents, assign **one stream per worker** with a fixed handoff schema (bullets + URLs); one synthesis pass produces Steps 3–6 below.
+Research the two in parallel when possible. With subagents, give each one kind and have it return bullets with URLs. Then compare the two, because the gap is the useful part. A vendor may advertise a feature that its documentation limits to the largest plan. Reviews may complain about something that was fixed since.
 
-## Process
+Treat these with care:
 
-### Step 1 — Define Scope
+- **Prices** get currency, billing period, plan, limits and the date you read them. Calculate the cost for the user's real size. The entry price rarely decides.
+- **"Not found" is not "no".** Write `unknown` if the documentation is silent, and `no` only with a source.
+- **Comparison pages** are often written by a competitor or paid by affiliate links. Use them to find candidates, not as proof.
+- **Market share, revenue and user counts** need a source and a date. If there is none, leave the number out.
+- **The user's own product** is held to the same standard. "Planned" is not "yes".
 
-```markdown
-**Subject:** [What product/feature we're analyzing]
-**Competitors to evaluate:** [Specific names, or "discover competitors"]
-**Purpose:** [What decision this informs]
-**Dimensions:** [Features, pricing, UX, performance, target audience]
-```
+## Write the result
 
-### Step 2 — Discover Competitors
+1. The recommendation and the two or three facts that carry it.
+2. A table with only the criteria that separate the options for this customer. Put what all of them can do into one sentence.
+3. For each competitor: whom it serves, why customers choose it, why they leave, and its threat level to the user's product (High, Medium or Low).
+4. Where the user can be different, what it costs, and how easily others can copy it. A gap in the market can also mean that nobody wants it, so say what would show demand.
+5. What is unknown, and what would change the recommendation.
 
-Assign discovery to **both** streams: product-side (direct substitutes, OSS alternatives) and market-side (who buyers compare you to in reviews and “vs” articles).
+> **Example (invented).** Do not compete on price. Tool A costs €12 per user per month, billed yearly (price page, read 3 March), but audit logs need the €40 plan. Six of nine negative reviews from the last year name that jump. Offer audit logs in the base plan. *Open:* whether small teams need them at all. Ask five customers before building.
 
-If competitors aren't specified:
-
-- Search for "[category] alternatives"
-- Check comparison sites (G2, AlternativeTo, Product Hunt)
-- Search GitHub for open-source alternatives
-- Check Hacker News and Reddit for community recommendations
-- Review industry reports and analyst coverage
-
-### Step 3 — Feature Matrix (product stream)
-
-```markdown
-## Feature Comparison
-
-| Feature | Our Product | Competitor A | Competitor B | Competitor C |
-|---|---|---|---|---|
-| [Feature 1] | Yes | Yes | No | Partial |
-| [Feature 2] | Planned | Yes | Yes | Yes |
-| [Feature 3] | No | No | Yes | No |
-| **Pricing** | [model] | [model] | [model] | [model] |
-| **Target audience** | [who] | [who] | [who] | [who] |
-| **Open source** | Yes/No | Yes/No | Yes/No | Yes/No |
-```
-
-### Step 4 — Positioning Analysis (market stream)
-
-For each competitor:
-
-```markdown
-### [Competitor Name]
-
-**Positioning:** [How they describe themselves]
-**Target audience:** [Who they serve]
-**Key differentiator:** [What makes them unique]
-**Strengths:** [Where they excel]
-**Weaknesses:** [Where they fall short]
-**Pricing:** [Model and price points]
-**Community/adoption:** [Size, activity, notable users]
-**Threat level:** [High / Medium / Low — to our product]
-```
-
-### Step 5 — Strategic Insights (merge)
-
-Reconcile product facts with market narrative (e.g. a feature exists but messaging downplays it).
-
-```markdown
-## Market Insights
-
-### Gaps in the Market
-- [Opportunity that no competitor addresses well]
-
-### Table Stakes
-- [Features every competitor has — we need these too]
-
-### Differentiators Available
-- [Areas where we can uniquely differentiate]
-
-### Risks
-- [Competitive risks to monitor]
-```
-
-### Step 6 — Recommendation
-
-```markdown
-## Recommendation
-
-Based on the competitive landscape:
-1. [Product strategy recommendation]
-2. [Feature priority recommendation]
-3. [Positioning recommendation]
-```
-
-## Source Quality
-
-For competitor analysis, prioritize:
-1. Official product pages and documentation
-2. Independent reviews (G2, Capterra)
-3. Community discussions (Reddit, HN, forums)
-4. Blog posts and comparisons (check for bias/sponsorship)
-
----
-
-_Scout skill — Competitor analysis and market research · P1 product/market streams: 2026-04-10_
+Use public information only. Do not create accounts under a false identity, contact competitors, or put the user's unpublished plans into a search. If you have no web access, work with the supplied documents and mark prices and features as not verified.

@@ -6,7 +6,8 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Package contents
 
-- `skills/requirements-engineering/SKILL.md` contains routing, the problem/requirement/solution separation, evidence and approval boundaries, the five working modes, the requirement template and quality check, saving rules, and Pi notes. It tells the model to answer in the user's language.
+- `skills/requirements-engineering/SKILL.md` contains routing, the problem/requirement/solution separation, evidence and approval boundaries, guidance for five situations, the requirement format, saving rules, and the questionnaire note. It tells the model to answer in the user's language.
+- `skills/requirements-engineering/scripts/check_requirements.py` parses `ID: REQ-1` blocks and `## REQ-1` headings and prints findings as JSON. The example in `SKILL.md` and the register in `RECORDS.md` use the field names it reads. Change them together.
 - `skills/requirements-engineering/references/GLOSSARY.md` contains concise source-grounded terms and separate skill-specific working language.
 - `skills/requirements-engineering/references/RECORDS.md` contains adaptable project-record and plan-step templates.
 - `skills/requirements-engineering/references/WORKING-DOCUMENTS.md` contains method selection, draft document templates, readiness checks, and review guidance.
@@ -17,7 +18,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Design contract
 
-The skill selects one of five working modes from the user's situation: A preparation, B live elicitation, C evaluation of notes or documents, D alignment and conflict resolution, and E change of an agreed requirement. Modes can switch mid-conversation. Every response ends with a concrete next step naming who acts and what makes it done.
+The skill covers five situations: preparation, live elicitation, evaluation of notes or documents, alignment and conflict resolution, and change of an agreed requirement. They can switch mid-conversation. Every response ends with a concrete next step naming who acts and what makes it done.
 
 Every documented requirement links to a problem entry (`P-<number>`). Solution proposals are recorded but traced back to their problem before becoming requirements.
 
@@ -52,7 +53,7 @@ npm test
 npm pack --dry-run --json
 ```
 
-`tests/contracts.test.mjs` checks fixture structure, negative mutations, routing examples, package resources, local links, fences, and the dry-run archive. Tests and scenario fixtures are contributor resources in the source checkout, not included in the npm archive. `tests/scenarios/README.md` documents the semantic evaluation procedure for the 38 inputs and their separate rubrics. The contract test also asserts key safety sentences in `SKILL.md`; update those assertions when rewording them. Static test counts do not measure conversational coverage.
+`tests/check-requirements.test.mjs` runs the register check on clean and defective input. `tests/contracts.test.mjs` checks fixture structure, negative mutations, routing examples, package resources, local links, fences, and the dry-run archive. Tests and scenario fixtures are contributor resources in the source checkout, not included in the npm archive. `tests/scenarios/README.md` documents the semantic evaluation procedure for the 38 inputs and their separate rubrics. The contract test also asserts key safety sentences in `SKILL.md`; update those assertions when rewording them. Static test counts do not measure conversational coverage.
 
 For version 0.1.0, the installed Pi skill loader was also exercised directly against this package and returned one skill with no diagnostics. This checks discovery, not interactive invocation. Transcript simulations inspect answer quality without live project writes or questionnaire dialogs. `tests/scenarios/EVALUATION.md` records evaluations of the 0.1.0 skill only, including live persistence, update, write-failure, and questionnaire checks run on 2026-09-26. The mode-based skill has not been model-evaluated yet.
 
