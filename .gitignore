@@ -39,3 +39,6 @@ handoffs/
 .release-reports/
 
 benchmarks/
+
+# Copyrighted course material, kept locally only
+/docs/re-swe/*.pdf
