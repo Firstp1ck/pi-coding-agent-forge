@@ -54,6 +54,27 @@ sandbox gets a new Pi configuration that holds only this model, without the user
 memory or keys. Results are reported separately and do not count towards the fixed target. One run per
 arm is a rough picture, not a precise measurement.
 
+## Added on 2026-12-22: correction round
+
+The first version of the updated skills lost against the current ones on the final cases (about 3 points
+with 124 of 129 cases complete, mostly in convention checks). That result stays in the report as round 1.
+
+- **Cause to check:** the shortening removed exact formats, thresholds and approval conditions. The
+  update brief also told authors not to repeat rules from the user's global policy, which the benchmark
+  sandbox does not load.
+- **Finding the losses:** three models that saw no case and no result compare the old and new text of the
+  126 changed skills. Corrections come from their lists and from the skill texts only. The orchestrator has
+  seen which round 1 checks were lost, so it does not add corrections of its own; it only rejects or
+  shortens proposals.
+- **Round 2 cases, fixed before any corrected skill runs:** the unused `holdout-1` of the 87 skills whose final
+  case was `holdout-2`, and a new `holdout-2` for the other 42 skills. No skill version ever ran on them. All
+  three arms, two runs each, same target as before (+10 against current, +15 against none, intervals above
+  zero). The 87 older cases are known to be easy without a skill, which makes a large margin unlikely.
+- **Second reading:** the corrected skills also run on the round 1 cases. That number is reported as
+  "reused cases" and never as the result.
+- One correction round only. A miss is reported as a miss.
+- The Qwen runs test the first version of the updated skills.
+
 ## Problems
 
 - **Ceiling effect (found before any updated skill ran on a holdout case).** The first dev runs scored
@@ -81,3 +102,5 @@ arm is a rough picture, not a precise measurement.
   tested the pipeline.
 - **`unslop` exposure.** A case author's report described grader details of both `unslop` cases to the
   orchestrator after that skill was already rewritten. The skill is not edited again before the holdout.
+- **Reply limit for the local model.** The copied Pi entry allowed 8,192 output tokens. Qwen spent them on
+  thinking in eight cases and returned nothing. The runner now allows 32,768; those eight runs were repeated.
