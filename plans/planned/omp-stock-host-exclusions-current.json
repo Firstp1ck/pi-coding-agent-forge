@@ -27,7 +27,7 @@
     "packages/coding-agent/src/cli/args.ts": "6ae0ce000177496ad934b9d795d1d886c1f9cfb23914b85d4b034848aaa9241d",
     "packages/coding-agent/src/index.ts": "b3487ec2b836f5641688bc7228fe3dc425c9f4105ee42b3e8c728ff7d4a51af1",
     "packages/coding-agent/package.json": "c51d456d137846f1e41dfc98f2da712413d23a4fc286c6a92f9433bd863fe435",
-    "/home/firstpick/npm-packages/pi-extension-workflows/src/task-runner.ts": "675dd85d87b49b6ce67b669adb63280ec7108a7def057185234d884dbecc61a6"
+    "/path/to/repo/pi-extension-workflows/src/task-runner.ts": "675dd85d87b49b6ce67b669adb63280ec7108a7def057185234d884dbecc61a6"
   },
   "packages": [
     {
@@ -613,9 +613,9 @@
       "alternatives": "Lower-level public EditSession writer exists, but a new store loses host read/search/write provenance; replacing related tools or copying private writer behavior changes the approved boundary.",
       "contract": "plans/planned/omp-safety-guard-worker-contract.md",
       "evidenceSha256": {
-        "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interface-alternatives-opus-v1-20261130T014202/result.json": "1f2c05ea4a1811d9ca1c6c56be1f95bbabad0d514684b89efa1a6b1311aad530",
-        "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/assessment-disposition.json": "ecfe39a5fd777eac217885e600aafb2035b468c9ecaa5577a5b8c3e70146a00a",
-        "/mnt/SSD_NVME_4TB/Development/Reviews/omp-safety-pi-parity-parent-vUcP8dE4/audit.json": "549dd5db5424ce6a4fd2a139cfab9d8897e1836d1900f83b83761b40d762156d"
+        "/path/to/reviews/omp-public-interface-alternatives-opus-v1-20261130T014202/result.json": "1f2c05ea4a1811d9ca1c6c56be1f95bbabad0d514684b89efa1a6b1311aad530",
+        "/path/to/reviews/omp-public-interfaces-parent-rFtO45Cy/assessment-disposition.json": "ecfe39a5fd777eac217885e600aafb2035b468c9ecaa5577a5b8c3e70146a00a",
+        "/path/to/reviews/omp-safety-pi-parity-parent-vUcP8dE4/audit.json": "549dd5db5424ce6a4fd2a139cfab9d8897e1836d1900f83b83761b40d762156d"
       },
       "documentationSha256": {
         "DEVELOPMENT.md": "74fc93ebf996d08dcba701075945eeb042fbe81e5563870a60d6f039ed49b848",
@@ -677,9 +677,9 @@
   "notAcceptance": true,
   "additionalDispositionScope": "The general user authorization permits verified existing-contract stock-host blockers to be documented exclusions. Safety Guard was assessed after the separately approved Pi-equivalent restriction tests; the original ten-package explanation is retained as historical context, not presented as an explicit user list of eleven.",
   "parentVerification": {
-    "record": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/verification.json",
+    "record": "/path/to/reviews/omp-public-interfaces-parent-rFtO45Cy/verification.json",
     "recordSha256": "ee11c45ed7e8d6145de71ce1d5b580085b5c3744960bb738091fa8b3527efd08",
-    "verifier": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/verify.py",
+    "verifier": "/path/to/reviews/omp-public-interfaces-parent-rFtO45Cy/verify.py",
     "verifierSha256": "2025df23597ca08badeabb75ed508ef4f77aba78db661ab876af3983fa953356",
     "scope": "Documentation, all100inventory identities, unchanged runtime and source hashes only; no new native result."
   }

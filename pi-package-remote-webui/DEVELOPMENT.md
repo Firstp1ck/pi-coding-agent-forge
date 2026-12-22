@@ -27,8 +27,8 @@ QR generation uses the existing `qrcode-terminal` dependency. When auth reports 
 Run through the host launcher and a disposable allowlisted HOME/XDG environment:
 
 ```bash
-t3-build npm run check --prefix pi-package-remote-webui
-t3-build npm test --prefix pi-package-remote-webui
+npm run check --prefix pi-package-remote-webui
+npm test --prefix pi-package-remote-webui
 ```
 
 `tests/test-host-startup.py` checks that the terminal oracle accepts both documented bounded failures and rejects unrelated output. `tests/verify-occupied-port.mjs AGENT WEBUI_BIN HOST_EXECUTABLE CWD OUTPUT_JSON` checks the actual launcher with an occupied loopback port, the unchanged default 12-second deadline (500 ms scheduler tolerance, measured before cleanup), no readiness/detach/mutation, and owned HTTP process absence within three seconds. Run it for Pi and OMP inside the namespace with the copied dependency graph. The PTY probe measures input dispatch separately at the first health request; its 18-second startup/notification bound starts there.

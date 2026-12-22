@@ -69,7 +69,7 @@ The runtime-required handoff artifact is `plans/handoffs/pi-session-summary-fix-
 
 ## Validation evidence
 
-All corrected commands ran from `/home/firstpick/npm-packages/pi-package-webui` unless noted.
+All corrected commands ran from `/path/to/repo/pi-package-webui` unless noted.
 
 | Command | Exit | Evidence |
 |---|---:|---|
@@ -136,7 +136,7 @@ The parent integration owner should inspect this five-file FW2 delta, run the re
   ],
   "commandsRun": [
     {
-      "command": "initial relative-path validation commands from /home/firstpick/npm-packages",
+      "command": "initial relative-path validation commands from /path/to/repo",
       "result": "failed",
       "summary": "Operator cwd error only; relative paths were not found and every command was immediately rerun from pi-package-webui."
     },

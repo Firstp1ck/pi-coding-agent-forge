@@ -4,8 +4,8 @@ sample_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_dir=$(cd -- "$sample_dir/../../.." && pwd)
 skill_dir="$repo_dir/pi-skill-explainer-video/skills/explainer-video"
 build=()
-if [[ -x "$HOME/.local/bin/t3-build" ]]; then
-    build=("$HOME/.local/bin/t3-build")
+if [[ -n "${BUILD_LAUNCHER:-}" ]]; then
+    build=("$BUILD_LAUNCHER")
 fi
 "${build[@]}" node "$skill_dir/scripts/validate.mjs" "$skill_dir/examples/stockroom/storyboard.json" --strict
 "${build[@]}" node "$skill_dir/scripts/render.mjs" "$skill_dir/examples/stockroom/storyboard.json" \

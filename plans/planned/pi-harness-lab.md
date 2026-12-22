@@ -1534,10 +1534,10 @@ Any change that introduces arbitrary candidate text, project code, real tools, p
 
 Repo Explorer reports created during planning:
 
-- `/home/firstpick/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T09-43-52-895Z-npm-packages-6765dda935.md`
-- `/home/firstpick/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T09-45-30-491Z-pi-extension-plan-executor-c0fb2665c7.md`
-- `/home/firstpick/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T09-45-30-491Z-pi-extension-safety-guard-74d0f894e2.md`
-- `/home/firstpick/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T09-45-30-491Z-pi-extension-upgrade-extensions-dcfe84fac9.md`
+- `~/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T09-43-52-895Z-npm-packages-6765dda935.md`
+- `~/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T09-45-30-491Z-pi-extension-plan-executor-c0fb2665c7.md`
+- `~/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T09-45-30-491Z-pi-extension-safety-guard-74d0f894e2.md`
+- `~/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T09-45-30-491Z-pi-extension-upgrade-extensions-dcfe84fac9.md`
 
 ### Installed Pi documentation
 
@@ -1568,9 +1568,9 @@ Repo Explorer reports created during planning:
 
 Planning research artifacts:
 
-- `/home/firstpick/.pi/agent/sessions/--home-firstpick-npm-packages--/subagent-artifacts/outputs/10465a70-ccff-440f-af83-08bbc8e3ce23/local-extension-conventions.md`
-- `/home/firstpick/.pi/agent/sessions/--home-firstpick-npm-packages--/subagent-artifacts/outputs/10465a70-ccff-440f-af83-08bbc8e3ce23/deepseek-current-evidence.md`
-- `/home/firstpick/.pi/agent/sessions/--home-firstpick-npm-packages--/subagent-artifacts/outputs/9b16e298-63f5-4604-8a50-124ae3cbb172/architecture-challenge.md`
+- `~/.pi/agent/sessions/--path-to-repo--/subagent-artifacts/outputs/10465a70-ccff-440f-af83-08bbc8e3ce23/local-extension-conventions.md`
+- `~/.pi/agent/sessions/--path-to-repo--/subagent-artifacts/outputs/10465a70-ccff-440f-af83-08bbc8e3ce23/deepseek-current-evidence.md`
+- `~/.pi/agent/sessions/--path-to-repo--/subagent-artifacts/outputs/9b16e298-63f5-4604-8a50-124ae3cbb172/architecture-challenge.md`
 
 ## 33. Planning review record
 

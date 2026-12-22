@@ -28,14 +28,14 @@ When Codex emits `response.reasoning_summary_text.done`, Pi appends the done-eve
 
 Path variables:
 
-- `NPM_PACKAGES=/home/firstpick/pi-coding-agent-forge`
+- `NPM_PACKAGES=/path/to/repo`
 - `WEBUI_PACKAGE=${NPM_PACKAGES}/pi-package-webui`
 - `PI_AI_RUNTIME=${WEBUI_PACKAGE}/node_modules/@earendil-works/pi-ai`
 - `PI_AI_NESTED=${WEBUI_PACKAGE}/node_modules/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-ai`
 - `NPM_GLOBAL=${HOME}/.npm-global/lib/node_modules`
 - `GLOBAL_PI_AI=${NPM_GLOBAL}/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-ai`
 - `GLOBAL_WEB_ACCESS_PI_AI=${NPM_GLOBAL}/pi-web-access/node_modules/@earendil-works/pi-ai`
-- `PI_AGENT_NPM=${HOME}/.pi/agent/npm` (symlinked to `${HOME}/.dotfiles/.pi/agent/npm` on this machine)
+- `PI_AGENT_NPM=${HOME}/.pi/agent/npm`
 - `AGENT_PI_AI=${PI_AGENT_NPM}/node_modules/@earendil-works/pi-ai`
 - `AGENT_NESTED_PI_AI=${PI_AGENT_NPM}/node_modules/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-ai`
 - `UPSTREAM_PI=<checkout of github.com/earendil-works/pi>`
@@ -220,7 +220,7 @@ The same runtime edit was applied to all installed generated response shared fil
 Run from any directory:
 
 ```bash
-NPM_PACKAGES=/home/firstpick/pi-coding-agent-forge
+NPM_PACKAGES=/path/to/repo
 WEBUI_PACKAGE="${NPM_PACKAGES}/pi-package-webui"
 PI_AI_RUNTIME="${WEBUI_PACKAGE}/node_modules/@earendil-works/pi-ai"
 PI_AI_NESTED="${WEBUI_PACKAGE}/node_modules/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-ai"
@@ -254,7 +254,7 @@ Optional runtime smoke test with mocked `fetch`:
 
 ```bash
 node --input-type=module <<'EOF'
-import { stream } from '/home/firstpick/.npm-global/lib/node_modules/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-ai/dist/api/openai-codex-responses.js';
+import { stream } from '/path/to/npm-global/lib/node_modules/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-ai/dist/api/openai-codex-responses.js';
 
 const payload = btoa(JSON.stringify({ 'https://api.openai.com/auth': { chatgpt_account_id: 'acct_test' } }));
 const apiKey = `header.${payload}.sig`;

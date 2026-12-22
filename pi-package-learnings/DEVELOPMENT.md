@@ -27,7 +27,7 @@ Source markers remain `env`, `symlink`, and `default`. An explicit environment o
 
 Path checks use lexical containment and the nearest existing ancestor's real path. Candidate reads and note enumeration exclude escaped links. Explicit escaped read paths refuse before title fallback. Dangling links are refused when containment cannot be proven. Helpers validate resolved note/archive/output paths. These are local filesystem checks, without a new locking or hostile-concurrency contract.
 
-Without a configured archive or link, the default is `~/.pi/agent/LEARNINGS`, computed from the home directory like the helper fallback. Setup and `--check` resolve through the same env, link, default order as the tools. When the archive is the stable link path itself, setup creates a real directory there and skips linking, because replacing that path with a link would move the new archive aside or delete it and leave a self-referencing link. `tests/default-archive.test.mjs` runs with a scratch HOME and covers the unconfigured check, a cancelled setup, the applied default and a link without an environment file. `scripts/check-skills.mjs` also rejects the maintainer's disk layout, name, dotfiles path and home directory in every shipped file except the license; its pattern list is in that script.
+Without a configured archive or link, the default is `~/.pi/agent/LEARNINGS`, computed from the home directory like the helper fallback. Setup and `--check` resolve through the same env, link, default order as the tools. When the archive is the stable link path itself, setup creates a real directory there and skips linking, because replacing that path with a link would move the new archive aside or delete it and leave a self-referencing link. `tests/default-archive.test.mjs` runs with a scratch HOME and covers the unconfigured check, a cancelled setup, the applied default and a link without an environment file. `scripts/check-skills.mjs` also rejects mounted-disk paths, real home directories and dotfiles paths in every shipped file except the license; its pattern list is in that script.
 
 Native setup trims path input before expanding `~/`, keeping the draft, applied directory and environment-file reader consistent. A bare `.md` reference is an explicit path: an escaping symlink must fail before title lookup, even when another note mentions that filename. Regression tests cover both boundaries alongside ordinary title lookup.
 
@@ -47,12 +47,12 @@ Setup retains default timer behavior and writes the original systemd unit contra
 
 ## Local checks
 
-Use a disposable dependency graph and private HOME/XDG/agent/workspace/archive paths on NVMe. Run all commands through `t3-build` before the allowlisted environment. Dependencies can link to an existing Pi host tree plus the repository's local pi-utils. Do not install from the registry while utils 0.3.3 is unpublished.
+Use a disposable dependency graph and private HOME/XDG/agent/workspace/archive paths on NVMe. Run all commands through the host's resource limiter before the allowlisted environment. Dependencies can link to an existing Pi host tree plus the repository's local pi-utils. Do not install from the registry while utils 0.3.3 is unpublished.
 
 ```bash
-t3-build npm test
-t3-build bash -n scripts/learnings-summary scripts/learnings-sync scripts/run-sync-with-notification.sh
-t3-build npm pack --ignore-scripts --json --pack-destination /private/nvme/output
+npm test
+bash -n scripts/learnings-summary scripts/learnings-sync scripts/run-sync-with-notification.sh
+npm pack --ignore-scripts --json --pack-destination /private/nvme/output
 ```
 
 The JavaScript tests cover shared tool contracts, private storage overrides, title/slug lookup, empty/missing input, traversal and symlink refusal, native cancellation, exclusive scheduling, missing executables, and lifecycle cancellation before a late Apply response. Session switches, branches, tree navigation, clearing and shutdown cancel the native setup draft. Five Python tests cover the search and add script. Four more check exact independent index/summary/manifest bytes with fixed time, source references, repeat generation, escaped inputs, and wrapper execution through a symlink. Set `LEARNINGS_PACKAGE` to an extracted archive to run these external tests against its shipped files.

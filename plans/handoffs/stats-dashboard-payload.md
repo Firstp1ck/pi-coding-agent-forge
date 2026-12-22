@@ -13,7 +13,7 @@
 
 The injected project policy reports that the enabled `feature-development-workflow` skill or one of its required references is unavailable/unreadable and explicitly states: **“Do not implement feature work until the skill configuration is restored. Report this configuration error.”** The worker therefore made no producer, README, test, dependency, package-version, Web UI, plan, or report edits.
 
-The requested prerequisite files `/home/firstpick/npm-packages/context.md` and `/home/firstpick/npm-packages/plan.md` also do not exist. The canonical approved plan at `plans/planned/stats-dashboard-visualizations.md` was available and read in full.
+The requested prerequisite files `/path/to/repo/context.md` and `/path/to/repo/plan.md` also do not exist. The canonical approved plan at `plans/planned/stats-dashboard-visualizations.md` was available and read in full.
 
 The task required escalation through `contact_supervisor` when blocked, but that tool is not present in this worker’s strict tool allowlist. This handoff is the available escalation path.
 
@@ -44,7 +44,7 @@ No files were staged. Pre-existing unrelated Web UI modifications and untracked 
 
 ## Commands and exit codes
 
-1. `git -C /home/firstpick/npm-packages status --short && git -C /home/firstpick/npm-packages rev-parse HEAD` — exit `0`.
+1. `git -C /path/to/repo status --short && git -C /path/to/repo rev-parse HEAD` — exit `0`.
    - Confirmed unrelated dirty `pi-package-webui/**` work and base revision `ce2072e2948a0b2d9a946bb416904f411d8aa411`.
 2. Required-path/package-state inspection shell command (`test -e context.md`, `test -e plan.md`, owned `git diff --name-only`, staged `git diff --cached --name-only`, package scripts, `git rev-parse HEAD`) — exit `0` for the wrapper.
    - Reported both requested root inputs missing, no owned source diff, no staged files, no package scripts, and the base revision above.
@@ -105,7 +105,7 @@ Restore/read the required `feature-development-workflow` skill/reference configu
   "testsAddedOrUpdated": [],
   "commandsRun": [
     {
-      "command": "git -C /home/firstpick/npm-packages status --short && git -C /home/firstpick/npm-packages rev-parse HEAD",
+      "command": "git -C /path/to/repo status --short && git -C /path/to/repo rev-parse HEAD",
       "result": "passed",
       "summary": "Confirmed unrelated dirty Web UI work and base revision ce2072e2948a0b2d9a946bb416904f411d8aa411."
     },
@@ -163,7 +163,7 @@ Restore/read the required `feature-development-workflow` skill/reference configu
   "diffSummary": "No implementation diff; only the required ignored progress artifact and this blocked-status handoff were created.",
   "reviewFindings": [
     "blocker: workflow configuration - feature-development-workflow skill/reference is unavailable and injected policy forbids implementation until restored",
-    "blocker: /home/firstpick/npm-packages/context.md and /home/firstpick/npm-packages/plan.md - required task inputs are missing",
+    "blocker: /path/to/repo/context.md and /path/to/repo/plan.md - required task inputs are missing",
     "review gate not run because no implementation exists"
   ],
   "manualNotes": "contact_supervisor was unavailable in the worker tool allowlist, so the mandatory block is escalated through this authoritative handoff."

@@ -1,4 +1,4 @@
-"""Actual fixed-host fixture. Run under t3-build, env -i and unshare -Urn.
+"""Actual fixed-host fixture. Run under a resource limiter, env -i and unshare -Urn.
 
 Only loopback scripted inference is used. No live config or upstream downloads.
 """
@@ -21,6 +21,9 @@ import termios
 import threading
 import time
 
+PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
+OMP_BIN = os.environ.get('OMP_BIN') or shutil.which('omp') or 'omp'
+PI_ROOT = next(p for p in Path(PI_BIN).resolve().parents if p.name == 'pi-coding-agent')
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--out', type=Path, required=True)
 parser.add_argument('--host', choices=['omp', 'pi'], required=True)
@@ -40,7 +43,7 @@ else:
 shutil.copytree(package.parent/'pi-utils', work/'pi-utils', ignore=shutil.ignore_patterns('node_modules'))
 modules = work/'node_modules'; (modules/'@firstpick').mkdir(parents=True)
 (modules/'@firstpick/pi-utils').symlink_to(work/'pi-utils')
-(modules/'typebox').symlink_to('/home/firstpick/.npm-global/lib/node_modules/@earendil-works/pi-coding-agent/node_modules/typebox')
+(modules/'typebox').symlink_to(PI_ROOT/'node_modules/typebox')
 env = {'HOME':str(home), 'PATH':'/usr/bin:/bin', 'TMPDIR':str(scratch),
        'XDG_CONFIG_HOME':str(home/'.config'), 'XDG_CACHE_HOME':str(home/'.cache'), 'XDG_DATA_HOME':str(home/'.local/share'),
        'PI_CODING_AGENT_DIR':str(agent), 'PI_WEBUI_SETTINGS_FILE':str(home/'profiles.json'), 'PYTHONDONTWRITEBYTECODE':'1',
@@ -171,11 +174,11 @@ def snapshot(directory):
 def launch(paths,tools):
     global process,master
     if args.host=='omp':
-        for directory in paths: run(['/home/firstpick/.local/bin/omp','plugin','link',directory])
-        base=['/home/firstpick/.local/bin/omp','--offline','--no-lsp','--no-title','--no-context-files','--no-rules','--motion','none']
+        for directory in paths: run([OMP_BIN,'plugin','link',directory])
+        base=[OMP_BIN,'--offline','--no-lsp','--no-title','--no-context-files','--no-rules','--motion','none']
     else:
         (agent/'settings.json').write_text(json.dumps({'packages':list(map(str,paths)),'compaction':{'enabled':False},'retry':{'enabled':False,'maxRetries':0}}))
-        base=['/home/firstpick/.npm-global/bin/pi','--offline','--no-mcp','--no-themes','--no-context-files','--approve']
+        base=[PI_BIN,'--offline','--no-mcp','--no-themes','--no-context-files','--approve']
     invocation=['timeout','--signal=TERM','--kill-after=5','180',*base,'--model','fixture/fixture','--thinking','off','--tools',','.join(tools),'-e',str(observer)]
     before=len([e for e in events() if e['event']=='start'])
     master,slave=pty.openpty(); fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',52,140,0,0))

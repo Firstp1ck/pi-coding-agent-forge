@@ -15,7 +15,7 @@ The session tests expose two fixtures that do not work with the newer Pi SDK. Bo
 - An isolated source snapshot preserved the working tree. Product source, package manifests, lockfiles, and installed dependencies in the original checkout were left unchanged.
 - The snapshot's direct `@earendil-works/pi-ai`, `pi-agent-core`, `pi-coding-agent`, and `pi-tui` imports and `pi` executable resolved to an installed **1.6.0** runtime. Matching **1.5.2** modules provided the comparison runtime. The older comparison used installed **0.87.1** modules.
 - Other installed dependencies were reused. This was a controlled SDK substitution, not a fresh dependency installation from every package's lockfile. Tests that create their own fake packages retain those fixtures. In particular, the Qt packed-install test bypasses the substituted runtime.
-- Test and dependency-install processes ran through `t3-build`. Package suites ran with at most two concurrent processes and disposable Pi agent-state directories. Qt used `QT_QPA_PLATFORM=offscreen`; no foreground windows opened.
+- Test and dependency-install processes ran through the host's resource limiter. Package suites ran with at most two concurrent processes and disposable Pi agent-state directories. Qt used `QT_QPA_PLATFORM=offscreen`; no foreground windows opened.
 - The main inventory contains 52 package `test` scripts and NixOS Wiki's `test:mock`. Nine additional commands cover standalone Node/Python tests, DOCX corpus/engine checks, and DOCX/Workbook mode checks.
 - The first main run set `PI_OFFLINE=1`. This caused an artificial WebUI release-notes failure. A complete WebUI rerun removed that variable. The initial failure is retained as audit evidence and must not be counted as an upgrade defect.
 
@@ -54,7 +54,7 @@ Useful passing checks include:
 
 **Steps:**
 1. Enter `pi-extension-todo-progress`.
-2. Run `t3-build node --test --test-name-pattern='native Pi startup preserves hooks and pause cancels a delayed continuation' tests/follow-up-delivery.test.mjs`.
+2. Run `node --test --test-name-pattern='native Pi startup preserves hooks and pause cancels a delayed continuation' tests/follow-up-delivery.test.mjs`.
 3. Repeat with Pi 1.5.2 and 0.87.1, keeping the source unchanged.
 
 ### Expected Result
@@ -97,7 +97,7 @@ Pi 1.6.0 and 1.5.2 throw before those assertions. Pi 0.87.1 passes the same targ
 
 **Steps:**
 1. Enter `pi-extension-setup-skills`.
-2. Run `t3-build node tests/t3-preflight-regression.mjs --no-skills`.
+2. Run `node tests/t3-preflight-regression.mjs --no-skills`.
 3. Repeat with Pi 1.5.2, keeping the source unchanged.
 
 ### Expected Result

@@ -21,7 +21,7 @@
     <h1>Local Pi Extension Package Migration</h1>
     <p class="lead">Completion report for moving four standalone Pi extensions into reusable npm packages, broadening their public documentation, preserving local runtime behavior, and consolidating each implementation with its tests and package metadata.</p>
     <div class="callout"><strong>Conclusion:</strong> four <code>@firstpick/pi-extension-*</code> packages are npm-ready and active locally through repository-managed symlinks. All 33 package tests, import checks, pack inspections, four publish-readiness checks, runtime resource sync, and the provider-diverse review quorum passed.</div>
-    <p class="muted"><strong>Confidence:</strong> 96/100. No package was published. Existing Pi processes still need <code>/reload</code>. Two dotfiles paths remain tracked as typechanged symlinks until a future explicit Git index/commit operation.</p>
+    <p class="muted"><strong>Confidence:</strong> 96/100. No package was published. Existing Pi processes still need <code>/reload</code>. Two configuration paths remain tracked as typechanged symlinks until a future explicit Git index/commit operation.</p>
   </header>
 
   <nav aria-label="Report sections"><a href="#overview">Overview</a><a href="#architecture">Architecture</a><a href="#packages">Packages</a><a href="#validation">Validation</a><a href="#review">Review</a><a href="#rollout">Rollout</a><a href="#risks">Risks</a></nav>
@@ -105,7 +105,7 @@ dev/scripts/sync-pi-package-symlinks.sh --dry-run</code></pre>
       <tr><td>R1 architecture/correctness/security</td><td>Anthropic · Claude Opus 4.8</td><td class="good">ACCEPT</td><td>No blockers. Verified package/runtime migration and wrapper remediation.</td></tr>
       <tr><td>R2 portability/packaging adversarial audit</td><td>Moonshot AI · Kimi K3</td><td class="good">PASS</td><td>No blockers. Re-ran 33 tests, pack checks, sync checks, wrapper import, and portability scan.</td></tr>
       <tr><td>Dangling umbrella recovery component</td><td>R1 finding</td><td class="good">Accepted and fixed</td><td>Removed obsolete required patch target; strict status/verify now passes with two remaining components.</td></tr>
-      <tr><td>Tracked absolute dotfiles symlinks</td><td>R1 finding</td><td class="warn">Deferred</td><td>Runtime is correct; untracking requires a deliberate Git index/commit operation. No staging or commit was authorized.</td></tr>
+      <tr><td>Tracked absolute configuration symlinks</td><td>R1 finding</td><td class="warn">Deferred</td><td>Runtime is correct; untracking requires a deliberate Git index/commit operation. No staging or commit was authorized.</td></tr>
       <tr><td>Future subagent action-schema drift</td><td>R2 note</td><td class="warn">Accepted residual</td><td>Current aliases are tested; README requires compatibility review after upgrades.</td></tr>
     </tbody></table></div>
     <p class="muted">Qualifying review run: <code>0587d315-f471-4b2e-af46-11c43b4a5b2f</code>. The first attempt does not count: both slots failed before child creation due the workflow direct-symlink regression.</p>
@@ -116,7 +116,7 @@ dev/scripts/sync-pi-package-symlinks.sh --dry-run</code></pre>
     <ol class="steps">
       <li class="step"><h3>Reload the active Pi process</h3><pre><code>/reload</code></pre><p>Future turns then use the package-backed extension sources and restored workflow compatibility wrapper.</p></li>
       <li class="step"><h3>Keep publication separate</h3><p>The packages are readiness-checked but not published. Use the repository release workflow only under a separate explicit release request.</p></li>
-      <li class="step"><h3>Untrack two dotfiles links before committing that repository</h3><pre><code>git -C ~/.dotfiles rm --cached \
+      <li class="step"><h3>Untrack two configuration links before committing that repository</h3><pre><code>git -C /path/to/config rm --cached \
   .pi/agent/extensions/conditional-system-prompts.ts \
   .pi/agent/extensions/feature-system-prompt.ts</code></pre><p>The files remain working-tree symlinks and are covered by <code>.gitignore</code>. This command was intentionally not run because it stages index changes.</p></li>
     </ol>
@@ -130,7 +130,7 @@ dev/scripts/sync-pi-package-symlinks.sh --dry-run</code></pre>
       <tr><td>Anthropic compatibility patch/runner</td><td class="warn">External prerequisite</td><td>Recovery planning requires separately available patch and <code>patchctl</code> resources.</td></tr>
       <tr><td>Human slash commands and extension RPC</td><td class="warn">Outside fanout gate</td><td>Minimum fanout governs model-issued <code>subagent</code> tool calls only.</td></tr>
       <tr><td>Future Pi/subagent schemas</td><td class="warn">Upgrade review</td><td>New execution actions or runtime APIs require test/parity review.</td></tr>
-      <tr><td>Git tracking of two symlinks</td><td class="warn">Deferred</td><td>Run the documented <code>git rm --cached</code> before committing dotfiles.</td></tr>
+      <tr><td>Git tracking of two symlinks</td><td class="warn">Deferred</td><td>Run the documented <code>git rm --cached</code> before committing the configuration repository.</td></tr>
       <tr><td>Npm publication</td><td class="good">No side effect</td><td>All checks were dry-run/readiness only.</td></tr>
     </tbody></table></div>
     <h3 style="margin-top:22px">Primary evidence</h3>

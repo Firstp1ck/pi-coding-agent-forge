@@ -9,7 +9,7 @@ The first implementation candidate is not ready to integrate. Parent inspection 
 - Archive SHA-256 `bcdd80a80a75bdd8441189b6c964b0684f65c8518db43f949dcb7cc8c3628ff6`.
 - Parent verified all 842 retained artifact hashes and reran the complete source suite successfully. The actual Node/Bun prerequisite records 61 passing rows, twelve requests and no survivors. Its seven case launches stay within the original eight-launch prerequisite cap.
 - The retained final OMP run has 69 passing rows. Pi candidate and baseline each have the same five failing rows: an outside-root `@` read and token/turn stop overshoot. These pre-existing failures remain visible; this pass must not change Pi behavior or silently claim an unconditional Pi pass.
-- Parent proof is in `/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X/`, including `audit.json`, `missing-source.json` and `usage-check.json`.
+- Parent proof is in `/path/to/reviews/omp-workflows-acp-parent-4HhG8B1X/`, including `audit.json`, `missing-source.json` and `usage-check.json`.
 
 ## Corrections and remaining verification
 
@@ -29,11 +29,11 @@ Background/service bash and OMP-only edit shapes may be refused where Pi has no 
 
 One Claude Opus 5.5 worker at medium effort owns only `pi-extension-workflows/**` in a new T3-managed isolated checkout inheriting the frozen candidate. The predecessor has completed and its tree is clean. Parent owns canonical plans, ledger, integration and acceptance on `feat/omp-package-readiness`. No child fanout, other packages, host changes, push, publication or CI. Retain 0.2.1 while unpublished. Use current Utils 0.3.3 and existing dependencies only.
 
-Read the original port and worker contracts, candidate handoff, parent proofs and retained failed native-fault attempts. Save a new handoff at `handoffs/omp/workflows-acp-port-completion-opus-v1.md` and evidence under a unique `Development/Reviews` directory. Preserve all older evidence.
+Read the original port and worker contracts, candidate handoff, parent proofs and retained failed native-fault attempts. Save a new handoff at `handoffs/omp/workflows-acp-port-completion-opus-v1.md` and evidence under a unique the review directory directory. Preserve all older evidence.
 
 Before native execution, record expected values, commands and counts. Bound this completion pass to 96 native host/task process launches, 320 attributed synthetic provider requests and twelve minutes of executed native fixtures, with one harness-only correction. Count individual stock host/task starts, not only outer wrappers. Use focused cases while changing code, then one final full OMP matrix and a matching Pi comparison on the frozen final tree. If a setup prerequisite fails, diagnose it before launching hosts; do not spend the budget repeating an unsupported loader. Stop with partial evidence when the bounds or correction limit are reached.
 
-Run source and exact archive checks, a clean installation, declared-minimum Node 22.19 checks, final native policy/accounting/cancellation cases and owned cleanup. All build, test, dependency, packaging and fixture commands use `t3-build` with its real bootstrap HOME. Put private HOME/XDG/agent/project state below `Development/`, use loopback-only synthetic providers and no live credentials. No foreground GUI. Retain provider bodies, persisted results, timings, exits, process identities, inspected captures and failed attempts.
+Run source and exact archive checks, a clean installation, declared-minimum Node 22.19 checks, final native policy/accounting/cancellation cases and owned cleanup. All build, test, dependency, packaging and fixture commands use the host's resource limiter with its real bootstrap HOME. Put private HOME/XDG/agent/project state below the scratch directory, use loopback-only synthetic providers and no live credentials. No foreground GUI. Retain provider bodies, persisted results, timings, exits, process identities, inspected captures and failed attempts.
 
 Return exact commit, package tree and archive hash with all omitted checks and deviations. Parent integrates only after resolving these blockers, then runs the original independent reviews with their two-round limit. Workflows and the final supported-inventory gate remain open; all readiness counts stay unchanged.
 

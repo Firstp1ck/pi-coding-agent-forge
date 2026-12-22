@@ -20,7 +20,7 @@ OMP 19.2.1 uses the existing `pi.skills` manifest fallback. No separate OMP entr
 
 ## Isolated contributor verification
 
-Run from the repository root. On hosts with `t3-build`, run the verification shell through that launcher. Use its NVMe-backed `TMPDIR`, disposable HOME/XDG directories and workspaces, and an environment allowlist. Never load live authentication, configuration, sessions, or memory.
+Run from the repository root. On hosts with a resource limiter, run the verification shell through that launcher. Use its NVMe-backed `TMPDIR`, disposable HOME/XDG directories and workspaces, and an environment allowlist. Never load live authentication, configuration, sessions, or memory.
 
 ```bash
 PACKAGE="$PWD/pi-skill-refactoring-advisor"

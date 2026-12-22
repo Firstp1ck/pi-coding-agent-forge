@@ -3,7 +3,7 @@
 ## Run identity
 
 - **Role:** Reviewer B (read-only, fresh context). No files edited, staged, or committed; no subagents spawned.
-- **Scope:** `/home/firstpick/npm-packages/pi-package-webui` working tree at HEAD `9c3cf721385c8548f02b097c10b6f383f8112578` plus the uncommitted W1/W2 diff.
+- **Scope:** `/path/to/repo/pi-package-webui` working tree at HEAD `9c3cf721385c8548f02b097c10b6f383f8112578` plus the uncommitted W1/W2 diff.
 - **Inputs read first:** `plans/planned/pi-session-summary-extension.md`, `plans/handoffs/pi-session-summary-core-attempt-2.md`, `plans/handoffs/pi-session-summary-webui.md`, then the actual source/diff/tests/docs.
 - **Distinct angle:** product-contract compliance, TUI `/summary` Markdown, browser first-click setup/save/generate/open, header/common-options/mobile access, command routing, non-blocking overlay UX, focus/keyboard/a11y, Markdown sanitization, tab scoping/switch/reconnect, setup persistence/error states, authenticated remote behavior, docs/rollback, test quality/missing user-flow coverage, maintainability.
 - **Overall confidence:** 86/100. All findings are evidence-based from source and passing tests; confidence is reduced because no real provider call or live RPC custom-event fixture exists (documented W2 omission), so B-1/B-2 are validated by code-path reading plus static tests rather than a live end-to-end run.

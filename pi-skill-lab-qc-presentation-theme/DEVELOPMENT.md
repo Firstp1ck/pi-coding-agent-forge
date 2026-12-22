@@ -37,7 +37,7 @@ npm pack --json
 
 Extract the actual archive into an empty directory, compare its files with source bytes, and run `npm test` from the extracted `package` directory. Confirm every referenced asset, the theme specification, all three guides, and the source-note fixture are present.
 
-For runtime checks, use disposable HOME, XDG directories, and working directories with an environment allowlist that excludes live provider credentials, sessions, and memory. On hosts with `t3-build`, run tests, packaging, and rendering through that launcher using its NVMe scratch directory.
+For runtime checks, use disposable HOME, XDG directories, and working directories with an environment allowlist that excludes live provider credentials, sessions, and memory. On hosts with a resource limiter, run tests, packaging, and rendering through that launcher using its NVMe scratch directory.
 
 1. Run `omp plugin link /absolute/path/to/pi-skill-lab-qc-presentation-theme` in isolated state, then start a fresh process and run `omp read skill://lab-qc-presentation-theme`. Compare the complete delivered body with source. Independently assert the German default and current-source-only instructions, plus the privacy and overwrite boundaries.
 2. Read `references/THEME-SPEC.md` and every bundled asset through the linked paths reported by OMP. Append `:raw` to file reads to avoid numbered lines or truncation. Compare delivered bytes with source, including the source-note fixture.

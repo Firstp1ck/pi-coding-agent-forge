@@ -19,9 +19,9 @@ Corpus-specific stopwords/downweights live in `CONFIG.searchStopwords` and `CONF
 Use private scratch and the host build launcher when available:
 
 ```bash
-t3-build npm install --package-lock-only --ignore-scripts
-t3-build npm pack --dry-run
-t3-build bun build index.ts --target=node --external typebox --outfile="$TMPDIR/{{extensionId}}-wiki-local-check.js"
+npm install --package-lock-only --ignore-scripts
+npm pack --dry-run
+bun build index.ts --target=node --external typebox --outfile="$TMPDIR/{{extensionId}}-wiki-local-check.js"
 ```
 
 Inspect the final archive's complete resources and test actual loading in both hosts. Never point fixtures at real notes or a live corpus.

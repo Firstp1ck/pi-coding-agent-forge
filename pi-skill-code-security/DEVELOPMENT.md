@@ -15,7 +15,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 `skills/code-security/scripts/scan_secrets.py` runs `gitleaks dir` and `gitleaks git` with `--redact` and copies only the rule, file, line, commit and date from the report. Do not pass through gitleaks' error text or the `Match`, `Secret`, `Message`, `Author` or `Email` fields. A missing or failing scanner must exit with 2.
 
 ```bash
-t3-build python3 -m unittest discover -s pi-skill-code-security/tests -p '*_test.py'
+python3 -m unittest discover -s pi-skill-code-security/tests -p '*_test.py'
 ```
 
 The tests build their token at runtime, so the repository holds none. Two tests are skipped when `gitleaks` is missing.

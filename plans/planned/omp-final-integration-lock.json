@@ -1677,31 +1677,31 @@
   ],
   "evidence": {
     "workerManifest": {
-      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/SHA256SUMS",
+      "path": "/path/to/reviews/omp-final-pi-regression-V6o9WWdS/SHA256SUMS",
       "sha256": "70a8aef515819b64af6b9d507b93ad71050eb560e58a7565715cf448fde7c1b2"
     },
     "workerAudit": {
-      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/audit-v2.json",
+      "path": "/path/to/reviews/omp-final-pi-regression-V6o9WWdS/out/audit-v2.json",
       "sha256": "53295942a48ee1741859acf15ace5bd9526bfc2dccdc44b4b043a88703822ade"
     },
     "identity": {
-      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/prep/identity.json",
+      "path": "/path/to/reviews/omp-final-pi-regression-V6o9WWdS/out/prep/identity.json",
       "sha256": "67c9a7294fcf3148fabce7a5f950f35f95c825bdcb687a1c4a2c7eaa4f6324aa"
     },
     "archives": {
-      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/prep/packs.json",
+      "path": "/path/to/reviews/omp-final-pi-regression-V6o9WWdS/out/prep/packs.json",
       "sha256": "fdb8f2d8b60037525acd31299b8f3b924cbac22177a9dde225f38e7749aa1ff7"
     },
     "parentAudit": {
-      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/audit.json",
+      "path": "/path/to/reviews/omp-final-integration-parent-gPf2c5vY/audit.json",
       "sha256": "0a1f9097053d766c54e1b28597679ad970b7e6f24ea254cb9447a672db0e1b80"
     },
     "parentVerifier": {
-      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/audit-final.py",
+      "path": "/path/to/reviews/omp-final-integration-parent-gPf2c5vY/audit-final.py",
       "sha256": "e363b864cefba87879015eab36846ac8914e373c13ce9ed53857d7b88a529d83"
     },
     "parentManifest": {
-      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/SHA256SUMS",
+      "path": "/path/to/reviews/omp-final-integration-parent-gPf2c5vY/SHA256SUMS",
       "sha256": "08fe560b40d4790af4e4d9aaccdeef35bc9d46e65e6c9d584ca431191febe4e2"
     }
   },
@@ -1791,7 +1791,7 @@
   "retainedFailures": "Latest selected worker audit remains120/122. Two synthetic reload-reply script failures are retained; correct same-attempt earlier evidence proves the required behavior without new native launches. Baseline/developer-layout/display suite failures remain disclosed, not reported green.",
   "remoteGate": "PR45 merged into main at bbe9c71dcc4743a1f7228918d16c97325a68f21a from verified head 6121c9390fca9f9eb576f63f4624a4d2ffc4a89b; no pending checks or unresolved threads at merge. GitGuardian was neutral and non-required. No npm publication authorized.",
   "repositoryReadiness": {
-    "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/repository-readiness.json",
+    "path": "/path/to/reviews/omp-final-integration-parent-gPf2c5vY/repository-readiness.json",
     "sha256": "56c8da5987251e4171f20225d6b53b1f94548591f7ebcfce0ea3053f4a85b649"
   },
   "repositoryReadinessDisposition": "Retained baseline failure in unchanged unimplemented GUI Testing scaffold, outside the100 declared inventory; not an introduced regression and not an all-repository-green claim. No package change or gate expectation weakened."

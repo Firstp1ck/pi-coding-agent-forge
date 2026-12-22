@@ -1,12 +1,10 @@
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { clientCommand } from './process.mjs';
+import { clientCommand, launcher } from './process.mjs';
 
-const launcher = path.join(os.homedir(), '.local/bin/t3-build');
 const WORKER_SCRIPT = fileURLToPath(new URL('./npm-helper-worker.mjs', import.meta.url));
 
 function isRealNpmRoot(npmRoot) {
@@ -70,7 +68,7 @@ export class NpmHelper {
 
   constructor(npmRoot, { signal } = {}) {
     // An idle persistent worker would hold the build slot needed by lifecycle commands.
-    this.#npmRoot = existsSync(launcher) ? null : npmRoot;
+    this.#npmRoot = Boolean(launcher) ? null : npmRoot;
     this.#signal = signal;
     this.#onAbort = () => this.#terminate(Object.assign(new Error('Release cancelled'), { cancelled: true }));
     this.#signal?.addEventListener('abort', this.#onAbort, { once: true });
@@ -83,7 +81,7 @@ export class NpmHelper {
   #ensureStarted() {
     if (this.#child || !this.#npmRoot || this.#broken || this.#closed) return Boolean(this.#child);
     if (this.#signal?.aborted) return false;
-    const guarded = existsSync(launcher);
+    const guarded = Boolean(launcher);
     const args = [WORKER_SCRIPT, this.#npmRoot];
     try {
       const child = spawn(guarded ? launcher : process.execPath, guarded ? [process.execPath, ...args] : args, {

@@ -57,7 +57,7 @@ The package contract suite and package routing fixture both ship in the archive.
 
 OMP 19.2.1 falls back to the existing `pi.skills` manifest. No separate OMP entry point or policy rewrite is needed. Preserve the portable admissibility rules and all three references. `PI-EXECUTION-ADAPTER.md` remains Pi-only; OMP's native host owns task syntax, available roles, and lifecycle mechanics.
 
-Verify against installed OMP with a disposable HOME, XDG directories, agent directories, and two separate project directories. Disable implicit local providers and keep credentials out of the environment. On hosts with `t3-build`, put the launcher before `env -i` so all test, packaging, install, and rendering child processes remain in its resource scope.
+Verify against installed OMP with a disposable HOME, XDG directories, agent directories, and two separate project directories. Disable implicit local providers and keep credentials out of the environment. On hosts with a resource limiter, put the launcher before `env -i` so all test, packaging, install, and rendering child processes remain in its resource scope.
 
 Link source once with `omp plugin link <absolute-package-directory>`. In fresh processes from both projects, read the complete skill and each reference with `omp read skill://subagent-governance` and the corresponding `/references/<filename>` suffix. Compare each full delivered body byte-for-byte with source and check independent parent-only and live-child retry passages. Repeat with an actual final-version archive extracted outside the checkout, after comparing every archive member with its source bytes and confirming all guides ship.
 

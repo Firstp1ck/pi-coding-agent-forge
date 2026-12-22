@@ -28,7 +28,7 @@ Existing non-transactional restore and external-edit limitations remain. Pi's pr
 
 ## Verification
 
-Use disposable homes, agent directories, workspaces, and history stores. Run host fixtures through `t3-build` and a loopback-only network namespace. A synthetic OpenAI-compatible loopback provider can return deterministic native tool calls without external inference. Keep the actual provider requests, native results, PTY bytes, and independent before/after bytes.
+Use disposable homes, agent directories, workspaces, and history stores. Run host fixtures through the host's resource limiter and a loopback-only network namespace. A synthetic OpenAI-compatible loopback provider can return deterministic native tool calls without external inference. Keep the actual provider requests, native results, PTY bytes, and independent before/after bytes.
 
 Check source and the final extracted npm archive against Pi 1.6.0 and OMP 19.2.1. Verify creation/deletion, BOM and CRLF restoration, native edit modes, multi-file moves/deletes, a batch above the native result-snapshot budget, failed/no-op exclusion, count validation, selection/save/cancel, restart, switch, branch, model changes, URL targets, and same-batch mutation/undo ordering. File bytes and stored stack contents must establish the expected result independently of reported step counts.
 

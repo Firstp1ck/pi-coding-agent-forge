@@ -1,4 +1,4 @@
-"""Actual bounded Pi/OMP PTY loops. Launch through t3-build, private env, unshare -Urn."""
+"""Actual bounded Pi/OMP PTY loops. Launch through a resource limiter, private env, unshare -Urn."""
 import argparse,fcntl,hashlib,http.server,json,os,pty,select,shutil,signal,struct,subprocess,tempfile,termios,threading,time
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__)
@@ -13,7 +13,7 @@ package=work/'plan-executor';shutil.copytree(a.package,package,ignore=shutil.ign
 shutil.copytree(root/'pi-utils',work/'utils',ignore=shutil.ignore_patterns('node_modules'))
 modules=work/'node_modules';(modules/'@firstpick').mkdir(parents=True);(modules/'@firstpick/pi-utils').symlink_to(work/'utils')
 # The graph is private. Existing dependency targets are read-only inputs.
-for d in Path('/home/firstpick/npm-packages/node_modules').iterdir():
+for d in (root/'node_modules').iterdir():
  if d.name!='@firstpick':(modules/d.name).symlink_to(d)
 plan=work/'PLAN.md';marker=work/'.plan-executor-complete'
 initial='# Disposable checklist\r\n- [ ] Inspect synthetic counter\r\n- [ ] Verify fixed value 2\r\n'

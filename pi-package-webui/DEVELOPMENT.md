@@ -47,7 +47,7 @@ At most 128 active and terminal records are retained. Terminal records are evict
 
 `tests/rpc-startup-corrections.test.mjs` covers profile binding on new/reused hosts, cancellation-before-attach with a usable retained sibling, concurrent public and independent transport cancellation, exited/silent/changed backend refusal, empty success, and lost preparation replies with concurrent adoption.
 
-`tests/rpc-startup-ownership.test.mjs` exercises the real authenticated detached supervisor, concurrent receipts, retained tabs, commit/replay, wrong capability/incarnation, refusal before attachment, burst creation, replacement/adoption races, capacity eviction and explicit cleanup failure. Resistant-child probes need a private PID/mount/network namespace with loopback only and an init/reaper. Execute through `t3-build` with private HOME/XDG/TMPDIR and isolated update coordination. Observe product cleanup before namespace teardown. The separate retained Remote timeout recipes remain historical failure evidence; consumer integration and independent review are separate gates.
+`tests/rpc-startup-ownership.test.mjs` exercises the real authenticated detached supervisor, concurrent receipts, retained tabs, commit/replay, wrong capability/incarnation, refusal before attachment, burst creation, replacement/adoption races, capacity eviction and explicit cleanup failure. Resistant-child probes need a private PID/mount/network namespace with loopback only and an init/reaper. Execute through the host's resource limiter with private HOME/XDG/TMPDIR and isolated update coordination. Observe product cleanup before namespace teardown. The separate retained Remote timeout recipes remain historical failure evidence; consumer integration and independent review are separate gates.
 
 ## Pi and OMP boundary
 
@@ -74,10 +74,10 @@ Automatic native-settings refresh waits for backend metadata and skips Pi settin
 Run from the repository root through the host build launcher. The real-host probe requires OMP 19.2.1, Chromium and the package's Playwright dependency. It creates an allowlisted environment, disposable HOME/XDG directories and linked fixture resources. Its scripted provider binds only to loopback and performs no inference. The executable override records actual native OMP frames without changing them.
 
 ```bash
-t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/direct
-t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/supervised --supervised --xdg
-t3-build npm run check --prefix pi-package-webui
-t3-build npm pack ./pi-package-webui --pack-destination /absolute/artifacts
+node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/direct
+node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/supervised --supervised --xdg
+npm run check --prefix pi-package-webui
+npm pack ./pi-package-webui --pack-destination /absolute/artifacts
 ```
 
 Use a short NVMe `TMPDIR` for supervisor probes because Unix socket paths are bounded. Evidence includes exact commands and allowlisted environments, native RPC frames, scripted provider bodies, browser screenshots, fixture content assertions, server output and statuses. Verify the archived files byte-for-byte against the candidate source. The probe checks native command/prompt/skill discovery, native exclusions, streaming/settlement, tool results, model and effort request fields, resource controls, dialogs/refusal/cancel, persistence/resume, workspace changes and restart. Fake-host suites remain Pi regression evidence, not proof of OMP behavior. External auth, inference, real updates and non-Linux platforms are not exercised by the probe.

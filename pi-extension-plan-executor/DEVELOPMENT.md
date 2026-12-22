@@ -27,7 +27,7 @@ Pi uses `agent_end` directly and its session-start/switch/fork/tree/shutdown bou
 
 There were no pre-existing package suites. The new Node tests check real disposable plan files, exact marker bytes, finite follow-ups, intent and cancellation refusal, stale selection/read/delivery races, overlapping final events, abandoned replacements, genuine held filesystem errors, and native event ordering. Native host fixtures separately verify the host's real events, command dispatch, dialogs, messages, and provider requests.
 
-Run commands through `t3-build` before an allowlisted private environment, with HOME, XDG directories, agent directory, workspace, and TMPDIR on NVMe. Prepare a disposable dependency graph containing local `pi-utils` 0.3.3, `typebox`, and Pi's runtime dependencies. The OMP adapter unit suite also needs the matching OMP `pi-tui` key-decoder module. Do not write through installed namespace links.
+Run commands through the host's resource limiter before an allowlisted private environment, with HOME, XDG directories, agent directory, workspace, and TMPDIR on NVMe. Prepare a disposable dependency graph containing local `pi-utils` 0.3.3, `typebox`, and Pi's runtime dependencies. The OMP adapter unit suite also needs the matching OMP `pi-tui` key-decoder module. Do not write through installed namespace links.
 
 ```bash
 npm test

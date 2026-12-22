@@ -126,7 +126,7 @@ CD has an isolated reviewed native callback candidate and a package candidate, w
 
 Each implementation child owns one package in its own worktree. Read the assigned row in [omp-portable-skills-remaining-contract.md](omp-portable-skills-remaining-contract.md) and the [portable worker contract](omp-portable-skill-worker-contract.md), or the package-specific contract named in the task. Do not edit shared plans, other packages or parent tooling. No child delegation.
 
-Use `t3-build` for tests, packaging, installs, host fixtures and headless rendering, before an allowlisted private environment. Keep HOME/XDG/agent/workspace and scratch isolated on NVMe; disable implicit providers. No live credentials, inference, operational scans, foreground windows, pushes, publication, CI or global host replacement.
+Use the host's resource limiter for tests, packaging, installs, host fixtures and headless rendering, before an allowlisted private environment. Keep HOME/XDG/agent/workspace and scratch isolated on NVMe; disable implicit providers. No live credentials, inference, operational scans, foreground windows, pushes, publication, CI or global host replacement.
 
 The parent integrates package-only commits and ignored evidence separately. Reviews use fresh contexts, at most two rounds per unit. Round two verifies accepted round-one fixes and their regressions. Verify Neon findings independently before assigning a fix. The machine ledger and saved audit establish current coverage; no partial count establishes full completion.
 

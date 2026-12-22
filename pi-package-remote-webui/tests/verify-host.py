@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run through t3-build inside unshare -Urn; real host/HTTP/PTY evidence."""
+"""Run through a resource limiter inside unshare -Urn; real host/HTTP/PTY evidence."""
 import argparse,base64,fcntl,http.server,json,os,pathlib,pty,select,signal,socket,struct,subprocess,threading,time,traceback,urllib.request
 p=argparse.ArgumentParser();p.add_argument('--runtime',required=True);p.add_argument('--package',required=True);p.add_argument('--out',required=True);p.add_argument('--host',choices=['omp','pi'],default='omp');p.add_argument('--agent-dir',help='Short disposable agent directory inside the private runtime');a=p.parse_args()
 r=pathlib.Path(a.runtime).resolve();pkg=pathlib.Path(a.package).resolve();out=pathlib.Path(a.out).resolve();out.mkdir(parents=True,exist_ok=True)

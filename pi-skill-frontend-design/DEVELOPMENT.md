@@ -80,7 +80,7 @@ git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/*
 
 Preserve `SKILL.md`, `references/expected-behavior.md`, the `pi.skills` declaration, and the complete published file list. Compare both instruction files byte-for-byte with the accepted baseline and record their SHA-256 hashes. This compatibility work changes installation guidance only.
 
-Run verification through `t3-build` on hosts that provide it. Use fresh HOME, XDG configuration, cache and data directories, and a disposable working directory under the launcher's NVMe `TMPDIR`. Give child processes an environment allowlist with only those paths and basic executable, locale and terminal settings. Do not copy live auth, provider settings, sessions, or memory.
+Run verification through the host's resource limiter on hosts that provide it. Use fresh HOME, XDG configuration, cache and data directories, and a disposable working directory under the launcher's NVMe `TMPDIR`. Give child processes an environment allowlist with only those paths and basic executable, locale and terminal settings. Do not copy live auth, provider settings, sessions, or memory.
 
 With the installed OMP 19.2.1 binary in that isolated environment, run:
 

@@ -16,10 +16,10 @@ Proposal creation takes the host's file mutation queue and uses exclusive `wx` c
 
 ## Tests
 
-Run commands through `~/.local/bin/t3-build` on the development host. Use disposable copies and explicit dependency links in their parent `node_modules`; never alter installed dependencies. Required local dependencies are the selected Pi installation, its `typebox`, and a copied local `pi-utils` 0.3.3. The Pi package itself supplies its installed peer graph.
+Run commands through the host's resource limiter on the development host. Use disposable copies and explicit dependency links in their parent `node_modules`; never alter installed dependencies. Required local dependencies are the selected Pi installation, its `typebox`, and a copied local `pi-utils` 0.3.3. The Pi package itself supplies its installed peer graph.
 
 ```bash
-~/.local/bin/t3-build bun tests/mocktest.ts
+bun tests/mocktest.ts
 ```
 
 The original suite verifies creation, memory, refusal, and dry run. Added assertions verify refusal leaves memory unchanged, a concurrent pair produces exactly one proposal and matching memory entry, explicit no-memory and overwrite controls, retained memory on dry run, and blank-skill rejection. The refusal-memory assertion fails on 0.1.0. Equal-destination assertions cover absent and existing targets, relative paths, explicit overwrite, unchanged bytes on refusal, dry-run preview and proposal-only writes; the first refusal assertion fails on 0.1.1. Run this suite from both a disposable source copy and the final extracted archive.
@@ -27,7 +27,7 @@ The original suite verifies creation, memory, refusal, and dry run. Added assert
 `tests/host-runtime.py` drives the installed hosts with a finite-budget loopback OpenAI-compatible provider and real PTY input. It requires Python 3, iproute2, user/network namespaces, installed `omp` and `pi`, and a separately supplied parent lifecycle policy. Run it from the repository root with absolute inputs when using an extracted archive:
 
 ```bash
-~/.local/bin/t3-build env -i \
+env -i \
   PATH="$PATH" HOME=/path/to/private/home TMPDIR=/path/to/private/tmp \
   LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
   unshare -Urn python3 \
@@ -37,7 +37,7 @@ The original suite verifies creation, memory, refusal, and dry run. Added assert
   --host omp --out /path/to/new/evidence-directory
 ```
 
-Use only allowlisted PATH entries and private directories beneath `Development/` on FirstpickEOS. Substitute `--host pi` for the Pi regression. The fixture copies package and utilities, links existing dependencies only inside disposable state, disables implicit providers/update checks, and brings up only namespace loopback. No external inference, real credentials, or live user files are used. Its `--baseline` mode expects the original refusal-memory failure and must not count as a passing workflow.
+Use only allowlisted PATH entries and private scratch directories. Substitute `--host pi` for the Pi regression. The fixture copies package and utilities, links existing dependencies only inside disposable state, disables implicit providers/update checks, and brings up only namespace loopback. No external inference, real credentials, or live user files are used. Its `--baseline` mode expects the original refusal-memory failure and must not count as a passing workflow.
 
 The fixture checks actual queue alias serialization, independent-file concurrency and recovery after rejection, provider-dispatched default/explicit memory controls, dry run, refusal, explicit overwrite, a same-output batch, invalid input, temporary output, exact supplied evidence and protected skill/enablement bytes. It reads the complete skill and separately staged parent policy through the host-reported plugin symlink path. The parent policy is not a vendor archive member. Instruction delivery does not prove model compliance.
 

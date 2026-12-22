@@ -21,7 +21,7 @@ OMP's installed compatibility SDK exposes `withFileMutationQueue`; availability 
 
 ## Environment and checks
 
-Run all builds, dependency installation, tests, packaging, agents and rendering through `~/.local/bin/t3-build`, with NVMe scratch and explicit allowlisted disposable HOME/XDG/workspaces. Do not read live credentials, sessions, configuration, documents or memory. Use a scripted loopback provider and synthetic DOCX fixtures only, with implicit local provider discovery disabled.
+Run all builds, dependency installation, tests, packaging, agents and rendering through the host's resource limiter, with NVMe scratch and explicit allowlisted disposable HOME/XDG/workspaces. Do not read live credentials, sessions, configuration, documents or memory. Use a scripted loopback provider and synthetic DOCX fixtures only, with implicit local provider discovery disabled.
 
 The host has Node 26, .NET 8 runtime and `/opt/onlyoffice/desktopeditors/converter/x2t`. Parent found no .NET SDK through the system `dotnet --list-sdks`; the package engine is not built in the integration tree. Check reusable local tool caches first. If needed, stage an official .NET 8 SDK under disposable NVMe tooling and build the existing engine there. This authorizes project-scoped development tooling and public package restore only, never a global installation or host configuration change. Generate any required ONLYOFFICE font cache headlessly in fixture state; do not launch its GUI or reuse live user configuration. If dependencies cannot be obtained safely, record the exact missing gate rather than replacing the real engine or renderer with a passing fake.
 

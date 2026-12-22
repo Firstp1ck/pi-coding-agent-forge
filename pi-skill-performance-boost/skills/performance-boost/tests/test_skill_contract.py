@@ -35,7 +35,7 @@ class PerformanceBoostSkillContractTests(unittest.TestCase):
 
     def test_skill_carries_no_personal_host_setup(self):
         text = SKILL.read_text(encoding="utf-8")
-        for personal in ["~/.dotfiles", "Firstpick", "Gemini 4 Neon", "model-notes/"]:
+        for personal in ["~/.dotfiles", "/home/", "Gemini 4 Neon", "model-notes/"]:
             self.assertNotIn(personal, text)
 
     def test_ambitious_workflow_keeps_its_measurement_contract(self):

@@ -1,6 +1,6 @@
 """Actual slash dispatch, private plugin state, fixture transport and unmodified PTY captures.
 
-Run through t3-build env -i in a private user/network namespace with loopback only.
+Run through env -i in a private user/network namespace with loopback only.
 Usage: verify-host.py PACKAGE UTILS PI_NODE_MODULES OUT [omp|pi] [SCENARIO]
 """
 import fcntl
@@ -21,6 +21,8 @@ import termios
 import textwrap
 import time
 
+PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
+OMP_BIN = os.environ.get('OMP_BIN') or shutil.which('omp') or 'omp'
 package, utils, pi_modules, out = map(lambda value: Path(value).resolve(), sys.argv[1:5])
 host = sys.argv[5] if len(sys.argv) > 5 else 'omp'
 scenario = sys.argv[6] if len(sys.argv) > 6 else 'selective'
@@ -116,7 +118,7 @@ elif name == 'omp':
     if args==['plugin','list','--json']:
         if scenario=='malformed-list': stdout='[]'
         else:
-            result=subprocess.run(['/home/firstpick/.local/bin/omp',*args],capture_output=True,timeout=20)
+            result=subprocess.run([OMP_BIN,*args],capture_output=True,timeout=20)
             code,stdout,stderr=result.returncode,result.stdout.decode(),result.stderr.decode()
     else:
         assert len(args)==4 and args[:2]==['plugin','upgrade'] and args[3]=='--json', args
@@ -174,7 +176,7 @@ export default function(pi) {
  });
  pi.on("session_shutdown", ()=>log({type:"shutdown"}));
 }''')
-command = ['/home/firstpick/.local/bin/omp', '--offline', '--no-skills', '--no-rules', '--no-context-files', '--no-lsp',
+command = [OMP_BIN, '--offline', '--no-skills', '--no-rules', '--no-context-files', '--no-lsp',
     '--no-title', '--motion', 'none', '--model', 'fixture/probe', '--thinking', 'off', '-e', str(observer)]
 commands = []
 if host == 'omp':
@@ -184,7 +186,7 @@ if host == 'omp':
     commands.append({'argv': cmd, 'exit': result.returncode, 'cwd': str(work), 'environment': env})
     assert result.returncode == 0, result.stderr
 else:
-    command = ['/home/firstpick/.npm-global/bin/pi', '--no-extensions', '--no-skills', '--no-prompt-templates', '--no-themes',
+    command = [PI_BIN, '--no-extensions', '--no-skills', '--no-prompt-templates', '--no-themes',
         '--provider', 'fixture', '--model', 'probe', '--thinking', 'off', '-e', str(scratch / 'package/index.ts'), '-e', str(observer)]
 
 def snapshot():

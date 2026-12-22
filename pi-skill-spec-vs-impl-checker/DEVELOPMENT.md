@@ -16,13 +16,13 @@ The skill uses canonical project inputs and actual roles rather than fixed works
 
 ## Contributor verification
 
-Run host, install, packaging, and headless capture commands through `~/.local/bin/t3-build` on hosts where it is installed. Use an allowlisted environment with disposable HOME, XDG directories, agent directories, and project workspaces on NVMe scratch. Disable implicit OMP providers in the private agent configuration. Do not copy live credentials, configuration, history, or sessions, and do not run inference for delivery checks.
+Run host, install, packaging, and headless capture commands through the host's resource limiter on hosts where it is installed. Use an allowlisted environment with disposable HOME, XDG directories, agent directories, and project workspaces on NVMe scratch. Disable implicit OMP providers in the private agent configuration. Do not copy live credentials, configuration, history, or sessions, and do not run inference for delivery checks.
 
 From the repository root, use the final package version for both checks:
 
 ```bash
-t3-build npm pack --dry-run --json --ignore-scripts ./pi-skill-spec-vs-impl-checker
-t3-build npm pack --json --ignore-scripts --pack-destination /path/to/scratch ./pi-skill-spec-vs-impl-checker
+npm pack --dry-run --json --ignore-scripts ./pi-skill-spec-vs-impl-checker
+npm pack --json --ignore-scripts --pack-destination /path/to/scratch ./pi-skill-spec-vs-impl-checker
 git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/**'
 ```
 

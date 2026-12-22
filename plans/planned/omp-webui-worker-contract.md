@@ -17,7 +17,7 @@ Provide a deliberate OMP backend for the existing browser application while pres
 
 `reports/omp-readiness/baseline/webui/` records actual isolated native RPC: `get_state` and `get_messages` succeed, `get_commands` is unknown, and `available_commands_update` delivers the catalog. The current browser command loader in `bin/pi-webui.mjs` sends `get_commands`; the RPC helper and session handling use Pi APIs. Selecting an OMP executable alone is insufficient.
 
-`plans/planned/omp-compatibility-contract.md` is the compact cross-package source of truth. OMP source v19.2.1 is under `/mnt/SSD_NVME_4TB/Build/tmp/themes-omp-C1Ct/omp-src`. OMP `process.execPath` runs its compiled CLI, so standalone Node scripts need a deliberate executable. OMP package manifests use `pkg.omp || pkg.pi`. Legacy Pi TUI widgets are unavailable in OMP. Native OMP RPC is not covered by the TUI-only resource selector extensions.
+`plans/planned/omp-compatibility-contract.md` is the compact cross-package source of truth. OMP source v19.2.1 is under `/path/to/scratch/themes-omp-C1Ct/omp-src`. OMP `process.execPath` runs its compiled CLI, so standalone Node scripts need a deliberate executable. OMP package manifests use `pkg.omp || pkg.pi`. Legacy Pi TUI widgets are unavailable in OMP. Native OMP RPC is not covered by the TUI-only resource selector extensions.
 
 ## Ownership and deliverables
 
@@ -27,7 +27,7 @@ Deliver the host adapter and necessary regression checks, preserved Pi behavior,
 
 ## Verification and evidence
 
-Use `t3-build` for build/test/check/install/packaging/server/browser commands with NVMe scratch and disposable HOME/XDG/workspaces/settings/session storage. Keep inherited auth/provider variables out. No foreground windows, live user settings/auth/session/memory, external model inference, pushes, publishes or CI. A loopback scripted provider can exercise native OMP requests without inference. Do not start the provider agent itself inside a build slice.
+Use the host's resource limiter for build/test/check/install/packaging/server/browser commands with NVMe scratch and disposable HOME/XDG/workspaces/settings/session storage. Keep inherited auth/provider variables out. No foreground windows, live user settings/auth/session/memory, external model inference, pushes, publishes or CI. A loopback scripted provider can exercise native OMP requests without inference. Do not start the provider agent itself inside a build slice.
 
 Verify through the actual browser route and actual OMP RPC child:
 

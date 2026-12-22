@@ -23,15 +23,15 @@ Preserve the contracts when you edit a skill: the 800-character announcement lim
 
 The alias was added because WebUI registers `/summary` as an extension command and Pi dispatched extension commands before prompt templates. Skills are reached under `/skill:` in Pi and OMP, so that collision no longer applies there. The alias is kept so the existing name keeps working and as a fallback on hosts that start skills with a bare `/<name>`.
 
-`skills/summary-prompt/SKILL.md` is byte-identical to `skills/summary/SKILL.md` except for its `name:` line. `scripts/sync-skill-aliases.mjs` owns the map. Edit only `summary`, then run `t3-build npm --prefix pi-package-prompts-release-docs run sync:aliases`.
+`skills/summary-prompt/SKILL.md` is byte-identical to `skills/summary/SKILL.md` except for its `name:` line. `scripts/sync-skill-aliases.mjs` owns the map. Edit only `summary`, then run `npm --prefix pi-package-prompts-release-docs run sync:aliases`.
 
 ## Contributor verification
 
-Run from the repository root through `t3-build` on hosts that provide it:
+Run from the repository root through the host's resource limiter on hosts that provide it:
 
 ```bash
-t3-build npm --prefix pi-package-prompts-release-docs test
-t3-build npm pack ./pi-package-prompts-release-docs --dry-run --json
+npm --prefix pi-package-prompts-release-docs test
+npm pack ./pi-package-prompts-release-docs --dry-run --json
 git diff --check -- pi-package-prompts-release-docs
 ```
 
@@ -48,8 +48,8 @@ The npm `files` list must ship `skills`, `scripts`, README, TECHNICAL, DEVELOPME
 
 ```bash
 package_path="$PWD/pi-package-prompts-release-docs"
-pack_dir="$(t3-build mktemp -d)"
-t3-build npm pack "$package_path" --pack-destination "$pack_dir" --json
+pack_dir="$(mktemp -d)"
+npm pack "$package_path" --pack-destination "$pack_dir" --json
 tar -tzf "$pack_dir"/firstpick-pi-prompts-release-docs-*.tgz
 ```
 

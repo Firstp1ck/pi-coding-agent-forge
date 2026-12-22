@@ -554,7 +554,7 @@ Deliver:
 
 ### Exploration record
 
-- Repo Explorer effectiveness report: `/home/firstpick/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-07-28T21-33-56-219Z-npm-packages-6765dda935.md`
+- Repo Explorer effectiveness report: `~/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-07-28T21-33-56-219Z-npm-packages-6765dda935.md`
 
 ## 24. Completion record
 

@@ -98,8 +98,8 @@ Recommended default:
 Example:
 
 ```text
-/home/firstpick/pi-coding-agent-forge
-/home/firstpick/pi-coding-agent-forge.worktrees/feature-parallel-branches
+/path/to/repo
+/path/to/repo.worktrees/feature-parallel-branches
 ```
 
 Rationale:
@@ -316,7 +316,7 @@ Extend `pi-package-webui/tests/http-endpoints-harness.test.mjs`:
 Run:
 
 ```bash
-cd /home/firstpick/pi-coding-agent-forge/pi-package-webui
+cd /path/to/repo/pi-package-webui
 npm test
 npm run check
 ```
@@ -338,7 +338,7 @@ npm run check
 6. **Native TUI/core**: upstream shared service, add `/worktree`, optionally add `pi --cwd`.
 7. **Polish**: docs, screenshots, parity matrix, remove/prune guardrails.
 
-## Decision questions for Firstpick
+## Decision questions for the maintainer
 
 Please answer these before implementation:
 
@@ -537,7 +537,7 @@ badge/dialogs so native TUI and Web UI read consistently.
 
 ## Recommended answers to the decision questions
 
-Opinionated defaults (Firstpick can override). Confidence per item in brackets.
+Opinionated defaults (the maintainer can override). Confidence per item in brackets.
 
 1. **Core vs WebUI-first:** Prototype in `pi-package-webui/lib/git-worktrees.mjs`,
    then upstream the pure service to Pi core once stable. [85]

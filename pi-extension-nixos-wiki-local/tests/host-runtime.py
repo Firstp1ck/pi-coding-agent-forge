@@ -1,4 +1,4 @@
-"""Private actual-host verification. Run under t3-build and a loopback-only net namespace."""
+"""Private actual-host verification. Run under a resource limiter and a loopback-only net namespace."""
 import argparse
 import fcntl
 import hashlib

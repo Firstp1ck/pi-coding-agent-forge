@@ -1,6 +1,6 @@
 """Run real private Pi/OMP requests against a loopback-only scripted provider.
 
-Invoke below t3-build with an allowlisted environment and NVMe TMPDIR.
+Invoke below a resource limiter with an allowlisted environment and NVMe TMPDIR.
 This verifies wire behavior and policy delivery, not model judgment or compliance.
 """
 import argparse
@@ -23,6 +23,9 @@ import threading
 import time
 import tty
 
+PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
+OMP_BIN = os.environ.get('OMP_BIN') or shutil.which('omp') or 'omp'
+PI_ROOT = next(p for p in Path(PI_BIN).resolve().parents if p.name == 'pi-coding-agent')
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--out', type=Path, required=True)
 parser.add_argument('--host', choices=['omp', 'pi'], default='omp')
@@ -61,7 +64,7 @@ modules = work / 'node_modules'
 (modules / '@firstpick/pi-utils').symlink_to(work / 'pi-utils')
 if args.host == 'pi':
     (modules / '@earendil-works').mkdir()
-    (modules / '@earendil-works/pi-coding-agent').symlink_to('/home/firstpick/.npm-global/lib/node_modules/@earendil-works/pi-coding-agent')
+    (modules / '@earendil-works/pi-coding-agent').symlink_to(PI_ROOT)
 if args.selector != 'none':
     shutil.copytree(root / 'pi-extension-setup-skills', work / 'pi-extension-setup-skills', ignore=shutil.ignore_patterns('node_modules'))
 skill = agent / 'skills/feature-development-workflow'
@@ -163,7 +166,7 @@ if args.archive:
 
 if args.link:
     assert args.host == 'omp'
-    run(['/home/firstpick/.local/bin/omp', 'plugin', 'link', str(source)], work)
+    run([OMP_BIN, 'plugin', 'link', str(source)], work)
 
 entry = source / ('omp.ts' if args.host == 'omp' else 'feature-system-prompt.ts')
 observer = work / 'observer.ts'
@@ -196,7 +199,7 @@ export default function(pi) {
 ''')
 before = work / 'before.ts'
 before.write_text('import { appendFileSync } from "node:fs";\nexport default function(pi) { pi.on("before_agent_start",(event)=>{appendFileSync(process.env.FEATURE_FIXTURE_EVENTS,JSON.stringify({event:"initial_prompt",data:event,at:Date.now()})+"\\n");});}\n')
-command = (['/home/firstpick/.local/bin/omp', '--offline', '--no-lsp', '--no-title', '--no-context-files', '--no-rules', '--motion', 'none'] if args.host == 'omp' else ['/home/firstpick/.npm-global/bin/pi', '--offline', '--no-mcp', '--no-prompt-templates', '--no-themes', '--no-context-files', '--approve'])
+command = ([OMP_BIN, '--offline', '--no-lsp', '--no-title', '--no-context-files', '--no-rules', '--motion', 'none'] if args.host == 'omp' else [PI_BIN, '--offline', '--no-mcp', '--no-prompt-templates', '--no-themes', '--no-context-files', '--approve'])
 command += ['--model', 'fixture/fixture', '--thinking', 'off', '--tools', 'read']
 if args.no_skills:
     command += ['--no-skills']

@@ -55,7 +55,7 @@ No other file was modified. `public/index.html` and `public/styles.css` were **n
 
 ## Validation evidence
 
-All commands run from `/home/firstpick/npm-packages/pi-package-webui` unless noted.
+All commands run from `/path/to/repo/pi-package-webui` unless noted.
 
 | # | Command | Exit | Result |
 | --- | --- | --- | --- |

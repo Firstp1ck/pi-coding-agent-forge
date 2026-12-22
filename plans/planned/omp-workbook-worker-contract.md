@@ -22,7 +22,7 @@ OMP's installed compatibility SDK exposes `withFileMutationQueue`; verify actual
 
 ## Verification and handoff
 
-Run existing checks, unit/security/VBA authorization tests and Linux-capable corpus cases through `~/.local/bin/t3-build`. Use NVMe TMPDIR, disposable allowlisted HOME/XDG/workspaces, isolated agent settings and synthetic files only. No live auth/sessions/configuration/documents, external inference, foreground windows, push, publish or CI. Scripted loopback model responses may request fixture tools; disable implicit local provider discovery.
+Run existing checks, unit/security/VBA authorization tests and Linux-capable corpus cases through the host's resource limiter. Use NVMe TMPDIR, disposable allowlisted HOME/XDG/workspaces, isolated agent settings and synthetic files only. No live auth/sessions/configuration/documents, external inference, foreground windows, push, publish or CI. Scripted loopback model responses may request fixture tools; disable implicit local provider discovery.
 
 Repeat meaningful actual Pi inspect/read/render/edit/diff/validate behavior. Test actual OMP operations from a real final-version archive outside the checkout with explicit declared dependencies, without accidental ancestor node_modules. Check minimum first-party exports, archive bytes/resources/guides and Markdown links/fences/whitespace. Keep Windows/macOS and real Excel limits explicit.
 

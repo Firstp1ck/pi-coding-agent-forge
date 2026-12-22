@@ -31,7 +31,7 @@ PI_AGENT_ROOT=/path/to/pi-1.6.0 OMP_SOURCE_ROOT=/path/to/oh-my-pi-v19.2.1 npm ru
 npm pack --dry-run --json
 ```
 
-On Firstpick Linux hosts, run these through `~/.local/bin/t3-build`. Use NVMe scratch for isolated installs and captures.
+On hosts with a resource limiter, run these through it. Use NVMe scratch for isolated installs and captures.
 
 The default tests check generated catalog parity, all original Pi palettes through WebUI's shared contract, WebUI metadata, installation of all sixteen files, retry behavior, and conflict/symlink preservation. `test:hosts` loads the actual versioned Pi and OMP validators, checks all sixteen palettes, reproduces the baseline OMP rejection, checks variable references, and verifies every original Pi color is preserved in the OMP version. It requires the stated host versions and fails when their paths are missing. For host upgrades, update the version gates only after inspecting the changed contracts.
 

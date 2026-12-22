@@ -228,7 +228,7 @@ The R1 callback regressions cover native clear, awaited assistant batch evidence
 Run actual-host fixtures only in disposable state through the host build launcher and a private user/network namespace, with loopback enabled inside that namespace. For example, after preparing an allowlisted private environment:
 
 ```bash
-t3-build env -i HOME="$fixture_home" PATH="$fixture_path" TMPDIR="$fixture_tmp" PYTHONDONTWRITEBYTECODE=1 \
+env -i HOME="$fixture_home" PATH="$fixture_path" TMPDIR="$fixture_tmp" PYTHONDONTWRITEBYTECODE=1 \
   timeout 160s unshare --user --map-root-user --net bash -c \
   'ip link set lo up; exec python3 "$@"' fixture \
   tests/omp-runtime.py --host omp --case complete --out "$fixture_output"

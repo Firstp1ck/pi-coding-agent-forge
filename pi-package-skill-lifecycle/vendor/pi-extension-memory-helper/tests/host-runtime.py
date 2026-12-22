@@ -1,4 +1,4 @@
-"""Actual synthetic Pi/OMP workflow. Invoke through t3-build, env -i and unshare -Urn."""
+"""Actual synthetic Pi/OMP workflow. Invoke through a resource limiter, env -i and unshare -Urn."""
 import argparse, fcntl, hashlib, http.server, json, os, pty, select, shutil, signal, struct, subprocess, tempfile, termios, threading, time
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__)

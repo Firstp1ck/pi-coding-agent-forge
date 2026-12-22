@@ -928,7 +928,7 @@ settings). Instead, a usage check detects unintended behaviour and never blocks:
 
 ## 10. Package layout
 
-Location: `/home/firstpick/npm-packages/pi-extension-gui-testing` in the
+Location: `/path/to/repo/pi-extension-gui-testing` in the
 `pi-coding-agent-forge` repository, published as
 `@firstpick/pi-extension-gui-testing`. Follows the repository `AGENTS.md`
 (README / TECHNICAL / DEVELOPMENT layers, first-party dependency ranges).

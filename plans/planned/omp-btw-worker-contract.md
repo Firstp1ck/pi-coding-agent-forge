@@ -21,7 +21,7 @@ The installed OMP 19.2.1 exports `buildSessionContext` and `convertToLlm` throug
 
 ## Verification and delivery
 
-Run checks through `~/.local/bin/t3-build` with NVMe scratch, an allowlisted environment, disposable HOME/XDG/workspaces and synthetic session transcripts. Use a scripted loopback provider only, with implicit local provider discovery disabled in fixture settings. No live configuration, auth, sessions, memory or inference; no foreground windows, push, publish or CI.
+Run checks through the host's resource limiter with NVMe scratch, an allowlisted environment, disposable HOME/XDG/workspaces and synthetic session transcripts. Use a scripted loopback provider only, with implicit local provider discovery disabled in fixture settings. No live configuration, auth, sessions, memory or inference; no foreground windows, push, publish or CI.
 
 Run existing suites before and after the port. Use independent synthetic transcript markers and retained provider request bodies to verify snapshot boundaries, fresh status, serialized follow-ups, tool absence, cancellation and transfers. Check actual native command dispatch, real OMP overlay streaming, scrolling and dismissal, and a missing-model or controlled provider-failure path. Repeat meaningful Pi behavior through its actual host, not only registration or text assertions.
 

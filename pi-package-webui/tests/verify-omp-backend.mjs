@@ -1,4 +1,4 @@
-// Run through t3-build. This probe uses a real host, a loopback scripted provider,
+// Run through a resource limiter. This probe uses a real host, a loopback scripted provider,
 // and disposable configuration. It never contacts a model service.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

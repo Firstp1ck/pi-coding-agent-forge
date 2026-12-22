@@ -20,8 +20,8 @@ Skills do not substitute placeholders. Each `SKILL.md` that takes input says in 
 From the package directory:
 
 ```bash
-t3-build npm test
-t3-build npm pack --dry-run --json
+npm test
+npm pack --dry-run --json
 ```
 
 `npm test` runs `node scripts/sync-skill-aliases.mjs --check`, and `prepack` runs `npm test`. The check validates every skill:

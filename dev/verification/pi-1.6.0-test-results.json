@@ -49,7 +49,7 @@
         "pi-tui": "0.87.1"
       }
     },
-    "launcher": "t3-build",
+    "launcher": "resource limiter",
     "max_concurrent_suites": 2,
     "qt_platform": "offscreen",
     "isolated_source": true,

@@ -100,7 +100,7 @@ Tests require Python 3.10+ and use only the standard library. The discovery patt
 
 The existing `pi.skills` manifest is also discovered by OMP 19.2.1. No host-specific entry point or runtime dependency is needed. Preserve `SKILL.md` and the four reference files byte for byte when changing package delivery or documentation. In particular, each missing companion still requires separate exact-path approval.
 
-Use disposable HOME, XDG directories, and a working directory with an environment allowlist that excludes live credentials. Run checks through the host's `t3-build` launcher when available.
+Use disposable HOME, XDG directories, and a working directory with an environment allowlist that excludes live credentials. Run checks through the host's resource limiter when available.
 
 1. Link the final package with `omp plugin link /absolute/path/to/pi-skill-project-readme` and start a fresh process. Run `omp read skill://project-readme`. Compare the complete delivered body with the source and assert independently selected policy passages about companion consent and evidence preservation.
 2. Read all four references using the actual linked paths reported by OMP, appending `:raw` to each path. Default file reads number lines and can truncate long lines. Compare the complete raw contents with source bytes. Do not treat discovery alone as delivery evidence.

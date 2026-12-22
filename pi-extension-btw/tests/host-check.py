@@ -18,6 +18,8 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
+OMP_BIN = os.environ.get('OMP_BIN') or shutil.which('omp') or 'omp'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--out', type=Path, required=True)
 parser.add_argument('--pi-node-modules', type=Path, required=True)
@@ -89,7 +91,7 @@ def setup(host, name, package=None):
     home, work = case / 'home', case / 'work'
     home.mkdir(parents=True)
     work.mkdir()
-    env = {'HOME': str(home), 'PATH': '/home/firstpick/.local/bin:/home/firstpick/.npm-global/bin:/usr/bin:/bin',
+    env = {'HOME': str(home), 'PATH': os.pathsep.join([str(Path(OMP_BIN).parent), str(Path(PI_BIN).parent), '/usr/bin', '/bin']),
            'TMPDIR': os.environ['TMPDIR'], 'XDG_CONFIG_HOME': str(home / '.config'),
            'XDG_CACHE_HOME': str(home / '.cache'), 'XDG_DATA_HOME': str(home / '.local/share'),
            'LANG': 'C.UTF-8', 'TERM': 'xterm-256color', 'COLORTERM': 'truecolor', 'OMP_SKIP_SETUP': '1',

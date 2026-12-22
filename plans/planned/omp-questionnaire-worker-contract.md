@@ -18,7 +18,7 @@ Grill Me bundles version 0.1.1 and dynamically imports this package's `index.ts`
 
 ## Evidence and checks
 
-Use only synthetic choices and disposable allowlisted HOME/XDG/workspaces/agent directories. Keep all test, install, build, packaging, fixture host and headless rendering processes below `~/.local/bin/t3-build`. The delegated worker session itself stays outside the build slice. Use NVMe scratch, `PYTHONDONTWRITEBYTECODE=1`, and short `/mnt/SSD_NVME_4TB/t` scratch for WebUI sockets. Disable implicit local provider discovery. No credentials, live configuration/sessions/documents, external inference, foreground windows, CI, push or publication. Retain scratch when cleanup is unnecessary.
+Use only synthetic choices and disposable allowlisted HOME/XDG/workspaces/agent directories. Keep all test, install, build, packaging, fixture host and headless rendering processes below the host's resource limiter. The delegated worker session itself stays outside the build slice. Use NVMe scratch, `PYTHONDONTWRITEBYTECODE=1`, and short `/path/to/t` scratch for WebUI sockets. Disable implicit local provider discovery. No credentials, live configuration/sessions/documents, external inference, foreground windows, CI, push or publication. Retain scratch when cleanup is unnecessary.
 
 Run the existing tests and checks, adding focused regressions only for changed behavior. Inspect a real final-version archive outside the checkout with explicit declared dependencies. Verify the linked skill and all resources, complete body delivery and meaningful actual OMP operation from that archive. Preserve Pi discovery, guide links/fences/whitespace and dependency minimums. If tests are shipped, include their required fixtures; distinguish any deliberate source-only suite.
 

@@ -26,7 +26,7 @@ The portable core (everything before `## Pi adapter`) must not mention Pi or `re
 ## Tests
 
 ```bash
-t3-build npm --prefix pi-skill-research-orchestration test
+npm --prefix pi-skill-research-orchestration test
 ```
 
 `skills/research-orchestration/tests/test_skill_contract.py` checks frontmatter, the mode sections, the Pi-free portable core, the reference files, the four lookup outcomes, the technology-selection rubric, and the safety phrases. `tests/routing.json` beside it is the package routing fixture carried over from `evidence-first-retrieval`; the repository-level fixture is `tests/routing/research-orchestration.json`.
@@ -87,7 +87,7 @@ The package exposes no top-level CLI or model tool. The four Python helper CLIs 
 
 Pi and OMP 19.2.1 use the existing `pi.skills` manifest. The OMP compatibility verification below predates 0.2.0; it kept the skill, helper reference, policy, and Python scripts byte-for-byte unchanged. There are no runtime dependencies. Since 0.2.0 the skill directory ships its contract test and routing fixture. The archive must include the full `skills` directory, all three guides, manifest, and license.
 
-Run checks through `t3-build` with disposable HOME, XDG directories, and workspaces, an environment allowlist, NVMe-backed TMPDIR, and `PYTHONDONTWRITEBYTECODE=1`. Do not inherit live authentication, provider settings, sessions, or memory. Run packaging from an empty scratch directory so archives stay outside the checkout.
+Run checks through the host's resource limiter with disposable HOME, XDG directories, and workspaces, an environment allowlist, NVMe-backed TMPDIR, and `PYTHONDONTWRITEBYTECODE=1`. Do not inherit live authentication, provider settings, sessions, or memory. Run packaging from an empty scratch directory so archives stay outside the checkout.
 
 ```bash
 omp --version

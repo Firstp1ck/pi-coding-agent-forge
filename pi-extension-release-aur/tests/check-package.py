@@ -1,11 +1,14 @@
 """Repeatable private source/archive/package checks. Invoke via the build launcher and env -i."""
 import argparse, hashlib, json, os, re, shutil, subprocess, tarfile, tempfile
 from pathlib import Path
-p=argparse.ArgumentParser(description=__doc__);p.add_argument('--package',type=Path,required=True);p.add_argument('--utils',type=Path,required=True);p.add_argument('--out',type=Path,required=True);a=p.parse_args()
+PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
+OMP_BIN = os.environ.get('OMP_BIN') or shutil.which('omp') or 'omp'
+PI_ROOT = next(p for p in Path(PI_BIN).resolve().parents if p.name == 'pi-coding-agent')
+p=argparse.ArgumentParser(description=__doc__);p.add_argument('--package',type=Path,required=True);p.add_argument('--utils',type=Path,required=True);p.add_argument('--omp-packages',type=Path,required=True,help='packages directory of an OMP source checkout');p.add_argument('--out',type=Path,required=True);a=p.parse_args()
 out=a.out.resolve();out.mkdir(parents=True,exist_ok=False);scratch=Path(tempfile.mkdtemp(prefix='release-aur-checks-'));pkg=scratch/'package';utils=scratch/'pi-utils'
 shutil.copytree(a.package,pkg,ignore=shutil.ignore_patterns('node_modules'));shutil.copytree(a.utils,utils,ignore=shutil.ignore_patterns('node_modules'))
 modules=scratch/'node_modules';(modules/'@firstpick').mkdir(parents=True);(modules/'@firstpick/pi-utils').symlink_to(utils,target_is_directory=True)
-pi=Path('/home/firstpick/.npm-global/lib/node_modules/@earendil-works/pi-coding-agent');omp=Path('/mnt/SSD_NVME_4TB/Development/Build/tmp/omp-src.GMFL/oh-my-pi/packages')
+pi=PI_ROOT;omp=a.omp_packages.resolve()
 for name,target in {'@earendil-works/pi-coding-agent':pi,'@earendil-works/pi-tui':pi/'node_modules/@earendil-works/pi-tui','@oh-my-pi/pi-coding-agent':omp/'coding-agent','@oh-my-pi/pi-tui':omp/'tui','@types/node':pi/'node_modules/@types/node'}.items():
  q=modules/name;q.parent.mkdir(parents=True,exist_ok=True);q.symlink_to(target,target_is_directory=True)
 records=[]
@@ -18,8 +21,8 @@ def run(name,cmd,cwd=pkg,extra=None,required=True):
 run('tests-source',['node','--experimental-strip-types','--test',*[str(q) for q in sorted((pkg/'tests').glob('*.test.mjs'))]])
 run('shell-syntax',['bash','-n','aur-release-workflow.sh'])
 run('shellcheck',['shellcheck','aur-release-workflow.sh'],required=False)
-run('pi-version',['/home/firstpick/.npm-global/bin/pi','--version'])
-run('omp-version',['/home/firstpick/.local/bin/omp','--version'])
+run('pi-version',[PI_BIN,'--version'])
+run('omp-version',[OMP_BIN,'--version'])
 manifest=json.loads((pkg/'package.json').read_text());assert manifest['dependencies']['@firstpick/pi-utils']=='^0.3.3';assert json.loads((utils/'package.json').read_text())['version']=='0.3.3'
 imports=re.search(r'import \{ (.*?) \} from "@firstpick/pi-utils";', (pkg/'core.ts').read_text()).group(1)
 names=[v.strip().split(' as ')[0] for v in imports.split(',') if not v.strip().startswith('type ')]

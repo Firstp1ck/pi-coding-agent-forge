@@ -12,7 +12,7 @@
 ## Blocking evidence
 
 1. The mandatory runtime feature-classification policy reports an unavailable/unreadable enabled `feature-development-workflow` configuration and expressly forbids feature implementation until restored.
-2. The two task-declared input files `/home/firstpick/npm-packages/context.md` and `/home/firstpick/npm-packages/plan.md` do not exist (`ENOENT`).
+2. The two task-declared input files `/path/to/repo/context.md` and `/path/to/repo/plan.md` do not exist (`ENOENT`).
 3. The authoritative approved plan and `/tmp/session-summary-c2-context.md` were readable and inspected. They confirm this is a complex feature and the W1 ownership boundary, but they do not override the runtime prohibition.
 4. Files for the feature-development-workflow package appear to exist on disk, including `pi-skill-feature-development-workflow/skills/feature-development-workflow/SKILL.md`; this does not repair or supersede the runtime's declaration that the *enabled configuration or a required reference* is unavailable/unreadable.
 
@@ -45,13 +45,13 @@ No source, manifest, test, lockfile, plan, or unrelated dirty file was changed b
 
 ## Commands/evidence
 
-1. `git -C /home/firstpick/npm-packages rev-parse HEAD && git -C /home/firstpick/npm-packages status --short && find ...`
+1. `git -C /path/to/repo rev-parse HEAD && git -C /path/to/repo status --short && find ...`
    - Exit code: 0.
    - Output: HEAD was exactly `9c3cf721385c8548f02b097c10b6f383f8112578`; the dirty paths above were present; workflow package/skill candidates exist on disk.
 2. Reads of the approved plan and `/tmp/session-summary-c2-context.md`
    - Result: passed.
    - Evidence: both documents were fully available and confirmed the approved W1 contract.
-3. Reads of `/home/firstpick/npm-packages/context.md` and `/home/firstpick/npm-packages/plan.md`
+3. Reads of `/path/to/repo/context.md` and `/path/to/repo/plan.md`
    - Result: failed with `ENOENT` for both files.
 
 ## Validation and omissions
@@ -99,17 +99,17 @@ Restore the enabled `feature-development-workflow` skill and all required refere
   "testsAddedOrUpdated": [],
   "commandsRun": [
     {
-      "command": "git -C /home/firstpick/npm-packages rev-parse HEAD && git -C /home/firstpick/npm-packages status --short && find /home/firstpick/npm-packages ~/.pi/agent -path '*feature-development-workflow*' -o -name 'SKILL.md' 2>/dev/null | head -100",
+      "command": "git -C /path/to/repo rev-parse HEAD && git -C /path/to/repo status --short && find /path/to/repo ~/.pi/agent -path '*feature-development-workflow*' -o -name 'SKILL.md' 2>/dev/null | head -100",
       "result": "passed",
       "summary": "Verified baseline HEAD, captured the pre-existing dirty tree, and found workflow package candidates on disk."
     },
     {
-      "command": "read /home/firstpick/npm-packages/plans/planned/pi-session-summary-extension.md and /tmp/session-summary-c2-context.md",
+      "command": "read /path/to/repo/plans/planned/pi-session-summary-extension.md and /tmp/session-summary-c2-context.md",
       "result": "passed",
       "summary": "Read the approved complex-feature plan and requirements/context handoff."
     },
     {
-      "command": "read /home/firstpick/npm-packages/context.md and /home/firstpick/npm-packages/plan.md",
+      "command": "read /path/to/repo/context.md and /path/to/repo/plan.md",
       "result": "failed",
       "summary": "Both task-declared files returned ENOENT."
     },
@@ -135,7 +135,7 @@ Restore the enabled `feature-development-workflow` skill and all required refere
   "diffSummary": "No implementation diff; only the required blocked-status handoff artifact was written.",
   "reviewFindings": [
     "blocker: runtime feature workflow configuration - enabled feature-development-workflow skill or a required reference is unavailable/unreadable, and policy forbids implementation until restored.",
-    "blocker: /home/firstpick/npm-packages/context.md and /home/firstpick/npm-packages/plan.md - required inputs are missing."
+    "blocker: /path/to/repo/context.md and /path/to/repo/plan.md - required inputs are missing."
   ],
   "manualNotes": "W2 must not proceed from this blocked W1 outcome. Restore workflow configuration and rerun W1."
 }

@@ -192,14 +192,14 @@ The original Anthropic review attempt failed from provider rate limits/turn-budg
 
 ## Validation evidence
 
-Final integrated checks from `/home/firstpick/npm-packages/pi-extension-workflows`:
+Final integrated checks from `/path/to/repo/pi-extension-workflows`:
 
 - `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types tests/shell-command-policy.test.mjs` — **PASS**.
 - `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types tests/policy-worktree.test.mjs` — **PASS**.
 - `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types tests/mode.test.mjs` — **PASS**.
 - `npm test` — **PASS** after accepted review fixes; all package test commands completed successfully.
 - Scoped `git diff --check` — **PASS**.
-- `python3 /home/firstpick/.pi/agent/skills/html-report/scripts/validate_report.py reports/phase-scoped-tool-permissions.html --strict` — **PASS** with no errors or warnings.
+- `python3 ~/.pi/agent/skills/html-report/scripts/validate_report.py reports/phase-scoped-tool-permissions.html --strict` — **PASS** with no errors or warnings.
 
 ## Final report
 

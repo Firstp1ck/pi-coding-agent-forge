@@ -16,7 +16,7 @@ Allow only these deterministic transformations in the generated root trees:
 
 Keep every vendor file, all policy wording and every other generated instruction/resource byte unchanged. The enclosing sync and drift checks must encode the exact replacement counts and fail on any other difference or unexpected file. Pi keeps its existing nested paths; no settings, approval, storage or runtime policy changes are proposed.
 
-The [six-line proposed diff](/mnt/SSD_NVME_4TB/Development/Reviews/lifecycle-path-proposal-5a4e497e/proof/proposed-generated-paths.diff) is available for inspection. The four generated policy resources are exact copies, so they are described separately from the instruction diff.
+The [six-line proposed diff](/path/to/reviews/lifecycle-path-proposal-5a4e497e/proof/proposed-generated-paths.diff) is available for inspection. The four generated policy resources are exact copies, so they are described separately from the instruction diff.
 
 ## Verification and limits
 

@@ -25,7 +25,7 @@ The six tool parameter schemas and JSON results, search/parser configuration, re
 
 ## Isolated verification
 
-Run checks through the host's `t3-build` launcher with an allowlisted environment and disposable NVMe HOME, XDG, agent, corpus, cache and TMPDIR. Never use live credentials or real upstream clones for these checks.
+Run checks through the host's resource limiter with an allowlisted environment and disposable NVMe HOME, XDG, agent, corpus, cache and TMPDIR. Never use live credentials or real upstream clones for these checks.
 
 ```bash
 bun tests/prompttest.ts

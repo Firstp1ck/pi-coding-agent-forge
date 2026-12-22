@@ -32,7 +32,7 @@ For a manual exercise, compare two bulk label edits that both reject viewers. On
 
 ## OMP delivery verification
 
-Run OMP 19.2.1 from an empty workspace with a disposable HOME and XDG directories. Use an environment allowlist that excludes authentication and provider variables. On hosts with `t3-build`, run verification and packaging through that launcher and create scratch with `mktemp -d` under its TMPDIR.
+Run OMP 19.2.1 from an empty workspace with a disposable HOME and XDG directories. Use an environment allowlist that excludes authentication and provider variables. On hosts with a resource limiter, run verification and packaging through that launcher and create scratch with `mktemp -d` under its TMPDIR.
 
 With those isolation controls in place, run:
 

@@ -1,6 +1,6 @@
 """Actual Pi/OMP PTY workflows, with private feed interception and loopback provider.
 
-Run through t3-build, allowlisted env -i, and unshare -Urn. No network except lo.
+Run through a resource limiter, allowlisted env -i, and unshare -Urn. No network except lo.
 Package/utility paths must refer to retained source or extracted archives.
 """
 import argparse, fcntl, hashlib, http.server, json, os, pty, select, shutil, signal, struct, subprocess, tempfile, termios, threading, time

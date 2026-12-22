@@ -38,7 +38,7 @@ npm run check
 npm pack --dry-run --json
 ```
 
-On the configured Linux host, run these through `t3-build` with disposable HOME, XDG, agent and runtime-store paths. `tests/autocomplete.test.mjs` creates synthetic Bash, Zsh and Fish histories and checks both host wrappers, marker preservation, ranking, flags, full lines, native argument forwarding, refresh and fresh-process persistence. Its controlled provider double checks the wrapper contract; it cannot establish native editor behavior.
+On the configured Linux host, run these through the host's resource limiter with disposable HOME, XDG, agent and runtime-store paths. `tests/autocomplete.test.mjs` creates synthetic Bash, Zsh and Fish histories and checks both host wrappers, marker preservation, ranking, flags, full lines, native argument forwarding, refresh and fresh-process persistence. Its controlled provider double checks the wrapper contract; it cannot establish native editor behavior.
 
 For release verification, link the package in an isolated OMP 19.2.1 HOME and launch a fresh native session. Request and accept `!`/`!!` completions, check ordinary prompt and file delegation, run status/refresh, and submit only a private executable that records exact argv and cwd. Assert that completion acceptance creates no execution record. Start a second process using the saved runtime store and verify commands, flags and full lines again. Repeat with history disabled and enabled using synthetic files. Check Pi 1.6.0 interaction as a regression.
 

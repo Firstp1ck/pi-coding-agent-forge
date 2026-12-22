@@ -8,8 +8,8 @@ const CODEX_POLICY = "# Codex: run only when the user names this skill, like the
 // Prompt-template placeholders are not expanded by skill hosts, so a leftover one reaches the model verbatim.
 const PLACEHOLDER = /\$(?:ARGUMENTS|@|\d)|\$\{(?:\d|@|ARGUMENTS)/;
 const root = new URL("../", import.meta.url);
-// Shipped files must not carry the maintainer's disk layout, name or dotfiles; the license keeps its copyright line.
-const PERSONAL_SETUP = /SSD_NVME|\bFirstpick\b|~\/\.dotfiles|\/home\/firstpick\b/;
+// Shipped files must not carry a maintainer's disk layout, home directory or dotfiles.
+const PERSONAL_SETUP = /\/(?:mnt|run\/media)\/\w+|\/(?:home|Users)\/(?!user\b|you\b)\w+|~\/\.dotfiles/;
 const SELF = "scripts/check-skills.mjs";
 const problems = [];
 

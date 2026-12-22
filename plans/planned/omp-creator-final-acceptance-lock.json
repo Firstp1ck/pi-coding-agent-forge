@@ -6,14 +6,14 @@
     "bundle": "53d9b358870cb8e39765407d65dab5eaa544c6ac"
   },
   "proof": {
-    "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
+    "audit": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
     "auditSha256": "c4f115c9d58f89ffdba479421e45d3dba2e3bd75187930eb4315e124d9334b3a",
     "verifierSha256": "ced5035b0a442f0618f81576844d53e73d0c55cd3954d983513d71e80cafd0b6",
     "reviewRecordsSha256": "e96131ffcf4c3c42281e0485c10966da60462aee0af542db5b32e354a0ae5f19",
-    "manifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
+    "manifest": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
     "manifestSha256": "b96239e706e8e687367b3a383b9703fac1bdb2b3fc3039e23b535b2af5bb9915",
     "retainedFiles": 8,
-    "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+    "report": "/path/to/repo/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
     "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
     "nativeSessions": 2,
     "nativeRequests": 27,
@@ -45,7 +45,7 @@
   },
   "retainedVerdicts": "Original failed Sol attempt and Astra request-changes remain historical; this new successful result completes only the missing explicitly renewed SolR2 slot. Enclosing Lifecycle own reviews unchanged.",
   "acceptanceScope": "Current local source/archive/host evidence, same scope as other accepted-local-evidence entries. Full Pi and supported OMP combined gates pending. No release/publication or other-runtime/platform/model-adherence claim.",
-  "currentDeclarations": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/current-declarations.json",
+  "currentDeclarations": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/current-declarations.json",
   "currentDeclarationsSha256": "532917a74f98ba0d51aac00fa2e0bf71094bd2a45286c3f507b1d2a4a0ff943f",
   "counts": {
     "declared": 100,

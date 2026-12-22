@@ -6,7 +6,7 @@
 - **Role:** implementation writer W1
 - **Status:** Core implementation complete and focused validation green; broader package validation is **not fully green** because one W2-owned static assertion still expects the pre-feature one-extension manifest.
 - **Feature status:** The overall complex feature remains incomplete pending W2 integration, central integration, two independent reviews, report generation, and final plan/archive gates.
-- **Provenance:** Read and followed `/home/firstpick/.pi/agent/skills/feature-development-workflow/SKILL.md`, its `references/COMPLEX-FEATURE-CONTRACT.md`, `plans/planned/pi-session-summary-extension.md`, `/tmp/session-summary-c2-context.md`, installed Pi examples/docs/types, and current repository files before editing.
+- **Provenance:** Read and followed `~/.pi/agent/skills/feature-development-workflow/SKILL.md`, its `references/COMPLEX-FEATURE-CONTRACT.md`, `plans/planned/pi-session-summary-extension.md`, `/tmp/session-summary-c2-context.md`, installed Pi examples/docs/types, and current repository files before editing.
 - **Classification:** Complex classification retained. Repository evidence crosses extension lifecycle/provider calls, branch persistence/context, TUI commands/rendering, a versioned RPC contract, and later WebUI server/browser integration; it also has separate W1/W2 implementation outcomes and privacy/reliability risks.
 - **Base revision:** `9c3cf721385c8548f02b097c10b6f383f8112578`
 - **Result revision:** `9c3cf721385c8548f02b097c10b6f383f8112578` (working-tree changes only; no commit)

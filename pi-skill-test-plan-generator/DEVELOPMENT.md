@@ -18,7 +18,7 @@ Preserve the distinction between planning, implementation, execution, adequacy, 
 
 ## Isolated compatibility verification
 
-Run checks through `t3-build` before an allowlisted disposable environment. Use private HOME, XDG, agent directories and two project directories on NVMe scratch, with implicit providers disabled and no inherited credentials. Do not use live configuration, history, memory, inference, or real-project test execution.
+Run checks through the host's resource limiter before an allowlisted disposable environment. Use private HOME, XDG, agent directories and two project directories on NVMe scratch, with implicit providers disabled and no inherited credentials. Do not use live configuration, history, memory, inference, or real-project test execution.
 
 For both source and the final extracted archive, link the package with the installed OMP 19.2.1 executable using `omp plugin link /absolute/package`. Verify that the link lives in user state and points to the retained package. From two distinct projects, use fresh `omp read skill://test-plan-generator` processes and compare the complete delivered body against the original skill bytes, including frontmatter. Independently assert the planning-versus-execution warning, independent expected outcomes, evidence states, and traceability guidance.
 

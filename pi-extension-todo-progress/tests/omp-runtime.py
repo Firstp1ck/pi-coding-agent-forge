@@ -1,6 +1,6 @@
 """Bounded, offline PTY verification of actual Pi/OMP goal lifecycles.
 
-Run through t3-build, env -i and unshare --user --map-root-user --net.
+Run through a resource limiter, env -i and unshare --user --map-root-user --net.
 Only the private namespace loopback interface may be up.
 """
 import argparse
@@ -330,7 +330,7 @@ def cleanup_daemons():
                     continue
                 command = (proc/'cmdline').read_bytes().split(b'\0')
                 environment = (proc/'environ').read_bytes().split(b'\0')
-                if command[:2] == [b'/home/firstpick/.local/bin/omp', b'__omp_worker_daemon'] and ('HOME='+str(home)).encode() in environment:
+                if command[:2] == [os.fsencode(shutil.which('omp')), b'__omp_worker_daemon'] and ('HOME='+str(home)).encode() in environment:
                     matches.append(int(proc.name))
             except (OSError, PermissionError):
                 continue

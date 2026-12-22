@@ -8,7 +8,7 @@ Confidence: **93/100**
 
 ## Corpus profile
 
-- Local checkout: `/home/firstpick/.raspberrypiwiki`
+- Local checkout: `~/.raspberrypiwiki`
 - Upstream remote: `https://github.com/raspberrypi/documentation`
 - Local branch/revision: `master` @ `8d7d08c`
 - `origin/master` check: `8d7d08ca60c8`, matching the local checkout prefix
@@ -62,7 +62,7 @@ Official/source evidence used:
 
 ## Practical checks
 
-- `validate_wiki /home/firstpick/pi-coding-agent-forge/pi-extension-raspberrypi-wiki-local`: passed.
+- `validate_wiki /path/to/repo/pi-extension-raspberrypi-wiki-local`: passed.
 - `npm install --package-lock-only --ignore-scripts`: passed, 0 vulnerabilities reported.
 - `npm pack --dry-run`: passed after the evaluation report was added; tarball contained 7 package files and excluded cache/docs/package-lock artifacts.
 - `bun build index.ts --target=node --outfile=/tmp/raspberrypi-wiki-local-index-check.js`: passed.

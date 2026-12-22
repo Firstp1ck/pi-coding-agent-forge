@@ -25,13 +25,13 @@ Keep excerpts in `examples.md` short and linked. Do not paste whole PR bodies.
 
 ## Local integration
 
-In the dotfiles setup the skill is linked from `~/.dotfiles/.pi/agent/skills/pr-writing` to this package's `skills/pr-writing`. `~/.dotfiles/.config/agent-harmony/sync.py --apply` then links it into Claude Code and Codex, and T3 Code uses those provider skills. The name must stay in Pi's `enabledSkills` list for Claude and Codex to keep it model-invocable.
+To use the skill from a checkout, link `~/.pi/agent/skills/pr-writing` to this package's `skills/pr-writing`. If you share skills between agents, link the same directory into Claude Code and Codex; T3 Code uses those provider skills. The name must stay in Pi's `enabledSkills` list for Claude and Codex to keep it model-invocable.
 
 ## Testing
 
 There is no automated package test suite and no runtime dependency. Preserve the skill policy and reference examples byte-for-byte when changing host compatibility documentation. The existing `pi.skills` entry serves both Pi and OMP 19.2.1. Ship the entire `skills` directory and all three guide documents.
 
-Run verification through `t3-build` with a disposable HOME, XDG directories, workspace, an environment allowlist, and NVMe-backed TMPDIR. Never load live credentials, settings, sessions, or memory. In that isolated environment:
+Run verification through the host's resource limiter with a disposable HOME, XDG directories, workspace, an environment allowlist, and NVMe-backed TMPDIR. Never load live credentials, settings, sessions, or memory. In that isolated environment:
 
 ```bash
 omp --version

@@ -1,4 +1,4 @@
-"""Private provider-dispatched Pi/OMP fixture; run through t3-build env -i unshare -Urn."""
+"""Private provider-dispatched Pi/OMP fixture; run through env -i unshare -Urn."""
 import argparse
 import fcntl
 import hashlib

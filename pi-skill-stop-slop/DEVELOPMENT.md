@@ -171,7 +171,7 @@ To try the local skill in Pi, use `pi install ./pi-skill-stop-slop` from the rep
 
 OMP 19.2.1 uses the unchanged `pi.skills` declaration. Preserve the skill, evaluator, evaluation guide, upstream snapshot, provenance, and fixtures when updating host setup documentation. There are no first-party dependency ranges to update.
 
-Run host checks through `~/.local/bin/t3-build` with an allowlisted environment, disposable HOME, XDG directories, agent directories and two project directories. Disable implicit providers and use the launcher's NVMe `TMPDIR`. Never copy live authentication, configuration or sessions. These checks need no inference.
+Run host checks through the host's resource limiter with an allowlisted environment, disposable HOME, XDG directories, agent directories and two project directories. Disable implicit providers and use the launcher's NVMe `TMPDIR`. Never copy live authentication, configuration or sessions. These checks need no inference.
 
 Link the package with `omp plugin link /absolute/package/path` in the first project. In a fresh process from the second project, read `skill://stop-slop` and every bundled reference, including evaluation and upstream provenance/license files. Compare complete delivered bodies with source bytes. Verify the link is user-level and retains its checkout dependency. Discover `skill:stop-slop` using Pi's RPC command catalog in a separate disposable environment.
 

@@ -32,7 +32,7 @@ With Python, Bun and the declared Pi/typebox peers available:
 npm test
 ```
 
-Managed Linux checks use `~/.local/bin/t3-build` before an allowlisted `env -i`, with private NVMe HOME/XDG/agent/TMPDIR. The extension regression executes real Python through Bun and checks a project outside the package installation. It is explicitly skipped without Bun; release validation must execute it.
+Managed Linux checks use the host's resource limiter before an allowlisted `env -i`, with private NVMe HOME/XDG/agent/TMPDIR. The extension regression executes real Python through Bun and checks a project outside the package installation. It is explicitly skipped without Bun; release validation must execute it.
 
 Check real Pi and OMP provider-dispatched tools separately: valid/invalid skills, explicit roots, enabled-only filters, complete JSON/Markdown bytes, skip-tests executing nothing, selected success/failure/timeout, and cancellation without late writes. Use a synthetic loopback provider in `unshare -Urn`, never real banks or credentials. Retain commands, environments, requests/results and exit status.
 

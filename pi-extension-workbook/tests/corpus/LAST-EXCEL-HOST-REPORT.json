@@ -1,6 +1,6 @@
 {
   "status": "PASS",
-  "temporary": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-excel-host-d7or1X",
+  "temporary": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-excel-host-d7or1X",
   "xlsx": "PASS",
   "macro": {
     "status": "PASS",
@@ -20,7 +20,7 @@
     "calculation": "Manual",
     "results": [
       {
-        "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-excel-host-d7or1X\\source.xlsx",
+        "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-excel-host-d7or1X\\source.xlsx",
         "opened": true,
         "readOnly": true,
         "worksheetCount": 1,
@@ -28,7 +28,7 @@
         "hashUnchanged": true
       },
       {
-        "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-excel-host-d7or1X\\edited.xlsx",
+        "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-excel-host-d7or1X\\edited.xlsx",
         "opened": true,
         "readOnly": true,
         "worksheetCount": 1,
@@ -36,7 +36,7 @@
         "hashUnchanged": true
       },
       {
-        "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-excel-host-d7or1X\\macro-sentinel.xlsm",
+        "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-excel-host-d7or1X\\macro-sentinel.xlsm",
         "opened": true,
         "readOnly": true,
         "worksheetCount": 1,
@@ -44,7 +44,7 @@
         "hashUnchanged": true
       },
       {
-        "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-excel-host-d7or1X\\macro-sentinel-edited.xlsm",
+        "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-excel-host-d7or1X\\macro-sentinel-edited.xlsm",
         "opened": true,
         "readOnly": true,
         "worksheetCount": 1,

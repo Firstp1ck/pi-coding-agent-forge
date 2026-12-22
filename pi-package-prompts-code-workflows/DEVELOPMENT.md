@@ -87,8 +87,8 @@ The alias replaced the earlier OMP-only `firstpick-review` in 0.1.8. Do not rein
 `scripts/sync-skill-aliases.mjs` holds the canonical-to-alias map. After editing the canonical review skill, regenerate the alias:
 
 ```bash
-t3-build npm run sync:aliases
-t3-build npm test
+npm run sync:aliases
+npm test
 ```
 
 Do not edit the generated alias independently. The Git and PR, release-docs, and agent-memory skill packages use the same script shape with their own maps. Only this package and Git and PR currently add the deprecation prefix to alias descriptions.
@@ -98,8 +98,8 @@ Do not edit the generated alias independently. The Git and PR, release-docs, and
 From the package directory:
 
 ```bash
-t3-build npm test
-t3-build npm pack --dry-run --json
+npm test
+npm pack --dry-run --json
 ```
 
 `npm test` runs `node scripts/sync-skill-aliases.mjs --check`, and `prepack` runs `npm test`. The check fails when:
@@ -116,7 +116,7 @@ Confirm that every skill folder, the alias, the script, and all three documentat
 For contributor testing in Pi, install from the repository root into an isolated Pi home:
 
 ```bash
-t3-build pi install ./pi-package-prompts-code-workflows
+pi install ./pi-package-prompts-code-workflows
 ```
 
 The user-level OMP link and checkout lifetime are documented in [TECHNICAL.md](TECHNICAL.md).

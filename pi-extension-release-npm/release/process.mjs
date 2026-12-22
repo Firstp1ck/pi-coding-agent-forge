@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream, existsSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
-const launcher = path.join(os.homedir(), '.local/bin/t3-build');
+// Optional resource limiter that wraps every release command. A configured launcher that fails is never bypassed.
+export const launcher = process.env.PI_RELEASE_LAUNCHER || null;
 
 export function clientCommand(client, args, { platform = process.platform, env = process.env, execPath = process.execPath, exists = existsSync } = {}) {
   if (platform !== 'win32' || client !== 'npm') return { executable: client, args };
@@ -26,7 +26,7 @@ export class CommandError extends Error {
 export function command(client, args, { cwd, logPath, signal, timeout = 120_000, extraEnv = {} }) {
   if (signal?.aborted) return Promise.reject(new CommandError('Release cancelled', { cancelled: true }));
   return new Promise((resolve, reject) => {
-    const guarded = existsSync(launcher);
+    const guarded = Boolean(launcher);
     const log = createWriteStream(logPath, { flags: 'a', mode: 0o600 });
     log.write(`$ ${client} ${args.map(value => JSON.stringify(value)).join(' ')}\n`);
     let invocation;

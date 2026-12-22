@@ -38,7 +38,7 @@
 
 - Did not write `consumer/**`, `pi-package-webui/**`, the parent plan, or reports, per ownership boundary.
 - No production secrets, Cloudflare resource IDs, allowed origins, Turnstile hostname/action, resource limits, model entitlement, labels, or GitHub App values were guessed.
-- The user-provided `/home/firstpick/npm-packages/context.md` and `/home/firstpick/npm-packages/plan.md` were absent; canonical `plans/issue-bot.md` and the frozen contracts were read instead.
+- The user-provided `/path/to/repo/context.md` and `/path/to/repo/plan.md` were absent; canonical `plans/issue-bot.md` and the frozen contracts were read instead.
 - A direct Wrangler invocation on the `.toml.example` filename is not parsed as TOML by Wrangler because of its final `.example` suffix. README validation instructions copy it temporarily to `wrangler.toml`; that command passed.
 
 ## Risks and integration notes

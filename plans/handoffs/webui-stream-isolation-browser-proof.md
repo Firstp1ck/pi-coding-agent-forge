@@ -82,7 +82,7 @@ Normal mode directly observed thinking, assistant text, tool-call arguments, and
 
 ## Validation evidence
 
-Commands ran from `/home/firstpick/npm-packages/pi-package-webui` unless noted.
+Commands ran from `/path/to/repo/pi-package-webui` unless noted.
 
 | # | Command | Exit | Result |
 | --- | --- | ---: | --- |

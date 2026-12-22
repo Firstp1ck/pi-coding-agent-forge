@@ -1,6 +1,6 @@
 """Real-host regressions for initial failures and answering-model transfers.
 
-Run through t3-build with disposable HOME/XDG and NVMe TMPDIR.
+Run through a resource limiter with disposable HOME/XDG and NVMe TMPDIR.
 """
 import argparse
 import importlib.util

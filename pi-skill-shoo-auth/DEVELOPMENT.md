@@ -9,15 +9,15 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 From this package directory, on Linux with the build launcher installed:
 
 ```bash
-t3-build npm test
-t3-build npm pack --dry-run --json --ignore-scripts
+npm test
+npm pack --dry-run --json --ignore-scripts
 ```
 
 The Python contract tests read the skill and reference relative to the test file. Both inputs and the tests ship in the archive, so run `npm test` again in an extracted archive outside the checkout. Compare every archive entry with source bytes and verify that README, TECHNICAL, DEVELOPMENT, license, skill, reference, and test are present. Preserve the skill, reference, and test hashes when making host documentation changes. When refreshing the snapshot, compare the live docs and update the date and package versions in both files.
 
 ## Host verification
 
-Use disposable HOME, XDG directories, agent directories, and two empty project directories under NVMe scratch. Run all checks through `t3-build` with an environment allowlist, no credentials, and OMP implicit providers disabled. Never use live host sessions or run operational sign-in for a delivery check.
+Use disposable HOME, XDG directories, agent directories, and two empty project directories under NVMe scratch. Run all checks through the host's resource limiter with an environment allowlist, no credentials, and OMP implicit providers disabled. Never use live host sessions or run operational sign-in for a delivery check.
 
 For both source and the extracted final archive:
 

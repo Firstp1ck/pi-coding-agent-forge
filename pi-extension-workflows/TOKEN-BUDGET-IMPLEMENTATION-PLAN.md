@@ -295,7 +295,7 @@ A live-provider smoke is evidence, not a release gate when subscription/runtime 
 
 ### Discovery/planning
 
-- Repo explorer report: `/home/firstpick/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-07-26T17-26-32-339Z-pi-extension-workflows-5591b1ab97.md`
+- Repo explorer report: `~/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-07-26T17-26-32-339Z-pi-extension-workflows-5591b1ab97.md`
 - Scout/planner chain: `cf51536a-53e7-412d-b2b3-04d47d787aea`
 - Scout artifact: `.pi-subagents/artifacts/cf51536a-53e7-412d-b2b3-04d47d787aea_scout_0_output.md`
 - Planner artifact: `.pi-subagents/artifacts/cf51536a-53e7-412d-b2b3-04d47d787aea_planner_1_output.md`

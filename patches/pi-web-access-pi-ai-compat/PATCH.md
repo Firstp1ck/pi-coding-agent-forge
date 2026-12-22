@@ -10,7 +10,7 @@ Fix Pi Web UI startup when the installed `pi-web-access` package is loaded along
 
 ### Expected outcome
 
-Starting the Pi Web UI no longer fails while loading `/home/firstpick/.pi/agent/npm/node_modules/pi-web-access/index.ts`. `pi-web-access` uses the supported `@earendil-works/pi-ai` package entrypoint for the same runtime helpers.
+Starting the Pi Web UI no longer fails while loading `~/.pi/agent/npm/node_modules/pi-web-access/index.ts`. `pi-web-access` uses the supported `@earendil-works/pi-ai` package entrypoint for the same runtime helpers.
 
 ---
 
@@ -124,7 +124,7 @@ grep -R -n '@earendil-works/pi-ai' "${HOME}/.pi/agent/npm/node_modules/pi-web-ac
 
 tmp_log="$(mktemp)"
 set +e
-timeout 25s "${HOME}/pi-coding-agent-forge/pi-package-webui/dev/scripts/start-webui.sh" --dev --port 31416 --cwd "${HOME}/.dotfiles/.config/hypr" >"${tmp_log}" 2>&1
+timeout 25s "/path/to/repo/pi-package-webui/dev/scripts/start-webui.sh" --dev --port 31416 --cwd "/path/to/project" >"${tmp_log}" 2>&1
 status=$?
 set -e
 cat "${tmp_log}"

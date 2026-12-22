@@ -1,4 +1,4 @@
-"""Private actual-host release command regression. Run via t3-build env -i unshare -Urn.
+"""Private actual-host release command regression. Run via env -i unshare -Urn.
 
 The local workflow and every operational PATH executable are denial doubles.
 No PKGBUILD is sourced and no real git/package/build/SSH operation is performed.
@@ -6,6 +6,8 @@ No PKGBUILD is sourced and no real git/package/build/SSH operation is performed.
 import argparse, fcntl, hashlib, http.server, json, os, pty, select, shutil, signal, struct, subprocess, tempfile, termios, threading, time
 from pathlib import Path
 
+PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
+OMP_BIN = os.environ.get('OMP_BIN') or shutil.which('omp') or 'omp'
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--package', type=Path, required=True)
 p.add_argument('--utils', type=Path, required=True)
@@ -116,7 +118,7 @@ env={k:v for k,v in os.environ.items() if k in ['TMPDIR','LANG','TZ','PYTHONDONT
 env.update(PATH=str(bin_dir)+':/usr/bin:/bin',HOME=str(home),XDG_CONFIG_HOME=str(home/'config'),XDG_DATA_HOME=str(home/'data'),XDG_CACHE_HOME=str(home/'cache'),PI_CODING_AGENT_DIR=str(agent),TERM='xterm-256color',COLORTERM='truecolor',OMP_SKIP_SETUP='1',PI_SKIP_VERSION_CHECK='1',PI_AI_CODEX_CLIENT_VERSION='0.169.0',CONTROL=str(control),CALLS=str(out/'calls.jsonl'),INTENTS=str(out/'publish-intents.jsonl'),DENIALS=str(out/'denials.jsonl'),WORKFLOW=str(fixture),EVENTS=str(out/'events.jsonl'))
 env['TRACE']=str(out/'debug.jsonl')
 env['STATE']=str(out/'state.json')
-host='/home/firstpick/.local/bin/omp' if a.host=='omp' else '/home/firstpick/.npm-global/bin/pi'
+host=OMP_BIN if a.host=='omp' else PI_BIN
 if a.linked:
     result=subprocess.run([host,'plugin','link',str(package)],cwd=work,env=env,capture_output=True,text=True,timeout=25)
     (out/'link.json').write_text(json.dumps({'argv':[host,'plugin','link',str(package)],'cwd':str(work),'env':env,'status':result.returncode,'stdout':result.stdout,'stderr':result.stderr},indent=2))

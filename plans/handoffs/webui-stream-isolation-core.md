@@ -52,7 +52,7 @@
 
 ## Validation evidence
 
-Commands ran from `/home/firstpick/npm-packages` unless prefixed with `cd pi-package-webui`.
+Commands ran from `/path/to/repo` unless prefixed with `cd pi-package-webui`.
 
 ### Initial WS1 implementation validation
 

@@ -164,11 +164,11 @@
       <div class="path-demo" aria-label="Illustrative before and after path truncation">
         <div class="path-row">
           <span class="path-label">Before</span>
-          <span class="path-value old">/mnt/SSD_NVME_4TB/GitHub/laboratory-planning-app</span>
+          <span class="path-value old">/mnt/data/projects/example-planning-app</span>
         </div>
         <div class="path-row">
           <span class="path-label">After</span>
-          <span class="path-value middle"><span class="start">/mnt/SSD_NVME_4TB/GitHub</span><span class="end">/laboratory-planning-app</span></span>
+          <span class="path-value middle"><span class="start">/mnt/data/projects</span><span class="end">/example-planning-app</span></span>
         </div>
       </div>
       <p class="small">The example is an explanatory rendering of the verified CSS strategy, not a pixel measurement. The actual visible cutoff adapts to the footer width.</p>
@@ -325,7 +325,7 @@
           <p>Open the WebUI with a long CWD, narrow the viewport, and confirm the path starts with its mount/root while retaining the complete project component from the nearest <code>/</code> or <code>\</code>. Repeat with git-footer enabled and disabled.</p>
         </article>
       </div>
-      <pre><code>cd /home/firstpick/pi-coding-agent-forge/pi-package-webui
+      <pre><code>cd /path/to/repo/pi-package-webui
 node --test tests/footer-middle-truncation.test.mjs
 npm run check</code></pre>
       <p class="small">Canonical execution record: <a href="../plans/archive/footer-middle-truncation.md">plans/archive/footer-middle-truncation.md</a>.</p>

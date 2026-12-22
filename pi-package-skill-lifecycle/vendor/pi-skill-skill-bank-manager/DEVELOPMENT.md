@@ -27,7 +27,7 @@ The skill refers to the enclosing lifecycle policy at `../../../../references/SK
 Use the host build launcher before an allowlisted disposable environment. Set HOME, XDG directories, agent directory and TMPDIR on private NVMe storage. Do not load live bank, credentials, memory or providers. With existing read-only TypeBox dependencies available outside the checkout:
 
 ```bash
-t3-build env -i PATH="$PATH" HOME="$fixture_home" TMPDIR="$fixture_tmp" \
+env -i PATH="$PATH" HOME="$fixture_home" TMPDIR="$fixture_tmp" \
   PI_CODING_AGENT_DIR="$fixture_agent" bun test
 ```
 
@@ -36,7 +36,7 @@ t3-build env -i PATH="$PATH" HOME="$fixture_home" TMPDIR="$fixture_tmp" \
 `tests/host-runtime.py` exercises installed hosts through a genuine PTY and a bounded synthetic loopback provider. It copies the source or extracted archive into a private graph, uses existing TypeBox dependencies read only, links the native plugin, invokes the four tools and three commands, and retains wire data, result fields, independently expected names/filters/paths, protected hashes, reports, subprocess records, raw PTY frames, failure records and cleanup state. Run it under the launcher, allowlisted environment and loopback-only namespace:
 
 ```bash
-t3-build env -i PATH="$PATH" HOME="$fixture_home" TMPDIR="$fixture_tmp" \
+env -i PATH="$PATH" HOME="$fixture_home" TMPDIR="$fixture_tmp" \
   PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8 TZ=UTC \
   unshare -Urn python3 tests/host-runtime.py \
     --package /absolute/source-or-extracted-package \

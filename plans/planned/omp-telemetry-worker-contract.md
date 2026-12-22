@@ -10,7 +10,7 @@ OMP system prompts are arrays. A joined copy may be used for analysis, but never
 
 Use current native context for each refresh. OMP keeps extensions alive across session switches and branches and has no Pi `model_select` event. Verify model changes before the next prompt and branch/session lifecycle updates. Pending asynchronous work from an earlier session must not overwrite the new session's display or persisted state. Disposal must stop timers, polling and render subscriptions. Record noninteractive behavior explicitly.
 
-Every fixture uses disposable HOME/XDG/agent/workspaces, private Git repositories and synthetic session records. All build, test, install, pack, fixture-host and headless-render commands run through `~/.local/bin/t3-build` before an allowlisted environment, with NVMe TMPDIR and `PYTHONDONTWRITEBYTECODE=1`. Disable implicit providers. No live configuration, credentials, history, sessions, provider account requests, external inference, foreground windows, global changes, push, publication or CI. Use loopback responses with independent expected usage and cost values.
+Every fixture uses disposable HOME/XDG/agent/workspaces, private Git repositories and synthetic session records. All build, test, install, pack, fixture-host and headless-render commands run through the host's resource limiter before an allowlisted environment, with NVMe TMPDIR and `PYTHONDONTWRITEBYTECODE=1`. Disable implicit providers. No live configuration, credentials, history, sessions, provider account requests, external inference, foreground windows, global changes, push, publication or CI. Use loopback responses with independent expected usage and cost values.
 
 ## Git footer status
 

@@ -100,7 +100,7 @@ Root exports are host-neutral except the explicitly Pi-oriented path defaults an
 Run from the repository root through the host's build launcher when installed:
 
 ```bash
-t3-build python dev/omp/verify-utils.py \
+python dev/omp/verify-utils.py \
   --pi-node-modules /path/to/existing/pi/node_modules \
   --out reports/omp-readiness/screenshots/pi-utils/checks
 ```
@@ -110,7 +110,7 @@ This runs the existing seven Pi suites from a temporary copied dependency graph.
 For a real interactive consumer capture:
 
 ```bash
-t3-build python dev/omp/capture-utils.py \
+python dev/omp/capture-utils.py \
   --out reports/omp-readiness/screenshots/pi-utils
 ```
 

@@ -45,7 +45,7 @@
         <tbody>
           <tr><td>Policy</td><td>General retry invariant and writer safety boundary</td><td class="path"><code>APPEND_SUBAGENTS.md</code></td><td><span class="badge good">Complete</span></td></tr>
           <tr><td>Runtime gate</td><td>RPC v1 launch, correlation, retries, quorum, cancellation, structured results</td><td class="path"><code>lib/subagent-gate.mjs</code>, <code>index.ts</code></td><td><span class="badge good">Complete</span></td></tr>
-          <tr><td>Fallback stopgap</td><td>Bounded provider fallback lists for approved read-only agents</td><td class="path"><code>~/.dotfiles/.pi/agent/settings.json</code></td><td><span class="badge good">Complete</span></td></tr>
+          <tr><td>Fallback stopgap</td><td>Bounded provider fallback lists for approved read-only agents</td><td class="path"><code>~/.pi/agent/settings.json</code></td><td><span class="badge good">Complete</span></td></tr>
           <tr><td>Observability</td><td>Retained gate and attempt status from extension event to browser</td><td class="path"><code>webui-rpc-helper.mjs</code>, <code>bin/pi-webui.mjs</code>, <code>public/app.js</code></td><td><span class="badge good">Complete</span></td></tr>
           <tr><td>Evidence</td><td>Failure, safety, lifecycle, payload, and rendering coverage</td><td class="path"><code>tests/subagent-gate.test.mjs</code> plus helper/HTTP/static tests</td><td><span class="badge good">Verified</span></td></tr>
         </tbody>
@@ -173,7 +173,7 @@
       <li>Fallback availability still depends on provider credentials, quotas, and account health. The gate exposes exhaustion rather than claiming unavailable outputs.</li>
       <li>Agent-level <code>fallbackModels</code> are an intentionally limited stopgap. They can retry internally before the outer gate sees a completed attempt.</li>
       <li>Terminal histories are session-local and bounded, not a durable audit database.</li>
-      <li>The WebUI and dotfiles worktrees were already dirty. Edits were narrow; no unrelated changes were reverted or reformatted.</li>
+      <li>The WebUI and configuration worktrees were already dirty. Edits were narrow; no unrelated changes were reverted or reformatted.</li>
     </ul></details>
     <details><summary>Fallback configuration</summary><p>The exact order is <code>anthropic/claude-opus-4-8</code> → <code>openrouter/moonshotai/kimi-k3</code> → <code>openai-codex/gpt-5.6-sol</code>. It is applied only to <code>reviewer</code>, <code>scout</code>, <code>planner</code>, <code>context-builder</code>, <code>researcher</code>, and <code>oracle</code>. Mutation-capable workers were intentionally excluded.</p></details>
     <details><summary>Source inventory</summary><ul>
@@ -181,7 +181,7 @@
       <li><code>lib/subagent-gate.mjs</code> — runtime state machine and tool contract</li>
       <li><code>tests/subagent-gate.test.mjs</code> — safety and lifecycle unit coverage</li>
       <li><code>webui-rpc-helper.mjs</code>, <code>bin/pi-webui.mjs</code>, <code>public/app.js</code>, <code>public/styles.css</code> — observability pipeline</li>
-      <li><code>~/.dotfiles/.pi/agent/APPEND_SUBAGENTS.md</code>, <code>settings.json</code> — policy and fallback configuration</li>
+      <li><code>~/.pi/agent/APPEND_SUBAGENTS.md</code>, <code>settings.json</code> — policy and fallback configuration</li>
     </ul></details>
   </section>
 

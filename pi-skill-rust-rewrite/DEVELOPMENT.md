@@ -79,7 +79,7 @@ Before a release, exercise Pi's skill loader against an extracted tarball and co
 
 ### Isolated OMP delivery verification
 
-Run checks through `~/.local/bin/t3-build` with an environment allowlist, disposable HOME, XDG directories, agent directories and two unrelated project directories under the launcher's NVMe `TMPDIR`. Set `PYTHONDONTWRITEBYTECODE=1`, disable implicit providers in the disposable OMP settings, and never copy live configuration, credentials or sessions.
+Run checks through the host's resource limiter with an environment allowlist, disposable HOME, XDG directories, agent directories and two unrelated project directories under the launcher's NVMe `TMPDIR`. Set `PYTHONDONTWRITEBYTECODE=1`, disable implicit providers in the disposable OMP settings, and never copy live configuration, credentials or sessions.
 
 With installed OMP 19.2.1, link the source package using `omp plugin link /absolute/package`. In fresh processes from both project directories, run `omp read skill://rewrite-in-rust` and compare the complete delivered text with `skills/rewrite-in-rust/SKILL.md`, including its assessment-only and unsafe-policy passages. Read all six references through `skill://rewrite-in-rust/references/<NAME>.md` and compare their full text with source. This verifies user-level discovery across projects, not model compliance. Retain exact commands, isolated environments, stdout, stderr and exit codes.
 

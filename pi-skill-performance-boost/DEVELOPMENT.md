@@ -18,8 +18,8 @@ Version 0.1.0 merged two skills:
 ## Tests
 
 ```bash
-t3-build npm --prefix pi-skill-performance-boost test
-t3-build npm pack --dry-run --json --ignore-scripts ./pi-skill-performance-boost
+npm --prefix pi-skill-performance-boost test
+npm pack --dry-run --json --ignore-scripts ./pi-skill-performance-boost
 git diff --check -- pi-skill-performance-boost
 ```
 

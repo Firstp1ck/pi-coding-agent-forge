@@ -50,7 +50,7 @@ One writer modifies only the patch package. Reviews run read-only after package 
 
 ## Acceptance tests
 
-1. `node /home/firstpick/.pi/agent/skills/patch-md/scripts/patch_md_extract.mjs --patch PATCH.md --strict`
+1. `node ~/.pi/agent/skills/patch-md/scripts/patch_md_extract.mjs --patch PATCH.md --strict`
 2. `npm run check`
 3. `patchctl status` and `patchctl plan` find both runtime roles and report two applicable writes.
 4. `patchctl apply --plan-hash <fresh-hash>` writes exactly both targets and returns a receipt.
@@ -62,7 +62,7 @@ One writer modifies only the patch package. Reviews run read-only after package 
 - Strict extraction passed: `patch_md_extract.mjs --patch PATCH.md --strict`.
 - Package checks passed twice, finally with **14/14** tests: `npm run check`.
 - Fresh plan (`2026-07-21T18:31:53.835Z`) was unblocked with two applicable writes and hash `46873abdea1c785f731156ff810cd0711ac9fd1a8090f2a323970a8dd2379632`.
-- Applied exactly that plan hash: two writes completed. Receipt: `/home/firstpick/.pi/agent/patch-state/pi.anthropic-provider-dist-compat.json`.
+- Applied exactly that plan hash: two writes completed. Receipt: `~/.pi/agent/patch-state/pi.anthropic-provider-dist-compat.json`.
 - Offline `patchctl verify` passed for native TUI and WebUI RPC: syntax, semantic postconditions, local HTTP capture, and both mode-0600 receipt backups. It reported `networkUsed: false` and `billingUsed: false`.
 - A post-apply plan reported `writes: 0`, `noop: true`; both targets are `already-applied` at after-hash `c55f88d0829b60904b73b16626380c0f9da2b3dbad5dc4858099f05a3c03bde4`.
 - Native Pi and WebUI child RPC processes must be restarted to load the patched files.

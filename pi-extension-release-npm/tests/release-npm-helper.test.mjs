@@ -86,7 +86,7 @@ await test('a persistent npm helper does not block guarded lifecycle commands', 
   try {
     const bin = path.join(temporary, '.local/bin');
     await mkdir(bin, { recursive: true });
-    await writeFile(path.join(bin, 't3-build'), '#!/bin/sh\nexec flock -w 2 "$HOME/build.lock" "$@"\n', { mode: 0o755 });
+    await writeFile(path.join(bin, 'build-limiter'), '#!/bin/sh\nexec flock -w 2 "$HOME/build.lock" "$@"\n', { mode: 0o755 });
     const script = `
       import assert from 'node:assert/strict';
       import { NpmHelper } from ${JSON.stringify(new URL('../release/npm-helper.mjs', import.meta.url).href)};
@@ -102,7 +102,7 @@ await test('a persistent npm helper does not block guarded lifecycle commands', 
       } finally { await helper.close(); }
     `;
     const result = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
-      env: { ...process.env, HOME: temporary, USERPROFILE: temporary, RELEASE_TEST_NPM_ROOT: npmRoot },
+      env: { ...process.env, HOME: temporary, USERPROFILE: temporary, PI_RELEASE_LAUNCHER: path.join(bin, 'build-limiter'), RELEASE_TEST_NPM_ROOT: npmRoot },
       encoding: 'utf8', timeout: 10_000,
     });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);

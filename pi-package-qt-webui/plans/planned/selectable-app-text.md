@@ -72,7 +72,7 @@ Inspect each handoff and actual source diff before advancing. Preserve prior unc
 
 ## Independent review dispositions
 
-Reviewed artifact: `/home/firstpick/.pi/agent/sessions/--home-firstpick-npm-packages--/subagent-artifacts/outputs/717eb300-e9bd-4897-8c72-a653304a9997/selection/review-independent.md`.
+Reviewed artifact: `~/.pi/agent/sessions/--path-to-repo--/subagent-artifacts/outputs/717eb300-e9bd-4897-8c72-a653304a9997/selection/review-independent.md`.
 
 | ID | Finding | Disposition | Parent evidence and decision |
 | --- | --- | --- | --- |

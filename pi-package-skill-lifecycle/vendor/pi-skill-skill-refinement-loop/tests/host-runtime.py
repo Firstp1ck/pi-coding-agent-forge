@@ -1,4 +1,4 @@
-"""Run via t3-build env -i ... unshare -Urn; no credentials or real inference."""
+"""Run via env -i ... unshare -Urn; no credentials or real inference."""
 import argparse, fcntl, hashlib, http.server, json, os, pty, select, shutil, signal, struct, subprocess, tempfile, termios, threading, time
 from pathlib import Path
 

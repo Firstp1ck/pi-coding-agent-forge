@@ -102,7 +102,7 @@ They do not compile the generated Rust or TypeScript. After changing those templ
 
 Write templates that contain backslashes as raw strings. In a normal string `\n` becomes a line break, and `dedent` then leaves the whole file indented.
 
-Run all checks through `~/.local/bin/t3-build` before an allowlisted private environment. Use disposable HOME, XDG, Pi/OMP agent directories, workspaces, and NVMe scratch. Disable implicit OMP providers. Never read live credentials or submit model prompts for discovery checks.
+Run all checks through the host's resource limiter before an allowlisted private environment. Use disposable HOME, XDG, Pi/OMP agent directories, workspaces, and NVMe scratch. Disable implicit OMP providers. Never read live credentials or submit model prompts for discovery checks.
 
 Verify installed OMP 19.2.1 with `omp plugin link /path/to/package`, then run `omp read skill://tauri-django-react` from two isolated project directories. Compare the full body and separately selected release/update safety passages with the source. Read both `skill://tauri-django-react/scripts/scaffold.py` and `skill://tauri-django-react/scripts/validate.py`; compare their complete bytes and invoke both through the reported linked skill directory.
 

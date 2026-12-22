@@ -278,6 +278,16 @@ git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/*
 
 For large documentation changes, also check local links and scan `TECHNICAL.md` files for internal endpoint calls, payload/schema descriptions, source paths, test commands, and development-only headings.
 
+## Keep personal references out
+
+This repository is public. Do not commit details of a contributor's own machine or accounts: home paths, mount points, host names, private network names, private project names, agent thread links, email addresses, access PINs, or names of personal tools. This applies to code, tests, plans, reports, screenshots, and commit messages.
+
+Write `~/…`, `/path/to/repo`, or an invented user such as `/home/user` instead, and let scripts take machine-specific paths from arguments, environment variables, or `PATH`. Check screenshots by eye, because the automatic check reads text files only:
+
+```bash
+node --test dev/scripts/personal-references.test.mjs
+```
+
 ## Local development installs
 
 Packages in this checkout are development sources that are linked into the local Pi installation. Installing copies into Pi's global npm prefix shadows those links and has stopped Pi from starting.

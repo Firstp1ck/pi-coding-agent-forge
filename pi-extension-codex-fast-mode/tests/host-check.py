@@ -1,6 +1,6 @@
 """Exercise native host commands and provider hooks in retained disposable state.
 
-Run through t3-build. No real credentials, inference, or live host state is used.
+Run through a resource limiter. No real credentials, inference, or live host state is used.
 """
 import argparse
 import base64
@@ -22,6 +22,8 @@ import termios
 import time
 import threading
 
+PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
+OMP_BIN = os.environ.get('OMP_BIN') or shutil.which('omp') or 'omp'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--out', type=Path, required=True)
 parser.add_argument('--package', type=Path, default=Path(__file__).resolve().parents[1])
@@ -37,7 +39,7 @@ work.mkdir()
 target = work / 'target'
 shutil.copytree(args.package.resolve(), target, ignore=shutil.ignore_patterns('node_modules'))
 shutil.copyfile(Path(__file__).with_name('host-observer.ts'), work / 'observer.ts')
-env = {'HOME': str(home), 'PATH': '/home/firstpick/.local/bin:/home/firstpick/.npm-global/bin:/usr/bin:/bin',
+env = {'HOME': str(home), 'PATH': os.pathsep.join([str(Path(OMP_BIN).parent), str(Path(PI_BIN).parent), '/usr/bin', '/bin']),
        'TMPDIR': os.environ['TMPDIR'], 'XDG_CONFIG_HOME': str(home / 'config'),
        'XDG_CACHE_HOME': str(home / 'cache'), 'XDG_DATA_HOME': str(home / 'data'),
        'LANG': 'C.UTF-8', 'TERM': 'xterm-256color', 'COLORTERM': 'truecolor', 'OMP_SKIP_SETUP': '1',

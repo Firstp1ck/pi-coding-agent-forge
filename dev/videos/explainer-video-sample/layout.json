@@ -1,5 +1,5 @@
 {
-  "storyboard": "/home/firstpick/npm-packages/pi-skill-explainer-video/skills/explainer-video/examples/stockroom/storyboard.json",
+  "storyboard": "/path/to/repo/pi-skill-explainer-video/skills/explainer-video/examples/stockroom/storyboard.json",
   "ok": true,
   "fps": 24,
   "width": 1920,

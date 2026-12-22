@@ -60,7 +60,7 @@ Anthropic recovery's bundled patch supports Pi provider distribution files, not 
 
 Each package has one isolated implementation worker. Parent owns integration, shared plans, dependency coordination, finding dispositions and completion. No child delegation. Workers read their package contract and open historical handoffs only when referenced. The former accumulated compatibility text is preserved at `handoffs/omp/compatibility-contract-before-consolidation-2026-11-28.md`.
 
-Run build/test/install/pack/host/headless commands through `t3-build` before an allowlisted disposable environment. Keep HOME/XDG/agent/workspaces and scratch on NVMe, disable implicit providers and preserve failed attempts. No live auth/config/sessions/memory, operational scans, external inference, foreground windows, global installation, push, publishing or hosted CI.
+Run build/test/install/pack/host/headless commands through the host's resource limiter before an allowlisted disposable environment. Keep HOME/XDG/agent/workspaces and scratch on NVMe, disable implicit providers and preserve failed attempts. No live auth/config/sessions/memory, operational scans, external inference, foreground windows, global installation, push, publishing or hosted CI.
 
 Capture genuine OMP PTY bytes and render them through pinned xterm.js 6.0.0 with headless Chromium. Retain complete raw output, commands/env/status, requests/results, independent assertions, source/tree/archive/artifact hashes and inspected PNGs. Show actual operations, UI states or instruction delivery. Registration cards and generated success screens are insufficient. See [verification tooling](../../dev/omp/README.md).
 

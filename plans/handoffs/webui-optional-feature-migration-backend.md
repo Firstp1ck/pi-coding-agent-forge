@@ -14,7 +14,7 @@
 
 - The canonical plan was read in full and D1–D18 were treated as binding.
 - The feature-development workflow and complex-feature contract were loaded successfully from `~/.pi/agent/skills/feature-development-workflow/` before implementation.
-- Requested `/home/firstpick/npm-packages/context.md` and `/home/firstpick/npm-packages/plan.md` were absent (`ENOENT`). The canonical plan contained the actionable approved context, so implementation proceeded against it.
+- Requested `/path/to/repo/context.md` and `/path/to/repo/plan.md` were absent (`ENOENT`). The canonical plan contained the actionable approved context, so implementation proceeded against it.
 - `plans/planned/webui-optional-feature-startup-audit-and-migration.md` was already modified in the inherited working tree. WS-A did not edit it because it is outside this worker's write boundary.
 
 ## Changed files
@@ -246,8 +246,8 @@ Final validation on the delivered tree:
 | `cd pi-package-webui && node tests/http-endpoints-harness.test.mjs` | 0 |
 | `cd pi-package-webui && npm run check` | 0 (`all 108 test files passed`) |
 | `cd pi-package-webui && node bin/pi-webui.mjs --help \| grep -E -- '--migrate-optional-features\|--migration-dry-run'` | 0 |
-| `cd /home/firstpick/npm-packages && git diff --check` | 0 |
-| `cd /home/firstpick/npm-packages && git diff --cached --name-only` | 0, empty output |
+| `cd /path/to/repo && git diff --check` | 0 |
+| `cd /path/to/repo && git diff --cached --name-only` | 0, empty output |
 
 Intermediate development failures were resolved before final validation: one initial syntax-check command used the wrong working directory (exit 1); focused harness iterations exposed stale cached-audit/path assumptions and an async restart-log assertion (exit 1); the first `npm run check` had a transient random-port collision plus static expectations tied to the old startup/batch source shape (exit 1). The final repeated commands above pass.
 

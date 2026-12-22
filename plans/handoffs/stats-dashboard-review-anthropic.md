@@ -56,7 +56,7 @@
 ## Run/model identity
 
 - Model: Claude (Anthropic), acting as review subagent "Reviewer A (Anthropic)" per Wave 4 of the plan; parent session `subagent-chat-019fc3d6`.
-- Environment: NixOS host, repo `/home/firstpick/npm-packages`, HEAD `ce2072e2948a0b2d9a946bb416904f411d8aa411`, dirty working tree (feature + unrelated component-update work), no staged files at review time.
+- Environment: NixOS host, repo `/path/to/repo`, HEAD `ce2072e2948a0b2d9a946bb416904f411d8aa411`, dirty working tree (feature + unrelated component-update work), no staged files at review time.
 
 ## Residual uncertainties
 

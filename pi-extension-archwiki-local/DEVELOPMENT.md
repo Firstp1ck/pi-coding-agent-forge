@@ -29,9 +29,9 @@ The input hook leaves slash commands, shell escapes and native Python input to t
 Run commands through the host build launcher where available:
 
 ```bash
-t3-build npm test
-t3-build npm run docs:generate
-t3-build npm pack --dry-run
+npm test
+npm run docs:generate
+npm pack --dry-run
 ```
 
 Run from this package directory with `@firstpick/pi-utils` 0.3.3 and TypeBox available. `prepack` regenerates the query-expansion reference. It must remain byte-equal when query policy is unchanged. The archive includes both host entries, all three guides, the complete skill and references, its generator, and the focused routing tests.

@@ -16,7 +16,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 The tests replace `docker` with a stub:
 
 ```bash
-t3-build python3 -m unittest discover -s pi-skill-deployment-automation/tests -p '*_test.py'
+python3 -m unittest discover -s pi-skill-deployment-automation/tests -p '*_test.py'
 ```
 
 ## OMP delivery verification

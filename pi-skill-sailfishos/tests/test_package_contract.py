@@ -46,7 +46,7 @@ class PackageContractTests(unittest.TestCase):
     def test_no_personal_memory_in_runtime_bundle(self):
         skill = PACKAGE / 'skills' / 'sailfishos'
         self.assertTrue(skill.is_dir(), 'Missing runtime bundle')
-        banned = ('device-snapshot.md', '/home/defaultuser', 'JollaPhone2026',
+        banned = ('device-snapshot.md', '/home/defaultuser',
                   'chum-setup', 'ls-files-first', '../research/', 'local-inspection.txt')
         for path in skill.rglob('*'):
             if path.is_file():

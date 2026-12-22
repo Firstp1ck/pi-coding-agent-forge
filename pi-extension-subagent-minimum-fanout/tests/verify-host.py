@@ -1,4 +1,4 @@
-"""Actual private OMP/Pi prompt delivery. Run via t3-build env -i unshare -Urn.
+"""Actual private OMP/Pi prompt delivery. Run via env -i unshare -Urn.
 
 Arguments: PACKAGE REPOSITORY OUTPUT HOST SCENARIO. See DEVELOPMENT.md.
 """
@@ -20,6 +20,9 @@ import termios
 import threading
 import time
 
+PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
+OMP_BIN = os.environ.get('OMP_BIN') or shutil.which('omp') or 'omp'
+PI_ROOT = next(p for p in Path(PI_BIN).resolve().parents if p.name == 'pi-coding-agent')
 package, root, out = map(lambda arg: Path(arg).resolve(), sys.argv[1:4])
 host, scenario = sys.argv[4:6]
 assert host in ('omp', 'pi')
@@ -31,7 +34,7 @@ home, work, agent = scratch/'home', scratch/'work', scratch/'agent'
 for path in (home, work, agent):
     path.mkdir(parents=True)
 # Reuse public installed code only, with no host state or credentials.
-pi_root = Path('/home/firstpick/.npm-global/lib/node_modules/@earendil-works/pi-coding-agent')
+pi_root = PI_ROOT
 modules = scratch/'node_modules'
 modules.mkdir()
 for path in (pi_root/'node_modules').iterdir():
@@ -110,7 +113,7 @@ conditional = scratch/'conditional/conditional-system-prompts.ts'
 entries = [context, entry, tail]
 if scenario == 'coexist-before': entries = [context, conditional, entry, tail]
 if scenario == 'coexist-after': entries = [context, entry, conditional, tail]
-binary = '/home/firstpick/.local/bin/omp' if host == 'omp' else '/home/firstpick/.npm-global/bin/pi'
+binary = OMP_BIN if host == 'omp' else PI_BIN
 command = [binary, '--no-extensions', '--no-context-files', '--no-session', '--model', 'fixture/fixture', '--thinking', 'off', '--tools', active]
 if host == 'omp': command += ['--offline', '--no-lsp', '--no-title', '--no-rules']
 if scenario == 'linked':

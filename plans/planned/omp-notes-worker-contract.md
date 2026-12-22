@@ -22,6 +22,6 @@ Run existing package checks where present, meaningful regressions for changes, n
 
 ## Evidence and limits
 
-Every build/test/install/pack/fixture host/editor/render command runs through `~/.local/bin/t3-build` before an allowlisted private environment, with NVMe TMPDIR and `PYTHONDONTWRITEBYTECODE=1`. Disable implicit providers. No live note/memory/config/auth/session access, real inference, foreground windows, system/global changes, push, publishing or CI. The worker itself stays outside the build slice.
+Every build/test/install/pack/fixture host/editor/render command runs through the host's resource limiter before an allowlisted private environment, with NVMe TMPDIR and `PYTHONDONTWRITEBYTECODE=1`. Disable implicit providers. No live note/memory/config/auth/session access, real inference, foreground windows, system/global changes, push, publishing or CI. The worker itself stays outside the build slice.
 
 Capture and inspect meaningful genuine OMP PTY PNGs of actual create/read/update and refused deletion or rule configuration states. Retain complete raw PTY, provider requests/results, exact commands/cwd/environment/status, original protected policy hashes, current source/tree/archive/artifact hashes and every failed attempt. Archive outside the checkout. Commit package paths only. Return the unique handoff with task/base/result, exact files, all executed checks/statuses, omissions, residual limits and integration steps. Stop on unsupported essential host capability or broader storage, authorization, security or ownership decisions.

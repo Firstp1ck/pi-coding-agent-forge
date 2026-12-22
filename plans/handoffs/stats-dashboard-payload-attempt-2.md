@@ -12,7 +12,7 @@
 
 ## Failed-attempt provenance
 
-The replaced writer made no source edits. It stopped after incorrectly treating missing repository-root `context.md`/`plan.md` and an allegedly unavailable feature skill as blockers. This authorized retry read the actual workflow at `/home/firstpick/.pi/agent/skills/feature-development-workflow/SKILL.md`, its complex contract, and the canonical repository plan `plans/planned/stats-dashboard-visualizations.md`. Root `context.md` and `plan.md` were correctly treated as unnecessary.
+The replaced writer made no source edits. It stopped after incorrectly treating missing repository-root `context.md`/`plan.md` and an allegedly unavailable feature skill as blockers. This authorized retry read the actual workflow at `~/.pi/agent/skills/feature-development-workflow/SKILL.md`, its complex contract, and the canonical repository plan `plans/planned/stats-dashboard-visualizations.md`. Root `context.md` and `plan.md` were correctly treated as unnecessary.
 
 The plan's **complex** classification remains supported: the overall feature crosses the stats payload producer and Web UI consumer, contains distinct producer and visualization/test slices, and requires additive compatibility plus central integration and independent review.
 

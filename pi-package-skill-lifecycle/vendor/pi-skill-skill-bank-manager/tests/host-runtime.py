@@ -1,4 +1,4 @@
-"""Private actual-host fixture. Run through t3-build env -i ... unshare -Urn."""
+"""Private actual-host fixture. Run through env -i ... unshare -Urn."""
 import argparse, fcntl, hashlib, http.server, json, os, pty, re, select, shutil, signal, struct, subprocess, tempfile, termios, threading, time
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__)

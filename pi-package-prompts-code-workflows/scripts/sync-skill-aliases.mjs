@@ -9,7 +9,7 @@ const CODEX_POLICY = "# Codex: run only when the user names this skill, like the
 // Prompt-template placeholders are not expanded by skill hosts, so a leftover one reaches the model verbatim.
 const PLACEHOLDER = /\$(?:ARGUMENTS|@|\d)|\$\{(?:\d|@|ARGUMENTS)/;
 // Published skills are generic; a maintainer's model defaults and local paths belong in host guidance.
-const PERSONAL_SETUP = /~\/\.dotfiles|Firstpick|Gemini 4 Neon|model-notes\//;
+const PERSONAL_SETUP = /~\/\.dotfiles|\/(?:home|Users)\/\w+|Gemini 4 Neon|model-notes\//;
 const root = new URL("../", import.meta.url);
 const args = process.argv.slice(2);
 if (args.length > 1 || args.some((arg) => arg !== "--check")) {

@@ -31,14 +31,14 @@ OMP browser-specific command discovery, RPC UI mapping, and browser transfer con
 Run the existing deterministic suite from this directory:
 
 ```bash
-t3-build npm test
+npm test
 ```
 
 Run the optional actual-host suite from the repository root, supplying the installed Pi dependency tree and an evidence directory:
 
 ```bash
-t3-build python pi-extension-btw/tests/host-check.py --pi-node-modules /path/to/pi/node_modules --out /path/to/evidence
-t3-build python pi-extension-btw/tests/rpc-check.py --pi-node-modules /path/to/pi/node_modules --out /path/to/rpc-evidence
+python pi-extension-btw/tests/host-check.py --pi-node-modules /path/to/pi/node_modules --out /path/to/evidence
+python pi-extension-btw/tests/rpc-check.py --pi-node-modules /path/to/pi/node_modules --out /path/to/rpc-evidence
 ```
 
 Use `--host omp --skip-collision --archive /path/to/extracted/package` for the archive flow. The harness uses isolated HOME/XDG directories, workspaces outside the repository, explicit dependency copies, disabled implicit local providers, and a synthetic loopback provider. Retain request bodies and terminal bytes. Verify the first snapshot and follow-up history, fresh status snapshots, serialized follow-ups, absent tools, failed and cancelled requests, shutdown, both transfer modes, and active steering. Exercise the real Pi overlay and RPC payloads as well as the native OMP overlay. Render and inspect PTY captures with the repository's pinned xterm6 renderer and headless Chromium.
@@ -57,4 +57,4 @@ A side thread captures the branch only for its first successful turn. A failed o
 
 Queue cancellation is reported as aborted in every presentation mode. Empty OMP transfer arguments produce a usage notice, and transfer notices use the host command name.
 
-The actual-host regression command is `t3-build python3 -B pi-extension-btw/tests/review-regressions.py --pi-node-modules /absolute/path/to/pi-package-webui/node_modules --out /absolute/evidence/review-regressions`. It checks failed-first-request recovery in both hosts and full/summary transfer attribution after a real OMP model switch. The normal host check also rejects erroneous cancellation toasts.
+The actual-host regression command is `python3 -B pi-extension-btw/tests/review-regressions.py --pi-node-modules /absolute/path/to/pi-package-webui/node_modules --out /absolute/evidence/review-regressions`. It checks failed-first-request recovery in both hosts and full/summary transfer attribution after a real OMP model switch. The normal host check also rejects erroneous cancellation toasts.

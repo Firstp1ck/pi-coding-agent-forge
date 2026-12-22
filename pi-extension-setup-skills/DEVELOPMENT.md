@@ -50,17 +50,17 @@ Other extensions that infer governance availability must distinguish native-load
 
 ## OMP verification
 
-Run all verification through the host's `t3-build` launcher. These scripts create a disposable HOME, XDG directories and workspace under the launcher's `TMPDIR`. They never modify shared `node_modules` or live user settings.
+Run all verification through the host's resource limiter. These scripts create a disposable HOME, XDG directories and workspace under the launcher's `TMPDIR`. They never modify shared `node_modules` or live user settings.
 
 ```bash
-t3-build python pi-extension-setup-skills/tests/verify-isolated.py \
+python pi-extension-setup-skills/tests/verify-isolated.py \
   --pi-node-modules /path/to/existing/node_modules \
   --out reports/omp-readiness/screenshots/pi-extension-setup-skills/checks
 
-t3-build python pi-extension-setup-skills/tests/omp-runtime.py \
+python pi-extension-setup-skills/tests/omp-runtime.py \
   --out reports/omp-readiness/screenshots/pi-extension-setup-skills
 
-t3-build node dev/omp/render-terminal.mjs \
+node dev/omp/render-terminal.mjs \
   reports/omp-readiness/screenshots/pi-extension-setup-skills \
   /path/to/extracted/xterm-6.0.0-package /path/to/playwright
 ```

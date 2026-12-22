@@ -51,9 +51,9 @@ The host check exercises Normal/Fast/Ultrafast, exact model/provider isolation, 
 Run source and extracted-archive checks from the repository root through the host build launcher:
 
 ```bash
-~/.local/bin/t3-build python pi-extension-codex-fast-mode/tests/host-check.py --host omp --out /absolute/evidence/omp-source
-~/.local/bin/t3-build python pi-extension-codex-fast-mode/tests/host-check.py --host pi --out /absolute/evidence/pi-source
-~/.local/bin/t3-build python pi-extension-codex-fast-mode/tests/host-check.py --host omp --package /absolute/extracted/package --out /absolute/evidence/omp-archive
+python pi-extension-codex-fast-mode/tests/host-check.py --host omp --out /absolute/evidence/omp-source
+python pi-extension-codex-fast-mode/tests/host-check.py --host pi --out /absolute/evidence/pi-source
+python pi-extension-codex-fast-mode/tests/host-check.py --host omp --package /absolute/extracted/package --out /absolute/evidence/omp-archive
 ```
 
 The fixture script and renderer are contributor tools, not runtime package resources. The final archive is inspected and run outside the checkout. No test proves model compliance, real subscription eligibility, or upstream tier acceptance.

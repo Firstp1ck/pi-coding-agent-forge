@@ -18,7 +18,7 @@ No other alias is authorized without a demonstrated collision. Verify all packag
 
 ## Verification and evidence
 
-- Run installed OMP 19.2.1 in disposable HOME, XDG and workspace directories with an environment allowlist. Run commands through `~/.local/bin/t3-build`, using NVMe TMPDIR. Do not copy live auth, settings, sessions, memory or context files.
+- Run installed OMP 19.2.1 in disposable HOME, XDG and workspace directories with an environment allowlist. Run commands through the host's resource limiter, using NVMe TMPDIR. Do not copy live auth, settings, sessions, memory or context files.
 - Use a scripted local SSE provider, no live model inference. Assert each complete expanded prompt body and arguments in actual OMP requests; verify Pi regression for every command. Test quoted multiword positional arguments where the bundle uses numbered arguments. Do not execute requested Git, memory, publication, issue, deployment or project work.
 - Verify package tests where present, all shipped resources in the npm dry-run archive, Markdown whitespace, relative links and fences. Raise current first-party dependency minima only when used, with evidence that imports exist.
 - Capture actual OMP PTY output and render it with pinned xterm.js 6.0.0 in headless Chromium. Inspect PNGs. The reusable renderer and input contract are in `dev/omp/`. Parent-only baseline helpers may be adapted to your own worktree; never overwrite another package's evidence.

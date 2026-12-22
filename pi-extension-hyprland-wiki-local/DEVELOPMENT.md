@@ -29,7 +29,7 @@ The tools are `hyprwiki_search`, `hyprwiki_read`, `hyprwiki_sections`, `hyprwiki
 With this package's dependencies available, run from its directory:
 
 ```bash
-t3-build npm test
+npm test
 ```
 
 The shipped suite includes its corpus generator and explicit test-only OMP module loader. It creates a disposable home under `TMPDIR`, never uses the user's wiki, and verifies Pi strings, OMP block boundaries, admitted skills, shared selector settings, custom-message no-ops and missing-corpus warnings/aborts. Its host double tests the adapter contract; it does not replace installed-host verification.

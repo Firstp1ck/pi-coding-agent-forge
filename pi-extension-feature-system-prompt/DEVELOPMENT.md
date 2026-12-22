@@ -85,7 +85,7 @@ Availability starts from OMP's `getActiveSkills()` snapshot, excluding hidden sk
 
 ## Real host verification
 
-`tests/host-runtime.py` uses private HOME, XDG, agent and workspace directories beneath NVMe `TMPDIR`. Run it through `t3-build` before an allowlisted environment. It runs the real host as a fixture subject and a scripted loopback model, never as an agent provider. No live credentials or configuration are copied. It records the full commands, environment, cwd, statuses, failures, requests, PTY bytes and source/archive hashes beneath `--out`.
+`tests/host-runtime.py` uses private HOME, XDG, agent and workspace directories beneath NVMe `TMPDIR`. Run it through the host's resource limiter before an allowlisted environment. It runs the real host as a fixture subject and a scripted loopback model, never as an agent provider. No live credentials or configuration are copied. It records the full commands, environment, cwd, statuses, failures, requests, PTY bytes and source/archive hashes beneath `--out`.
 
 ```bash
 python3 -B tests/host-runtime.py --out /path/to/evidence --full

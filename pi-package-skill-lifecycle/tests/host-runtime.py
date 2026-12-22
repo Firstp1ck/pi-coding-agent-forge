@@ -1,4 +1,4 @@
-"""Private parent-only Pi/OMP fixture; invoke through t3-build env -i ... unshare -Urn."""
+"""Private parent-only Pi/OMP fixture; invoke through env -i ... unshare -Urn."""
 import argparse
 import fcntl
 import hashlib

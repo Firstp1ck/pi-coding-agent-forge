@@ -33,9 +33,9 @@ Each skill receives an identical generated copy of enclosing `references/SKILL-L
 From this directory, with private HOME and TMPDIR on the development volume:
 
 ```bash
-t3-build env -i PATH="$PATH" HOME=/path/to/private/home TMPDIR=/path/to/private/tmp PYTHONDONTWRITEBYTECODE=1 npm run sync:skills
-t3-build env -i PATH="$PATH" HOME=/path/to/private/home TMPDIR=/path/to/private/tmp PYTHONDONTWRITEBYTECODE=1 npm run check:skills
-t3-build env -i PATH="$PATH" HOME=/path/to/private/home TMPDIR=/path/to/private/tmp PYTHONDONTWRITEBYTECODE=1 npm test
+env -i PATH="$PATH" HOME=/path/to/private/home TMPDIR=/path/to/private/tmp PYTHONDONTWRITEBYTECODE=1 npm run sync:skills
+env -i PATH="$PATH" HOME=/path/to/private/home TMPDIR=/path/to/private/tmp PYTHONDONTWRITEBYTECODE=1 npm run check:skills
+env -i PATH="$PATH" HOME=/path/to/private/home TMPDIR=/path/to/private/tmp PYTHONDONTWRITEBYTECODE=1 npm test
 ```
 
 `prepack` checks drift rather than silently regenerating. Tests prove the six approved differences, policy identity, repeatable generation, rejection of missing/extra/content/mode/link drift, and canonical replacement-count refusal. Run existing component suites too; enclosing tests do not replace vendor checks.
@@ -53,7 +53,7 @@ Parent host fixtures verify exactly-once registration, every tool/command family
 `tests/host-runtime.py` runs that parent-only matrix against an explicitly supplied source or installed archive package. It requires existing private dependencies, a parent-installed evaluator bin directory, Bun, Python, the selected host and Linux user/network namespaces. For example, from the package directory:
 
 ```bash
-t3-build env -i PATH="$PATH" HOME=/path/to/private/home TMPDIR=/path/to/private/tmp PYTHONDONTWRITEBYTECODE=1 \
+env -i PATH="$PATH" HOME=/path/to/private/home TMPDIR=/path/to/private/tmp PYTHONDONTWRITEBYTECODE=1 \
   unshare -Urn python3 -B tests/host-runtime.py \
   --package /path/to/private/parent \
   --bin-dir /path/to/private/install/node_modules/.bin \
@@ -62,7 +62,7 @@ t3-build env -i PATH="$PATH" HOME=/path/to/private/home TMPDIR=/path/to/private/
 
 Repeat with `--host pi`. The fixture isolates host configuration, writes only synthetic records, runs explicitly selected harmless scripts and exits its owned processes. It compares refinement output with the frozen component generator through `tests/refinement-oracle.ts`, with only fixture paths and the independently checked timestamp normalized. It writes complete commands, provider requests, literal expected outputs, protected-file hashes and genuine PTY frames. Render those separately with pinned xterm.js 6.0.0 and inspect the PNGs; raw logs alone do not close visual verification.
 
-Use private HOME/XDG/agent/workspace/TMPDIR paths, disabled implicit providers, finite request/output/time limits and loopback-only namespaces for scripted providers. Run tests, packaging and rendering through `t3-build` before the private environment. Execute only selected harmless target scripts. No live state or external inference. Preserve failures and genuine PTY bytes before pinned xterm/headless rendering.
+Use private HOME/XDG/agent/workspace/TMPDIR paths, disabled implicit providers, finite request/output/time limits and loopback-only namespaces for scripted providers. Run tests, packaging and rendering through the host's resource limiter before the private environment. Execute only selected harmless target scripts. No live state or external inference. Preserve failures and genuine PTY bytes before pinned xterm/headless rendering.
 
 Repository-level `tests/routing/` data is contributor material and is not loaded at runtime. Required published fixtures belong in `skills/<name>/tests/` or `references/`; verify them in the archive. Broader troubleshooting belongs in Learnings; general patch documentation belongs in Patch MD. Nothing automatically prunes, installs, publishes or enables drafts.
 

@@ -10,7 +10,7 @@ This is a separate shared-package prerequisite under the resumed all-100 goal an
 
 One isolated GPT Sol 6.1 high writer owns `pi-package-webui/**` only. The parent owns shared plans, the ledger, integration and finding dispositions. The worker may not edit Remote, utilities, Qt, root dependencies, user edits or another package, and may not spawn children. Use a separate tool-created worktree from the committed parent checkpoint; uncommitted user changes stay out.
 
-Read the current integration contract, `omp-remote-webui-astra-fixes-contract.md`, the Remote prerequisite handoff and `reports/omp-readiness/waves/sol-astra-replacements/remote-startup-prerequisite.json`. The handoff is retained at `/mnt/SSD_NVME_4TB/Development/Reviews/remote-webui-astra-fixes-sol-20261129/handoff.md`. Its copied independent recipes and actual default-supervised results are the behavioral baseline. Current WebUI is 0.11.5; Remote 0.1.11 has separate accepted A1/A2 fixes and an unresolved A3.
+Read the current integration contract, `omp-remote-webui-astra-fixes-contract.md`, the Remote prerequisite handoff and `reports/omp-readiness/waves/sol-astra-replacements/remote-startup-prerequisite.json`. The handoff is retained at `/path/to/reviews/remote-webui-astra-fixes-sol-20261129/handoff.md`. Its copied independent recipes and actual default-supervised results are the behavioral baseline. Current WebUI is 0.11.5; Remote 0.1.11 has separate accepted A1/A2 fixes and an unresolved A3.
 
 ## Required interface behavior
 
@@ -58,7 +58,7 @@ Use the existing independent `populated`, `empty` and pre-existing recipes as th
 
 Run appropriate existing supervisor/protocol/client and full WebUI checks on exact source and a separately extracted final archive. Keep runtime archives clean and separate from contributor test copies. Reproduce archive bytes/modes, protected policy/session behavior and first-party minimum exports. Retain non-green baseline checks as such; focused tests do not waive them.
 
-All executable checks use `~/.local/bin/t3-build` before private allowlisted HOME/XDG/agent/TMPDIR. Put all new artifacts beneath `/mnt/SSD_NVME_4TB/Development/`. Use bounded loopback-only network and private PID/mount namespaces for resistant-child probes. Observe owned process absence before harness teardown, preserve retained controls and account for every owned process. No real sessions, credentials, LAN interfaces, kernel modules, external inference, installed dependency writes, foreground windows, publication, push or CI.
+All executable checks use the host's resource limiter before private allowlisted HOME/XDG/agent/TMPDIR. Put all new artifacts beneath `/path/to/development/`. Use bounded loopback-only network and private PID/mount namespaces for resistant-child probes. Observe owned process absence before harness teardown, preserve retained controls and account for every owned process. No real sessions, credentials, LAN interfaces, kernel modules, external inference, installed dependency writes, foreground windows, publication, push or CI.
 
 Capture actual native/browser behavior with finite output/time/request bounds. Preserve raw terminal/browser records, inspect and show nominated PNGs, and distinguish diagnostics from acceptance screenshots. Do not synthesize terminal success cards. Retain failed attempts and exact commands/exits.
 

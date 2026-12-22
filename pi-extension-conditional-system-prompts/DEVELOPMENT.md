@@ -46,12 +46,12 @@ npm run smoke
 npm pack --dry-run --json
 ```
 
-On Firstpick Linux hosts, run these commands through `~/.local/bin/t3-build`. The unit suite exercises Pi and OMP routing, preservation of earlier prompt text, missing options, absent delegation tools, loaded-skill lookup, missing and empty guidance, Windows ordering, caching and missing-file behavior. Local-model cases cover every default provider in Pi and OMP, hosted and absent models, the environment override including an empty value, and missing, late-created and empty guidance files. Windows routing is simulated in unit tests; a Windows host run remains separate verification.
+On hosts with a resource limiter, run these commands through it. The unit suite exercises Pi and OMP routing, preservation of earlier prompt text, missing options, absent delegation tools, loaded-skill lookup, missing and empty guidance, Windows ordering, caching and missing-file behavior. Local-model cases cover every default provider in Pi and OMP, hosted and absent models, the environment override including an empty value, and missing, late-created and empty guidance files. Windows routing is simulated in unit tests; a Windows host run remains separate verification.
 
 For a real OMP 19.2.1 turn, Python 3 and the installed `omp` binary are required:
 
 ```bash
-~/.local/bin/t3-build npm run test:omp -- --output /path/to/evidence
+npm run test:omp -- --output /path/to/evidence
 ```
 
 The Linux PTY runner creates fresh HOME, XDG directories and workspaces under `TMPDIR`. It allowlists its environment, links this checkout with `omp plugin link`, and configures a scripted OpenAI-compatible SSE provider bound to `127.0.0.1`. It uses a dummy fixture key and no live model credentials. It disables context files, rules, session persistence and auxiliary provider routing.

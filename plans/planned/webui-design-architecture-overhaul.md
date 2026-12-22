@@ -40,7 +40,7 @@ The current mobile shell has opt-in phone and tablet modes. Its route and naviga
 
 ## T3 Code reference
 
-The Sol reference scout inspected T3 Code revision `7ff2eabf56d30af15a8ac86b0eb46013a9e910ee` at `/mnt/SSD_NVME_4TB/GitHub/Testing/t3code-v2`. That checkout has uncommitted changes, including the contextual-panel implementation. These observations describe its working tree, not a verified release or the running application.
+The Sol reference scout inspected T3 Code revision `7ff2eabf56d30af15a8ac86b0eb46013a9e910ee` at `/path/to/checkouts/t3code-v2`. That checkout has uncommitted changes, including the contextual-panel implementation. These observations describe its working tree, not a verified release or the running application.
 
 | Observed pattern | Application to this plan | Reference in the T3 checkout |
 | --- | --- | --- |

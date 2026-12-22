@@ -30,7 +30,7 @@ Pi discovers `subagent-minimum-fanout.ts` through the package manifest. The hist
 
 ## OMP and Pi host verification
 
-`tests/verify-host.py` runs actual source or unpacked packages against an isolated scripted provider. Run it through `t3-build env -i` in a private `unshare -Urn` namespace with loopback enabled. Pass the package directory, repository root, output directory, host (`omp` or `pi`) and scenario (`task`, `subagent`, `subagent_gate`, `none`, `coexist-before`, or `coexist-after`). Pi uses `subagent`, `subagent_gate`, or `none`.
+`tests/verify-host.py` runs actual source or unpacked packages against an isolated scripted provider. Run it through `env -i` in a private `unshare -Urn` namespace with loopback enabled. Pass the package directory, repository root, output directory, host (`omp` or `pi`) and scenario (`task`, `subagent`, `subagent_gate`, `none`, `coexist-before`, or `coexist-after`). Pi uses `subagent`, `subagent_gate`, or `none`.
 
 The fixture retains PTY streams, exact commands and environment, callback input/output blocks and actual provider requests. It asserts complete unchanged context blocks, exact protected guidance, active-tool applicability and conditional-system-prompts coexistence in both extension orders. Only synthetic tools and responses run; no children or live inference are launched. Render retained ANSI frames with the repository’s pinned xterm.js 6.0.0 headless renderer. Delivery assertions and screenshots establish instruction transport, not model compliance or review quality.
 

@@ -37,10 +37,10 @@ The lockfile records the unpublished utility as the local sibling snapshot. Do n
 
 ## Contributor verification
 
-Run checks only with disposable HOME/XDG/agent/workspace/cache paths through `t3-build`:
+Run checks only with disposable HOME/XDG/agent/workspace/cache paths through the host's resource limiter:
 
 ```bash
-t3-build env -i PATH=/usr/bin:/bin HOME=/private/home TMPDIR=/private/tmp PYTHONDONTWRITEBYTECODE=1 python3 -B tests/verify-isolated.py --out /private/evidence
+env -i PATH=/usr/bin:/bin HOME=/private/home TMPDIR=/private/tmp PYTHONDONTWRITEBYTECODE=1 python3 -B tests/verify-isolated.py --out /private/evidence
 ```
 
 The isolated runner copies source and the sibling utility, reuses an installed Pi dependency tree read-only, and runs `npm test` without installing dependencies. `tests/host-runtime.py` requires an outer `unshare -Urn` and brings up only loopback. It exercises actual fixed Pi/OMP hosts and a scripted provider under a fixed request budget. Use `--host omp|pi --out /private/evidence`, optionally `--archive /private/package.tgz`. It retains failures, request/tool bodies and raw PTY frames. Render retained frames with the repository's pinned xterm.js 6.0.0 headless renderer. Scripted responses prove dispatch and instruction delivery, not model compliance.

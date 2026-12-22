@@ -18,7 +18,7 @@ tsc --noEmit --skipLibCheck --allowJs --allowImportingTsExtensions --module node
 
 A lightweight registration/smoke check can be run with Bun by loading `index.ts` into a fake Pi extension API and calling the registered tools.
 
-The repository's `validate_wiki` helper can also validate a package checkout. Run executable checks through `t3-build` when available, before an allowlisted disposable environment. Keep HOME, XDG directories, agent state, corpus, cache and scratch private. Never verify setup against a user's checkout or upstream remote. Use a private local Git remote or an argument-checking Git double, including clone/update failures and the existing 120,000 ms timeout. Inference fixtures must use loopback in a private network namespace with implicit providers and update checks disabled.
+The repository's `validate_wiki` helper can also validate a package checkout. Run executable checks through the host's resource limiter when available, before an allowlisted disposable environment. Keep HOME, XDG directories, agent state, corpus, cache and scratch private. Never verify setup against a user's checkout or upstream remote. Use a private local Git remote or an argument-checking Git double, including clone/update failures and the existing 120,000 ms timeout. Inference fixtures must use loopback in a private network namespace with implicit providers and update checks disabled.
 
 The old package-local lockfile described version 0.1.4 and utility 0.2.3. It was removed rather than inventing a registry archive/integrity for unpublished utility 0.3.3. Source/archive verification uses a private copy of the local utility. Publish utility 0.3.3 first, then verify registry installation before publishing this package.
 

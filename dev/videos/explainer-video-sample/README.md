@@ -15,4 +15,4 @@ A 64-second walkthrough of a fictional app. Find Sample box with quantity 4, cha
 
 At 0:26 the chapter card introduces the edit. At 0:40 the input changes from 4 to 6. At 0:50 the saved result appears. The closing starts at 0:56 and fades to black. All records and screens are invented. The original music, Small steps, is synthesized locally without sampled recordings.
 
-Rebuild from anywhere with `bash /path/to/repository/dev/videos/explainer-video-sample/render.sh`. It needs Node 22+, Chromium, FFmpeg and ffprobe. The script uses `t3-build` when installed. The visual master, generated PCM soundtrack and working stills remain local; the finished MP4, contact sheet and sources are retained for review.
+Rebuild from anywhere with `bash /path/to/repository/dev/videos/explainer-video-sample/render.sh`. It needs Node 22+, Chromium, FFmpeg and ffprobe. Set `BUILD_LAUNCHER` to run its commands through a resource limiter. The visual master, generated PCM soundtrack and working stills remain local; the finished MP4, contact sheet and sources are retained for review.

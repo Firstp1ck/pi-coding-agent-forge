@@ -1,4 +1,4 @@
-"""Private actual-host fixture. Run under t3-build, env -i and unshare -Urn.
+"""Private actual-host fixture. Run under a resource limiter, env -i and unshare -Urn.
 
 No live data, credentials, timers or external inference. Loopback responses only
 prove native dispatch and delivered instructions, not model compliance.
@@ -22,6 +22,9 @@ import termios
 import threading
 import time
 
+PI_BIN = os.environ.get('PI_BIN') or shutil.which('pi') or 'pi'
+OMP_BIN = os.environ.get('OMP_BIN') or shutil.which('omp') or 'omp'
+PI_ROOT = next(p for p in Path(PI_BIN).resolve().parents if p.name == 'pi-coding-agent')
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--out', type=Path, required=True)
 parser.add_argument('--host', choices=['omp', 'pi'], required=True)
@@ -51,11 +54,11 @@ else:
 shutil.copytree(root / 'pi-utils', work / 'pi-utils', ignore=shutil.ignore_patterns('node_modules'))
 modules = work / 'node_modules'; (modules / '@firstpick').mkdir(parents=True)
 (modules / '@firstpick/pi-utils').symlink_to(work / 'pi-utils')
-pi_modules = Path('/home/firstpick/.npm-global/lib/node_modules/@earendil-works/pi-coding-agent/node_modules')
+pi_modules = PI_ROOT / 'node_modules'
 (modules / 'typebox').symlink_to(pi_modules / 'typebox')
 (modules / '@earendil-works').mkdir()
 for name in ['pi-coding-agent', 'pi-tui']:
-    (modules / '@earendil-works' / name).symlink_to(Path('/home/firstpick/.npm-global/lib/node_modules/@earendil-works') / name if name == 'pi-coding-agent' else pi_modules / '@earendil-works/pi-tui')
+    (modules / '@earendil-works' / name).symlink_to(PI_ROOT if name == 'pi-coding-agent' else pi_modules / '@earendil-works/pi-tui')
 bin_dir = home / 'bin'; bin_dir.mkdir()
 (bin_dir / 'systemctl').write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$SYSTEMCTL_LOG"\nexit 97\n')
 (bin_dir / 'systemctl').chmod(0o755)
@@ -122,7 +125,7 @@ model = {'providers': {'fixture': {'baseUrl': f'http://127.0.0.1:{server.server_
 (agent / ('models.yml' if args.host == 'omp' else 'models.json')).write_text(json.dumps(model))
 if args.host == 'omp':
     (agent / 'config.yml').write_text('disabledProviders: [ollama, llama.cpp, lm-studio, apple]\ncomposer:\n  predictions: false\n')
-    run(['/home/firstpick/.local/bin/omp', 'plugin', 'link', source])
+    run([OMP_BIN, 'plugin', 'link', source])
 else:
     (agent / 'settings.json').write_text(json.dumps({'packages': [str(source)], 'compaction': {'enabled': False}, 'retry': {'enabled': False, 'maxRetries': 0}}))
 observer = work / 'observer.ts'
@@ -136,7 +139,7 @@ export default function(api) {
  api.registerCommand("fixture-exit",{description:"Exit fixture",handler:(_a,ctx)=>ctx.shutdown()});
 }
 ''')
-command = (['/home/firstpick/.local/bin/omp', '--offline', '--no-lsp', '--no-title', '--no-context-files', '--no-rules', '--motion', 'none'] if args.host == 'omp' else ['/home/firstpick/.npm-global/bin/pi', '--offline', '--no-mcp', '--no-themes', '--no-context-files', '--approve'])
+command = ([OMP_BIN, '--offline', '--no-lsp', '--no-title', '--no-context-files', '--no-rules', '--motion', 'none'] if args.host == 'omp' else [PI_BIN, '--offline', '--no-mcp', '--no-themes', '--no-context-files', '--approve'])
 command += ['--model', 'fixture/fixture', '--thinking', 'off', '--tools', ','.join(['read', 'learnings_search', 'learnings_read', 'learnings_add', 'learnings_sync']), '-e', str(observer)]
 command = ['timeout', '--signal=TERM', '--kill-after=5', '180', *command]
 master, slave = pty.openpty(); fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 48, 140, 0, 0))

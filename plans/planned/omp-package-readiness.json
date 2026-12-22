@@ -210,7 +210,7 @@
           "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md",
           "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-aur-review-astra-review-r1-replacement-v1",
           "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-aur-review-astra-review-r1-replacement-v1",
-          "link": "[OMP Manual Git Review: Astra original review](t3-thread://v2/a8694e2f-59a2-4dd3-bee8-cccf18238b92/thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-aur-review-astra-review-r1-replacement-v1)",
+          "link": "OMP Manual Git Review: Astra original review",
           "launchedAt": "2026-11-29T09:57:45.003617+00:00",
           "launchStatus": "starting",
           "workState": "working",
@@ -257,7 +257,7 @@
           "executedModel": "gpt-6.2-astra",
           "reportSha256": "031a5ef3e1715132f26eeeabaf4b677526f42060ff2ced116a5bf47289e455e7",
           "disposition": "All three accepted Astra R1 findings resolved. Parent independently recomputed both real staged Git diff hashes and checked stale menu/editor refusals preserve pending records with zero events/requests. No third round.",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/aur-r2.bM5k7MhM/final-omp/summary.json"
+          "verification": "/path/to/reviews/aur-r2.bM5k7MhM/final-omp/summary.json"
         }
       ],
       "workerContract": "plans/planned/omp-manual-git-review-worker-contract.md",
@@ -592,7 +592,7 @@
           "executedModel": "gpt-6.2-astra",
           "reportSha256": "0b7a45f9b1e980ecc92489108af0862ccd756643f9525e64e8896783e4cd4ae1",
           "disposition": "H1/H2/H3 pass on private candidate andPi; parent read independent journal/wire comparisons and fresh stock control refusing crosscwd. Stockhost acceptance remains blocked.",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/cd-r2-tAQcMK/audit-fresh.log"
+          "verification": "/path/to/reviews/cd-r2-tAQcMK/audit-fresh.log"
         }
       ],
       "workerRequestId": "omp-cd-implementation-sol-v1",
@@ -908,7 +908,7 @@
           "reportSha256": "4226e9d98ebb80298369dc64bf809a64195ec27deb43a9298f77e17dc909a45f",
           "parentDisposition": "reports/omp-readiness/waves/sol-astra-replacements/cursor-composer-sol-r2-disposition.json",
           "disposition": "All four accepted fixes verified in bounded Sol R2. Three clean fresh hosts; workspace capture remains non-passing after shutdown timeout, with no product cause established. Astra R2 still gates acceptance. Astra R2 subsequently found the late-error remainder; parent0.2.3 correction is separately verified without changing this original verdict.",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/cursor-sol-r2-KYihQtEG/audit.json"
+          "verification": "/path/to/reviews/cursor-sol-r2-KYihQtEG/audit.json"
         },
         {
           "reviewer": "astra",
@@ -971,7 +971,7 @@
           "nestedNativeCases": 5,
           "archive": {
             "version": "0.2.3",
-            "archive": "/mnt/SSD_NVME_4TB/Development/Reviews/cursor-r2-error-4naEJa/pack/firstpick-pi-extension-cursor-composer-0.2.3.tgz",
+            "archive": "/path/to/reviews/cursor-r2-error-4naEJa/pack/firstpick-pi-extension-cursor-composer-0.2.3.tgz",
             "sha256": "774f42a6eabdeea5d5fd7965e7c69759fa802c3cba38f6d576eda934555cd577",
             "memberCount": 20,
             "memberVerification": "reports/omp-readiness/screenshots/pi-extension-cursor-composer/round-two-error-fix/verification.json"
@@ -1741,7 +1741,7 @@
           "executedModel": "gpt-6.1-sol",
           "reportSha256": "82e81f1e92c11e8c1423a0568106b9e925c1fdc591a9029fb0e119fdf0a4fb3b",
           "disposition": "Both accepted documentation findings resolved. Parent read complete report, checked fresh focused-result.json and unchanged runtime/archive identity. No third round.",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/notes-sol-r2-zS9WHh0M/focused-result.json"
+          "verification": "/path/to/reviews/notes-sol-r2-zS9WHh0M/focused-result.json"
         },
         {
           "reviewer": "astra",
@@ -1759,7 +1759,7 @@
           "executedModel": "gpt-6.2-astra",
           "reportSha256": "f3a594dec3f63a053e05b201aed5b8fd802d8567eb7bd9924120706df6d3d5cb",
           "disposition": "Both documentation findings resolved. Parent checked scorer/cache paths, original native true/true/true/false records and fresh archive-entry controls; runtime and all assertions unchanged.",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/notes-astra-r2-2H070a/audit.json"
+          "verification": "/path/to/reviews/notes-astra-r2-2H070a/audit.json"
         }
       ],
       "workerRequestId": "omp-notes-implementation-sol-v1",
@@ -1784,7 +1784,7 @@
       },
       "reviewVerification": {
         "solRound1": "Parent read report and inspected reviewer integrity.json, independent-result.json and wire-audit.json:11source/329artifact/10archive hashes,68 independent byte assertions across4variants,8complete prompt/wire comparisons; no introduced finding. Neon remains required and queued.",
-        "evidence": "/mnt/SSD_NVME_4TB/Build/tmp/notes-sol-r1-DuKe7qRt"
+        "evidence": "/path/to/scratch/notes-sol-r1-DuKe7qRt"
       },
       "requiredCurrentReviewers": [
         "sol",
@@ -2147,7 +2147,7 @@
             "report": "handoffs/omp/reviews/plan-mode-host-scope-sol-r2.md",
             "scope": "Accepted BUG-001 and fix regressions only; interrupted Neon slot remains incomplete.",
             "verification": "Parent checked both114-item frozen hash audits, both failing pre-fix cases,16 passing focused tests,1 rebinding test and7 compiled RPC admitted-ID/mutation cases. No scoped findings.",
-            "evidence": "/mnt/SSD_NVME_4TB/Build/tmp/model-scope-sol-r2-DVDJ3iqX"
+            "evidence": "/path/to/scratch/model-scope-sol-r2-DVDJ3iqX"
           },
           {
             "reviewer": "neon",
@@ -2206,7 +2206,7 @@
         ],
         "fixCandidate": {
           "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-r1-fix/verification.json",
-          "source": "/mnt/SSD_NVME_4TB/Build/tmp/model-scope-fix-kA7zTF/omp-src",
+          "source": "/path/to/scratch/model-scope-fix-kA7zTF/omp-src",
           "binarySha256": "bf7188d2c557314bb746f8951d01768b6936b02d737e1abb61fad081d86863ff",
           "patchSha256": "62f5c01c6bd7cac184d657ffe970bcb3e266d6d64df2f95ecaa7398ef50488fa",
           "originalCandidateUnchanged": true,
@@ -2240,7 +2240,7 @@
         },
         "neonFixCandidate": {
           "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-neon-r1-fix/verification.json",
-          "source": "/mnt/SSD_NVME_4TB/Build/tmp/model-scope-live-origin-l396mzir/omp-src",
+          "source": "/path/to/scratch/model-scope-live-origin-l396mzir/omp-src",
           "binarySha256": "c2e7456382c5131a6614037f5263598e939094e71d0065a273b3ea56dfa35957",
           "patchSha256": "cb73fa7e14a5704b65d94cc7ef40fdd0f8cc9214489fc6b1deb472ec92f288f5",
           "checks": {
@@ -2415,7 +2415,7 @@
           "executedModel": "gemini-4-neon-high",
           "findings": 0,
           "reportSha256": "18f825497a76e8ae17d59520e577f863f86b883dd8d18d89b7e39533169e6d2b",
-          "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/raspberrypi-r1-acceptance/audit.json",
+          "evidence": "/path/to/repo/reports/omp-readiness/waves/raspberrypi-r1-acceptance/audit.json",
           "providerTermination": {
             "status": "completed",
             "activeRunId": null,
@@ -2454,7 +2454,7 @@
       },
       "packageTree": "6c25ecb4444298f967143879030ffd43ffaf62df",
       "acceptance": {
-        "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/raspberrypi-r1-acceptance/audit.json",
+        "evidence": "/path/to/repo/reports/omp-readiness/waves/raspberrypi-r1-acceptance/audit.json",
         "scope": "Linux OMP 19.2.1 / Pi 1.6.0 isolated synthetic source/archive delivery only",
         "reviewRounds": 1
       }
@@ -3345,7 +3345,7 @@
               "criteria": [
                 1
               ],
-              "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/tn-astra-r1-4R5RiW/out/omp-prefs-state/storage.json",
+              "evidence": "/path/to/reviews/tn-astra-r1-4R5RiW/out/omp-prefs-state/storage.json",
               "reason": "Parent traced native dialog return through a further await to synchronous settings writes; real session_clear trace and persisted public Nitter bytes confirm abort precedes commit. Recheck signal at commit boundary; preserve Pi.",
               "resolution": "fixed899ad1b9; both bounded R2 pass and parent verified"
             },
@@ -3355,7 +3355,7 @@
               "criteria": [
                 2
               ],
-              "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/tn-astra-r1-4R5RiW/out/contributor-test.json",
+              "evidence": "/path/to/reviews/tn-astra-r1-4R5RiW/out/contributor-test.json",
               "reason": "Parent checked tests/news.test.mjs resolves caller PI_CODING_AGENT_DIR then truncates its env file. Exact npm test passed57 while private36byte sentinel became empty. Suite must own child environment before imports.",
               "resolution": "fixed899ad1b9; both bounded R2 pass and parent verified"
             }
@@ -3377,7 +3377,7 @@
           "executedModel": "gpt-6.1-sol",
           "reportSha256": "22142a9bd3017b80a420e95b14b12d8ffa7d119ed764c6bc825e379b0315d2f8",
           "disposition": "Both accepted findings resolved. Parent read full report, independent probe assertions, fresh commands and raw native orderings. Existing settings/env and caller trees preserved; old runtime/test controls fail. No third round.",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/tech-news-sol-r2-JYoq0c8m/out/final-audit.json"
+          "verification": "/path/to/reviews/tech-news-sol-r2-JYoq0c8m/out/final-audit.json"
         },
         {
           "reviewer": "astra",
@@ -3395,7 +3395,7 @@
           "executedModel": "gpt-6.2-astra",
           "reportSha256": "c6d40e1d686ad0a61fad8d5a03741c64e84cd6314c5c44ce518fd3471e7148fa",
           "disposition": "Both accepted findings resolved in bounded Astra R2. Parent read full report and checked raw process/disk preference preservation, old-runtime mutation, complete caller-tree snapshots and literal Pi/OMP success bytes. Package awaits Sol R2.",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/tn-astra-r2-fXPjkK/audit.json"
+          "verification": "/path/to/reviews/tn-astra-r2-fXPjkK/audit.json"
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -4258,7 +4258,7 @@
           "effort": "high",
           "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-astra-r1-integrated-v1",
           "status": "completed-request-changes-parent-confirmed",
-          "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-astra-r1-Oc04Uhyz/report.md",
+          "report": "/path/to/reviews/omp-workflows-acp-astra-r1-Oc04Uhyz/report.md",
           "disposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json",
           "executedModel": "gpt-6-astra",
           "findings": [
@@ -4276,7 +4276,7 @@
           "status": "completed-request-changes-parent-confirmed",
           "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
           "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-          "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-sol-r2-YxUYa4Ig/report.md",
+          "report": "/path/to/reviews/omp-workflows-acp-sol-r2-YxUYa4Ig/report.md",
           "executedModel": "gpt-6.1-sol",
           "resolvedFindings": [
             "SOL-R1-1",
@@ -4285,12 +4285,12 @@
           "findings": [
             "SOL-R2-1"
           ],
-          "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
+          "evidenceAudit": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
           "evidenceAuditSha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73",
           "parentCorrection": {
             "finding": "SOL-R2-1",
             "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
-            "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json",
+            "evidence": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json",
             "status": "parent-verified; final independent verdict remains CHANGES"
           }
         },
@@ -4304,9 +4304,9 @@
           "status": "passed-parent-verified",
           "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
           "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-          "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-astra-r2-n8I3YO4k/report.md",
+          "report": "/path/to/reviews/omp-workflows-acp-astra-r2-n8I3YO4k/report.md",
           "executedModel": "gpt-6-astra",
-          "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
+          "evidenceAudit": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
           "evidenceAuditSha256": "5f5cb4c2543de01848e590c874c65e6e1cf072c8723f9147ff190409edaa8849",
           "resolvedFindings": [
             "ASTRA-R1-A1",
@@ -4365,7 +4365,7 @@
         "automaticContinuation": "No third attempt or package port for this unit."
       },
       "hostExclusionEligibility": "unresolved; public ACP and structured extension telemetry worked in scoped controls. Incomplete diagnostics do not establish that an OMP source change is necessary.",
-      "currentTelemetryEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-telemetry-parent-oVzbUKrz/audit.json",
+      "currentTelemetryEvidence": "/path/to/reviews/omp-telemetry-parent-oVzbUKrz/audit.json",
       "currentTelemetryEvidenceSha256": "97b490fa31ac6a10e46f13a79c9d5c186b3c1f6f99efe7a3785db4003db7c654",
       "previousDiagnosticStateBeforeAcpPort": {
         "status": "required-preflight-incomplete",
@@ -4572,7 +4572,7 @@
         "piRegression": "not-run",
         "screenshots": "pending-common-capture-tooling"
       },
-      "handoff": "/home/firstpick/.t3/worktrees/npm-packages/t3-a06ee4d1-4e4bb2c417b86914/handoffs/omp/pi-package-prompts-agent-memory.md",
+      "handoff": "/path/to/repo/handoffs/omp/pi-package-prompts-agent-memory.md",
       "verification": {
         "promptExpansion": "12 complete-body assertions passed: six templates in OMP and six in Pi; multiword arguments preserved",
         "checks": "reports/omp-readiness/waves/memory-prompts/",
@@ -4920,7 +4920,7 @@
           "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md",
           "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-qt-webui-astra-review-r1-replacement-v1",
           "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-qt-webui-astra-review-r1-replacement-v1",
-          "link": "[OMP Qt WebUI: Astra original review](t3-thread://v2/a8694e2f-59a2-4dd3-bee8-cccf18238b92/thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-qt-webui-astra-review-r1-replacement-v1)",
+          "link": "OMP Qt WebUI: Astra original review",
           "launchedAt": "2026-11-29T09:48:36.489574+00:00",
           "launchStatus": "starting",
           "workState": "working",
@@ -4965,7 +4965,7 @@
           "executedModel": "gpt-6.2-astra",
           "reportSha256": "9552507f1bcf2b39521ec5b7ea311c057708a1c753436f680fb1b5b4b5b78c2e",
           "disposition": "A1/A2 resolved; A3 remains reproducible after native confirmation pause: idle reconciliation clears command ownership, matching exception ends ok:true. No third review round. Full suites remain non-green.",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-astra-r2-OeIcZv/normal-oracle.log"
+          "verification": "/path/to/reviews/qt-astra-r2-OeIcZv/normal-oracle.log"
         }
       ],
       "workerContract": "plans/planned/omp-qt-webui-worker-contract.md",
@@ -5050,23 +5050,23 @@
           },
           "installedPiOmp": "restore/edit/close passed with current exact archive",
           "recoveryTimeout": "original 40s failure remains unexplained; final broad recovery passed",
-          "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-settlement-Fgclmx",
+          "evidence": "/path/to/reviews/qt-settlement-Fgclmx",
           "handoff": "handoffs/omp/qt-027-settlement-recovery.md",
           "parentBoundedDiagnosis": "Eight request/event traced repetitions and a minimally instrumented complete QML file (10 tests) passed in fresh namespaces. No cause established.",
-          "parentEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-final-parent-zGqfuM"
+          "parentEvidence": "/path/to/reviews/qt-final-parent-zGqfuM"
         },
         "failureStateCapture": {
           "commit": "422434d3230b6dd329cea27bb5dbe5751e968639",
           "tree": "715810a7f7e86291b5d9deea14b084bf0510049f",
           "purpose": "Complete source finished 325/326: draft and recovery passed; 200% smoke failed with model_set pending within its request budget.",
-          "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-final-parent-zGqfuM"
+          "evidence": "/path/to/reviews/qt-final-parent-zGqfuM"
         },
         "samplingSettlement": {
           "commit": "3708f70f613776ffe6f8d9c1bdbc7bd0de177b88",
           "tree": "75f96ac632c2015912eda31dd7e2d885b01445e8",
           "regression": "Controlled four-second capability-model reply fails before the driver correction and passes afterward. Visible-state check now starts after request settlement. All original deadlines and assertions preserved.",
-          "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-final-parent-zGqfuM",
-          "finalProof": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-final-parent-zGqfuM/settled-final/proof.json",
+          "evidence": "/path/to/reviews/qt-final-parent-zGqfuM",
+          "finalProof": "/path/to/reviews/qt-final-parent-zGqfuM/settled-final/proof.json",
           "status": "final source/archive 326/326 each; exact installed stock Pi/OMP restore-edit-close pass",
           "historicalTimeouts": "No cause established for earlier untraced draft or recovery failures."
         },
@@ -5361,7 +5361,7 @@
               "criteria": [
                 4
               ],
-              "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-webui-astra-r1-GUGJd8/consent-order.json",
+              "evidence": "/path/to/reviews/remote-webui-astra-r1-GUGJd8/consent-order.json",
               "reason": "Parent traced index.ts declined PIN returns old network and remote-core openNetwork posts without identity refresh after awaited consent. Raw call sequence confirms no health revalidation; require matching ready backend immediately before mutation.",
               "resolution": "Implemented0.1.11; parent checks pass; original bounded R2 reserved"
             },
@@ -5371,7 +5371,7 @@
               "criteria": [
                 7
               ],
-              "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-webui-astra-r1-GUGJd8/stalled-rpc.json",
+              "evidence": "/path/to/reviews/remote-webui-astra-r1-GUGJd8/stalled-rpc.json",
               "reason": "Parent checked startDetachedWebui invokes terminateChild on HTTP process only. Native supervised timeout record shows newly created supervisor and OMP groups remain after HTTP gone. Ownership-aware cleanup needs bounded design preserving preexisting shared state.",
               "resolution": "A3 remains blocked on supported per-start ownership/cancellation"
             }
@@ -5453,18 +5453,18 @@
           "archiveSha256": "164fcd5c74336a5dcc7f9d17d891bb964f6d780d4d4d38c2d97d40a3952ffd4d",
           "verifiedArchiveMembers": 21,
           "publicWebui": "0.11.6",
-          "workerEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-a3-published-20261129/final-evidence.json",
+          "workerEvidence": "/path/to/reviews/remote-a3-published-20261129/final-evidence.json",
           "parentMinimumNode": "22.19.0; source, archive and fresh installation each 62/62 with zero skips or namespace survivors",
-          "parentEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-r2-parent-sard5f",
+          "parentEvidence": "/path/to/reviews/remote-r2-parent-sard5f",
           "limitation": "A provisional cleanup under I/O contention reported failure with supervisor still present before teardown. Serial controls passed.",
           "roundTwoTasks": [
             "omp-remote-0112-sol-r2",
             "omp-remote-0112-astra-r2"
           ],
-          "parentFreshInstall": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-r2-parent-sard5f/min-install-proof.json",
+          "parentFreshInstall": "/path/to/reviews/remote-r2-parent-sard5f/min-install-proof.json",
           "parentRetryCorrection": {
             "status": "integrated; final native checks in progress",
-            "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-cancel-fix-SlEy71",
+            "evidence": "/path/to/reviews/remote-cancel-fix-SlEy71",
             "files": 21,
             "minimumNodeSourceTests": 64,
             "minimumNodeArchiveTests": 64,
@@ -5502,7 +5502,7 @@
         "resultCommit": null,
         "packageUnchanged": true,
         "handoff": "handoffs/omp/pi-package-remote-webui-astra-fixes.md",
-        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-webui-astra-fixes-sol-20261129",
+        "evidence": "/path/to/reviews/remote-webui-astra-fixes-sol-20261129",
         "stopReason": "Existing inspected WebUI interfaces lack per-start ownership/cancellation receipts; scope shutdown can affect pre-existing sessions. Supported ownership prerequisite must be resolved before local A3 cleanup."
       },
       "astraA1A2Worker": {
@@ -5596,7 +5596,7 @@
           "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md",
           "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-astra-review-r1-replacement-v1",
           "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-astra-review-r1-replacement-v1",
-          "link": "[OMP Lifecycle Bundle: Astra original review](t3-thread://v2/a8694e2f-59a2-4dd3-bee8-cccf18238b92/thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-astra-review-r1-replacement-v1)",
+          "link": "OMP Lifecycle Bundle: Astra original review",
           "launchedAt": "2026-11-29T09:48:36.489574+00:00",
           "launchStatus": "starting",
           "workState": "working",
@@ -5632,7 +5632,7 @@
           "executedModel": "gpt-6.1-sol",
           "reportSha256": "aa171f9e3cb8d872e1c30fe0d0becb96a45d0d2ec6f3cb2bbdff30f36e7a35ce",
           "disposition": "Astra F1 resolved: parent checked fresh exact 4/4/5 catalogs, old control false-positive and corrected control rejection; 102 archive members. Creator review and release gates remain open.",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/lifecycle-sol-r2-ad657bb8-6TWgiU/host-oracle.json"
+          "verification": "/path/to/reviews/lifecycle-sol-r2-ad657bb8-6TWgiU/host-oracle.json"
         },
         {
           "reviewer": "astra",
@@ -5651,7 +5651,7 @@
           "executedModel": "gpt-6.2-astra",
           "reportSha256": "515c67c9be446ce838d5d7a90403cd6f5d1524021bf4678f7fcb8887e6594ccd",
           "disposition": "F1 resolved; parent read fresh independent4\u21924\u21925 catalogs and old/new/wrong-location controls, exact102bytes/modes and generated27 files. Enclosing acceptance waits for SolR2 and Creator gate.",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/lifecycle-astra-r2-e91b0e34-cll7Uuwq/observations.json"
+          "verification": "/path/to/reviews/lifecycle-astra-r2-e91b0e34-cll7Uuwq/observations.json"
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-bundle-worker-contract.md",
@@ -5680,9 +5680,9 @@
         "sourceHashesVerified": 69,
         "scope": "The existing enclosing contract requires inspected integrated implementations before launch; Creator/Refinement independent-review gaps remain bundle-acceptance blockers."
       },
-      "workerHandoff": "/mnt/SSD_NVME_4TB/Development/Reviews/lifecycle-bundle-path-preflight-2297f112-v4/pi-package-skill-lifecycle.md",
+      "workerHandoff": "/path/to/reviews/lifecycle-bundle-path-preflight-2297f112-v4/pi-package-skill-lifecycle.md",
       "parentStopDisposition": {
-        "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-path-decision-5a4e497e/disposition.json",
+        "evidence": "/path/to/repo/reports/omp-readiness/waves/current-lifecycle-path-decision-5a4e497e/disposition.json",
         "proposal": "plans/planned/omp-lifecycle-generated-path-decision.md",
         "status": "generated-path-decision-resolved; same-worker-implementation-resumed",
         "verifiedWorkerArtifactHashes": 205,
@@ -5744,14 +5744,14 @@
         "parentCurrentSourceArchiveRequests": 348,
         "vendorChange": "Creator0.1.4 only; all other vendor bytes unchanged",
         "finalSolCompletion": {
-          "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
+          "audit": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
           "auditSha256": "c4f115c9d58f89ffdba479421e45d3dba2e3bd75187930eb4315e124d9334b3a",
           "verifierSha256": "ced5035b0a442f0618f81576844d53e73d0c55cd3954d983513d71e80cafd0b6",
           "reviewRecordsSha256": "e96131ffcf4c3c42281e0485c10966da60462aee0af542db5b32e354a0ae5f19",
-          "manifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
+          "manifest": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
           "manifestSha256": "b96239e706e8e687367b3a383b9703fac1bdb2b3fc3039e23b535b2af5bb9915",
           "retainedFiles": 8,
-          "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+          "report": "/path/to/repo/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
           "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
           "nativeSessions": 2,
           "nativeRequests": 27,
@@ -5783,14 +5783,14 @@
       "statusBeforeFinalSolAcceptance": "reviews-passed-vendor-gate-pending",
       "acceptedBy": "parent after explicitly renewed SolR2 completion and independent artifact audit",
       "localAcceptanceEvidence": {
-        "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
+        "audit": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
         "auditSha256": "c4f115c9d58f89ffdba479421e45d3dba2e3bd75187930eb4315e124d9334b3a",
         "verifierSha256": "ced5035b0a442f0618f81576844d53e73d0c55cd3954d983513d71e80cafd0b6",
         "reviewRecordsSha256": "e96131ffcf4c3c42281e0485c10966da60462aee0af542db5b32e354a0ae5f19",
-        "manifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
+        "manifest": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
         "manifestSha256": "b96239e706e8e687367b3a383b9703fac1bdb2b3fc3039e23b535b2af5bb9915",
         "retainedFiles": 8,
-        "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+        "report": "/path/to/repo/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
         "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
         "nativeSessions": 2,
         "nativeRequests": 27,
@@ -7825,7 +7825,7 @@
           "historicalArtifactsPreserved": 323,
           "historicalVerifierRelocation": "verifier-fix/verify-before.py",
           "retainedFailure": "First parent replay completed75commands then failed solely when labeling snapshot files relative to external repository ROOT. Both stdout/stderr and original isolated recipe retained; final recipe uses equivalent package-relative metadata labels.",
-          "scratch": "/mnt/SSD_NVME_4TB/Development/Reviews/tauri-verifier-fix-sJfQW8",
+          "scratch": "/path/to/reviews/tauri-verifier-fix-sJfQW8",
           "cleanup": "All actual hosts ran in a private PID/network namespace whose exit tears down its processes; no host adoption.",
           "scope": "Linux OMP19.2.1/Pi1.6.0 delivery/helpers and evidence repeatability; no desktop builds, generated app execution, model compliance, publication or all-inventory acceptance."
         }
@@ -7901,9 +7901,9 @@
       "reviewContract": "plans/planned/omp-tech-debt-review-contract.md",
       "reviewVerification": {
         "solRound1": "Parent read report and checked 27 command statuses, baseline-complete skill bytes in all four source/archive deliveries and both successful Pi command discoveries; reviewer result has pinned tree,280checks,69artifact hashes,6archive members. No introduced findings. Neon remains required.",
-        "evidence": "/mnt/SSD_NVME_4TB/Build/tmp/tech-debt-sol-r1-SuJfK1v6/attempt2",
+        "evidence": "/path/to/scratch/tech-debt-sol-r1-SuJfK1v6/attempt2",
         "neonRound1": "Parent read complete Antigravity report and independent result: pinned tree,6source/69artifact hashes,6archive members, documented broken-link recovery, failed-relink safety and both Pi discoveries. Fresh archive policy bytes match baseline. No findings; both requested reviewers passed.",
-        "neonEvidence": "/mnt/SSD_NVME_4TB/Build/tmp/tech-debt-neon-r1-5ALri2bp",
+        "neonEvidence": "/path/to/scratch/tech-debt-neon-r1-5ALri2bp",
         "acceptance": "Both independent round-one slots pass; package accepted for Linux OMP19.2.1/Pi1.6.0 instruction delivery. No model-compliance, registry-install or all100 claim."
       }
     },
@@ -8451,9 +8451,9 @@
                   "package/tests/host-runtime.py"
                 ],
                 "runtimeAndOther11MembersUnchanged": true,
-                "archive": "/home/firstpick/npm-packages/reports/omp-readiness/screenshots/pi-skill-skill-bank-manager/policy-fixture-fix/firstpick-pi-skill-skill-bank-manager-0.1.1.tgz",
+                "archive": "/path/to/repo/reports/omp-readiness/screenshots/pi-skill-skill-bank-manager/policy-fixture-fix/firstpick-pi-skill-skill-bank-manager-0.1.1.tgz",
                 "archiveSha256": "42f707d02e2ad30ed00c8db174f0168043a911efafd936b35daba9cc3fbfb65a",
-                "priorArchivePreserved": "/home/firstpick/npm-packages/reports/omp-readiness/screenshots/pi-skill-skill-bank-manager/firstpick-pi-skill-skill-bank-manager-0.1.1.tgz",
+                "priorArchivePreserved": "/path/to/repo/reports/omp-readiness/screenshots/pi-skill-skill-bank-manager/firstpick-pi-skill-skill-bank-manager-0.1.1.tgz",
                 "scope": "Contributor fixture and guide only; all product/runtime assertions retained; no additional review round"
               }
             }
@@ -8634,17 +8634,17 @@
           "request": "omp-creator-sol-r2-user-completion-v1",
           "reviewedTree": "32a0bfc8fd92a815fcdbaceafbde79e5c8ea3155",
           "reviewedBundleTree": "53d9b358870cb8e39765407d65dab5eaa544c6ac",
-          "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+          "report": "/path/to/repo/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
           "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
           "parentEvidence": {
-            "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
+            "audit": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
             "auditSha256": "c4f115c9d58f89ffdba479421e45d3dba2e3bd75187930eb4315e124d9334b3a",
             "verifierSha256": "ced5035b0a442f0618f81576844d53e73d0c55cd3954d983513d71e80cafd0b6",
             "reviewRecordsSha256": "e96131ffcf4c3c42281e0485c10966da60462aee0af542db5b32e354a0ae5f19",
-            "manifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
+            "manifest": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
             "manifestSha256": "b96239e706e8e687367b3a383b9703fac1bdb2b3fc3039e23b535b2af5bb9915",
             "retainedFiles": 8,
-            "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+            "report": "/path/to/repo/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
             "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
             "nativeSessions": 2,
             "nativeRequests": 27,
@@ -8691,14 +8691,14 @@
         "currentBlockers": "No remaining package-local review blocker; final full-inventory Pi regression and supported OMP integration remain pending. Publication and unverified platform/runtime limits are not claimed complete.",
         "currentParentCorrection": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/audit.json",
         "finalSolCompletion": {
-          "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
+          "audit": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
           "auditSha256": "c4f115c9d58f89ffdba479421e45d3dba2e3bd75187930eb4315e124d9334b3a",
           "verifierSha256": "ced5035b0a442f0618f81576844d53e73d0c55cd3954d983513d71e80cafd0b6",
           "reviewRecordsSha256": "e96131ffcf4c3c42281e0485c10966da60462aee0af542db5b32e354a0ae5f19",
-          "manifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
+          "manifest": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
           "manifestSha256": "b96239e706e8e687367b3a383b9703fac1bdb2b3fc3039e23b535b2af5bb9915",
           "retainedFiles": 8,
-          "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+          "report": "/path/to/repo/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
           "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
           "nativeSessions": 2,
           "nativeRequests": 27,
@@ -8720,14 +8720,14 @@
           "beforeEvidence": "reports/omp-readiness/waves/skill-creator-parent/round-two-partial/disposition.json",
           "afterEvidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/verification.json",
           "independentVerification": {
-            "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
+            "audit": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
             "auditSha256": "c4f115c9d58f89ffdba479421e45d3dba2e3bd75187930eb4315e124d9334b3a",
             "verifierSha256": "ced5035b0a442f0618f81576844d53e73d0c55cd3954d983513d71e80cafd0b6",
             "reviewRecordsSha256": "e96131ffcf4c3c42281e0485c10966da60462aee0af542db5b32e354a0ae5f19",
-            "manifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
+            "manifest": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
             "manifestSha256": "b96239e706e8e687367b3a383b9703fac1bdb2b3fc3039e23b535b2af5bb9915",
             "retainedFiles": 8,
-            "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+            "report": "/path/to/repo/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
             "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
             "nativeSessions": 2,
             "nativeRequests": 27,
@@ -8746,14 +8746,14 @@
           "commit": "c209aa526cc9165df97464770061a0101465cf62",
           "afterEvidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/audit.json",
           "independentVerification": {
-            "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
+            "audit": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
             "auditSha256": "c4f115c9d58f89ffdba479421e45d3dba2e3bd75187930eb4315e124d9334b3a",
             "verifierSha256": "ced5035b0a442f0618f81576844d53e73d0c55cd3954d983513d71e80cafd0b6",
             "reviewRecordsSha256": "e96131ffcf4c3c42281e0485c10966da60462aee0af542db5b32e354a0ae5f19",
-            "manifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
+            "manifest": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
             "manifestSha256": "b96239e706e8e687367b3a383b9703fac1bdb2b3fc3039e23b535b2af5bb9915",
             "retainedFiles": 8,
-            "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+            "report": "/path/to/repo/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
             "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
             "nativeSessions": 2,
             "nativeRequests": 27,
@@ -8772,14 +8772,14 @@
           "commit": "c209aa526cc9165df97464770061a0101465cf62",
           "afterEvidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/audit.json",
           "independentVerification": {
-            "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
+            "audit": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
             "auditSha256": "c4f115c9d58f89ffdba479421e45d3dba2e3bd75187930eb4315e124d9334b3a",
             "verifierSha256": "ced5035b0a442f0618f81576844d53e73d0c55cd3954d983513d71e80cafd0b6",
             "reviewRecordsSha256": "e96131ffcf4c3c42281e0485c10966da60462aee0af542db5b32e354a0ae5f19",
-            "manifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
+            "manifest": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
             "manifestSha256": "b96239e706e8e687367b3a383b9703fac1bdb2b3fc3039e23b535b2af5bb9915",
             "retainedFiles": 8,
-            "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+            "report": "/path/to/repo/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
             "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
             "nativeSessions": 2,
             "nativeRequests": 27,
@@ -8800,14 +8800,14 @@
       "statusBeforeFinalSolAcceptance": "screenshots-verified-review-pending",
       "acceptedBy": "parent after explicitly renewed SolR2 completion and independent artifact audit",
       "localAcceptanceEvidence": {
-        "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
+        "audit": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
         "auditSha256": "c4f115c9d58f89ffdba479421e45d3dba2e3bd75187930eb4315e124d9334b3a",
         "verifierSha256": "ced5035b0a442f0618f81576844d53e73d0c55cd3954d983513d71e80cafd0b6",
         "reviewRecordsSha256": "e96131ffcf4c3c42281e0485c10966da60462aee0af542db5b32e354a0ae5f19",
-        "manifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
+        "manifest": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
         "manifestSha256": "b96239e706e8e687367b3a383b9703fac1bdb2b3fc3039e23b535b2af5bb9915",
         "retainedFiles": 8,
-        "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+        "report": "/path/to/repo/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
         "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
         "nativeSessions": 2,
         "nativeRequests": 27,
@@ -8870,7 +8870,7 @@
           "reviewedTree": "c0f4db02ed0d5b42b52bdde77952a39856304eed",
           "executedModel": "gemini-4-neon-high",
           "disposition": "No introduced findings. Parent read full report and raw source/archive/baseline checks,46candidate host requests and exact baseline/current Pi latewrite observations; accepted recorded Linux vendor scope only.",
-          "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/skill-evaluator-parent/acceptance.json"
+          "evidence": "/path/to/repo/reports/omp-readiness/waves/skill-evaluator-parent/acceptance.json"
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -8902,9 +8902,9 @@
         "evidence": "reports/omp-readiness/waves/skill-evaluator-parent/audit.json",
         "oracle": "reports/omp-readiness/waves/skill-evaluator-parent/oracle.json",
         "summary": "Both original reviews pass, no introduced findings; parent checked independent caller-cwd/byte/exit results.9tests per form,13archive members,14source/463artifact hashes,eight inspected PNGs. Baseline/current Pi latewrite remains explicitly unaccepted as clean cancellation. Local vendor only; enclosing bundle pending.",
-        "acceptance": "/home/firstpick/npm-packages/reports/omp-readiness/waves/skill-evaluator-parent/acceptance.json"
+        "acceptance": "/path/to/repo/reports/omp-readiness/waves/skill-evaluator-parent/acceptance.json"
       },
-      "acceptanceEvidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/skill-evaluator-parent/acceptance.json"
+      "acceptanceEvidence": "/path/to/repo/reports/omp-readiness/waves/skill-evaluator-parent/acceptance.json"
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop",
@@ -8961,7 +8961,7 @@
           "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md",
           "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-skill-refinement-loop-astra-review-r1-replacement-v1",
           "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-skill-refinement-loop-astra-review-r1-replacement-v1",
-          "link": "[OMP Refinement Loop: Astra original review](t3-thread://v2/a8694e2f-59a2-4dd3-bee8-cccf18238b92/thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-skill-refinement-loop-astra-review-r1-replacement-v1)",
+          "link": "OMP Refinement Loop: Astra original review",
           "launchedAt": "2026-11-29T09:48:36.489574+00:00",
           "launchStatus": "starting",
           "workState": "working",
@@ -8970,7 +8970,7 @@
           },
           "executedModel": "gpt-6.2-astra",
           "reportSha256": "25df774656e6765f6caecde6895954d09e83ece4abb80c49e2f07a0ec206d3eb",
-          "parentDisposition": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e/parent-review-audit.json",
+          "parentDisposition": "/path/to/reviews/refinement-r1-fix-a3c56d4e/parent-review-audit.json",
           "verdict": "One accepted criterion-1 blocking finding: proposal and memory share a destination and report success with combined formats.",
           "findings": [
             {
@@ -8980,7 +8980,7 @@
               "criterion": 1,
               "problem": "Equal resolved proposal and memory destinations concatenate distinct document formats and report success.",
               "resolution": "fixed in0.1.2; both bounded R2 reviews pass and parent inspected raw audits",
-              "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e/parent-review-audit.json",
+              "evidence": "/path/to/reviews/refinement-r1-fix-a3c56d4e/parent-review-audit.json",
               "fixCommit": "44cc5692b4a9143155fe05f6ffa2b3e11c041aeb"
             }
           ],
@@ -9001,7 +9001,7 @@
           "reviewedTree": "05208803975372db263a033032e23ca0753a91e8",
           "report": "handoffs/omp/reviews/skill-refinement-loop-sol-r2.md",
           "reportSha256": "5b2626d45f9b205bcf4b90a2560da3a4943cdf4462c17601f1f0df4632099b69",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/skill-refinement-loop-sol-r2-xMdWoFXz/final-audit.json",
+          "verification": "/path/to/reviews/skill-refinement-loop-sol-r2-xMdWoFXz/final-audit.json",
           "disposition": "F1 resolved; no eligible regression; parent read report and independent byte/native audit. No third round."
         },
         {
@@ -9019,7 +9019,7 @@
           "reviewedTree": "05208803975372db263a033032e23ca0753a91e8",
           "report": "handoffs/omp/reviews/skill-refinement-loop-astra-r2.md",
           "reportSha256": "42fd3d40d4f7538ff7483d3efd821f1ff87ea33efe57df08fae72d921f1ee2e3",
-          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-astra-r2-sMQiG9r8/final-audit.json",
+          "verification": "/path/to/reviews/refinement-astra-r2-sMQiG9r8/final-audit.json",
           "disposition": "F1 resolved; no eligible regression; parent read report and independent byte/native audit. No third round."
         }
       ],
@@ -9061,9 +9061,9 @@
       "acceptedFindingFix": {
         "contract": "plans/planned/omp-skill-refinement-loop-r1-fix-contract.md",
         "state": "accepted-bounded-local-evidence",
-        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e",
+        "evidence": "/path/to/reviews/refinement-r1-fix-a3c56d4e",
         "sourceUnchanged": false,
-        "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e/private-verification.json",
+        "verification": "/path/to/reviews/refinement-r1-fix-a3c56d4e/private-verification.json",
         "privateCandidateVersion": "0.1.2",
         "checks": "Regression fails on0.1.1; current source/archive and both native hosts pass. Sol40fresh requests/22complete-byte comparisons; Astra44fresh main requests/30complete comparisons, zero survivors. Enclosing and release gates remain separate.",
         "commit": "44cc5692b4a9143155fe05f6ffa2b3e11c041aeb",
@@ -9101,7 +9101,7 @@
       "model": "gemini-4-neon-high",
       "failure": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h7m32s.",
       "disposition": "Complete report and all 39 command results were retained before final quota response. Original R1 output qualifies; no replacement or additional round.",
-      "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/raspberrypi-r1-acceptance/audit.json"
+      "evidence": "/path/to/repo/reports/omp-readiness/waves/raspberrypi-r1-acceptance/audit.json"
     },
     {
       "request": "omp-quickshell-wiki-neon-review-r1-antigravity",
@@ -10563,7 +10563,7 @@
   },
   "pendingSdkExportEvidence": {
     "path": "reports/omp-readiness/baseline/pending-sdk-exports/",
-    "command": "t3-build python reports/omp-readiness/tooling/probe-pending-sdk-exports.py",
+    "command": "python reports/omp-readiness/tooling/probe-pending-sdk-exports.py",
     "result": "Actual installed OMP19.2.1 exposes withFileMutationQueue,buildSessionContext,convertToLlm,SessionManager.create/forkFrom through both legacy and native coding-agent imports. Type availability only; package operations and semantic contracts remain unverified."
   },
   "integrationChecksCompleted": [
@@ -10758,7 +10758,7 @@
     ],
     "neonRequirement": "Superseded for unfinished slots by explicit user Sol/Astra decision2026-11-29; completed historical reviews retained"
   },
-  "currentReadinessDeclarations": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/current-declarations.json",
+  "currentReadinessDeclarations": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/current-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -11008,8 +11008,8 @@
       "packageTree": "33e7eeba3c709465a44f54a834b60a83073d197a",
       "version": "0.11.6",
       "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-webui-provider-release-implementation-sol-v1",
-      "handoff": "/mnt/SSD_NVME_4TB/t3/worktrees/npm-packages/t3-14881c8a-fb2eeabef8824f8a/handoffs/omp/webui-provider-release.md",
-      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/webui-provider-release-sol-20261129/post-check-audit-result.json",
+      "handoff": "/path/to/t3/worktrees/npm-packages/t3-14881c8a-fb2eeabef8824f8a/handoffs/omp/webui-provider-release.md",
+      "evidence": "/path/to/reviews/webui-provider-release-sol-20261129/post-check-audit-result.json",
       "checkpointReport": "reports/omp-readiness/waves/provider-release-71d2b1e0/webui-stop-checkpoint/report.md",
       "sourceSuite": {
         "passed": 266,
@@ -11158,7 +11158,7 @@
         "requestedBy": "user via side chat e40991f5-297e-45a1-a834-cfc353d3fee0",
         "verifiedInstruction": "When current work is finished, merge into feat/omp-package-readiness before continuing.",
         "canonicalBranch": "feat/omp-package-readiness",
-        "canonicalCheckout": "/home/firstpick/npm-packages",
+        "canonicalCheckout": "/path/to/repo",
         "status": "completed and verified; Qt and Remote locally accepted, canonical readiness branch retained",
         "currentTasks": [
           "omp-qt-027-settlement-recovery-sol",
@@ -11250,8 +11250,8 @@
       "packageTree": "33e7eeba3c709465a44f54a834b60a83073d197a",
       "version": "0.11.6",
       "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-webui-provider-release-implementation-sol-v1",
-      "handoff": "/mnt/SSD_NVME_4TB/t3/worktrees/npm-packages/t3-14881c8a-fb2eeabef8824f8a/handoffs/omp/webui-provider-release.md",
-      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/webui-provider-release-sol-20261129/post-check-audit-result.json",
+      "handoff": "/path/to/t3/worktrees/npm-packages/t3-14881c8a-fb2eeabef8824f8a/handoffs/omp/webui-provider-release.md",
+      "evidence": "/path/to/reviews/webui-provider-release-sol-20261129/post-check-audit-result.json",
       "checkpointReport": "reports/omp-readiness/waves/provider-release-71d2b1e0/webui-stop-checkpoint/report.md",
       "sourceSuite": {
         "passed": 266,
@@ -11397,10 +11397,10 @@
     "parentDisposition": "Both packages remain open: source-confirmed constraints coexist with untested package-only routes. User subsequently approved bounded Pi-equivalent restriction tests; no readiness or exclusion promotion.",
     "verification": "All four retained output digests and all 29 input hashes matched before new metadata edits.",
     "retainedEvidence": {
-      "/mnt/SSD_NVME_4TB/Development/Reviews/omp-remaining-host-exclusions-3oxADsNG/assessment-rows.json": "44e29d92b6e69e6947e3d54d39a5468b10bd0822cc52caa38fa7ba9f47d11685",
-      "/mnt/SSD_NVME_4TB/Development/Reviews/omp-remaining-host-exclusions-3oxADsNG/assessment-report.md": "9ee5ddbc6f847ee6488221604a5e73bef1a1e03a85f89d590e8a9ccc0310fb60",
-      "/mnt/SSD_NVME_4TB/Development/Reviews/omp-remaining-host-exclusions-3oxADsNG/verify.py": "0d4eaa110307a9ab14d4c169e640542c3d46f6f56fbb48c8fae9ff7db96750a8",
-      "/mnt/SSD_NVME_4TB/Development/Reviews/omp-remaining-host-exclusions-3oxADsNG/source-unchanged-proof.json": "86194aee0e6a6a130898ddee08d4375ec9f6fbc6eb1b2642f45767b8f9fe0a83"
+      "/path/to/reviews/omp-remaining-host-exclusions-3oxADsNG/assessment-rows.json": "44e29d92b6e69e6947e3d54d39a5468b10bd0822cc52caa38fa7ba9f47d11685",
+      "/path/to/reviews/omp-remaining-host-exclusions-3oxADsNG/assessment-report.md": "9ee5ddbc6f847ee6488221604a5e73bef1a1e03a85f89d590e8a9ccc0310fb60",
+      "/path/to/reviews/omp-remaining-host-exclusions-3oxADsNG/verify.py": "0d4eaa110307a9ab14d4c169e640542c3d46f6f56fbb48c8fae9ff7db96750a8",
+      "/path/to/reviews/omp-remaining-host-exclusions-3oxADsNG/source-unchanged-proof.json": "86194aee0e6a6a130898ddee08d4375ec9f6fbc6eb1b2642f45767b8f9fe0a83"
     },
     "handoffSha256": "cc782469af9d1df2d45c18b25caf54af17d7f5fadba474b814fcc7a2599add28"
   },
@@ -11441,9 +11441,9 @@
         "ownership": "Unique scratch evidence and package-specific ignored handoff only; no tracked edits.",
         "handoff": "handoffs/omp/safety-guard-pi-equivalent-preflight.md",
         "handoffSha256": "47d71ca73985edf36c6b6473522055e1dce1476579cf3924d581239f18fea725",
-        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-safety-guard-pi-equiv-PbvIM7f0",
+        "evidence": "/path/to/reviews/omp-safety-guard-pi-equiv-PbvIM7f0",
         "evidenceManifestSha256": "1b2162368f9d1d115cf5e09117c2aaf04ab33097a0d248a8b9f1bb225f55864d",
-        "parentAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-safety-pi-parity-parent-vUcP8dE4/audit.json",
+        "parentAudit": "/path/to/reviews/omp-safety-pi-parity-parent-vUcP8dE4/audit.json",
         "parentAuditSha256": "549dd5db5424ce6a4fd2a139cfab9d8897e1836d1900f83b83761b40d762156d",
         "parentVerifierSha256": "b91efd1d8b9e3d58ba55416853986a188dfa82cd6c7db1b56de5cfcd2ab83eef",
         "launches": 4,
@@ -11469,9 +11469,9 @@
         "ownership": "Unique scratch evidence and package-specific ignored handoff only; no tracked edits.",
         "handoff": "handoffs/omp/workflows-pi-equivalent-preflight.md",
         "handoffSha256": "6a0b7e4f04062f892b26c9cbd900e989096c689abd2c7661438670aa84710c2f",
-        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-pi-equivalent-preflight-HisO4BJF",
+        "evidence": "/path/to/reviews/omp-workflows-pi-equivalent-preflight-HisO4BJF",
         "evidenceManifestSha256": "f31b2b36f5d640d04935b197e8ea46898ba2ff9d9cf69f19d7eed6474c6c0fbe",
-        "parentAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-pi-parity-parent-9t7Ob4c7/audit.json",
+        "parentAudit": "/path/to/reviews/omp-workflows-pi-parity-parent-9t7Ob4c7/audit.json",
         "parentAuditSha256": "486ef77a59970133ba163f60f370eb1ff42a2737406e50b1c87b813f1b14f2e0",
         "parentVerifierSha256": "ddb25ce583eaef8a76de95291c901a652ca6871feef98e5a4970ed37d7dce1f4",
         "launches": 7,
@@ -11500,12 +11500,12 @@
     "model": "claude-opus-5-5",
     "effort": "medium",
     "handoff": "handoffs/omp/public-interface-alternatives.md",
-    "assessment": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interface-alternatives-opus-v1-20261130T014202/result.json",
+    "assessment": "/path/to/reviews/omp-public-interface-alternatives-opus-v1-20261130T014202/result.json",
     "assessmentSha256": "1f2c05ea4a1811d9ca1c6c56be1f95bbabad0d514684b89efa1a6b1311aad530",
-    "parentDisposition": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/assessment-disposition.json",
+    "parentDisposition": "/path/to/reviews/omp-public-interfaces-parent-rFtO45Cy/assessment-disposition.json",
     "parentDispositionSha256": "ecfe39a5fd777eac217885e600aafb2035b468c9ecaa5577a5b8c3e70146a00a",
     "contractSha256": "2865afa75fc02de390f519984580489294c9bd2c40bfd2679b5d9706c8780c5a",
-    "parentVerification": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/verification.json",
+    "parentVerification": "/path/to/reviews/omp-public-interfaces-parent-rFtO45Cy/verification.json",
     "parentVerificationSha256": "ee11c45ed7e8d6145de71ce1d5b580085b5c3744960bb738091fa8b3527efd08"
   },
   "supportedInventoryPreparation": {
@@ -11537,13 +11537,13 @@
     "effort": "medium",
     "handoff": "handoffs/omp/workflows-acp-prerequisite.md",
     "contractSha256": "94c21dfdd5faa98fc0ff51835cefdd55ec50b58b7bffd8c08f2585fd4ed6e5a6",
-    "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-prerequisite-gvHQjmPj/results.json",
+    "evidence": "/path/to/reviews/omp-workflows-acp-prerequisite-gvHQjmPj/results.json",
     "evidenceSha256": "8f62f33e3da0df601f08cb74d82823a187f4e42ea62c7ce749029f4672bc60c5",
-    "evidenceManifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-prerequisite-gvHQjmPj/SHA256SUMS",
+    "evidenceManifest": "/path/to/reviews/omp-workflows-acp-prerequisite-gvHQjmPj/SHA256SUMS",
     "evidenceManifestSha256": "4ac682ece4d8ecb6c92746ea1abc1a0589bd76ca9baab530231678683dae03fd",
-    "parentAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-VXTSmIrd/audit.json",
+    "parentAudit": "/path/to/reviews/omp-workflows-acp-parent-VXTSmIrd/audit.json",
     "parentAuditSha256": "26c8defb2c86b647873676622059c4cc9fba27e7ee59b4b48b4edbe7b028095c",
-    "parentVerifier": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-VXTSmIrd/audit.py",
+    "parentVerifier": "/path/to/reviews/omp-workflows-acp-parent-VXTSmIrd/audit.py",
     "parentVerifierSha256": "4af2c35d2292f1f6569d1109ee54892f2e4d541f513eef5c6f8193e9fac71b6f",
     "nativeLaunchesConsumed": 8,
     "providerRequests": 21,
@@ -11566,15 +11566,15 @@
     "provider": "claudeAgent",
     "model": "claude-opus-5-5",
     "effort": "medium",
-    "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-telemetry-EjqRfDKW/results.json",
+    "evidence": "/path/to/reviews/omp-workflows-acp-telemetry-EjqRfDKW/results.json",
     "evidenceSha256": "1bd1002be11ede22c10e0de7f2656aa9d876fe89f9762da56b73664b27b12e48",
-    "evidenceManifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-telemetry-EjqRfDKW/SHA256SUMS",
+    "evidenceManifest": "/path/to/reviews/omp-workflows-acp-telemetry-EjqRfDKW/SHA256SUMS",
     "evidenceManifestSha256": "6565d34cabdbbd34d74e1d73c1e014092632691684841ccf93e74855fae8efd9",
-    "handoff": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-telemetry-EjqRfDKW/handoff.md",
+    "handoff": "/path/to/reviews/omp-workflows-acp-telemetry-EjqRfDKW/handoff.md",
     "handoffSha256": "7ba9da056203649d508fee7849837a4ce428e9772fba2772b05f272daeed3ae4",
-    "parentAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-telemetry-parent-oVzbUKrz/audit.json",
+    "parentAudit": "/path/to/reviews/omp-telemetry-parent-oVzbUKrz/audit.json",
     "parentAuditSha256": "97b490fa31ac6a10e46f13a79c9d5c186b3c1f6f99efe7a3785db4003db7c654",
-    "parentVerifier": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-telemetry-parent-oVzbUKrz/audit.py",
+    "parentVerifier": "/path/to/reviews/omp-telemetry-parent-oVzbUKrz/audit.py",
     "parentVerifierSha256": "46a6ff4e0c937dbbd7ecb861a9b34341f28c14bd3d36a9c9d5f4fdb93dd697cc",
     "syntheticRequestsReported": 11,
     "harnessCorrectionsConsumed": 1,
@@ -11604,9 +11604,9 @@
     "executedDependencySecondsMax": 360,
     "scratchBytesMax": 805306368,
     "scope": "Fresh satisfying source/archive fixture graph preparation; pending package reviews and telemetry decision remain unchanged.",
-    "workerEvidenceManifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-resolution-REydrzvw/SHA256SUMS",
+    "workerEvidenceManifest": "/path/to/reviews/omp-supported-dependency-resolution-REydrzvw/SHA256SUMS",
     "workerEvidenceManifestSha256": "c0b3cc6c3938575172a9de81538a8772ed62ff9bb9719b5f6d9423e76ad52790",
-    "parentDisposition": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/preparation.json",
+    "parentDisposition": "/path/to/reviews/omp-host-pinned-graphs-TgXu4Nwa/preparation.json",
     "parentDispositionSha256": "d2e6a694c787e3e83e544aaae0eaa7a8b702ed3dedc80d85f81f72d0d13710fc",
     "disposition": "Original unpinned strict OMP npm graph valid; legacy graphs incomplete. Registry hoisting does not prove actual host extension module binding. No package or host policy change needed for synthetic stock-host root pins."
   },
@@ -11621,7 +11621,7 @@
     "packagesChanged": false,
     "nativeLaunches": 0,
     "readinessChanges": false,
-    "parentVerification": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/verification.json",
+    "parentVerification": "/path/to/reviews/omp-host-pinned-graphs-TgXu4Nwa/verification.json",
     "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
   },
   "workflowsAcpPortProposal": {
@@ -11683,7 +11683,7 @@
     "integratedPackageTree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
     "finalArchiveSha256": "047b66080a7c62d47b259b8c1f184b4649d04ae78dc48ec33d4a899a8630d494",
     "completionWorkerBudget": "failed 99/96 native starts; no compliant-run claim",
-    "parentCleanupEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm",
+    "parentCleanupEvidence": "/path/to/reviews/omp-workflows-completion-parent-HaKLt8Tm",
     "currentDeclarationsSha256": "b510881cc068c00600edf90d7a379d9b721c479fc2f64bdb71b047b247c8c3c5",
     "reviewContract": "plans/planned/omp-workflows-acp-review-contract.md",
     "reviews": [
@@ -11711,7 +11711,7 @@
         "effort": "high",
         "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-astra-r1-integrated-v1",
         "status": "completed-request-changes-parent-confirmed",
-        "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-astra-r1-Oc04Uhyz/report.md",
+        "report": "/path/to/reviews/omp-workflows-acp-astra-r1-Oc04Uhyz/report.md",
         "disposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json",
         "executedModel": "gpt-6-astra",
         "findings": [
@@ -11729,7 +11729,7 @@
         "status": "completed-request-changes-parent-confirmed",
         "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
         "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-        "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-sol-r2-YxUYa4Ig/report.md",
+        "report": "/path/to/reviews/omp-workflows-acp-sol-r2-YxUYa4Ig/report.md",
         "executedModel": "gpt-6.1-sol",
         "resolvedFindings": [
           "SOL-R1-1",
@@ -11738,12 +11738,12 @@
         "findings": [
           "SOL-R2-1"
         ],
-        "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
+        "evidenceAudit": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
         "evidenceAuditSha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73",
         "parentCorrection": {
           "finding": "SOL-R2-1",
           "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
-          "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json",
+          "evidence": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json",
           "status": "parent-verified; final independent verdict remains CHANGES"
         }
       },
@@ -11757,9 +11757,9 @@
         "status": "passed-parent-verified",
         "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
         "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-        "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-astra-r2-n8I3YO4k/report.md",
+        "report": "/path/to/reviews/omp-workflows-acp-astra-r2-n8I3YO4k/report.md",
         "executedModel": "gpt-6-astra",
-        "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
+        "evidenceAudit": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
         "evidenceAuditSha256": "5f5cb4c2543de01848e590c874c65e6e1cf072c8723f9147ff190409edaa8849",
         "resolvedFindings": [
           "ASTRA-R1-A1",
@@ -11770,12 +11770,12 @@
     ],
     "reviewDisposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json",
     "fixCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
-    "roundOneFixEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
+    "roundOneFixEvidence": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h",
     "packageFrozenForRoundTwo": false,
     "reviewRoundsExhausted": true,
-    "finalRegressionEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU",
+    "finalRegressionEvidence": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU",
     "finalRegressionCorrection": {
-      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU",
+      "evidence": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU",
       "manifestSha256": "8034b27254b4ab7433d002aaf026760df9f227b1a16ef340fc992326ac123bf1",
       "retainedFiles": 28,
       "reportSha256": "e07419d6ff073171425b929cafe60a4554bceec50d8448d4ccd93f67a55e81c9",
@@ -11805,7 +11805,7 @@
     "installInvocations": 2,
     "sourcePackagesChanged": false,
     "readinessCountsChanged": false,
-    "parentVerification": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/checkpoint-verification.json",
+    "parentVerification": "/path/to/reviews/omp-host-pinned-install-PYyi2yAS/checkpoint-verification.json",
     "parentVerificationSha256": "501bf351b23f1fa1c0eceaabf7f9ac5de0162fdb14e71df9741c78366a991737"
   },
   "supportedInventoryRegistration": {
@@ -11834,19 +11834,19 @@
     "outerLauncherAttempts": 2,
     "syntheticRequests": 262,
     "harnessCorrectionsConsumed": 1,
-    "parentAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/audit.json",
+    "parentAudit": "/path/to/reviews/omp-supported-registration-parent-FzHWWy28/audit.json",
     "parentAuditSha256": "3695bece15fbd2bd998173e5a94a38f6f299b3e0a43f148ff43ec99ebecf060f",
     "automaticRerunAuthorized": false,
-    "parentVerification": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/checkpoint-verification.json",
+    "parentVerification": "/path/to/reviews/omp-supported-registration-parent-FzHWWy28/checkpoint-verification.json",
     "parentVerificationSha256": "ae053e9973f82b14e81359416bc4c43164251f06afcb8165d4e46691319bc484",
-    "parentCheckpointVerifier": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/verify_checkpoint.py",
+    "parentCheckpointVerifier": "/path/to/reviews/omp-supported-registration-parent-FzHWWy28/verify_checkpoint.py",
     "parentCheckpointVerifierSha256": "4d63b1a1bf3cff87f9e0e8f9c77a5f8899f0008e9cd4aa32b9ad8485435ae5f4",
     "supersededForFinalInventoryBy": "plans/archive/omp-final-readiness-and-pi-regression-2026-11-30.md"
   },
-  "previousReadinessDeclarationsBeforeAcpCandidate": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/current-declarations.json",
-  "previousReadinessDeclarationsBeforeWorkflowsR1Fixes": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm/current-declarations.json",
-  "previousReadinessDeclarationsBeforeFinalWorkflowsCorrection": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/current-declarations.json",
-  "previousReadinessDeclarationsBeforeFinalUserScope": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/current-declarations.json",
+  "previousReadinessDeclarationsBeforeAcpCandidate": "/path/to/reviews/omp-public-interfaces-parent-rFtO45Cy/current-declarations.json",
+  "previousReadinessDeclarationsBeforeWorkflowsR1Fixes": "/path/to/reviews/omp-workflows-completion-parent-HaKLt8Tm/current-declarations.json",
+  "previousReadinessDeclarationsBeforeFinalWorkflowsCorrection": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h/current-declarations.json",
+  "previousReadinessDeclarationsBeforeFinalUserScope": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU/current-declarations.json",
   "finalReadinessUserDecision": {
     "date": "2026-11-30",
     "plan": "plans/archive/omp-final-readiness-and-pi-regression-2026-11-30.md",
@@ -11873,14 +11873,14 @@
       "report": "handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
       "executedModel": "gpt-6.1-sol",
       "proof": {
-        "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
+        "audit": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
         "auditSha256": "c4f115c9d58f89ffdba479421e45d3dba2e3bd75187930eb4315e124d9334b3a",
         "verifierSha256": "ced5035b0a442f0618f81576844d53e73d0c55cd3954d983513d71e80cafd0b6",
         "reviewRecordsSha256": "e96131ffcf4c3c42281e0485c10966da60462aee0af542db5b32e354a0ae5f19",
-        "manifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
+        "manifest": "/path/to/reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
         "manifestSha256": "b96239e706e8e687367b3a383b9703fac1bdb2b3fc3039e23b535b2af5bb9915",
         "retainedFiles": 8,
-        "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+        "report": "/path/to/repo/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
         "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
         "nativeSessions": 2,
         "nativeRequests": 27,
@@ -11919,27 +11919,27 @@
       "packageEdits": false,
       "proof": {
         "workerManifest": {
-          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/SHA256SUMS",
+          "path": "/path/to/reviews/omp-final-pi-regression-V6o9WWdS/SHA256SUMS",
           "sha256": "70a8aef515819b64af6b9d507b93ad71050eb560e58a7565715cf448fde7c1b2"
         },
         "workerAudit": {
-          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/audit-v2.json",
+          "path": "/path/to/reviews/omp-final-pi-regression-V6o9WWdS/out/audit-v2.json",
           "sha256": "53295942a48ee1741859acf15ace5bd9526bfc2dccdc44b4b043a88703822ade"
         },
         "identity": {
-          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/prep/identity.json",
+          "path": "/path/to/reviews/omp-final-pi-regression-V6o9WWdS/out/prep/identity.json",
           "sha256": "67c9a7294fcf3148fabce7a5f950f35f95c825bdcb687a1c4a2c7eaa4f6324aa"
         },
         "archives": {
-          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/prep/packs.json",
+          "path": "/path/to/reviews/omp-final-pi-regression-V6o9WWdS/out/prep/packs.json",
           "sha256": "fdb8f2d8b60037525acd31299b8f3b924cbac22177a9dde225f38e7749aa1ff7"
         },
         "parentAudit": {
-          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/audit.json",
+          "path": "/path/to/reviews/omp-final-integration-parent-gPf2c5vY/audit.json",
           "sha256": "0a1f9097053d766c54e1b28597679ad970b7e6f24ea254cb9447a672db0e1b80"
         },
         "parentVerifier": {
-          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/audit-final.py",
+          "path": "/path/to/reviews/omp-final-integration-parent-gPf2c5vY/audit-final.py",
           "sha256": "e363b864cefba87879015eab36846ac8914e373c13ce9ed53857d7b88a529d83"
         }
       },
@@ -11950,7 +11950,7 @@
     "finalIntegrationLock": "plans/planned/omp-final-integration-lock.json",
     "finalIntegrationLockSha256": "8250b49c15f6b45b431088844aefbaa7799d69b60732f2b0ea97ed2098df82e7",
     "repositoryReadiness": {
-      "command": "t3-build timeout --signal=INT 1200 ./dev/scripts/check-publish-readiness.sh --all --check-alt-client",
+      "command": "timeout --signal=INT 1200 ./dev/scripts/check-publish-readiness.sh --all --check-alt-client",
       "exit": 1,
       "packageFolders": 96,
       "failedPackages": [
@@ -11967,22 +11967,22 @@
       "bunDryRunsPassed": 96,
       "proof": {
         "log": {
-          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/publish-readiness.log",
+          "path": "/path/to/reviews/omp-final-integration-parent-gPf2c5vY/publish-readiness.log",
           "sha256": "34410f59797852475db0e57b4c2f6de9ed9a558e32047b497aabdb5ca85fbd5f"
         },
         "exit": {
-          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/publish-readiness.exit",
+          "path": "/path/to/reviews/omp-final-integration-parent-gPf2c5vY/publish-readiness.exit",
           "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
         },
         "checker": {
-          "path": "/home/firstpick/npm-packages/dev/scripts/check-publish-readiness.sh",
+          "path": "/path/to/repo/dev/scripts/check-publish-readiness.sh",
           "sha256": "977cfd93a183d4d8b0a8c90ed644310aa84cc5155f71dee0283adcef5d258b3e"
         }
       }
     },
     "completionRecord": "plans/planned/omp-readiness-completion.json"
   },
-  "previousReadinessDeclarationsBeforeFinalSolAcceptance": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-user-scope-NQcfUkvz/current-declarations.json",
+  "previousReadinessDeclarationsBeforeFinalSolAcceptance": "/path/to/reviews/omp-final-user-scope-NQcfUkvz/current-declarations.json",
   "finalSupportedIntegration": {
     "status": "scoped-final-Pi-regression-and-supported-OMP-integration-accepted",
     "lock": "plans/planned/omp-final-integration-lock.json",

@@ -7,7 +7,7 @@ Confidence after migration pass: **91/100**
 
 ## Corpus profile
 
-- Local checkout: `/home/firstpick/.hyprwiki`
+- Local checkout: `~/.hyprwiki`
 - Upstream remote: `https://github.com/hyprwm/hyprland-wiki.git`
 - Local revision observed: `365ced5`
 - Parser/format: Markdown through shared `pi-utils` local-wiki engine

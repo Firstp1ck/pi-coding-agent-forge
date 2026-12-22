@@ -8,7 +8,7 @@ Use the real task runner and task extension with stock OMP 19.2.1 and its public
 
 The expected result and scripts are written and hashed before execution. Bound execution to one native OMP task, one Node parent and one Python grandchild, at most three provider requests and 45 seconds. The namespace driver and loopback server are fixture infrastructure, counted separately. One attempt only; no harness correction or automatic repeat. A failed setup or run leaves this check incomplete for disposition.
 
-Use `t3-build`, private user/PID/mount/network namespaces and synthetic HOME/XDG/agent state below `Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm`. No live credentials, external services, host changes, plugin installation, foreground UI or other package edits. Inspect current I/O pressure before execution; the preceding full-stall avg10 was 2.95% after the unrelated Rust-linker load eased. Preserve the earlier worker's failed cases and 99/96 cap result.
+Use the host's resource limiter, private user/PID/mount/network namespaces and synthetic HOME/XDG/agent state below `reviews/omp-workflows-completion-parent-HaKLt8Tm`. No live credentials, external services, host changes, plugin installation, foreground UI or other package edits. Inspect current I/O pressure before execution; the preceding full-stall avg10 was 2.95% after the unrelated Rust-linker load eased. Preserve the earlier worker's failed cases and 99/96 cap result.
 
 The original Sol/Astra review slots remain unused. This fixture does not itself accept the port, its Pi baseline failures or the final supported-inventory gate.
 

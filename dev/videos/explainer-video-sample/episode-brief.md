@@ -1,6 +1,6 @@
 # Stockroom episode brief
 
-Requested by Firstpick on 27 November 2026 as a local sample for the explainer-video improvements. Audience: a new inventory-app user with item-edit permission. Outcome: find one item, update its count and verify the saved value. Target: about one minute, English, 1920×1080, 24 fps.
+Requested on 27 November 2026 as a local sample for the explainer-video improvements. Audience: a new inventory-app user with item-edit permission. Outcome: find one item, update its count and verify the saved value. Target: about one minute, English, 1920×1080, 24 fps.
 
 Stockroom is fictional. The storyboard and scene HTML are the source of truth; no installed inventory app or database is used. Sample box begins at quantity 4 on Shelf A and ends at quantity 6 on the same shelf. Other features and real data persistence are out of scope. All screens disclose illustrative data. Re-render when the example or renderer changes.
 

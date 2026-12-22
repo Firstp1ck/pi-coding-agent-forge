@@ -1,7 +1,7 @@
 {
   "status": "parent-final-regression-corrected-acceptance-failed",
   "targetTree": "d2a78e067da221075e04c37250d32fcfb0663517",
-  "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
+  "evidence": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h",
   "evidenceFiles": {
     "astra-disposition.json": "5b6973c963c109d1033842f0ee33bb342e3c2bdd9861a06318d23b20abdffba7",
     "output-before.log": "a73f65a6d59cc53b02fa44149f4951b20c20d9d00bf70fd8c0588c620ec4edd9",
@@ -25,7 +25,7 @@
         "round": 2,
         "status": "passed-parent-verified",
         "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json"
+        "evidence": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json"
       }
     },
     {
@@ -40,7 +40,7 @@
         "round": 2,
         "status": "passed-parent-verified",
         "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json"
+        "evidence": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json"
       }
     },
     {
@@ -55,7 +55,7 @@
         "round": 2,
         "status": "original-reproduction-resolved-fix-regression-reported",
         "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json"
+        "evidence": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json"
       }
     },
     {
@@ -70,7 +70,7 @@
         "round": 2,
         "status": "original-reproduction-resolved-fix-regression-reported",
         "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json"
+        "evidence": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json"
       }
     },
     {
@@ -88,7 +88,7 @@
         "status": "parent-verified; not a fresh independent pass",
         "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
         "tree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
-        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json"
+        "evidence": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json"
       }
     }
   ],
@@ -111,17 +111,17 @@
   "roundLimit": 2,
   "readinessChanged": false,
   "solEvidence": {
-    "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-sol-r1-wCLiffcH/../omp-workflows-acp-sol-r1-wCLiffcH/report.md",
+    "report": "/path/to/reviews/omp-workflows-acp-sol-r1-wCLiffcH/../omp-workflows-acp-sol-r1-wCLiffcH/report.md",
     "reportSha256": "c1123e262d4ca0e00bb428d74dc986e4cc602223c3756e44a0595a881998229b",
-    "sourceTrace": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-sol-r1-wCLiffcH/stock-source-trace.json",
+    "sourceTrace": "/path/to/reviews/omp-workflows-acp-sol-r1-wCLiffcH/stock-source-trace.json",
     "sourceTraceSha256": "311c3ba37455ab59aef18c0e356ac0975c95d0f5c64647a58987ed68338246c3",
-    "parentReproduction": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/guard-before.json",
+    "parentReproduction": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h/guard-before.json",
     "parentReproductionSha256": "2aaa5ed43e1a487afae80b44c8c871c27ab0c8fc7126a7fd1a280847e033af36"
   },
   "fixCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
   "fixedPackageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
   "finalEvidence": {
-    "root": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
+    "root": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h",
     "manifestSha256": "dce567bac1b77f83b4ba8f89ca6a80dc32d89f122aa51994b2b1dc6a968eedf4",
     "files": 54,
     "reportSha256": "d5105a8ca0a1d14c40214a9ed924b907a32028e0f196d502bd2b75e637f1b955",
@@ -131,7 +131,7 @@
   },
   "reviewRoundsExhausted": true,
   "finalRegressionCorrection": {
-    "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU",
+    "evidence": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU",
     "manifestSha256": "8034b27254b4ab7433d002aaf026760df9f227b1a16ef340fc992326ac123bf1",
     "retainedFiles": 28,
     "reportSha256": "e07419d6ff073171425b929cafe60a4554bceec50d8448d4ccd93f67a55e81c9",

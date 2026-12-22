@@ -61,7 +61,7 @@
           "startedAt": "2026-11-14T20:47:19.584Z",
           "pid": 1276630,
           "running": true,
-          "command": "/usr/bin/node /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/tests/fixtures/fake-pi.mjs --mode rpc --no-extensions --no-skills --no-prompt-templates --no-themes --extension /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/index.ts --extension /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/session-summary.ts --theme /tmp/pi-overhaul-baseline-UmkPhB/agent/themes/overhaul-custom.json --extension /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/webui-rpc-helper.mjs",
+          "command": "/usr/bin/node /path/to/repo/pi-package-webui/tests/fixtures/fake-pi.mjs --mode rpc --no-extensions --no-skills --no-prompt-templates --no-themes --extension /path/to/repo/pi-package-webui/index.ts --extension /path/to/repo/pi-package-webui/session-summary.ts --theme /tmp/pi-overhaul-baseline-UmkPhB/agent/themes/overhaul-custom.json --extension /path/to/repo/pi-package-webui/webui-rpc-helper.mjs",
           "clientCount": 1,
           "pendingExtensionUiRequestCount": 0,
           "activity": {
@@ -386,7 +386,7 @@
           "startedAt": "2026-11-14T20:47:27.331Z",
           "pid": 1279233,
           "running": true,
-          "command": "/usr/bin/node /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/tests/fixtures/fake-pi.mjs --mode rpc --no-extensions --no-skills --no-prompt-templates --no-themes --extension /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/index.ts --extension /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/session-summary.ts --theme /tmp/pi-overhaul-baseline-Ug3yxi/agent/themes/overhaul-custom.json --extension /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/webui-rpc-helper.mjs",
+          "command": "/usr/bin/node /path/to/repo/pi-package-webui/tests/fixtures/fake-pi.mjs --mode rpc --no-extensions --no-skills --no-prompt-templates --no-themes --extension /path/to/repo/pi-package-webui/index.ts --extension /path/to/repo/pi-package-webui/session-summary.ts --theme /tmp/pi-overhaul-baseline-Ug3yxi/agent/themes/overhaul-custom.json --extension /path/to/repo/pi-package-webui/webui-rpc-helper.mjs",
           "clientCount": 1,
           "pendingExtensionUiRequestCount": 0,
           "activity": {
@@ -733,7 +733,7 @@
           "startedAt": "2026-11-14T20:47:33.456Z",
           "pid": 1281836,
           "running": true,
-          "command": "/usr/bin/node /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/tests/fixtures/fake-pi.mjs --mode rpc --no-extensions --no-skills --no-prompt-templates --no-themes --extension /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/index.ts --extension /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/session-summary.ts --theme /tmp/pi-overhaul-baseline-1nKrAp/agent/themes/overhaul-custom.json --extension /home/firstpick/.t3/worktrees/npm-packages/t3-9d015eb9-dfdf6a665aef0719/pi-package-webui/webui-rpc-helper.mjs",
+          "command": "/usr/bin/node /path/to/repo/pi-package-webui/tests/fixtures/fake-pi.mjs --mode rpc --no-extensions --no-skills --no-prompt-templates --no-themes --extension /path/to/repo/pi-package-webui/index.ts --extension /path/to/repo/pi-package-webui/session-summary.ts --theme /tmp/pi-overhaul-baseline-1nKrAp/agent/themes/overhaul-custom.json --extension /path/to/repo/pi-package-webui/webui-rpc-helper.mjs",
           "clientCount": 1,
           "pendingExtensionUiRequestCount": 0,
           "activity": {

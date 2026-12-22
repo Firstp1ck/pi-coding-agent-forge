@@ -1,4 +1,4 @@
-"""Real Pi/OMP manual review fixture. Run via t3-build, private env and unshare -Urn.
+"""Real Pi/OMP manual review fixture. Run via a resource limiter, private env and unshare -Urn.
 
 No credential discovery, external network, operational repositories or model inference.
 The loopback provider returns fixed review requests or acknowledges constrained remediation.

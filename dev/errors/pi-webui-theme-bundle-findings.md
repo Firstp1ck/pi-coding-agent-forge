@@ -15,7 +15,7 @@
 
 ### The package is registered in Pi settings
 
-`C:\Users\Firstpick\.pi\agent\settings.json` contains:
+`C:\Users\you\.pi\agent\settings.json` contains:
 
 ```json
 "npm:@firstpick/pi-themes-bundle"
@@ -26,7 +26,7 @@
 The bundle exists at:
 
 ```text
-C:\Users\Firstpick\.pi\agent\npm\node_modules\@firstpick\pi-themes-bundle
+C:\Users\you\.pi\agent\npm\node_modules\@firstpick\pi-themes-bundle
 ```
 
 Its `themes` directory contains 16 valid theme JSON files, each defining all 51 required color tokens.
@@ -66,13 +66,13 @@ Cannot find module '@firstpick/pi-themes-bundle/package.json'
 The WebUI server is globally installed under:
 
 ```text
-C:\Users\Firstpick\AppData\Roaming\npm\node_modules\@firstpick\pi-package-webui
+C:\Users\you\AppData\Roaming\npm\node_modules\@firstpick\pi-package-webui
 ```
 
 Pi installs optional packages separately under:
 
 ```text
-C:\Users\Firstpick\.pi\agent\npm\node_modules
+C:\Users\you\.pi\agent\npm\node_modules
 ```
 
 In `bin/pi-webui.mjs`, `resolveBundledThemesDir()` searches only:
@@ -89,7 +89,7 @@ Restarting Pi, restarting WebUI tabs, or hard-refreshing the browser cannot fix 
 File:
 
 ```text
-C:\Users\Firstpick\AppData\Roaming\npm\node_modules\@firstpick\pi-package-webui\bin\pi-webui.mjs
+C:\Users\you\AppData\Roaming\npm\node_modules\@firstpick\pi-package-webui\bin\pi-webui.mjs
 ```
 
 Add the Pi-managed npm package directory as a candidate inside `resolveBundledThemesDir()`, before the development sibling fallback:

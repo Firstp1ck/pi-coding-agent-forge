@@ -1,6 +1,6 @@
 # Skill Lifecycle Policy
 
-Canonical rulebook for creating, updating, evaluating, merging, pruning, enabling, and publishing Pi skills in Firstpick's workspace.
+Canonical rulebook for creating, updating, evaluating, merging, pruning, enabling, and publishing Pi skills in this workspace.
 
 ## Principles
 

@@ -887,12 +887,12 @@ Planning evidence:
 - Native list reference: `@earendil-works/pi-tui` `SelectList` and `SettingsList`
 - Existing Pi skill manager: `pi-extension-setup-skills/index.ts`
 - Repository documentation rules: `AGENTS.md`
-- External harness research artifact: `/home/firstpick/.pi/agent/sessions/--home-firstpick-npm-packages--/subagent-artifacts/outputs/050ad32a-02a9-44a6-9849-07cbc9940e08/harness-skill-docs.md`
-- Independent plan review artifact: `/home/firstpick/.pi/agent/sessions/--home-firstpick-npm-packages--/subagent-artifacts/outputs/febec65c-48c1-45a0-99d6-eb6829902cdf/plan-review.md`
-- Focused fallback re-review artifact: `/home/firstpick/.pi/agent/sessions/--home-firstpick-npm-packages--/subagent-artifacts/outputs/717239b4-2c83-48f4-b9c1-493d7e7af5ed/plan-rereview-fallback.md`
+- External harness research artifact: `~/.pi/agent/sessions/--path-to-repo--/subagent-artifacts/outputs/050ad32a-02a9-44a6-9849-07cbc9940e08/harness-skill-docs.md`
+- Independent plan review artifact: `~/.pi/agent/sessions/--path-to-repo--/subagent-artifacts/outputs/febec65c-48c1-45a0-99d6-eb6829902cdf/plan-review.md`
+- Focused fallback re-review artifact: `~/.pi/agent/sessions/--path-to-repo--/subagent-artifacts/outputs/717239b4-2c83-48f4-b9c1-493d7e7af5ed/plan-rereview-fallback.md`
 - Repo Explorer reports:
-  - `/home/firstpick/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T11-02-22-391Z-npm-packages-6765dda935.md`
-  - `/home/firstpick/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T11-03-45-950Z-pi-extension-setup-skills-8a6e2ec1bf.md`
+  - `~/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T11-02-22-391Z-npm-packages-6765dda935.md`
+  - `~/.pi/agent/skills/repo-explorer/repo-explorer-effectiveness-2026-08-21T11-03-45-950Z-pi-extension-setup-skills-8a6e2ec1bf.md`
 
 Final implementation report: pending at `reports/pi-skill-catalog.html`.
 

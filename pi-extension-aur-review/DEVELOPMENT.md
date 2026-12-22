@@ -81,7 +81,7 @@ Record timestamps advance strictly beyond both the persisted timestamp and the p
 
 Run contributor commands through the host build launcher when available, before a private HOME/XDG/agent/TMPDIR environment. `npm test` includes existing Git/path/storage/concurrent-process tests and native adapter regressions. The four displayed-record replacement regressions fail against 0.1.3 even with identical Git bytes. Native tests also check stale Git bytes, cancellation, a late Yes, the two-minute deadline, duplicate commands, non-UI refusal, tool requests and independent index bytes.
 
-`tests/native-host.py` drives disposable real Pi/OMP PTYs with a private scripted loopback provider. Run it only in `unshare -Urn` with the namespace loopback enabled, through `t3-build` and a private environment. It requires a local dependency graph providing TypeBox and pi-utils. Example (inside that isolated environment):
+`tests/native-host.py` drives disposable real Pi/OMP PTYs with a private scripted loopback provider. Run it only in `unshare -Urn` with the namespace loopback enabled, through the host's resource limiter and a private environment. It requires a local dependency graph providing TypeBox and pi-utils. Example (inside that isolated environment):
 
 ```bash
 python tests/native-host.py --host omp --package /private/package --out /private/evidence

@@ -17,12 +17,12 @@ There is no runtime dependency. The package contains one skill policy and the pr
 The TCP check runs before the route check, so the kernel's neighbour entry is fresh. An open port always wins over a failed route check. When all addresses fail, `first_failure` is the failure of the address that got furthest. The tests use loopback only:
 
 ```bash
-t3-build python3 -m unittest discover -s pi-skill-network-diagnostics/tests -p '*_test.py'
+python3 -m unittest discover -s pi-skill-network-diagnostics/tests -p '*_test.py'
 ```
 
 Preserve the policy bytes when changing compatibility documentation. Pi and OMP 19.2.1 both use the existing `pi.skills` manifest. Ship the full `skills` directory, all three guides, manifest, and license.
 
-Run the following through `t3-build` with a disposable HOME, XDG directories, and workspace, an environment allowlist, and NVMe-backed TMPDIR. Do not load live credentials, settings, sessions, or memory. Run packaging from an empty scratch directory so the archive stays outside the checkout.
+Run the following through the host's resource limiter with a disposable HOME, XDG directories, and workspace, an environment allowlist, and NVMe-backed TMPDIR. Do not load live credentials, settings, sessions, or memory. Run packaging from an empty scratch directory so the archive stays outside the checkout.
 
 ```bash
 omp --version

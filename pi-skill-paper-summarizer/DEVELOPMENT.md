@@ -14,7 +14,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 There is no automated package suite or runtime dependency. The package currently contains one skill policy and no supporting resource files. Preserve its bytes when changing compatibility documentation. The existing `pi.skills` manifest serves Pi and OMP 19.2.1. Ship the full `skills` directory, all three guides, the manifest, and license.
 
-Run checks through `t3-build` with a disposable HOME, XDG directories, and workspace, an environment allowlist, and NVMe-backed TMPDIR. Do not load live credentials, settings, sessions, or memory. In that isolated environment:
+Run checks through the host's resource limiter with a disposable HOME, XDG directories, and workspace, an environment allowlist, and NVMe-backed TMPDIR. Do not load live credentials, settings, sessions, or memory. In that isolated environment:
 
 ```bash
 omp --version

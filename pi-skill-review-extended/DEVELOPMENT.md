@@ -34,7 +34,7 @@ node dev/scripts/validate-skill-routing-fixtures.mjs --skill-root pi-skill-revie
 git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/**'
 ```
 
-On hosts providing `t3-build`, invoke checks, packaging and dependency commands
+On hosts with a resource limiter, invoke checks, packaging and dependency commands
 through that launcher. Validate the skill with the installed skill-creator's
 `quick_validate.py` when available. Inspect an actual packed archive as well as
 the dry-run list: every skill document and relative reference must match source
@@ -127,15 +127,10 @@ and configuration/cache/data paths under the approved scratch location; do not
 copy live auth or sessions. Link into the real OMP environment only when the user
 has authorized installation/synchronization.
 
-Firstpick's setup takes portable skills from `~/.dotfiles/.pi/agent/skills/`.
-Link `review-extended` there to the package's canonical skill directory. Preserve
+To use the skill from a checkout, link `~/.pi/agent/skills/review-extended` to the package's canonical skill directory. Preserve
 the current enabled-skill selection and add only `review-extended` when enabling
-the requested skill. Then use the shared renderer:
-
-```bash
-python3 ~/.dotfiles/.config/agent-harmony/sync.py --apply
-python3 ~/.dotfiles/.config/agent-harmony/sync.py --check
-```
+the requested skill. If you share skills between agents, link the same directory
+into each of them.
 
 Confirm the Codex/Claude skill paths and Gemini/Antigravity modern/legacy paths
 resolve to the same canonical directory. Check disabling overrides as well as

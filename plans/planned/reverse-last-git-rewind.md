@@ -849,12 +849,12 @@ The integration owner dispositions every finding as `accepted`, `rejected`, `def
 Final commands may be adjusted to repository conventions established in Wave 0, but the implementation must provide equivalents for:
 
 ```bash
-cd /home/firstpick/npm-packages/pi-extension-reverse-last
+cd /path/to/repo/pi-extension-reverse-last
 npm test
 npm run typecheck
 npm pack --dry-run
 
-git -C /home/firstpick/npm-packages diff --check -- \
+git -C /path/to/repo diff --check -- \
   pi-extension-reverse-last \
   plans/planned/reverse-last-git-rewind.md
 ```

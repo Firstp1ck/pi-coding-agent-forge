@@ -34,7 +34,7 @@ test("check on an unconfigured host reports the home-relative default without cr
   const report = f.notices.at(-1)[0];
   assert.match(report, new RegExp(`^Archive: ${stable}$`, "m"));
   assert.match(report, /^MISSING INDEX\.md$/m);
-  assert.equal(report.includes("/mnt/SSD_NVME/LEARNINGS"), false);
+  assert.equal(report.includes("/mnt/data/LEARNINGS"), false);
   assert.equal(existsSync(path.join(home, ".pi")), false);
 });
 

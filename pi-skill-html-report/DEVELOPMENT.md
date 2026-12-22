@@ -43,7 +43,7 @@ python3 ./scripts/validate_report.py <path-to-report.html> --strict
 
 ## Local host verification
 
-For local Pi development, `pi install <absolute-path-to-package>` remains available. Use a disposable HOME, XDG directories, and workspace for verification so installation cannot touch live host state. Run build, test, packaging, and verification commands through `t3-build` where the repository policy requires it.
+For local Pi development, `pi install <absolute-path-to-package>` remains available. Use a disposable HOME, XDG directories, and workspace for verification so installation cannot touch live host state. Run build, test, packaging, and verification commands through the host's resource limiter where the repository policy requires it.
 
 OMP 19.2.1 reads `pi.skills` when no `omp` manifest is present. Preserve that declaration and the existing skill, references, template, examples, and validator. Link the package in the isolated environment, then inspect delivery with:
 

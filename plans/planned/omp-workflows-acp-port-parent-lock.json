@@ -5,7 +5,7 @@
   "archiveSha256": "047b66080a7c62d47b259b8c1f184b4649d04ae78dc48ec33d4a899a8630d494",
   "archiveFiles": 55,
   "retainedArtifactFiles": 842,
-  "parentEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X",
+  "parentEvidence": "/path/to/reviews/omp-workflows-acp-parent-4HhG8B1X",
   "files": {
     "audit.py": "bea78bf17b72d373ed8bf8cf0c97dad388c422fc80b831b60c8aecfe73913ac1",
     "audit.json": "ea683d2c2437530e03ea096894f0703526a3e2937471f406c7c1b24339fcdb87",
@@ -24,14 +24,14 @@
       "id": "P1",
       "disposition": "accepted",
       "property": "refuse missing-source native edit recovery",
-      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X/missing-source.json",
+      "evidence": "/path/to/reviews/omp-workflows-acp-parent-4HhG8B1X/missing-source.json",
       "resolution": "e86d578c/canonical006175c0; source/archive fail-before regressions and native recovery-candidate preservation recorded"
     },
     {
       "id": "P2",
       "disposition": "accepted",
       "property": "fail closed on individually missing usage fields including cost and totalTokens",
-      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X/usage-check.json",
+      "evidence": "/path/to/reviews/omp-workflows-acp-parent-4HhG8B1X/usage-check.json",
       "resolution": "e86d578c/canonical006175c0; six finite/nonnegative fields enforced, explicit zeros preserved"
     },
     {
@@ -54,7 +54,7 @@
   "completionContract": "plans/planned/omp-workflows-acp-port-completion.md",
   "initialCandidateRecordPreservedIn": "git:8b63efe2:plans/planned/omp-workflows-acp-port-parent-lock.json",
   "integratedRevision": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
-  "parentCompletionEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm",
+  "parentCompletionEvidence": "/path/to/reviews/omp-workflows-completion-parent-HaKLt8Tm",
   "parentCompletionManifestSha256": "eba7f7a2270ca353ac2a93efff988013cc8cbbcefbbe74fab2fa796204869cea",
   "parentCompletionFiles": {
     "report.md": "19c03adaa14095c5856991fb5e26c633e57087e2370b5f4f912a3e180409d339",
@@ -100,7 +100,7 @@
       "effort": "high",
       "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-astra-r1-integrated-v1",
       "status": "completed-request-changes-parent-confirmed",
-      "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-astra-r1-Oc04Uhyz/report.md",
+      "report": "/path/to/reviews/omp-workflows-acp-astra-r1-Oc04Uhyz/report.md",
       "disposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json",
       "executedModel": "gpt-6-astra",
       "findings": [
@@ -118,7 +118,7 @@
       "status": "completed-request-changes-parent-confirmed",
       "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
       "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-      "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-sol-r2-YxUYa4Ig/report.md",
+      "report": "/path/to/reviews/omp-workflows-acp-sol-r2-YxUYa4Ig/report.md",
       "executedModel": "gpt-6.1-sol",
       "resolvedFindings": [
         "SOL-R1-1",
@@ -127,12 +127,12 @@
       "findings": [
         "SOL-R2-1"
       ],
-      "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
+      "evidenceAudit": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
       "evidenceAuditSha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73",
       "parentCorrection": {
         "finding": "SOL-R2-1",
         "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
-        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json",
+        "evidence": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json",
         "status": "parent-verified; final independent verdict remains CHANGES"
       }
     },
@@ -146,9 +146,9 @@
       "status": "passed-parent-verified",
       "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
       "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-      "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-astra-r2-n8I3YO4k/report.md",
+      "report": "/path/to/reviews/omp-workflows-acp-astra-r2-n8I3YO4k/report.md",
       "executedModel": "gpt-6-astra",
-      "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
+      "evidenceAudit": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
       "evidenceAuditSha256": "5f5cb4c2543de01848e590c874c65e6e1cf072c8723f9147ff190409edaa8849",
       "resolvedFindings": [
         "ASTRA-R1-A1",
@@ -163,10 +163,10 @@
     "packageTree": "d2a78e067da221075e04c37250d32fcfb0663517",
     "archiveSha256": "8698c660debd9587ddf105ebe0359689e111101c42e2fa3be01e1689fe9b0450"
   },
-  "roundOneFixEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
+  "roundOneFixEvidence": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h",
   "roundOneFixManifestSha256": "dce567bac1b77f83b4ba8f89ca6a80dc32d89f122aa51994b2b1dc6a968eedf4",
   "astraFinalReview": {
-    "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
+    "audit": "/path/to/reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
     "auditSha256": "5f5cb4c2543de01848e590c874c65e6e1cf072c8723f9147ff190409edaa8849",
     "auditScriptSha256": "ae4019ae2bb0ae6ad3c438eba7eecd08de7b92cf96cac73b28a0fcfde57f7bc7",
     "reportSha256": "79fb338a65666b8963b55eb01751bb4bac527839cf6b92b35b3b0b6ef4c7aba6",
@@ -174,7 +174,7 @@
   },
   "reviewRoundsExhausted": true,
   "solFinalReview": {
-    "disposition": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
+    "disposition": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
     "sha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73",
     "verdict": "CHANGES",
     "newFinding": "SOL-R2-1"
@@ -185,7 +185,7 @@
     "archiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4"
   },
   "finalRegressionCorrection": {
-    "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU",
+    "evidence": "/path/to/reviews/omp-workflows-r2-regression-3c5fQaoU",
     "manifestSha256": "8034b27254b4ab7433d002aaf026760df9f227b1a16ef340fc992326ac123bf1",
     "retainedFiles": 28,
     "reportSha256": "e07419d6ff073171425b929cafe60a4554bceec50d8448d4ccd93f67a55e81c9",

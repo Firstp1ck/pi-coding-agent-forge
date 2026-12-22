@@ -304,7 +304,7 @@ def cleanup_daemons():
                 if not (proc/'cwd').resolve().is_relative_to(scratch): continue
                 c = (proc/'cmdline').read_bytes().split(b'\0')
                 e = (proc/'environ').read_bytes().split(b'\0')
-                if c[:2] == [b'/home/firstpick/.local/bin/omp', b'__omp_worker_daemon'] and ('HOME='+str(home)).encode() in e:
+                if c[:2] == [os.fsencode(shutil.which('omp')), b'__omp_worker_daemon'] and ('HOME='+str(home)).encode() in e:
                     matches.append(int(proc.name))
             except (OSError, PermissionError):
                 continue

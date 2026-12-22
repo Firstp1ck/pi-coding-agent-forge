@@ -73,7 +73,7 @@ Also inspect the dry-run file list, resolve every local Markdown link, check bal
 
 OMP 19.2.1 uses the existing `pi.skills` manifest fallback. Preserve that entry and every skill, reference, routing, scenario, and rubric byte for this compatibility-only change. The five references and all three guides ship in the archive. The source-only contract suite intentionally does not ship; it needs the scenario inputs, rubrics, and routing fixtures in the source checkout. Do not run `npm test` from the extracted archive or describe that absent suite as passing. No build step is needed.
 
-Run fixture, host, pack, install, and headless rendering checks through `~/.local/bin/t3-build`. Use the launcher's NVMe `TMPDIR`, retained disposable scratch, isolated HOME/XDG directories, two empty project directories, and an environment allowlist without inherited provider or authentication variables. Do not read live settings, sessions, or memory. For example, run this shell through the launcher from the repository root:
+Run fixture, host, pack, install, and headless rendering checks through the host's resource limiter. Use the launcher's NVMe `TMPDIR`, retained disposable scratch, isolated HOME/XDG directories, two empty project directories, and an environment allowlist without inherited provider or authentication variables. Do not read live settings, sessions, or memory. For example, run this shell through the launcher from the repository root:
 
 ```bash
 PACKAGE="$PWD/pi-skill-requirements-engineering"
@@ -83,7 +83,7 @@ env -i HOME="$SCRATCH/home" \
   XDG_CONFIG_HOME="$SCRATCH/home/.config" \
   XDG_CACHE_HOME="$SCRATCH/home/.cache" \
   XDG_DATA_HOME="$SCRATCH/home/.local/share" \
-  TMPDIR="$TMPDIR" PATH="/home/firstpick/.local/bin:/home/firstpick/.npm-global/bin:/usr/bin:/bin" \
+  TMPDIR="$TMPDIR" PATH="$PATH" \
   TERM=dumb LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
   PACKAGE="$PACKAGE" SCRATCH="$SCRATCH" bash --noprofile --norc <<'VERIFY'
 set -eu

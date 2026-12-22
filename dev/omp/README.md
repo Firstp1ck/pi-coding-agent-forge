@@ -4,35 +4,36 @@ Contributor tooling for [pi-utils](../../pi-utils/DEVELOPMENT.md). These checks 
 
 ## Requirements
 
-- Run from the repository root on Linux with Bash, Python 3, Node.js, npm and `t3-build` on PATH. The capture uses Unix PTYs and process groups; other platforms are unverified.
+- Run from the repository root on Linux with Bash, Python 3, Node.js and npm on PATH. The capture uses Unix PTYs and process groups; other platforms are unverified.
 - Use Pi 1.6.0's existing dependency graph and the compiled OMP 19.2.1 executable on PATH. The verifier needs the directory containing `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui`, with their dependencies available. It does not install them.
 - Rendering needs an existing `@xterm/xterm` **6.0.0** package, Playwright, headless Chromium and the Noto Sans Mono font. Chromium defaults to `/usr/bin/chromium`; a fourth positional argument overrides it. The renderer rejects other xterm versions.
 
 ## Run the checks
 
-Choose the existing dependency locations below. On the Firstpick development host, keep scratch beneath `Development/Build/tmp`. A short directory name also avoids Unix socket path limits in browser tooling.
+Choose the existing dependency locations below. Set `scratch` to a short absolute directory, because a short name avoids Unix socket path limits in browser tooling.
 
 ```bash
 pi_modules=/absolute/path/to/pi/node_modules
 xterm_dir=/absolute/path/to/xterm-6.0.0
 playwright_dir=/absolute/path/to/playwright
-omp_run="$(t3-build mktemp -d -p /mnt/SSD_NVME_4TB/Development/Build/tmp ou.XXXXXX)"
+scratch=/absolute/path/to/scratch
+omp_run="$(mktemp -d -p "$scratch" ou.XXXXXX)"
 mkdir -p "$omp_run/home"
 touch "$omp_run/npm-user.cfg" "$omp_run/npm-global.cfg"
 omp_env=(env -i PATH="$PATH" HOME="$omp_run/home"
   XDG_CONFIG_HOME="$omp_run/home/config" XDG_CACHE_HOME="$omp_run/home/cache"
   XDG_DATA_HOME="$omp_run/home/data" XDG_STATE_HOME="$omp_run/home/state"
-  TMPDIR=/mnt/SSD_NVME_4TB/Development/Build/tmp
+  TMPDIR="$scratch"
   PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8
   TERM=xterm-256color COLORTERM=truecolor
   npm_config_userconfig="$omp_run/npm-user.cfg"
   npm_config_globalconfig="$omp_run/npm-global.cfg")
 
-t3-build "${omp_env[@]}" python dev/omp/verify-utils.py \
+"${omp_env[@]}" python dev/omp/verify-utils.py \
   --pi-node-modules "$pi_modules" --out "$omp_run/checks"
-t3-build "${omp_env[@]}" python dev/omp/capture-utils.py \
+"${omp_env[@]}" python dev/omp/capture-utils.py \
   --out "$omp_run/capture"
-t3-build "${omp_env[@]}" node dev/omp/render-terminal.mjs \
+"${omp_env[@]}" node dev/omp/render-terminal.mjs \
   "$omp_run/capture" "$xterm_dir" "$playwright_dir"
 ```
 
@@ -44,7 +45,7 @@ The renderer takes `OUTPUT_DIR XTERM_PACKAGE_DIR PLAYWRIGHT_PACKAGE_DIR [CHROMIU
 
 ## Keep the evidence and scope clear
 
-Use a fresh output directory for each run. The scripts overwrite some named evidence files. Preserve failed logs, raw PTY bytes and provenance before retrying. Keep `TMPDIR` at the short Development build path rather than a nested report directory. If browser tooling reports a socket path limit, shorten the run directory beneath `Development/Build/tmp`.
+Use a fresh output directory for each run. The scripts overwrite some named evidence files. Preserve failed logs, raw PTY bytes and provenance before retrying. Keep `TMPDIR` at the short scratch path rather than a nested report directory. If browser tooling reports a socket path limit, shorten the run directory beneath `$scratch`.
 
 Both host scripts create their own isolated HOME and workspace beneath `TMPDIR`. They leave their copies and logs for inspection. The capture closes its interactive host, but OMP can leave a detached worker daemon. Before removing scratch, inspect and stop only workers whose HOME exactly matches an `isolatedHome` recorded in verification or capture provenance. Preserve live OMP processes and other runs.
 

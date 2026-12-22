@@ -26,7 +26,7 @@ All selected candidates run sequentially by name. The reported installed result 
 
 ## Verification
 
-Run checks through the host's `t3-build` launcher where installed, with a disposable HOME, XDG directories, agent directory, workspace, caches and NVMe TMPDIR. No real registry operations or installed-host writes are needed.
+Run checks through the host's resource limiter where installed, with a disposable HOME, XDG directories, agent directory, workspace, caches and NVMe TMPDIR. No real registry operations or installed-host writes are needed.
 
 ```bash
 node --test tests/*.test.mjs

@@ -27,7 +27,7 @@ The local run uses an ignored config at `test-results/w7-cap.config.mjs`, one wo
 
 ```bash
 cd pi-package-webui
-/home/firstpick/npm-packages/pi-package-webui/node_modules/.bin/playwright test \
+/path/to/repo/pi-package-webui/node_modules/.bin/playwright test \
   --config test-results/w7-cap.config.mjs
 node --check tests/browser/overhaul-w7-capabilities.spec.mjs
 node --check tests/browser/overhaul-w7-companions.spec.mjs

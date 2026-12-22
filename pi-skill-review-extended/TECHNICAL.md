@@ -172,7 +172,7 @@ Injected failures are labeled; they establish only the simulated behavior.
 ## Troubleshooting
 
 If the skill is missing, confirm package installation/linking and resource
-selection, then reload or start a new session. Firstpick's shared setup follows
+selection, then reload or start a new session. A shared setup follows
 Pi's global enabled-skill selection; a skill can exist on disk and still be
 disabled in other agents. OMP links remain separate from Pi links.
 

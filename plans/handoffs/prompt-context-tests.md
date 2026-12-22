@@ -7,7 +7,7 @@
 - Status: **complete; ready for required independent review and parent integration**
 - Scope: executable static/browser evidence only; no application, styles, index, producer, dependency, package, lock, release, or version source was changed
 - Prerequisite evidence read: `plans/handoffs/prompt-context-webui-core.md` and the actual integrated `public/app.js`, `public/styles.css`, and `public/index.html` diff
-- Context omission: requested root files `/home/firstpick/npm-packages/context.md` and `/home/firstpick/npm-packages/plan.md` do not exist, and repository searches found no matching lowercase files. Work followed the user contract, WS2A handoff, producer source, integrated UI diff, and current test state instead.
+- Context omission: requested root files `/path/to/repo/context.md` and `/path/to/repo/plan.md` do not exist, and repository searches found no matching lowercase files. Work followed the user contract, WS2A handoff, producer source, integrated UI diff, and current test state instead.
 
 ## Changed files
 

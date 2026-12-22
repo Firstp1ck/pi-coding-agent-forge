@@ -44,7 +44,7 @@
 
 ## Commands and exit codes
 
-All commands ran from `/home/firstpick/npm-packages/pi-package-webui` unless noted.
+All commands ran from `/path/to/repo/pi-package-webui` unless noted.
 
 | Command | Exit | Result |
 |---|---:|---|
@@ -57,8 +57,8 @@ All commands ran from `/home/firstpick/npm-packages/pi-package-webui` unless not
 | `for test_file in tests/optional-feature-migration*.test.mjs; do node "$test_file"; done` | 0 | Frontend and backend migration tests passed. |
 | `node tests/http-endpoints-harness.test.mjs` | 0 | HTTP harness passed. |
 | `npm run check` | 0 | Final run: all 109 test files passed. |
-| `cd /home/firstpick/npm-packages && git diff --check` | 0 | No whitespace errors. |
-| `cd /home/firstpick/npm-packages && git diff --cached --name-only` | 0 | Empty; no staged files. |
+| `cd /path/to/repo && git diff --check` | 0 | No whitespace errors. |
+| `cd /path/to/repo && git diff --cached --name-only` | 0 | Empty; no staged files. |
 
 No required validation was omitted. Tests use existing hermetic/temporary-root fixtures; the new test is read-only static analysis and never accesses real `~/.pi/agent` state.
 

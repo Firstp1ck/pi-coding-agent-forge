@@ -35,7 +35,7 @@ This is an opt-in fallback for mimicking the authenticated daily.dev web app fee
 Symlink `index.ts` into Pi's extension directory:
 
 ```bash
-ln -s "$HOME/pi-coding-agent-forge/pi-extension-tech-news/index.ts" "$HOME/.pi/agent/extensions/tech-news.ts"
+ln -s "/path/to/repo/pi-extension-tech-news/index.ts" "$HOME/.pi/agent/extensions/tech-news.ts"
 ```
 
 ## Preserved package internals
@@ -188,7 +188,7 @@ The package had no existing test suite before the native port. The new `tests/ne
 
 The test suite creates its own child HOME, XDG and agent paths before importing storage code. It preserves the caller's environment file and news directories. The isolation regression runs a public feed/save case with a seeded caller file and checks its exact bytes. Cancellation regressions cover all five setup commit paths, preserving both file and process environment after the last answer settles.
 
-Use a disposable dependency graph for tests. On this Linux host all test, dependency, pack and render commands run below `~/.local/bin/t3-build` followed by `env -i` with an allowlisted environment. Use NVMe scratch, `PYTHONDONTWRITEBYTECODE=1` and disabled update/telemetry/provider discovery. With the package and local pi-utils 0.3.3 available in that private graph:
+Use a disposable dependency graph for tests. On this Linux host all test, dependency, pack and render commands run below the host's resource limiter followed by `env -i` with an allowlisted environment. Use NVMe scratch, `PYTHONDONTWRITEBYTECODE=1` and disabled update/telemetry/provider discovery. With the package and local pi-utils 0.3.3 available in that private graph:
 
 ```bash
 npm test

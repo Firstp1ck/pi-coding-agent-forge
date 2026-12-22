@@ -48,6 +48,6 @@ Run existing tests where present and meaningful native lifecycle regressions, ac
 
 ## Execution, evidence and handoff
 
-All test/build/install/pack/helper/fixture-host/headless commands run through `~/.local/bin/t3-build` before an allowlisted private HOME/XDG/agent/workspace on NVMe, `PYTHONDONTWRITEBYTECODE=1`, with implicit providers disabled. No live config/auth/history/sessions, actual inference, external side effects, foreground windows, global changes, push, publishing or CI. Keep the worker outside the build slice.
+All test/build/install/pack/helper/fixture-host/headless commands run through the host's resource limiter before an allowlisted private HOME/XDG/agent/workspace on NVMe, `PYTHONDONTWRITEBYTECODE=1`, with implicit providers disabled. No live config/auth/history/sessions, actual inference, external side effects, foreground windows, global changes, push, publishing or CI. Keep the worker outside the build slice.
 
 Keep exact commands/environment/cwd/status, raw PTY and provider/tool/SDK requests/results, independent expected state, source/tree/archive/artifact hashes and all failed attempts. Archive outside the checkout and retain a verified local evidence copy. Capture meaningful actual OMP frames, render pinned xterm.js 6.0.0 headlessly, inspect and show PNGs. Commit package paths only. Return task/base/result, exact files, all executed checks/statuses/errors/omissions, declared host/platform limits and integration steps. Parent-owned acceptance stays separate from the worker handoff.

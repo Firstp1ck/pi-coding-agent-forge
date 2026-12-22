@@ -22,7 +22,7 @@ The aliases were added because Guided Git Workflow registers `/pr`, `/git-branch
 Each alias `SKILL.md` is byte-identical to its canonical skill except for the `name:` line and a `description:` prefixed with `Deprecated alias of <canonical>; use <canonical>.`; its `agents/openai.yaml` is the standard Codex policy. `scripts/sync-skill-aliases.mjs` owns the map. Edit only the canonical skill, then regenerate:
 
 ```bash
-t3-build npm --prefix pi-package-prompts-git-pr run sync:aliases
+npm --prefix pi-package-prompts-git-pr run sync:aliases
 ```
 
 Never edit an alias by hand, and do not remove or intercept the extension commands.
@@ -32,8 +32,8 @@ Never edit an alias by hand, and do not remove or intercept the extension comman
 From the repository root, use the host build launcher when available:
 
 ```bash
-t3-build npm --prefix pi-package-prompts-git-pr test
-t3-build npm pack ./pi-package-prompts-git-pr --dry-run --json
+npm --prefix pi-package-prompts-git-pr test
+npm pack ./pi-package-prompts-git-pr --dry-run --json
 git diff --check -- pi-package-prompts-git-pr
 ```
 

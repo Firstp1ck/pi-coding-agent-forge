@@ -44,7 +44,7 @@ Keep the linked checkout available. The link is user-level across projects, incl
 
 For Pi 1.6.0, install the absolute local package path into a disposable configuration, then start `pi --mode rpc --no-session`. Send `{"type":"get_commands"}` and confirm the response includes `skill:unslop` with the packaged skill path. Stop the process without submitting a prompt. Preserve the existing `pi.skills` field and skill bytes.
 
-On hosts with `t3-build`, run all verification, install, packaging, and headless rendering commands through it before an allowlisted private environment. Use disposable HOME, XDG, agent, and workspace directories on NVMe scratch. Disable implicit local providers and keep inherited credentials out. Never use live configuration, sessions, history, or memory for these checks.
+On hosts with a resource limiter, run all verification, install, packaging, and headless rendering commands through it before an allowlisted private environment. Use disposable HOME, XDG, agent, and workspace directories on NVMe scratch. Disable implicit local providers and keep inherited credentials out. Never use live configuration, sessions, history, or memory for these checks.
 
 ## Archive and documentation checks
 

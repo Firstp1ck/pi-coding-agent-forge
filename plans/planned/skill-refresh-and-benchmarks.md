@@ -43,7 +43,7 @@ three arms on the same tasks: no skill, the current skill and the updated skill.
 
 - At most four agents at once including the orchestrator, so at most three benchmark runs.
 - Benchmark runs stop when weekly Claude use reaches 50%.
-- `main`, the live skill links and `~/.dotfiles` stay unchanged until the user approves.
+- `main`, the live skill links and the installed agent configuration stay unchanged until the user approves.
 
 ## Added on 2026-12-21: local model
 

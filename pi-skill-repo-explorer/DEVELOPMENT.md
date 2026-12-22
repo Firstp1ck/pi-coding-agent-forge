@@ -191,8 +191,8 @@ The existing `pi` manifest supplies both skills and extensions to OMP 19.2.1 thr
 From this package directory, run existing tests with the host build launcher:
 
 ```bash
-t3-build python3 -m unittest discover -s skills/repo-explorer/tests
-t3-build npm pack --dry-run --json --ignore-scripts
+python3 -m unittest discover -s skills/repo-explorer/tests
+npm pack --dry-run --json --ignore-scripts
 ```
 
 The real archive must include the guides, native extension, skill, improvement notes, every helper and the test corpus. The corpus includes six archived decoy documents required by the existing benchmark test; a local Git ignore exception keeps them in version control. npm omits Git ignore files from archives, so compare all shipped files and explicitly record those contributor-only exclusions. Extract an actual `npm pack` archive into disposable NVMe scratch, compare each member with its source bytes, and run the same test suite there. The test corpus is shipped, so archive tests are supported.

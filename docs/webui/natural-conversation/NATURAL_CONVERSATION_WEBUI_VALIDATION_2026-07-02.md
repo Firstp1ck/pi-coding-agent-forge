@@ -4,7 +4,7 @@ Goal: runtime-validate Natural Conversation Mode through a REAL Web UI tab backe
 
 ## Environment
 
-- `pi` 0.80.3 (`/home/firstpick/.npm-global/bin/pi`), Node v22.23.1, Web UI 0.5.9 (dev mode from `pi-package-webui/bin/pi-webui.mjs`).
+- `pi` 0.80.3 (`~/.npm-global/bin/pi`), Node v22.23.1, Web UI 0.5.9 (dev mode from `pi-package-webui/bin/pi-webui.mjs`).
 - Offline: `PI_OFFLINE=1` plus forwarded `--offline`; no model or API keys were used. Slash commands, `get_state`, `get_commands`, and the `webui-rpc-helper` tool inspection all work offline.
 - The Natural Conversation package was forwarded into every tab as a directory extension (same pattern that passed TUI validation); the user's curated `~/.pi/agent` resources were suppressed with forwarded `--no-*` flags so `/talk` could only come from the repo package.
 
@@ -13,11 +13,11 @@ Exact launch command (fresh scratch workdir per run, random port 32000–52000):
 ```sh
 PI_OFFLINE=1 PI_WEBUI_SETTINGS_FILE=<work>/webui-settings.json node bin/pi-webui.mjs \
   --cwd <work>/workspace --host 127.0.0.1 --port <port> \
-  --pi /home/firstpick/.npm-global/bin/pi --no-session -- \
+  --pi ~/.npm-global/bin/pi --no-session -- \
   --offline --no-context-files \
   --no-extensions --no-skills --no-prompt-templates --no-themes \
   --thinking high \
-  --extension /home/firstpick/pi-coding-agent-forge/pi-package-natural-conversation
+  --extension /path/to/repo/pi-package-natural-conversation
 ```
 
 Real pi accepted `--thinking high` in RPC mode; the `/api/settings` fallback was not needed.
@@ -81,7 +81,7 @@ GET /api/features/natural-conversation   -> mode.enabled: false, statusText: ""
 ## Rerun
 
 ```sh
-node /home/firstpick/pi-coding-agent-forge/pi-package-webui/dev/scripts/natural-conversation-webui-validation.mjs --pi /home/firstpick/.npm-global/bin/pi
+node /path/to/repo/pi-package-webui/dev/scripts/natural-conversation-webui-validation.mjs --pi ~/.npm-global/bin/pi
 ```
 
 The script boots the server itself in a throwaway work dir, runs all 11 checks, prints a PASS/FAIL table, exits nonzero on any failure, and kills both the original and the restarted (detached) server process even on failure. Options: `--pi CMD`, `--port N`, `--work-dir DIR` (kept when given), `--keep-work-dir`.

@@ -109,7 +109,7 @@ No command above made a real provider/model call. The core model path remained f
    - normalized preference reads could preserve and accidentally return unknown future keys.
    Both were fixed. The final HTTP harness proves setup gating and an allowlisted browser projection while preserving unknown private-file keys.
 4. `git apply --reverse --check /tmp/w2-preexisting.diff` exited 1 at `public/app.js:40562`. This does **not** indicate a reset or lost feature: W2 necessarily extended an overlapping pre-existing shared listener/catalog hunk, so byte-for-byte reverse application is not possible. Preservation is supported by the saved pre-edit diff, direct final inspection, untouched unrelated files, and green optional-feature migration frontend/backend tests in every final full suite.
-5. Initial syntax/test invocations from `/home/firstpick/npm-packages` used package-relative paths and exited 1 with module-not-found. They were rerun from `pi-package-webui` and passed; no files were affected.
+5. Initial syntax/test invocations from `/path/to/repo` used package-relative paths and exited 1 with module-not-found. They were rerun from `pi-package-webui` and passed; no files were affected.
 
 ## Preservation and repository state
 

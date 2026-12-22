@@ -204,7 +204,7 @@ Revert the frontend `NO_REMOTE` recovery branch, remove `/api/git-workflow/publi
 
 ## Progress and evidence record
 
-- **Discovery:** Repo Explorer indexed 201 package files. Effectiveness report: `C:/Users/hdlea/.pi/agent/npm/node_modules/@firstpick/pi-skill-repo-explorer/skills/repo-explorer/repo-explorer-effectiveness-2026-07-30T10-59-03-399Z-pi-package-webui-42646be517.md`.
+- **Discovery:** Repo Explorer indexed 201 package files. Effectiveness report: `C:/Users/you/.pi/agent/npm/node_modules/@firstpick/pi-skill-repo-explorer/skills/repo-explorer/repo-explorer-effectiveness-2026-07-30T10-59-03-399Z-pi-package-webui-42646be517.md`.
 - **Discovery specialist:** Scout run `9d73b6dc-5503-4466-b1c8-f0c93af5e786`, output `.pi-subagents/artifacts/outputs/9d73b6dc-5503-4466-b1c8-f0c93af5e786/parallel-0/0-scout/context.md`.
 - **Design specialist:** Context handoff at `.pi-subagents/artifacts/outputs/9d73b6dc-5503-4466-b1c8-f0c93af5e786/parallel-0/1-context-builder/context.md`; its launcher reported a tool-allowlist failure after producing the artifact, so the integration owner independently verified cited code before using it.
 - **External reference:** GitHub CLI manual confirms non-interactive `gh repo create` requires a repository name and one of `--public`, `--private`, or `--internal`: <https://cli.github.com/manual/gh_repo_create>.

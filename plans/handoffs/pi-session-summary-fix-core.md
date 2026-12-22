@@ -41,7 +41,7 @@ The runtime-required handoff artifact is `plans/handoffs/pi-session-summary-fix-
 
 ## Commands and validation evidence
 
-All commands ran from `/home/firstpick/npm-packages/pi-package-webui` unless noted.
+All commands ran from `/path/to/repo/pi-package-webui` unless noted.
 
 | Command | Exit | Evidence |
 |---|---:|---|

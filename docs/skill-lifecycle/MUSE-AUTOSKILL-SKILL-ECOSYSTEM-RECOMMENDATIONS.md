@@ -2,7 +2,7 @@
 
 **Source paper:** `~/Downloads/MUSE-AUtoskill-agent.pdf` — *MUSE-Autoskill: Self-Evolving Agents via Skill Creation, Memory, Management, and Evaluation*  
 **Created:** 2026-05-29  
-**Scope:** Practical, independently delegable implementation tasks for Firstpick's Pi skill ecosystem.  
+**Scope:** Practical, independently delegable implementation tasks for this Pi skill ecosystem.  
 **Overall confidence:** 91/100
 
 ## Executive Summary

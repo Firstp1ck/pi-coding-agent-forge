@@ -10,10 +10,10 @@ Success means a user can move between terminal Pi and Pi Web UI without losing c
 
 ## Sources reviewed
 
-- Pi interactive/TUI feature docs: `/home/firstpick/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/README.md`
-- Pi TUI component docs: `/home/firstpick/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/tui.md`
-- Pi keybinding docs: `/home/firstpick/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/keybindings.md`
-- Pi RPC docs and RPC limitations: `/home/firstpick/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/rpc.md`
+- Pi interactive/TUI feature docs: `~/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/README.md`
+- Pi TUI component docs: `~/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/tui.md`
+- Pi keybinding docs: `~/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/keybindings.md`
+- Pi RPC docs and RPC limitations: `~/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/docs/rpc.md`
 - Pi settings/session/extension docs: `docs/settings.md`, `docs/session-format.md`, `docs/extensions.md` under the same package
 - Current Web UI implementation: `bin/pi-webui.mjs`, `public/app.js`, `public/index.html`, `public/styles.css`, `tests/mobile-static.test.mjs`, `README.md`
 

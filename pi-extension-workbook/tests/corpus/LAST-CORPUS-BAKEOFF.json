@@ -1,7 +1,7 @@
 {
   "status": "PASS_WITH_SIGNED_VBA_BLOCKER",
   "generatedAt": "2026-07-14T15:05:11.447Z",
-  "temporary": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz",
+  "temporary": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz",
   "policy": {
     "legallyGeneratedLocally": true,
     "certificateStoreModified": false,
@@ -21,7 +21,7 @@
     "trustCenterModified": false,
     "reports": [
       {
-        "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-source.xlsx",
+        "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-source.xlsx",
         "macroEnabled": false,
         "table": true,
         "chart": true,
@@ -41,7 +41,7 @@
         "connectionAddError": "Der Wert liegt au�erhalb des erwarteten Bereichs."
       },
       {
-        "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-source.xlsm",
+        "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-source.xlsm",
         "macroEnabled": true,
         "table": true,
         "chart": true,
@@ -290,32 +290,32 @@
   },
   "excelChartRenders": {
     "rich-source.xlsx": {
-      "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-source-chart.png",
+      "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-source-chart.png",
       "sha256": "75b3856d40f20f4706cbf42cfd9caa99d555412bfa25898be13ba0a1b065f490",
       "bytes": 7605
     },
     "rich-noop.xlsx": {
-      "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-noop-chart.png",
+      "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-noop-chart.png",
       "sha256": "75b3856d40f20f4706cbf42cfd9caa99d555412bfa25898be13ba0a1b065f490",
       "bytes": 7605
     },
     "rich-edited.xlsx": {
-      "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-edited-chart.png",
+      "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-edited-chart.png",
       "sha256": "3a17646f79a3ce2217113e990d8f5cf7525ab8ff2c520cd92469b5d66a3830b6",
       "bytes": 4969
     },
     "rich-source.xlsm": {
-      "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-source-chart.png",
+      "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-source-chart.png",
       "sha256": "75b3856d40f20f4706cbf42cfd9caa99d555412bfa25898be13ba0a1b065f490",
       "bytes": 7605
     },
     "rich-noop.xlsm": {
-      "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-noop-chart.png",
+      "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-noop-chart.png",
       "sha256": "75b3856d40f20f4706cbf42cfd9caa99d555412bfa25898be13ba0a1b065f490",
       "bytes": 7605
     },
     "rich-edited.xlsm": {
-      "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-edited-chart.png",
+      "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-edited-chart.png",
       "sha256": "3a17646f79a3ce2217113e990d8f5cf7525ab8ff2c520cd92469b5d66a3830b6",
       "bytes": 4969
     }
@@ -342,58 +342,58 @@
       "displayAlerts": true,
       "results": [
         {
-          "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-source.xlsx",
+          "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-source.xlsx",
           "opened": true,
           "readOnly": true,
           "worksheetCount": 4,
           "sentinelExecuted": false,
           "hashUnchanged": true,
-          "chartPath": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-source-chart.png"
+          "chartPath": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-source-chart.png"
         },
         {
-          "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-noop.xlsx",
+          "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-noop.xlsx",
           "opened": true,
           "readOnly": true,
           "worksheetCount": 4,
           "sentinelExecuted": false,
           "hashUnchanged": true,
-          "chartPath": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-noop-chart.png"
+          "chartPath": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-noop-chart.png"
         },
         {
-          "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-edited.xlsx",
+          "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-edited.xlsx",
           "opened": true,
           "readOnly": true,
           "worksheetCount": 4,
           "sentinelExecuted": false,
           "hashUnchanged": true,
-          "chartPath": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-edited-chart.png"
+          "chartPath": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-edited-chart.png"
         },
         {
-          "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-source.xlsm",
+          "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-source.xlsm",
           "opened": true,
           "readOnly": true,
           "worksheetCount": 4,
           "sentinelExecuted": false,
           "hashUnchanged": true,
-          "chartPath": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-source-chart.png"
+          "chartPath": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-source-chart.png"
         },
         {
-          "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-noop.xlsm",
+          "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-noop.xlsm",
           "opened": true,
           "readOnly": true,
           "worksheetCount": 4,
           "sentinelExecuted": false,
           "hashUnchanged": true,
-          "chartPath": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-noop-chart.png"
+          "chartPath": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-noop-chart.png"
         },
         {
-          "path": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-edited.xlsm",
+          "path": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\rich-edited.xlsm",
           "opened": true,
           "readOnly": true,
           "worksheetCount": 4,
           "sentinelExecuted": false,
           "hashUnchanged": true,
-          "chartPath": "C:\\Users\\hdlea\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-edited-chart.png"
+          "chartPath": "C:\\Users\\you\\AppData\\Local\\Temp\\pi-workbook-corpus-7ZHeVz\\renders\\rich-edited-chart.png"
         }
       ]
     }

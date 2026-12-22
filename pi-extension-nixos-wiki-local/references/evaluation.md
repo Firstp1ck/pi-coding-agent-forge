@@ -7,7 +7,7 @@ Confidence after migration pass: **88/100**
 
 ## Corpus profile
 
-- Local docs path: `/home/firstpick/.nixoswiki`
+- Local docs path: `~/.nixoswiki`
 - Upstream sparse checkouts:
   - `NixOS/nixpkgs` @ `5705e031`
   - `NixOS/nix.dev` @ `23d1323`

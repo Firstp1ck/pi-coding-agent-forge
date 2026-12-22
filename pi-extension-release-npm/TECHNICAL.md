@@ -105,6 +105,16 @@ Only the `exclusions` setting is accepted. Entries must be nonempty exact npm na
 
 This repository explicitly excludes the unfinished `pi-extension-gui-testing` package. You cannot override an exclusion with `--target`; change the configuration deliberately when the package is ready.
 
+### Limit resources during releases
+
+Set `PI_RELEASE_LAUNCHER` to the absolute path of a program that runs another command under your memory, CPU, or disk limits. Every npm and Bun command of a release then runs as `<launcher> <command> <arguments>`:
+
+```bash
+export PI_RELEASE_LAUNCHER=/usr/local/bin/limited-run
+```
+
+The variable is unset by default, and commands then run directly. When it is set, a missing or failing launcher fails the command; the workflow never retries without the limits. Releases with a launcher can take longer because npm starts again for each step.
+
 ### Standalone dashboard
 
 A live terminal shows a fixed viewport with one row per package, including name, version, stage, result, elapsed time, and status counters. A package's row disappears once its result is `unchanged`; the header counter still includes it. The list scrolls within the terminal and resizes with it. Child output stays in retained logs.

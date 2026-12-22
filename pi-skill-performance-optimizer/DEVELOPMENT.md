@@ -14,7 +14,7 @@ The skill contains its own profiling examples and trade-off template. There are 
 
 ## Isolated contributor verification
 
-Run from the repository root. Set `PACKAGE` to the absolute package path before changing directories. On hosts with `t3-build`, run the whole verification shell through that launcher so its children share the resource budget. Use its NVMe-backed `TMPDIR` and an environment allowlist. Never reuse real host authentication, agent settings, sessions, or workspaces.
+Run from the repository root. Set `PACKAGE` to the absolute package path before changing directories. On hosts with a resource limiter, run the whole verification shell through that launcher so its children share the resource budget. Use its NVMe-backed `TMPDIR` and an environment allowlist. Never reuse real host authentication, agent settings, sessions, or workspaces.
 
 ```bash
 PACKAGE="$PWD/pi-skill-performance-optimizer"
