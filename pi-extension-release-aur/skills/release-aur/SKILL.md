@@ -27,7 +27,7 @@ Never run the script with `--publish` for a review. It commits and pushes withou
 A passing plan does not settle these:
 
 - **Dependencies are direct and explicit, not merely transitive.** The build uses the host's installed packages, so a missing `makedepends` entry still passes. When dependencies changed or the package is new, ask for `--chroot`, or report that the clean build was not run.
-- **Checksums came from the right source.** Refresh checksums with `updpkgsums` after a version bump; a hand-entered checksum is a fix before publishing even if `makepkg --verifysource` passes. `updpkgsums` records whatever was downloaded, so check that `source` still points to the upstream project. `SKIP` belongs to VCS sources and detached signatures.
+- **Checksums came from the right source.** After a version bump they come from `updpkgsums`. If a checksum was entered by hand, the package is NO-GO until `updpkgsums` has run, even when `makepkg --verifysource` passes. `updpkgsums` records whatever was downloaded, so check that `source` still points to the upstream project. `SKIP` belongs to VCS sources and detached signatures.
 - **`pkgrel`** is 1 after a `pkgver` bump. It rises when the package changes for users and `pkgver` does not.
 - **VCS packages (`-git`) are not committed for a mere upstream `pkgver` bump.** Commit when the recipe changes.
 - **Staging.** Publish stages all tracked changes plus helper files such as `*.sh`, `*.py`, `*.conf` and `*.patch`. An unrelated script or a config file with a secret in it would ship.

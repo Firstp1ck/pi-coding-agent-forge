@@ -25,7 +25,7 @@ Say whether a skill is ready, and what must change first. The bundled checker fi
    - A destructive command passes when a word such as "ask before" stands nearby, even if it refers to something else. Read each one.
    - A path named as an example is reported as a missing reference.
    - Missing "Workflow", "Verification" or "Safety" headings are style hints. Do not recommend empty sections to silence them.
-   - Pi allows a skill name that differs from its parent directory; the checker warns for Agent Skills portability and does not fail.
+   - Pi accepts a skill name that differs from its directory. The checker only warns, because other agents may not: say so, and do not block the skill for it.
 
 5. **Read the skill as the agent that must follow it.** Look for:
    - **Routing:** one request that should start it, and one near miss that should not. Does the description separate them? Does it collide with a sibling skill?

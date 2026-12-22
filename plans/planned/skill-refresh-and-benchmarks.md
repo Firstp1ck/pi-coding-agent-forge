@@ -94,10 +94,13 @@ The target was missed in both rounds.
 - Two models that had not written the round 2 cases checked their graders and corrected 69 of 129
   before the comparison. The `pr/holdout-2` grader still expects an unencoded file name, which is wrong.
   It stays as it is, because changing it after the result would not be fair.
-- Known gaps in the updated skills, found by these runs and not corrected here: `backup-manager`,
-  `skill-refinement-loop`, `release-aur`, `grill-me`, `ret-learnings`, `skill-evaluator`,
-  `summary-prompt` and `server-audit`.
-- Open: the merge decision, then `sync.py --apply` on each machine.
+- Gaps found by these runs and corrected afterwards: `backup-manager`, `skill-refinement-loop`,
+  `release-aur`, `skill-evaluator`, `summary-prompt` and `server-audit`. Each passes the task that had
+  shown the gap, in two runs. The scores above are from before the corrections.
+- `ret-learnings` stays read-only on purpose. The `grill-me` difference was judge noise.
+- Decided by the user: merge, one plan file per issue in `issue-fix`, and no detail line for small
+  changes in `git-staged-msg`.
+- Open: `sync.py --apply` on each machine.
 
 ## Problems
 

@@ -65,7 +65,7 @@
   },
   "release-aur": {
     "source": "pi-extension-release-aur/skills/release-aur/SKILL.md",
-    "sha256": "416b3fdc63768336d6533bd127b2439c83807eb31792e713ff51c8a1d18e206f"
+    "sha256": "45b719849a5fefeecbabdf8293cc552fa1dadfd5dd8e0a111d7f2496bdc21f92"
   },
   "release-npm": {
     "source": "pi-extension-release-npm",
@@ -89,11 +89,11 @@
   },
   "skill-evaluator": {
     "source": "pi-package-skill-lifecycle/skills/skill-evaluator/SKILL.md",
-    "sha256": "b0da011c7847b6ca44147086420800ce9b87e40874c015232074ff73fbf68f08"
+    "sha256": "3f1ed436fe82930684accf09164c5cf62ad36a21d60bbde5b8fbaf3e4bb9d266"
   },
   "skill-refinement-loop": {
     "source": "pi-package-skill-lifecycle/skills/skill-refinement-loop/SKILL.md",
-    "sha256": "bf5b84a5dc5625972966000790a022b063bd53cdd1178b02352bcc84325cda2d"
+    "sha256": "ad77bcaa8cd352e3df735a45fc74e7b864711c20405ca86aee31d2121ed88132"
   },
   "snapshot-review": {
     "source": "pi-extension-review",
