@@ -30,7 +30,7 @@ Work on the machine that runs Docker. Run the script from this skill's directory
 5. **Verify** with a request that uses the changed part and its database. Then check that `RestartCount` stays at the same value and read the logs since the start.
 6. **On failure**, save the logs, run the `rollback` command and verify again. If data was migrated, restore the backup first.
 
-When you write a compose service, use named volumes instead of bind mounts for its data, `TZ=Etc/UTC`, and `restart: unless-stopped` or `always`.
+When you write a compose service, pin the image to a specific version tag instead of `latest`, use named volumes instead of bind mounts for its data, and set `TZ=Etc/UTC` and `restart: unless-stopped` or `always`. Limit log size with `max-size` and `max-file` on the `json-file` driver so logs do not fill the disk, and set memory and CPU limits for critical services. A version tag can still move when an image is rebuilt, so record the running images before an update anyway.
 
 ## Traps
 

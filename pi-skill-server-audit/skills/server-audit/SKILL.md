@@ -19,6 +19,15 @@ ssh HOST python3 - --sudo < scripts/server_facts.py   # another host, nothing is
 
 It returns JSON for SSH, listening sockets, firewall, Docker ports, users and failed units. Each section is `ok`, `partial` or `not-run` with a reason. Report `partial` and `not-run` as unchecked, never as fine. If you only have pasted output, use it and say what it cannot show.
 
+The script does not check file permissions, so run a read-only search for SUID binaries and world-writable files on the root filesystem:
+
+```bash
+find / -xdev -type f -perm -4000 2>/dev/null
+find / -xdev -type f -perm -o+w 2>/dev/null
+```
+
+Check any unexpected hit against package ownership (`pacman -Qo`, `dpkg -S` or `rpm -qf`), because an unowned SUID binary or world-writable file is a stronger risk signal than a standard package file. Without root, `find` silently skips folders it cannot read, so say whether you ran it as root. Because `-xdev` stays on one filesystem, also list the mounted filesystems that you did not check, for example a separate `/home`.
+
 ## Judge exposure
 
 A finding needs a path: someone who should not reach something can. Ask or infer what the host is for and which ports should be reachable from where, then report the differences.

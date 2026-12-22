@@ -24,7 +24,7 @@ Only level 4 supports the sentence "we can restore this". Test the newest copy a
 
 ## Traps
 
-- **Sync and mirrors are not backups.** RAID, Syncthing, OneDrive and `rsync --delete` copy a deletion or encryption by malware to every place. At least one copy needs versions and must not be writable from the machine it protects.
+- **Sync and mirrors are not backups.** RAID, Syncthing, OneDrive and `rsync --delete` copy a deletion or encryption by malware to every place. At least one copy needs versions and must not be writable from the machine it protects. If a cloud folder such as OneDrive is synced to a NAS, still check when that sync last succeeded and whether recent files arrived, because a stalled sync leaves the NAS copy behind without warning.
 - **Copying the files of a running database gives a broken backup.** Use its dump tool or a snapshot, and restore the dump to test it. A SQLite file with a WAL needs `.backup` or `VACUUM INTO`.
 - **A pipeline hides failures.** In `pg_dump | gzip > file` the exit code is the one of `gzip`. Use `set -o pipefail`, write to a temporary name, check it, then rename.
 - **Pruning after a failed or incomplete backup** can remove the last good copy. Retention runs only after a clean check.

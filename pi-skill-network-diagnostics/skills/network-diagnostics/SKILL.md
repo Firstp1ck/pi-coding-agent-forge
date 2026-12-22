@@ -30,7 +30,7 @@ One machine sees one side. When it works here and fails for the user, run the pr
 | One address works, one fails | Often broken IPv6 or a stale record. Clients appear slow or fail at random. | Fix or remove the bad address. |
 | `system` and `uncached` differ | A cached answer or a hosts-file entry. | `resolvectl flush-caches`, `getent hosts NAME`. |
 
-A failed ping proves little, because many hosts drop ICMP. An open port does not prove that the service works, so finish with a real request.
+A failed ping proves little, because many hosts drop ICMP. When ping or a normal traceroute stops because ICMP is filtered, run `traceroute -T -p 443 HOST` (usually as root) to trace the path over TCP. A silent hop in the middle is not a fault if later hops answer, because intermediate routers often drop or rate-limit probe replies. An open port does not prove that the service works, so finish with a real request.
 
 ## DNS traps
 
