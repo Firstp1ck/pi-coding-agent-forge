@@ -46540,16 +46540,20 @@ function surfaceRuntimeDiagnostic(title, content, level = "error", { actions = n
   addTransientMessage({ role: level === "error" ? "error" : "warn", title, content: message, level, ...(actions ? { actions } : {}) });
 }
 
-// Recovery actions for a failed assistant turn: retry the last prompt as-is, or pick another model.
+// Recovery actions for a failed assistant turn: re-issue the interrupted turn, or pick another model.
+// Local patch: Retry re-issues the interrupted turn (a "continue" instruction) instead of resending
+// the last user prompt, so the model does not see the original request twice and does not have to
+// infer that the previous attempt was interrupted.
+const RETRY_CONTINUE_PROMPT = "Your previous response was interrupted by an error. Please continue the task from exactly where you left off, without repeating any work you already completed.";
 function assistantFailureActions(tabId = activeTabId) {
   const entry = tabId ? lastUserPromptByTab.get(tabId) : null;
   const actions = [];
   if (entry?.text) {
     actions.push({
       label: "Retry",
-      title: "Send the last prompt again",
+      title: "Continue the interrupted turn from where it stopped",
       primary: true,
-      run: () => sendPrompt("prompt", entry.text, { targetTabId: tabId }),
+      run: () => sendPrompt("prompt", RETRY_CONTINUE_PROMPT, { targetTabId: tabId }),
     });
   }
   actions.push({ label: "Change model…", title: "Choose another model for this thread (Ctrl/Cmd+L)", run: () => openNativeModelSelector() });
