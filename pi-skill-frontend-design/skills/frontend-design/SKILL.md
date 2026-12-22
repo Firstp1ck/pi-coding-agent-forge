@@ -20,6 +20,8 @@ The result is a page a person can use to finish their task, that looks made for 
 
 Read the existing interface, routes, data access and tests first. Name who uses the page and the one thing they came to do.
 
+Write each file as soon as you decide its content, then run or check it, rather than preparing the whole change before the first edit. That way an interrupted run leaves usable work.
+
 ## Build what the feature implies
 
 A brief never lists everything. Sort what it leaves out:

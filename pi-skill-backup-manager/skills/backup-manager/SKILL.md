@@ -33,6 +33,7 @@ Only level 4 supports the sentence "we can restore this". Test the newest copy a
 - A Git remote contains only pushed refs. Uncommitted and ignored files, LFS objects, issues and settings of the forge are missing. `git push --mirror` also deletes refs on the target.
 - The encryption key is stored only on the machine that is backed up.
 - A silent job: failure is noticed only if something reports missing success, for example a systemd timer with `OnFailure=` plus a check of the age.
+- `tar`, `cp -a` and `rsync -a` store symbolic links that point outside the backed-up tree as links only, so a restore misses their target files even when a test on the same host still resolves the link. Find them (for example `find DATA -type l`), then either back up each target as its own data set or dereference it (`tar -h`, `rsync -L`), and test the restore where the original target cannot be reached or check that no restored link points outside.
 
 ## Restore test
 
