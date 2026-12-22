@@ -170,8 +170,8 @@
 #focusedWorkspace .focused-page-content { max-width: 980px; margin-inline: auto; }
 #focusedWorkspace .focused-settings {
   box-sizing: border-box;
-  width: min(64rem, calc(100% - 3rem));
-  height: min(54rem, calc(100dvh - 5rem));
+  width: min(80rem, calc(100% - 2.5rem));
+  height: min(68rem, calc(100dvh - 2.5rem));
   max-width: none;
   max-height: none;
   padding: 0;
@@ -198,6 +198,7 @@
   padding: 0 1.25rem 1.25rem;
   scroll-padding-top: 4.75rem;
 }
+#focusedWorkspace .focused-settings-content .settings-workspace { max-width: none; }
 #focusedWorkspace .focused-inspector {
   position: relative;
   box-sizing: border-box;
