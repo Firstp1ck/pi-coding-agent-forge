@@ -75,6 +75,30 @@ with 124 of 129 cases complete, mostly in convention checks). That result stays 
 - One correction round only. A miss is reported as a miss.
 - The Qwen runs test the first version of the updated skills.
 
+## Result, 2026-12-22
+
+The target was missed in both rounds.
+
+| Comparison | Difference in points | 95% interval |
+| --- | ---: | --- |
+| Round 1, first version against current | -3.2 | -4.9 to -1.8 |
+| Round 1, first version against no skill | +9.5 | +7.0 to +12.2 |
+| Round 2, corrected version against current | -0.9 | -2.4 to +0.6 |
+| Round 2, corrected version against no skill | +2.4 | +0.7 to +4.2 |
+| Reused round 1 cases, corrected against current | -0.8 | -1.8 to +0.2 |
+| Local model, first version against no skill | +11.0 | +6.3 to +15.7 |
+
+- The current skills score 97 in both rounds, so a win by 10 points was not possible.
+- The corrected skills are 21% shorter in total and level with the current ones. The benchmark hardly
+  covers the repaired commands and approval gaps.
+- Two models that had not written the round 2 cases checked their graders and corrected 69 of 129
+  before the comparison. The `pr/holdout-2` grader still expects an unencoded file name, which is wrong.
+  It stays as it is, because changing it after the result would not be fair.
+- Known gaps in the updated skills, found by these runs and not corrected here: `backup-manager`,
+  `skill-refinement-loop`, `release-aur`, `grill-me`, `ret-learnings`, `skill-evaluator`,
+  `summary-prompt` and `server-audit`.
+- Open: the merge decision, then `sync.py --apply` on each machine.
+
 ## Problems
 
 - **Ceiling effect (found before any updated skill ran on a holdout case).** The first dev runs scored
