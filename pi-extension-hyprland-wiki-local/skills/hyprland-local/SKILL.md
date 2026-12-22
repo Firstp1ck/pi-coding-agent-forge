@@ -20,7 +20,7 @@ git -C ~/.hyprwiki log -1 --format='%h %cs'
 
 ## Find the passage
 
-With the wiki tools: `hyprwiki_search`, then `hyprwiki_extract` with an exact heading from `hyprwiki_sections`. Without them:
+With the wiki tools: `hyprwiki_search` (`limit: 5`, snippets off), then `hyprwiki_extract` with an exact heading from `hyprwiki_sections`. Ask for 40 to 80 headings, and for 2 to 5 sections with 4000 to 8000 characters. Use `hyprwiki_related` (`limit: 5` to 10) across topics, and `hyprwiki_read` only for broad context or when no heading fits. Without them:
 
 ```bash
 rg -n -i 'initial_title' ~/.hyprwiki/content
@@ -40,9 +40,9 @@ Start from the matching page (paths under `~/.hyprwiki/content/`):
 | Hybrid graphics, NVIDIA | `configuring/extra/multi-gpu.md`, `nvidia/_index.md` |
 | Plugins | `hyprland-plugins/using-plugins.md` |
 
-If a page is gone, the wiki was reorganised again: search for the heading instead. If the clone is missing, name `/hyprwiki-local-setup` and use the official online wiki.
+If a page is gone, the wiki was reorganised again: search for the heading instead. If the clone is missing, name `/hyprwiki-local-setup` and use the official online wiki. After an update, run `/hyprwiki-smoke-test`.
 
-An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial. Read the rest before saying that something is undocumented.
+An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial, so say so when it lowers your confidence. Read the rest before saying that something is undocumented.
 
 ## Compare with the running system
 
@@ -56,7 +56,7 @@ Check a proposed config from a separate file before it goes live:
 Hyprland --verify-config -c /path/to/candidate.lua
 ```
 
-Hyprland reloads its config on save, so an edit takes effect immediately. Ask before editing the live config, running `hyprctl reload`, `eval`, `dispatch` or `keyword`, restarting the session or a portal, changing GPU variables, or adding plugins. A question about the setup is not permission to change it.
+Hyprland reloads its config on save, so an edit takes effect immediately. Ask before editing the live config, running `hyprctl reload`, `eval`, `dispatch` or `keyword`, restarting the session, restarting or disabling a portal, changing GPU variables, or adding or removing plugins. A question about the setup is not permission to change it.
 
 ## Answer
 

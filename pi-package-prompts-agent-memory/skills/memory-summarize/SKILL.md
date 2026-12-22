@@ -19,4 +19,4 @@ Merge entries about the same work into its latest state. An item that a later en
 - `## Open Follow-ups`: the next step, and since when it is open.
 - `## Sources`: files read, and days without a log.
 
-Leave out empty sections. Mark a claim as uncertain where it stands, with the reason, instead of rating whole sections. Never repeat secrets or private details that the work does not need.
+Leave out empty sections. End each section with its confidence, and explain a score below 90/100. Mark an uncertain claim where it stands. Never repeat secrets or private details that the work does not need.

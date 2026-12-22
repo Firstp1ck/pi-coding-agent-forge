@@ -66,10 +66,10 @@ The user types the command from the verdict. Without `--no-update-release` it fi
 
 ## Create and set up
 
-- `/release-aur create <pkgbase>` can be run again safely. It takes a missing or empty directory, a git repo, or a plain directory with a `PKGBUILD`, sets the AUR remote and runs the plan. `--push` also publishes after confirmation; suggest it only after a GO, or when the user accepts the risk.
+- `/release-aur create <pkgbase>` can be run again safely. It takes a missing or empty directory, a git repo, or a plain directory with a `PKGBUILD`, sets the AUR remote and runs the plan. If the `PKGBUILD` is missing, a dialog offers to let the agent write it, copy it from a path, use a Python, Rust or Go template, or add it later. `--push` also publishes after confirmation; suggest it only after a GO, or when the user accepts the risk.
 - `/release-aur-setup dir [path]` sets where the package repos live.
 - `/release-aur-setup source global <source>`, or `source package <pkgbase> <source>`, sets where new releases are looked up. A package entry wins over the global one. `auto` finds only GitHub projects named in the `PKGBUILD`; others need `git:<clone-url>`.
-- `/release-aur-setup ssh` prepares AUR access and `status` tests it. AUR access works only once that test passes.
+- `/release-aur-setup ssh` prepares AUR access and `status` tests it. Test an existing `Host aur.archlinux.org` entry before you create a key or edit the SSH config. A new key goes to `~/.ssh/aur`. Test it only after the user confirms that its public key is in **My Account** on AUR. AUR access works only once that test passes.
 
 Settings are in `~/.pi/agent/release-aur/config.json` and logs in `~/.pi/agent/release-aur-logs/`.
 

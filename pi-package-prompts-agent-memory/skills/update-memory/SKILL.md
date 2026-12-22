@@ -11,7 +11,7 @@ The text after the command is a date range, a topic or `recent`. Without it, tak
 
 ## Read
 
-1. All of `~/.pi/agent/MEMORY.md`.
+1. All of `~/.pi/agent/MEMORY.md`, then `~/.pi/agent/memory/index.json` to find the relevant logs.
 2. Daily logs in the range: `~/.pi/agent/memory/YYYY-MM-DD.md`, and older ones in `~/.pi/agent/memory/YYYY-MM/`.
 3. `~/.pi/agent/memory/notes/` and the global instructions, to avoid duplicates.
 
@@ -39,4 +39,4 @@ Update `_Last updated: YYYY-MM-DD_` only if the file changed. Read the edited se
 
 ## Report
 
-List each change with its source and confidence, the notable items you skipped with the reason, rule proposals, and the range you read with days that had no log.
+List each change with its source and confidence, the notable items you skipped with the reason, rule proposals, the source files you read, and the range with days that had no log.

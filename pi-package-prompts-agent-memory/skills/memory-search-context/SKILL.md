@@ -25,6 +25,6 @@ Lead with the answer. Then use the headings that have content:
 - `## Relevant Recent Notes`
 - `## Active Rules`
 - `## Sources`: path and date
-- `## Confidence`: only facts below 90/100, with what is stale, in conflict or weak
+- `## Confidence`: a score for each fact; below 90/100 also what is stale, in conflict or weak
 
 If nothing matches, say which places you searched and which you could not read. Do not fill the gap with a guess. Leave out private details that do not belong to the topic, and never print a secret you come across. Name its file instead.

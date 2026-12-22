@@ -26,4 +26,4 @@ Append one block. Never rewrite earlier text in the file, because other sessions
 - Give the reason for a decision. It is the part nobody can find again in the code.
 - Leave out secrets, private data, command output, and what the commit already explains. The log is context for later, not a place for rules or lasting preferences.
 
-Read the block again after writing. Reply with the path and anything you left out on purpose or are not sure about. If writing failed, say so and give the block in the reply.
+Read the block again after writing. Reply with the path, the saved bullets, your confidence with the reason if it is below 95/100, and anything you left out on purpose. If writing failed, say so and give the block in the reply.

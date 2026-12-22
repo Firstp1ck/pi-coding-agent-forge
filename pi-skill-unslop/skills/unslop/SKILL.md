@@ -44,7 +44,7 @@ These are the habits that survive an ordinary edit.
 - **Hidden actors.** "Queries are validated" becomes "the compiler validates queries" when the actor matters.
 - **Dense sentences.** If a reader has to go back, split it. One idea per sentence, but vary the length.
 
-Formatting: no em dashes, and no parentheses or hyphens standing in for them. Commas and periods do the work. Parentheses for units, references or short qualifiers are fine. Sentence case headings, straight quotes, no decorative emoji.
+Formatting: no em dashes, and no en dashes, parentheses or hyphens standing in for them. Commas and periods do the work. A colon introduces a list or an example, and does not join two half-sentences. Parentheses for units, references or short qualifiers are fine. Sentence case headings, straight quotes, no decorative emoji.
 
 ## Example
 

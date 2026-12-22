@@ -27,4 +27,4 @@ Automatic retry is fine only for a run that cannot write, or that failed before 
 
 - The default is two attempts per task. A reworded or split task does not reset the count.
 - Count usable results, not launches. Keep for each attempt its run ID, model, kind of failure, and what it replaced.
-- When a required number of reviews cannot be reached, the gate stays open. Report which one is missing, what failed, what was tried, and what remains possible. Do not lower the number, and do not count a partial result, a worker's self-check, or your own reading.
+- When a required number of reviews cannot be reached, the gate stays open. Report which one is missing, what failed, what was tried, and what remains possible. Do not lower the number, and do not count a partial result, a worker's self-check, several roles or outputs of one run, or your own reading.

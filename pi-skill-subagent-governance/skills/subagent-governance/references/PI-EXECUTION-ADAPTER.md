@@ -7,7 +7,7 @@ Read this only in Pi. It maps the rules in `../SKILL.md` to Pi. Launch syntax, a
 - Use the discovery action first, and launch only agents it reports as executable and not disabled. Do not launch from remembered names.
 - Launch through the native `subagent(...)` tool, never through `bash`, nested `pi -p` calls or detached processes.
 - `single`, `parallel`, `tasks`, workflow scripts and schedules all follow the same rules.
-- Prefer `async: true`, so the run stays visible in the UI. Block with `subagent_wait()` only when this turn needs the result. Do not poll with sleep.
+- Prefer `async: true`, so the run stays visible in the UI, and give each run a clear `phase` and `label`. For work under a plan, add the workstream ID and the path of the handoff file. Block with `subagent_wait()` only when this turn needs the result. Do not poll with sleep.
 - Prefer fresh context with paths over a forked context, which inherits the whole parent history.
 - Give concurrent children different output paths. While an async writer runs, do not edit its tree.
 

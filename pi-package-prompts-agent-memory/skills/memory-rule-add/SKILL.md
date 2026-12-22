@@ -28,7 +28,7 @@ Exception: a repository whose history uses another language.
 
 If existing notes limit rules to some tools with a comment such as `<!-- harnesses: pi, omp -->`, propose that scope when the rule names a tool that others lack.
 
-Reply with `## Rule Draft`, the target path `~/.pi/agent/memory/notes/rule-<short-slug>.md`, one sentence of evidence, overlaps or conflicts you found, and your confidence with a reason if it is below 95/100. Then ask for approval.
+Reply with `## Rule Draft`, the target path `~/.pi/agent/memory/notes/rule-<short-slug>.md`, `## Why It Belongs as a Rule` with one sentence of evidence, `## Duplicate / Privacy Check` with overlaps or conflicts you found, and `## Confidence` with a reason if it is below 95/100. Then ask for approval.
 
 ## After approval
 

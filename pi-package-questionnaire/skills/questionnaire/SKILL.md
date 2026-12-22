@@ -84,4 +84,4 @@ The user paused at a question to ask you something. Earlier answers are stored.
 
 ## Privacy
 
-Answers are visible to the model and persisted with the session. Never use `questionnaire` to collect passwords, API keys, tokens, or other secrets, including through Other.
+Answers are visible to the model and persisted with the session. Do not copy them into logs, files or external systems unless the user asked for that. Never use `questionnaire` to collect passwords, API keys, tokens, or other secrets, including through Other.

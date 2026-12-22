@@ -22,7 +22,7 @@ Without access, ask for the model and the OS release, or state the ones you assu
 
 ## Find the passage
 
-With the wiki tools: `raspberrypi_wiki_search`, then `raspberrypi_wiki_extract` with an exact heading from `raspberrypi_wiki_sections`. Without them:
+With the wiki tools: `raspberrypi_wiki_search` (`limit: 5`, snippets off), then `raspberrypi_wiki_extract` with an exact heading from `raspberrypi_wiki_sections`. Ask for 40 to 80 headings, and for 2 to 5 sections with 4000 to 8000 characters. Use `raspberrypi_wiki_related` for linked topics, and `raspberrypi_wiki_read` only when no heading fits. Without them:
 
 ```bash
 rg -n 'BOOT_ORDER' ~/.raspberrypiwiki/documentation/asciidoc -g '*.adoc'
@@ -38,7 +38,7 @@ Top-level files such as `computers/remote-access.adoc` only include others; read
 | Display and overlays | `dtoverlay`, `dtparam`, KMS; `computers/legacy_config_txt/` does not apply to the KMS driver |
 | Pico | `pico-sdk`, `rp2040`, `rp2350`, `PICO_BOARD` |
 
-An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial. If the copy is missing, name `/raspberrypi-wiki-local-setup` and use the official online documentation.
+An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial, so say so when it lowers your confidence. If the copy is missing, name `/raspberrypi-wiki-local-setup` and use the official online documentation. After an update, run `/raspberrypi_wiki-smoke-test`.
 
 ## Changes
 
@@ -50,7 +50,7 @@ Ask before editing boot files, changing the EEPROM or boot order, writing or par
 
 ## Answer
 
-Give the setting, command or cause first and say which models and OS releases it applies to. Separate what the documentation says from what was measured on the board, then cite:
+Give the setting, command or cause first and say which models and OS releases it applies to. Separate what the documentation says from what was measured on the board. Aim for a confidence of 90 to 95/100 and state it. Below 90, try other search terms, related pages or the online documentation, or ask for the missing board or OS details. Then cite:
 
 ```txt
 Source: ~/.raspberrypiwiki/documentation/asciidoc/computers/raspberry-pi/boot-nvme.adoc - NVMe SSD boot

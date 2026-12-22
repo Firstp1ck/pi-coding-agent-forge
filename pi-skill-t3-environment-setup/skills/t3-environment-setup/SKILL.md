@@ -21,7 +21,7 @@ python3 scripts/environments.py show example
 python3 scripts/environments.py probe example --client-url http://127.0.0.1:3773
 ```
 
-`probe` checks TLS, HTTP 200, the T3 descriptor and the protocol against the client. For a client without a local server, get its version from the app; do not invent a loopback URL. Use `save` for a new host and `--replace` only when an update is requested. The registry is `.env` at the package root, or `--env-file PATH`; its fields are in [the registry reference](../../TECHNICAL.md).
+`probe` checks TLS, HTTP 200, the T3 descriptor and the protocol against the client. For a client without a local server, get its version from the app; do not invent a loopback URL. Use `save` for a new host and `--replace` only when an update is requested. The registry is `.env` at the package root, or `--env-file PATH` before the subcommand; its fields are in [the registry reference](../../TECHNICAL.md).
 
 The registry holds addresses, usernames, OS hints, provider names and ports. Never store passwords, keys, tokens or pairing URLs in it, and never `source` or `eval` it.
 
@@ -86,7 +86,7 @@ Each client needs its own one-time link; an existing desktop pairing does not co
 
 `--base-dir` is the T3 home, not the saved `STATE_DIR`: for `/srv/t3-host/userdata` pass `/srv/t3-host`. A wrong path creates a valid-looking code in a store the server does not use. `--base-url` only formats the link.
 
-Reply with the complete `pairUrl` for each host in its own labeled code block, and its expiry with timezone. Several hosts go in one reply. The link is a credential: this reply is the only place for it, not logs, notes, screenshots or `.env`. If you have no access to the host, give the user this command with the verified paths. Do not enable Remote Login on a Mac only to create a link.
+Reply with the complete `pairUrl` for each host in its own labeled code block, and its expiry with timezone. Several hosts go in one reply. Use a clipboard only when you confirmed that it reaches the user's client; the host's clipboard does not. The link is a credential: this reply is the only place for it, not logs, notes, screenshots or `.env`. If you have no access to the host, give the user this command with the verified paths. Do not enable Remote Login on a Mac only to create a link.
 
 Tell the user where to paste it, with Tailscale connected to the same tailnet:
 
@@ -101,7 +101,7 @@ Opening the URL in a browser does not save the connection in the app. A web clie
 
 Setup is complete when all of this is observed, by you or confirmed by the user:
 
-- The intended client shows **Connected**, **Tailscale HTTPS**, **In use**, and reconnects after it is reopened.
+- The intended client shows **Connected**, **Tailscale HTTPS**, **In use**, and reconnects after it is reopened. Its saved profile has only the intended HTTPS/WSS route, and other connections are unchanged. Never decrypt a private catalog to check this.
 - The endpoint returns 200 with certificate verification, and projects and providers load. HTTP 200 alone does not prove that sign-in works, and provider sign-in does not prove that a run works.
 - The service survives the end of your SSH session. Earlier routes and containers still run.
 

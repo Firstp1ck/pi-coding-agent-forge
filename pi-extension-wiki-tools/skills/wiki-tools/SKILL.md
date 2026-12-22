@@ -29,7 +29,7 @@ Run each through `<id>_wiki_search` with `limit: 5` and `<id>_wiki_extract`, and
 | --- | --- | --- | --- | --- |
 | change the boot order | `boot-nvme.adoc` | 4 | yes | 3.1 KB |
 
-Report the result as a count, such as "4 of 5 in the top 5", and list the misses. Do not turn it into a confidence score.
+Report the result as a count, such as "4 of 5 in the top 5", and list the misses. From these results, score accuracy, effectiveness and token output out of 100. Below 90 in one of them, tune further or say what limits it.
 
 For a miss, change one cause at a time in `index.ts` and rerun all the questions:
 

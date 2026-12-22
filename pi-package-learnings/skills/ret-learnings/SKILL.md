@@ -9,7 +9,7 @@ The invocation input is the text the user supplied with this skill: the words af
 
 Find earlier solutions for that issue in the local LEARNINGS archive. If the input is empty, use the problem this conversation is about. If there is none, ask for the symptom.
 
-1. Search with the words of the symptom. Use the `learnings_search` tool when the host has it. Otherwise run `python3 ../learnings/scripts/learnings.py search WORDS` from this skill's directory. If neither exists, search `LEARNINGS-SUMMARY.md` in `$LEARNINGS_DIR` or `~/.pi/agent/LEARNINGS` for those words. Do not read that file as a whole.
+1. Search with the words of the symptom. Use the `learnings_search` tool when the host has it. Otherwise run `python3 ../learnings/scripts/learnings.py search WORDS` from this skill's directory. If neither exists, search `LEARNINGS-SUMMARY.md` in `$LEARNINGS_DIR` (set in `~/.pi/agent/learnings.env`) or `~/.pi/agent/LEARNINGS` for those words. Do not read that file as a whole.
 2. Open the matching notes. The search result is only an index.
 3. Compare each note with the current system: same component, comparable version, same evidence.
 

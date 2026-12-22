@@ -9,7 +9,7 @@ Find the cause on the system first, then use the wiki to explain it and choose t
 
 ## 1. Collect evidence
 
-Identify the distribution (`/etc/os-release`), then read the log for the failing unit or the failing boot. For something that worked before, ask what changed:
+Identify the distribution (`/etc/os-release`). If it stays unclear, assume EndeavourOS first, then CachyOS. Run the first `archwiki_search` now too, before any web search. Then read the log for the failing unit or the failing boot. For something that worked before, ask what changed:
 
 ```bash
 journalctl -b -1 -p warning..alert --no-pager     # previous boot, for a crash or hang
@@ -22,15 +22,15 @@ On a derivative, read `references/arch-based-distros.md` and the matching file i
 
 ## 2. Find the passage
 
-With the wiki tools: `archwiki_search`, then `archwiki_extract` with an exact heading from `archwiki_sections`. Without them, the same pages are HTML files:
+With the wiki tools: `archwiki_search` (`limit: 5`, snippets off), then `archwiki_extract` with an exact heading from `archwiki_sections`. Ask for 40 to 80 headings, and for 2 to 5 sections with 4000 to 8000 characters. Use `archwiki_related` when the problem spans several subsystems. Without them, the same pages are HTML files:
 
 ```bash
 rg -il 'signature is unknown trust' /usr/share/doc/arch-wiki/html/en
 ```
 
-The offline copy is as old as its package (`pacman -Q arch-wiki-docs`). For a recent breakage or a package rename, check the online wiki or Arch news as well. If the package is missing, continue with the online wiki and mention `sudo pacman -S arch-wiki-docs` as an option.
+The offline copy is as old as its package (`pacman -Q arch-wiki-docs`). For a recent breakage or a package rename, check the online wiki or Arch news as well. If the package is missing or its folder is empty, say so, give `sudo pacman -S arch-wiki-docs` (or `/archwiki-local-setup`, which needs root or sudo without a password), and stop the local troubleshooting. Use the online wiki only if the user prefers that. After an update of the package, run `/archwiki-smoke-test`.
 
-An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial. Read the rest before saying that the page has no answer.
+An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial, so say so when it lowers your confidence. Read the rest before saying that the page has no answer.
 
 ## 3. Propose the fix
 

@@ -1,6 +1,6 @@
 ---
 name: nixos-local
-description: Answer Nix and NixOS questions from the local official documentation - flakes, the Nix language, nix commands, NixOS modules and options, nixpkgs packaging, overlays, derivations, store and daemon problems. Also for projects that contain a flake.nix or shell.nix.
+description: Answer Nix and NixOS questions from the local official documentation - flakes, the Nix language, nix commands, NixOS modules and options, Home Manager configuration, nixpkgs packaging, overlays, derivations, store and daemon problems. Also for projects that contain a flake.nix or shell.nix.
 ---
 
 # NixOS/Nix Local Wiki
@@ -20,15 +20,15 @@ Do not assume the user is on NixOS. Look for `nix --version`, `/etc/os-release` 
 | Packaging, fetchers, overlays, language frameworks | `~/.nixoswiki/nixpkgs/doc/` |
 | Flake concepts, tutorials, dev environments | `~/.nixoswiki/nix.dev/source/` |
 
-With the wiki tools: `nixoswiki_search`, then `nixoswiki_extract` with an exact heading from `nixoswiki_sections`. Without them:
+With the wiki tools: `nixoswiki_search` (`limit: 5`, snippets off), then `nixoswiki_extract` with an exact heading from `nixoswiki_sections`. Ask for 40 to 80 headings, and for 2 to 5 sections with 4000 to 8000 characters. Use `nixoswiki_related` across linked topics. Without them:
 
 ```bash
 rg -n 'mkForce' ~/.nixoswiki/nixpkgs/nixos/doc/manual
 ```
 
-This copy holds only the hand-written manuals. The generated option list and the `nix3-*` command pages are not in it, so a missing result does not mean that an option does not exist. Check the official online option search or the module source for the user's release. If neither is available, say the option name is unverified. If the copy is missing, name `/nixoswiki-local-setup` and use the online manuals.
+This copy holds only the hand-written manuals. The generated option list and the `nix3-*` command pages are not in it, so a missing result does not mean that an option does not exist. Check the official online option search or the module source for the user's release. Say that your confidence is lower until then. If neither is available, say the option name is unverified. If the copy is missing, name `/nixoswiki-local-setup` and use the online manuals. After an update, run `/nixoswiki-smoke-test`.
 
-An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial.
+An extract with `truncated: true` or a non-zero `omittedSectionCount` is partial, so say so when it lowers your confidence.
 
 ## Traps
 

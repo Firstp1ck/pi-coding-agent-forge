@@ -13,13 +13,13 @@ Check every type and member you use against the local reference. Quickshell's AP
 quickshell --version
 ```
 
-Compare it with `docsVersion` from `quickshell_wiki_search` or with `quickshellVersion` in the active snapshot's `manifest.json`. If they differ, say so. Confirm that a member exists in the installed version by searching the `.qmltypes` files, usually under `/usr/lib/qt6/qml/Quickshell/`. They prove that a member exists, not how it behaves. Qt has its own version in the same manifest.
+Compare it with `docsVersion`, `source`, `sourceVersion` and `coverage` from `quickshell_wiki_search` or with `quickshellVersion` in the active snapshot's `manifest.json`. If they differ, say so. Confirm that a member exists in the installed version by searching the `.qmltypes` files, usually under `/usr/lib/qt6/qml/Quickshell/`. They prove that a member exists, not how it behaves. Qt has its own version in the same manifest; compare it with the installed Qt.
 
-If `mode` is `legacy-guides`, only the guides are present and the type reference is missing. Say so and name `/quickshell-wiki-local-setup`. Refreshing the documentation needs the user's permission.
+If `mode` is `legacy-guides`, only the guides are present and the type reference is missing. Say so and name `/quickshell-wiki-local-setup`. Setup takes the newest stable version published on the website, unless `--version` or `QUICKSHELL_DOCS_VERSION` pins one; `master` works only when it is published. `--rollback` restores the previous copy, `/quickshell-wiki-status` and `/quickshell-wiki-smoke-test` check it. If setup fails, report the missing source or version and do not substitute another one. Refreshing the documentation needs the user's permission.
 
 ## Look up the member
 
-With the wiki tools: `quickshell_wiki_search` (optional `source`: `quickshell-guide`, `quickshell-api`, `qt`), then `quickshell_wiki_extract` for the exact member. Without them, the snapshot is Markdown with numbered file names, so find a type by its source line:
+With the wiki tools: `quickshell_wiki_search` with about five results (optional `source`: `quickshell-guide`, `quickshell-api`, `qt`), `quickshell_wiki_sections` with 40 headings or more if the member is missing, then `quickshell_wiki_extract` for the exact member, with up to 3 sections and 6000 characters. An empty `matchedSections` means no match. Text ends at 12000 characters, so read a large type member by member. `quickshell_wiki_related` follows links between Quickshell and Qt. For compositor or system questions, use the local Hyprland wiki or ArchWiki before online sources. Without them, the snapshot is Markdown with numbered file names, so find a type by its source line:
 
 ```bash
 S=~/.quickshell-docs.offline
@@ -55,9 +55,11 @@ Some members say "No details provided". Report that gap instead of guessing what
 
 Run `qmllint` on changed files when it is installed; unresolved Quickshell imports may only mean a missing import path. Lint does not show that a widget works. Say what was linted, what was run, and what still needs a look on screen.
 
-QML can start programs. Ask before launching a config, restarting the running shell, replacing the notification service, or changing autostart, and do not run a downloaded example only to read it.
+QML can start programs. Ask before editing or launching a config, restarting the running shell or the compositor, installing packages, replacing the notification service, or changing autostart, and do not run a downloaded example only to read it.
 
-Cite the local file with the type and member, for example `0903.md - PwNodeAudio, volume (Quickshell v0.3.1)`. File numbers change with each snapshot, so always include the type name.
+Identify the distribution before you give a package command.
+
+Cite the local file with the type and member, for example `0903.md - PwNodeAudio, volume (Quickshell v0.3.1)`. File numbers change with each snapshot, so always include the type name. When the Quickshell and Qt versions differ, add `sourceUrl` and the source version.
 
 Setup, pinning a version and rollback are in [TECHNICAL.md](../../TECHNICAL.md).
 

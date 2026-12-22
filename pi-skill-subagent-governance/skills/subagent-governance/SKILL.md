@@ -13,12 +13,12 @@ Three mistakes cost the most: two writers in one tree, a second child for a task
 
 ## Before launch
 
-Delegate when a stream is really independent, when it would flood your context, or when you need a view that is not anchored on yours. Each child gets one outcome that somebody needs. Reviewers start only when there is something finished to inspect.
+Delegate when a stream is really independent, when it would flood your context, or when you need a view that is not anchored on yours. Each child gets one outcome that somebody needs. An implementation worker starts only from an approved plan or a bounded contract. Before a fan-out whose size you do not know yet, state what it expands from, who owns which paths, how many run at once and how the results come together. Reviewers start only when there is something finished to inspect.
 
 - **One active writer per working tree.** Concurrent writers need separate worktrees and paths that do not overlap. Files that everything touches, such as lockfiles, registries, changelogs and the plan, belong to the parent.
 - A dirty tree does not reach a new worktree. Commit the needed state with the user's approval, hand over a patch, or run the workers one after another.
 
-The child knows only what the task text says. State:
+The child knows only what the task text says. Name the workstream and a unique path for its handoff, then state:
 
 1. the outcome, and why it matters;
 2. what is already decided or ruled out, with paths to read;
