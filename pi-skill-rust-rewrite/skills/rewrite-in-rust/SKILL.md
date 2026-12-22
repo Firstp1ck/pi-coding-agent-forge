@@ -1,6 +1,6 @@
 ---
 name: rewrite-in-rust
-description: Port an existing codebase, library, module or subsystem to Rust, or assess whether to - from C, C++, Go, Java, Python, TypeScript and others, incrementally or as a complete port. Use for rewrite, migrate, oxidize or RIIR requests. Also for resuming a migration with records under migration/. Not for new Rust code, Rust-to-Rust refactors, or adding one Rust dependency.
+description: Port (rewrite, migrate, oxidize, RIIR) an existing codebase, library, module or subsystem to Rust, or assess whether to - from C, C++, Go, Java, Python, TypeScript and others, incrementally or as a complete port. Also resumes a migration with records under migration/. Not for new Rust code, Rust-to-Rust refactors, or adding one Rust dependency.
 license: MIT
 ---
 

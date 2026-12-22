@@ -42,7 +42,7 @@ Read `references/PROJECT-README-TEMPLATE.md` before you create or restructure a 
 
 ## Update and review
 
-In Pi, show work with several steps in the progress UI.
+Show work with several steps in the host's progress UI, if it has one.
 
 **Update:** list the useful content first. Keep verified facts, warnings, links, heading anchors that others may link to, and the project's voice. A missing section in the template is no reason to delete. Move detail only to a document that exists or was approved, write it there first, then remove it here. If there is no destination, keep it and report the move.
 
@@ -55,7 +55,7 @@ A README request does not authorize creating companion files.
 - `TECHNICAL.md` is the advanced user reference: all commands and options, settings, compatibility, storage, privacy, recovery, troubleshooting.
 - `DEVELOPMENT.md` is for contributors: architecture, source layout, interfaces and schemas, tests, maintenance, releases.
 
-When a missing file would have real content, ask separately for each one, naming its exact path and what would go in it. Approval for one does not approve the other, and a local rule, a link or silence is not approval. A request that already names the file is. Without an answer, finish the README, do not create the file or link to it, and report the proposal. In Pi, use one questionnaire with a separate create or do-not-create question per exact path; a cancelled dialog approves nothing. If the file unexpectedly exists when you create it, stop and ask. Existing companions are link targets. Edit them only when that is in scope.
+When a missing file would have real content, ask separately for each one, naming its exact path and what would go in it. Approval for one does not approve the other, and a local rule, a link or silence is not approval. A request that already names the file is. Without an answer, finish the README, do not create the file or link to it, and report the proposal. If the host has a questionnaire tool, use one questionnaire with a separate create or do-not-create question per exact path; a cancelled dialog approves nothing. If the file unexpectedly exists when you create it, stop and ask. Existing companions are link targets. Edit them only when that is in scope.
 
 For an approved file, use `references/PROJECT-TECHNICAL-TEMPLATE.md` or `references/PROJECT-DEVELOPMENT-TEMPLATE.md`.
 
