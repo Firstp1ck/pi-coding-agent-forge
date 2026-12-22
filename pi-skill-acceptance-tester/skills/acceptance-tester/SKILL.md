@@ -15,13 +15,14 @@ Then ask which gate this change could break without anyone noticing: upgrade fro
 
 ## Evidence
 
-Record for each gate the requirement, the evidence with its revision, and one status: **passed**, **failed**, **blocked/not checked**, or **not applicable with reason**.
+Record for each gate the requirement, the evidence with its revision and environment, and one status: **passed**, **failed**, **blocked/not checked**, or **not applicable with reason**.
 
 - Check that the evidence belongs to the thing being released. Compare the revision of the CI run with the target, look for uncommitted changes, and check that the packaged artifact was built from this revision.
 - A result from an earlier revision still counts when nothing relevant changed since. Show it with `git diff --stat OLD..TARGET`, and mark the result as reused. Otherwise it only tells you which check to repeat.
 - Read the output, not only the exit status. Zero tests collected, skipped suites, `continue-on-error` and retried flaky tests look green.
 - A test file is not a test run, and "should work" or a colleague's summary is a claim. Label inspection as inspection.
 - For a failure, check whether the base revision fails too. An old failure still fails a required gate, but it needs a different owner.
+- For a coverage figure, say what it measures and what it misses.
 
 Run checks when the request allows it, focused ones first. Do not run formatters or fixers that change files.
 
@@ -38,6 +39,6 @@ First line: the verdict, the target, and the reason in one sentence.
 
 > **INCOMPLETE, No-Go** for `v2.4.0` (`a1b2c3d`). All CI gates passed, but nobody has run the upgrade from 2.3, which the release checklist requires.
 
-Then the gate table, verified defects, and the remaining steps in the order that clears them, each with its owner. Include accepted risks and what the verdict does not cover. Save a file only when asked or when the project's workflow requires it.
+Then the gate table, verified defects, and the remaining steps in the order that clears them, each with its owner. Include accepted risks and what the verdict does not cover. Save a file only when asked or when the project's workflow requires it, in the repository's established location.
 
 After a fix, repeat the failed gate and the gates the fix could affect.

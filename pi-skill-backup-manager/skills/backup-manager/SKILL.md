@@ -16,7 +16,7 @@ Start with the data, not with the backup jobs, because a job list cannot show wh
 State for each copy which level you reached. A lower level never stands for a higher one.
 
 1. **Exists**: a job or a file is there.
-2. **Recent**: the newest content is within the acceptable loss. A recent timestamp alone can come from a job that wrote an empty or partial archive, so compare size and count with the previous run.
+2. **Recent**: the newest content is within the acceptable loss. If nobody named one: under 24 h is fresh, up to 72 h is acceptable once you checked that the job still runs, older is stale. A recent timestamp alone can come from a job that wrote an empty or partial archive, so compare size and count with the previous run.
 3. **Intact**: checked against a reference made at backup time: `restic check --read-data`, `borg check --verify-data`, `sha256sum --quiet -c MANIFEST`, `git fsck --full`. Hashing a file without a stored reference proves only that it can be read.
 4. **Restored**: written to an isolated directory or a separate database and compared with the source or opened by the application.
 
@@ -41,4 +41,4 @@ Take credentials from the tool's own configuration or environment. Do not put a 
 
 ## Report
 
-Lead with the most important data that could not be restored today. Then one row per data set: copies, age, highest level reached, gap. Give at most three next steps, starting with the one that removes the largest loss. Do not write "healthy" when the restore was not tested.
+Lead with the overall health (**Healthy**, **At Risk** or **Critical**) and the most important data that could not be restored today. Then one row per data set: copies, last backup, integrity result, highest level reached, 3-2-1 met or what is missing, gap. Always raise an alert for `git fsck` errors, an unreachable Gitea API or NAS, and fewer than two copies. Give at most three next steps, starting with the one that removes the largest loss. Do not write "Healthy" when the restore was not tested.

@@ -24,6 +24,8 @@ When the work has dependent steps, stored data, a public interface or several co
 
 Make one real action work through every layer, including storage and the permission check, before you widen any layer. It shows wrong assumptions while they are cheap. Then add cases in slices that can each be checked alone.
 
+Use one implementation agent. Delegate only independent workstreams or when a workflow asks for it.
+
 If the code contradicts the plan, change the plan and say what changed. Stop and ask when the change affects behavior, data or scope that the user agreed to.
 
 ## 3. Look for the bypass
@@ -40,6 +42,6 @@ Run the checks from step 1 against the integrated result. Passing parts do not p
 
 Get an independent review when the change touches authorization, stored data, a migration or recovery. Confirm each finding in the code before you act on it.
 
-Then report what a user can do now, what you ran and its result, which rules you checked only by reading, and what is missing. A check or review that could not run is "not run", never passed.
+Then report what a user can do now, what you ran and its result, which rules you checked only by reading, and what is missing. A check or review that could not run is "not run", never passed. Save the report as a file only when the user or repository requires one.
 
 Building the feature does not include deploying, publishing or changing live data.

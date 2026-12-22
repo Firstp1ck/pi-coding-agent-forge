@@ -13,7 +13,7 @@ Decide first whether the category is broad or niche. Aim for at least **10** qua
 
 An app qualifies when all of this is checked:
 
-- **Open source and locally usable for free.** You read the license file. Paid sync is fine as an extra.
+- **Open source and locally usable for free.** You read the license file, and the license is OSI-approved. The core workflow runs locally without paying. Paid sync is fine as an extra.
 - **It does the requested job.** Useful apps that do only part of it go under **Adjacent / Partial fit** and do not count.
 - **It can be obtained.** Rank `CLI install`, then `Release binary/package`, then `Source build`.
 - **It is real.** Commits, releases and code structure show a working app. New, alpha and solo projects are welcome. Label them `Shipped release` or `Early prototype`.

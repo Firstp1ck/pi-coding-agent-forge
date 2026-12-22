@@ -39,14 +39,16 @@ A real leak is fixed by revoking the credential at its issuer first. History cle
 
 Use the scanners that are installed, in report mode, for example `shellcheck`, `cargo audit`, `npm audit` or `semgrep`. A scanner match is a place to look, not a finding. Name every check that did not run. A missing tool is not a clean result. `npm audit fix` and similar commands change the project, so they are fixes, not checks.
 
-For a new dependency, check that the name is the intended project, and read its install scripts.
+For a new dependency, check that the name is the intended project, and read its install scripts. Flag a package that is younger than a month, has had no release for two years, or has a single maintainer.
+
+Deadlines for Rust advisories: critical or unmaintained now, high within 24 hours, medium with the next release, low when convenient.
 
 ## Report
 
-Order findings by what an attacker gains and how easily, not by category. For each one:
+Start with the repository, date and short commit, and a table that counts secrets, dependencies and code patterns by Critical, High, Medium and Low. Order findings by what an attacker gains and how easily, not by category. For each one:
 
 > **Any signed-in user can download other customers' invoices** (high, confirmed by reading)
 > `api/invoices.py:48` loads the invoice by the ID in the URL and never compares `invoice.account_id` with the session. `list_invoices` does filter, so the gap is only in `download`.
 > Fix: load through `account.invoices`. Test: a second account gets 404.
 
-Mark each finding as reproduced, confirmed by reading, or suspected with the missing evidence. After the findings, say what you covered, what you did not, and which checks did not run. If nothing holds up, say so. Do not fill the list with hardening advice.
+Mark each finding as reproduced, confirmed by reading, or suspected with the missing evidence. After the findings, say whether `.gitignore` is adequate and which entries are missing, what you covered, what you did not, and which checks did not run. If nothing holds up, say so. Do not fill the list with hardening advice.

@@ -28,7 +28,7 @@ Remove tokens, cookies, email addresses, customer data, internal hostnames and h
 
 Leave out fields you have nothing for. "N/A" and "Unknown" lines only hide the useful ones.
 
-Give severity when the project uses it, with the reason. Data loss, a security bypass or a blocked main task without a workaround is the top level. Rate the effect, not how hard the fix looks.
+Give severity with the reason, in the project's labels or otherwise as Blocker, Critical, Major or Minor. Data loss, a security bypass or a blocked main task without a workaround is the top level. Rate the effect, not how hard the fix looks.
 
 Example:
 
@@ -51,7 +51,7 @@ A security bug needs a private channel. Look for `SECURITY.md` and do not draft 
 
 Writing a report does not include posting it. Show the draft, and create or edit an issue only when the user asked for that.
 
-For several bugs in one pass, write one report per bug and an overview table on top. Use the tracker's numbers. Without a tracker, number them `BUG-001`, `BUG-002` and keep each number for good, including after the fix.
+For several bugs in one pass, write one report per bug and an overview table on top: Bug, Severity, Module, Status, Summary. Use the tracker's numbers. Without a tracker, number them `BUG-001`, `BUG-002` and keep each number for good, including after the fix.
 
 ## Retest
 

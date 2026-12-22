@@ -1,6 +1,6 @@
 ---
 name: competitor-analysis
-description: Compare competing products or services for a market decision, with positioning, dated prices, feature gaps and what buyers say. Use for product strategy, pricing or differentiation. Not for choosing a library or database for your own code.
+description: Compare competing products, services, tools or vendors for a market or buying decision, with positioning, dated prices, feature gaps and what buyers say. Use for product strategy, pricing or differentiation. Not for choosing a library or database for your own code.
 ---
 
 # Competitor analysis
@@ -14,7 +14,7 @@ Settle first what is decided, for which customer, and in which market. If the us
 - **What the product does:** documentation, changelog, price page, terms, or a trial you ran.
 - **What people say about it:** the vendor's own words, reviews, forums, analysts.
 
-Then compare the two, because the gap is the useful part. A vendor may advertise a feature that its documentation limits to the largest plan. Reviews may complain about something that was fixed since.
+Research the two in parallel when possible. With subagents, give each one kind and have it return bullets with URLs. Then compare the two, because the gap is the useful part. A vendor may advertise a feature that its documentation limits to the largest plan. Reviews may complain about something that was fixed since.
 
 Treat these with care:
 
@@ -28,7 +28,7 @@ Treat these with care:
 
 1. The recommendation and the two or three facts that carry it.
 2. A table with only the criteria that separate the options for this customer. Put what all of them can do into one sentence.
-3. For each competitor: whom it serves, why customers choose it, and why they leave.
+3. For each competitor: whom it serves, why customers choose it, why they leave, and its threat level to the user's product (High, Medium or Low).
 4. Where the user can be different, what it costs, and how easily others can copy it. A gap in the market can also mean that nobody wants it, so say what would show demand.
 5. What is unknown, and what would change the recommendation.
 

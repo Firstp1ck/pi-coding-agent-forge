@@ -46,12 +46,12 @@ Call external commands with an argument array. Never build a shell string from t
 
 ## Screenshots as reference
 
-A screenshot shows relationships: contrast between surfaces, hierarchy, density, framing, type scale, how selection looks. It does not show exact colors, unseen states or the other color scheme. Map each observation to a token of the project and list what the picture leaves open. Do not sample pixels into literals.
+A screenshot shows relationships: contrast between surfaces, hierarchy, density, framing, type scale, how selection looks. It does not show exact colors, unseen states or the other color scheme. Map each observation to a token of the project. When you compare your result with it, record **pass**, **difference** or **not observable** for palette, hierarchy, density, framing, type scale, landmark icons and states. Do not sample pixels into literals.
 
 ## Verify
 
 - Search the changed files for literals outside the theme owner: `rg -n '#[0-9a-fA-F]{3,8}\b|(rgb|hsl)a?\(|Qt\.(rgba|hsla)\(' FILES`. Ids and derived alphas are false hits.
-- Look at the rendered result next to a first-party surface, in light and in dark. Then remove the override and check automatic mode, including one live change.
+- Look at the rendered result next to a first-party surface, in light and in dark. Then remove the override and check automatic mode, including one live change, a source that returns no preference, garbage or nothing, and a toolkit value that contradicts the portal.
 - Go through the states by keyboard and by pointer. Check at a fractional scale and, for a bar or panel, at each supported edge.
 - Run the project's own checks.
 

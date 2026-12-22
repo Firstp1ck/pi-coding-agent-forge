@@ -43,6 +43,7 @@ Start from the problem, not the pattern. A function, struct or module is the def
 - One implementation can justify an interface when it isolates something volatile or enforces ownership. "We may need a second one" does not.
 - Similar code belongs together only if it must always change together.
 - Size, file count and nesting depth are not findings. A thin wrapper may hold validation, cleanup or compatibility; check before you remove it.
+- Defaults for a new project: `thiserror` in Rust libraries, `anyhow` in Rust applications, Zustand or Jotai instead of Redux for global React state.
 - For a dependency, prefer a plain argument. Use a callback when one behavior varies, an interface when several related operations vary together, and a container only if the framework already brings one.
 
 ## Write the answer

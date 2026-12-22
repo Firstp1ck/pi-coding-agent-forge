@@ -2,7 +2,7 @@
 
 The classifier needs Python 3. It sorts claims and studies you already collected and applies fixed rules. It does not search and does not judge study quality.
 
-Use one new directory per investigation, outside the installed skill, and keep its path if you want to continue later. Put `claims.json` and `evidence.json` there in the format of the [scientific workflow](SCIENTIFIC.md). Leave out sensitive data.
+Use one new directory per investigation, outside the installed skill. `mktemp -d` is for a one-off run, because the system may delete it. To continue later, use a directory in the project's approved location. Put `claims.json` and `evidence.json` there in the format of the [scientific workflow](SCIENTIFIC.md). Leave out sensitive data.
 
 `SKILL` below is the directory that contains this skill's `SKILL.md`.
 
@@ -20,7 +20,7 @@ python3 "$SKILL/scripts/run_deep_research.py" \
   --output-md "$RUN/output.md"
 ```
 
-The state file is created on the first run and updated later. Do not run two classifiers on the same state file at once, because it is not locked.
+Add `--topic-summary TEXT` to put your overview into the output. The state file is created on the first run and updated later. Do not run two classifiers on the same state file at once, because it is not locked.
 
 | Exit | Meaning |
 |---|---|

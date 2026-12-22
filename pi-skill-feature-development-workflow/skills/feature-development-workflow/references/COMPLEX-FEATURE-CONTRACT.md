@@ -37,7 +37,7 @@ If intermediate states cannot work, say why, and treat the switch as one step wi
 
 ## Several contributors
 
-One person or agent owns the integration. Fix the shared interface before parallel work starts, and give each file one writer at a time. Run the affected checks again on the combined result.
+One person or agent owns the integration. Fix the shared interface before parallel work starts, and give each worker its own worktree, with one writer per tree. Run the affected checks again on the combined result.
 
 ## Review findings
 

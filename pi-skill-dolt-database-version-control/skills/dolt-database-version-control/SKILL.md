@@ -58,6 +58,6 @@ Reads such as `dolt status`, `dolt diff`, `SELECT * FROM dolt_log` and `SELECT a
 
 ## Answer
 
-Give the role or "do not use Dolt", the deciding reason, the main risk, and the smallest trial with its pass condition. Keep apart what was run, what the documentation says, and what is assumed. Versions, limits and hosted offers change, so check them in the [documentation index](https://docs.dolthub.com/llms.txt).
+Give the role or "do not use Dolt", the deciding reason, the main risk, and the smallest trial with its pass condition. If you recommend adoption, add the first commands or SQL and the way to migrate and to go back. End with a confidence level and what lowers it. Keep apart what was run, what the documentation says, and what is assumed. Versions, limits and hosted offers change, so check them in the [documentation index](https://docs.dolthub.com/llms.txt).
 
 For commands, more patterns, sources and a trial checklist, read [references/dolt-guide.md](references/dolt-guide.md).

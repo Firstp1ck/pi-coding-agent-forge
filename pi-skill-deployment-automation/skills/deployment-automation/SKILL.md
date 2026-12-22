@@ -30,6 +30,8 @@ Work on the machine that runs Docker. Run the script from this skill's directory
 5. **Verify** with a request that uses the changed part and its database. Then check that `RestartCount` stays at the same value and read the logs since the start.
 6. **On failure**, save the logs, run the `rollback` command and verify again. If data was migrated, restore the backup first.
 
+When you write a compose service, use named volumes instead of bind mounts for its data, `TZ=Etc/UTC`, and `restart: unless-stopped` or `always`.
+
 ## Traps
 
 - **There is no way back without step 3.** After `pull`, a tag such as `latest` or `16` points to the new image. The old one is untagged, and `docker image prune` deletes it. The compose file still looks the same, so going back to "the old file" starts the new image.
