@@ -15,14 +15,14 @@ Take numbers from the results, tables and appendix. The abstract often names the
 
 ## Write the summary
 
-Start with two or three sentences: the question, the answer and the strongest limit. Then, in the length the user needs:
+Start with a header: authors, venue and date, link, and review status. Then two or three sentences: the question, the answer and the strongest limit. Then, in the length the user needs:
 
 - **Findings** with effect size, comparison, uncertainty and sample, and the location: §, Fig., Table, or page if there are no section numbers.
 - **Method** as far as the reader needs it to judge the findings. What was compared with what, on which data?
 - **Limits.** Separate those the authors name from those you see. Look for weak or untuned baselines, few seeds, test data in the training set, many outcomes with one reported, a sample unlike the user's case, and association presented as cause.
-- **What it means here.** Tie it to the user's decision and mark it as your conclusion. "Nothing yet" is a valid answer.
+- **What it means here.** Tie it to the user's decision and mark it as your conclusion. Without a named project, say what it means for Rust, TypeScript or Python work. Close with one action: **Apply directly**, **Consider for future** or **Interesting but not actionable**.
 
-For a claim check or a longer review, use a table with claim, location and type: measured, derived, or only stated by the authors.
+- **Claim–evidence map**, a table with claim, location and type: measured, derived, or only stated by the authors. Leave it out only when the user wants a short answer.
 
 > **Finding (invented example).** Caching cut median latency by 38% against the untuned default (Table 2, 5 runs, no variance given). The abstract says "up to 60%". That is one of eight workloads (Fig. 4). *For your service:* worth a trial, but measure against your tuned setup.
 

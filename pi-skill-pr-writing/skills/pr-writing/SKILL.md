@@ -27,27 +27,27 @@ Use the repository's commit convention, usually `type(scope): summary`. State th
 - Good: `perf(server): long threads open 2 to 6x faster from a cold cache`
 - Weak: `fix: update ChatInput component layout logic`
 
-Internal work can name the change: `fix(tui): shorten image fallback paths and clamp width`. A number needs a measurement of the workload it names.
+Internal work can name the change: `fix(tui): shorten image fallback paths and clamp width`. A number needs a measurement of the workload it names. A revert keeps Git's default title.
 
 ## Body
 
 Without a template, a small fix gets two short paragraphs: symptom and cause, then change and check. A larger change gets these four headings.
 
-**Problem.** Start with the trigger, what happened, and what should have happened. Name the exact failure: test name, error text, timing, CI run, how often. Give a cause only when the evidence shows it, as a short trace of what calls what. Otherwise write that it is suspected. For a feature, state what the user cannot do today.
+**Problem.** Start with the trigger, what happened, and what should have happened. Name the exact failure: test name, error text, timing, CI run, how often. Give a cause only when the evidence shows it, as a short trace of what calls what, and cite the commit or PR that introduced a regression. Otherwise write that it is suspected. For a feature, state what the user cannot do today.
 
-**Change.** Lead with the one sentence a reviewer must remember. Then one bullet per mechanism, saying what it does now. State limits plainly: "Test-only.", "No migration." Mention side changes a reviewer would trip over. Do not list files.
+**Change.** Lead with the one sentence a reviewer must remember. Then one bullet per mechanism, saying what it does now. If the fix spans several components, say why each part is needed. State limits plainly: "Test-only.", "No migration." Mention side changes a reviewer would trip over. Do not list files.
 
-**Scope.** Link the issue: `Fixes #213` when the PR resolves it, a plain link when it is only related. If there is none, say why in half a sentence. Name known problems you left out on purpose.
+**Scope.** Link the issue: `Fixes #213` when the PR resolves it, a plain link when it is only related. If there is none, say why in half a sentence. Link earlier PRs that touched the same behavior. Name known problems you left out on purpose, each with one reason.
 
 **Verification.** What you ran and what you saw. "Tests pass" is not evidence.
 
 - Bug fix: the same reproduction on the base and on this branch. If you only ran one side, say so.
 - Race: say what produces the timing in the real app. A pause forced by a fixture proves the test, not the bug.
 - Performance: workload, before and after, and that both sides returned the same result. A faster server function says nothing about UI latency until you measure through the UI.
-- UI: before and after images, and a recording when motion matters.
-- End with "Not verified:" and the paths or platforms you did not run. Leave it out only when nothing material is missing.
+- UI: before and after images side by side, and a link to a short recording when motion or timing matters.
+- End with "Not verified:" and the paths or platforms you did not run, each with the reason. For a layout change across platforms, name the ones you rendered and compared. Leave it out only when nothing material is missing.
 
-Add a table of measurements, or one paragraph on why an obvious alternative lost, only when it answers a question the reviewer will have.
+Add a table of measurements (scenario, before, after), or one paragraph on why an obvious alternative lost, only when it answers a question the reviewer will have.
 
 [references/examples.md](references/examples.md) has annotated real PRs. Open it for a race, a performance change, or several regressions in one PR.
 
@@ -64,6 +64,8 @@ Add a table of measurements, or one paragraph on why an obvious alternative lost
 When an agent did the work, end with one line that names the model and harness you really run in: "Made by MODEL in HARNESS." Use the footer your harness or the repository requires instead, if there is one. Add a review line only if a separate review happened.
 
 ## Leave out
+
+Apply the `unslop` skill if it is available.
 
 - The work log: "Watched CI to green, the bot posted two findings."
 - The issue text, copied back.

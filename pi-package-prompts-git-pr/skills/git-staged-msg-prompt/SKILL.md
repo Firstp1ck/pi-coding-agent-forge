@@ -44,7 +44,7 @@ Use absolute paths, because the command may run in a subdirectory. Create the di
 - The first line is identical in both files, imperative, without a final period, and at most 72 characters. The blank line matters: without it Git treats the bullets as part of the subject.
 - Types: `fix|feat|change|perf|test|chore|refactor|docs|style|build|ci|revert`. The subject's type is the one that explains why the commit exists. A fix with its test and docs is `fix`.
 - The subject names the outcome for whoever uses the code. `fix(search): find whole words past the match cap`, not `fix(search): update search.ts`.
-- One bullet per meaningful change, with the reason when the diff shows it. Do not list files, guess motives or claim that tests passed.
+- One bullet per meaningful change, also imperative, with the reason when the diff shows it. Do not list files, guess motives or claim that tests passed.
 - No code fences or other text in the files.
 
 Check the length with `head -1 "$REPO_ROOT/dev/COMMIT/staged-commit-short.txt" | tr -d '\n' | wc -m`. Reply with the subject and the two paths. If the staged changes serve two unrelated purposes, say so in one sentence.

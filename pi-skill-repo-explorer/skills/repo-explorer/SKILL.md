@@ -17,7 +17,7 @@ Skip it when one search would do: a known symbol, an exact error text or a handf
 {"targetPath": "/abs/repo", "goal": "session token refresh login middleware", "budget": "compact", "includeEvidence": false}
 ```
 
-If the call fails, report the error and continue with normal search.
+If the call fails, report the error. Then use targeted searches, not a broad shell exploration.
 
 **Without that tool,** run the scripts from this skill's directory. Keep the index in a new private directory outside the repository, because it holds paths and source details:
 
@@ -41,20 +41,21 @@ Files are ranked by the words in the goal, not by meaning. Use names the code is
 
 - **`high` relevance means the words matched.** Tests and docs often rank above the code they describe. Open the files, find where the behavior really happens, and follow one call from the entry point to the effect.
 - **Look at `omitted`, `errors` and `explorer_limitations`.** If the implementation is missing, narrow the path or change the words once, then search for the exact term.
+- **`index_stale`** means the index is older than 24 hours. Build it again.
 - **An empty dependency map is not proof** that nothing depends on the code. Imports are traced by pattern; dynamic loading, configuration and calls are not. Search for callers before you call a change safe.
 
 Do not repeat a good result with a broad search, and do not read whole files when a section answers the question.
 
 ## Answer
 
-Lead with the answer, then the few places that matter. Mark what you read and what only the index suggests.
+Lead with the answer, then the few places that matter. Mark what you read and what only the index suggests, and give your confidence (high, medium or low) with the reason.
 
 > Session refresh happens in `auth/session.py:88` (`rotate_token`), called by the middleware at `web/middleware.py:41` on every request.
 > To change the lifetime, edit `settings.py:112`; `tests/test_session.py:30` pins the current 15 minutes.
 > Not checked: the mobile client has its own copy of the lifetime according to `docs/mobile.md`, but that repository is not here.
 
-Return the JSON handoff itself only when the caller asked for it. Exploration is read-only.
+A person gets this prose. A calling agent gets the validated JSON handoff with all its fields. Exploration is read-only.
 
 ## Reports
 
-The native tool saves a report for each call in this directory as `skills/repo-explorer/repo-explorer-effectiveness-<timestamp>-<repo-key>.md` and returns the path as `effectiveness_report`. Name that path when the user is evaluating the explorer. The files contain repository paths and are never cleaned up automatically.
+The native tool saves a report for each call in this directory as `skills/repo-explorer/repo-explorer-effectiveness-<timestamp>-<repo-key>.md` and returns the path as `effectiveness_report`. Always name that path in your reply. The files contain repository paths and are never cleaned up automatically.

@@ -14,7 +14,7 @@ Give an answer someone can act on, in which each important claim is backed by a 
 - **[Technology selection](#technology-selection):** which library, database, tool or service fits this use.
 - **[Investigation](#investigation-process):** a broad question or a decision with several uncertain parts.
 
-Keep a small question small. One look into the right document is enough for one fact. Collected user experiences and the classification of scientific claims need a different method.
+Keep a small question small. One look into the right document is enough for one fact. Collected user experiences and the classification of scientific claims need a different method. For products in a market or a single paper, use `competitor-analysis` or `paper-summarizer` if available.
 
 ## Scope and sources
 
@@ -71,7 +71,7 @@ For a large collection, optional [offline helpers](scripts/README.md) plan queri
 
 Lead with the answer. Cite next to the claim, and separate what the source says, what you conclude and what you tested. Say which sources you could not open. Give no exact number you did not see.
 
-Research is read-only. It does not include installing packages, running downloaded code, changing services, contacting people or opening issues. Keep secrets, private code and personal data out of queries. Save a report only when asked.
+Research is read-only. It does not include installing packages, running downloaded code, changing services, contacting people or opening issues. Keep secrets, private code and personal data out of queries. Save a report only when asked, and never add research to global memory on your own.
 
 ## Pi adapter
 

@@ -71,4 +71,4 @@ Checks that use the network, credentials or billing need their own approval.
 
 ## Report
 
-State the patch ID and version, the package location, what was only planned and what was applied, the changed files with the receipt path, the check results, and what is unsupported or untested. Never print credentials or user content from the patched app.
+State the patch ID and version, the package location, the reviewed plan hash, what was only planned and what was applied, the changed files with their hashes before and after, the path of the receipt or, after a rollback, of its archive, the check results, and what is unsupported or untested. Never print credentials or user content from the patched app.

@@ -29,14 +29,14 @@ For a partial change, mark the changed area with a frame on a separate copy, wit
 
 ## Independent review
 
-When the user asks for a review or an improvement cycle, let a fresh, read-only reviewer who can see images look at the captures. Give it [the reviewer brief](references/reviewer.md), the gallery, the original image files, the expected cases, the user's goal and the intended differences. Do not tell it your verdict. Reproduce each finding before you accept it, and reject or defer the others with a reason.
+For every comparison, let a fresh, read-only reviewer who can see images look at the captures. Give it [the reviewer brief](references/reviewer.md), the gallery, the original image files, the expected cases, the user's goal and the intended differences. Do not tell it your verdict, and wait for its findings before edits that depend on them. Reproduce each finding before you accept it, and reject or defer the others with a reason.
 
 After fixes, one recheck covers the earlier findings and regressions. Stop after two rounds. If you cannot delegate, label your own review as such and report the independent check as open.
 
 ## Before you hand over
 
-Open the saved gallery offline and check the images, filters, pair labels, full-size view and frames. Compare the captured cases with the planned list.
+Open the saved gallery offline and check the images, filters, pair labels, full-size view and frames. In the full-size view, the arrows must follow the filtered order and keep the selected revision. Compare the captured cases with the planned list.
 
 The HTML embeds every image, including hidden views. Keep credentials and private records out, and keep the file local unless sharing is approved.
 
-Link the gallery. Then name the differences by their effect on the user, the changes, rejected findings with the reason, and cases that were not captured. Screenshots prove nothing about keyboard use, saving or recovery. Test changed interactions separately or report them as not run. Stop the capture services you started.
+Link the gallery. Then name the differences by their effect on the user, the changes, rejected findings with the reason, unresolved findings, fixes made after the last independent check, and cases that were not captured. Screenshots prove nothing about keyboard use, saving or recovery. Test changed interactions separately or report them as not run. Stop the capture services you started.

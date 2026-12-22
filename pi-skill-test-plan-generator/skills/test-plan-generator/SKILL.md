@@ -31,6 +31,7 @@ Models tend to plan many input variations and miss these, so check each one that
 - **Lowest level that can fail for the right reason.** Logic in a unit test, database or API behavior against the real thing, one end-to-end test for the path that matters. Say what that level cannot show. An in-memory database does not prove locking or collation.
 - **One test per failure.** Repeat a scenario at another level only if it catches something else there.
 - **For a bug fix:** the test must first fail on the old code with the reported symptom. A failure from missing setup does not count.
+- **For performance:** give the workload, the check that results stay correct, and comparable conditions.
 - **For timing:** control the order with a barrier or fake clock. Sleeps and stress loops only make a race more likely.
 
 ## Output

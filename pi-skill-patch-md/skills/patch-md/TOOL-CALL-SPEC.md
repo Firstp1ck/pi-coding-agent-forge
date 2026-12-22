@@ -76,7 +76,7 @@ Handlers must print exactly one JSON object to stdout and send diagnostics to st
 - `plan`: read-only deterministic plan. It must report blocked/unsupported required targets.
 - `apply`: consume the reviewed plan, revalidate preconditions, prepare all outputs in temporary files beside the targets, back up the originals, then commit with atomic renames or restore everything. Return a `receipt` with package versions and before/after hashes.
 - `verify`: offline by default and test the actual discovered runtime entrypoints.
-- `rollback`: verify after-hashes against the receipt before restoring backups.
+- `rollback`: verify after-hashes against the receipt before restoring backups, then verify that the restored files match the before-hashes. `patchctl` archives the receipt.
 
 `patchctl` binds apply to a SHA-256 plan hash, serializes apply/rollback with a lock, and stores a mode-0600 receipt under the patch state directory.
 

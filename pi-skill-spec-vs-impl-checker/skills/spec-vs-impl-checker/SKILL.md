@@ -17,7 +17,7 @@ The result tells the reader which promises the code breaks, which it keeps, and 
 1. Split the source into single, observable statements. Include the ones that hide in prose: limits, defaults, error behavior, ordering, permissions, compatibility, migration, "never" and "only". One sentence often holds three requirements, and the last one is the one that gets lost.
 2. For each statement, find the code that does it and follow it from the real entry point. Code that exists but is never called, sits behind a disabled flag, or covers only one of two callers does not implement the requirement. Compare exact values, units, names and boundary cases. Names, comments and commit messages prove nothing.
 3. Find the test and ask if it would fail when the requirement is broken. A test that repeats the code's own wrong assumption, or mocks the part in question, is inadequate.
-4. Run the relevant focused checks when the request allows running them. Record command, result and revision. A result from an older revision counts only if nothing relevant changed since.
+4. Run the relevant focused checks when the request allows running them. Record command, result, revision, environment and failures that existed before. A result from an older revision counts only if nothing relevant changed since.
 5. Go the other way too: behavior in the change that no requirement asks for, and constraints that were removed. Say whether each supports a requirement or needs approval.
 
 ## States
@@ -31,7 +31,7 @@ Say **verified** only when a relevant check passed against the target and would 
 
 ## Report
 
-Lead with the most consequential broken promise, or with the statement that none was found. Then findings, then the trace table. For three requirements or fewer, sentences are enough.
+Lead with the most consequential broken promise, or with the statement that none was found. Then findings, then the trace table. In the validation column, give the evidence and its limit. For three requirements or fewer, sentences are enough.
 
 > **Retries are not capped** (spec 4.2: "at most 5 attempts, then the job is marked failed")
 > `worker/retry.ts:31` checks `attempt > 5` with `attempt` starting at 0, so a job runs 6 times and is then dropped without a status change. Deviated in both parts. `retry.test.ts` asserts 6 calls, so it confirms the bug. Fix: compare with `>=` and set the failed status in the same branch.
@@ -41,4 +41,4 @@ Lead with the most consequential broken promise, or with the statement that none
 | 4.2 attempt limit | `worker/retry.ts:31` | Deviated | Inadequate test, not run | Test expects 6 attempts |
 | 4.3 backoff doubles | `worker/retry.ts:44` | Matches on inspection | Not run | None in the code |
 
-Keep risks you infer apart from violated requirements, and do not present a design you would prefer as a violation. List every requirement you could not check. If you give a percentage, say of what. Save a file only when asked or when the project's workflow requires it.
+Keep risks you infer apart from violated requirements, and do not present a design you would prefer as a violation. List every requirement you could not check. If you give a percentage, say of what. Save a file only when asked or when the project's workflow requires it, and only in the established location or tracker.

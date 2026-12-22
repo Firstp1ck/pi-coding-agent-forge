@@ -75,7 +75,7 @@ Use motion where it explains or suits the subject, more for entertainment and le
 
 ## Write the words as part of the design
 
-Use the names people know, not internal ones. A button says what happens ("Publish"), and the message afterwards uses the same word ("Published"). An error says what went wrong and what to do. An empty state offers the next step. Keep the product's language and form of address. Do not explain the design on the page.
+Use the names people know, not internal ones, with plain verbs and sentence case unless the product differs. A button says what happens ("Publish"), and the message afterwards uses the same word ("Published"). An error says what went wrong and what to do, without apologizing. An empty state offers the next step. Keep the product's language and form of address. Do not explain the design on the page.
 
 ## Check it by using it
 

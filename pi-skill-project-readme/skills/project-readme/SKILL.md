@@ -27,7 +27,7 @@ Judge by the normal reader, not by the programming language.
 
 **Developer/library-oriented** (libraries, SDKs, frameworks, starters): install, supported runtimes, one minimal working example on the public interface with its result, compatibility and a link to the full API. Leave internal algorithms, source maps and detailed contributor setup out.
 
-With two audiences, give the primary reader the direct path and the other one a link.
+With two audiences, give the primary reader the direct path and the other one a link. If the choice is unclear and changes what the README may contain, ask before you draft those sections.
 
 ## Shape
 
@@ -42,6 +42,8 @@ Read `references/PROJECT-README-TEMPLATE.md` before you create or restructure a 
 
 ## Update and review
 
+In Pi, show work with several steps in the progress UI.
+
 **Update:** list the useful content first. Keep verified facts, warnings, links, heading anchors that others may link to, and the project's voice. A missing section in the template is no reason to delete. Move detail only to a document that exists or was approved, write it there first, then remove it here. If there is no destination, keep it and report the move.
 
 **Review:** read-only. Give findings by reader impact, each with location, evidence and the concrete fix. Separate wrong facts from missing evidence and from preferences.
@@ -53,13 +55,13 @@ A README request does not authorize creating companion files.
 - `TECHNICAL.md` is the advanced user reference: all commands and options, settings, compatibility, storage, privacy, recovery, troubleshooting.
 - `DEVELOPMENT.md` is for contributors: architecture, source layout, interfaces and schemas, tests, maintenance, releases.
 
-When a missing file would have real content, ask separately for each one, naming its exact path and what would go in it. Approval for one does not approve the other, and a local rule, a link or silence is not approval. A request that already names the file is. Without an answer, finish the README, do not create the file or link to it, and report the proposal. Existing companions are link targets. Edit them only when that is in scope.
+When a missing file would have real content, ask separately for each one, naming its exact path and what would go in it. Approval for one does not approve the other, and a local rule, a link or silence is not approval. A request that already names the file is. Without an answer, finish the README, do not create the file or link to it, and report the proposal. In Pi, use one questionnaire with a separate create or do-not-create question per exact path; a cancelled dialog approves nothing. If the file unexpectedly exists when you create it, stop and ask. Existing companions are link targets. Edit them only when that is in scope.
 
 For an approved file, use `references/PROJECT-TECHNICAL-TEMPLATE.md` or `references/PROJECT-DEVELOPMENT-TEMPLATE.md`.
 
 ## Screenshots
 
-Only for a product with a visual interface. Use existing repository images first: one under the exact heading `Main Window` and two to four common workflows. For missing views, ask once whether to use agent capture with demo data, take supplied images, or omit them. Capture needs that approval. If nobody can answer, leave the section out and list the missing views in your reply. Check every image for private data and give it alt text that says what it shows. Never present a mock-up or diagram as a screenshot.
+Only for a product with a visual interface. Use existing repository images first: one under the exact heading `Main Window` and two to four common workflows. For missing views, ask once whether to use agent capture with demo data, take supplied images, or omit them. The answer can differ per view. Capture needs that approval. Until each view is supplied, captured or waived, the README is not final: list the open views in your reply and add no placeholder. Check every image for private data and give it alt text that says what it shows. Never present a mock-up or diagram as a screenshot.
 
 ## Check
 
@@ -69,8 +71,8 @@ Run from this skill's directory:
 python3 scripts/check_readme.py /path/to/repo/README.md
 ```
 
-It reports broken relative links and anchors, unbalanced fences, leftover placeholders, private home paths, heading problems and the word count as JSON. Exit 0 means no findings, 1 findings, 2 bad input. It does not check external links or whether a claim is true. Then compare each command and default with its source once more, and check that the diff contains only files in scope.
+It reports broken relative links and anchors, unbalanced fences, leftover placeholders, private home paths, heading problems and the word count as JSON. Exit 0 means no findings, 1 findings, 2 bad input. It does not check external links or whether a claim is true. Then compare each command and default with its source once more, and check that the diff contains only files in scope. Also run the repository's own documentation checks. If a renderer is available, look at the opening at desktop and phone width, in light and dark, zoomed in, for contrast, and follow the main link and back with the keyboard.
 
 ## Reply
 
-Name the changed files, the claims you could not verify, conflicts you found, content you moved or could not move, open decisions about companions or images, and checks that did not run. Leave out empty points.
+Name the changed files and the reader you chose, the outcome for each companion, content you kept, added, removed, moved or could not move, the sources for important claims, claims you could not verify, conflicts, local rules you followed, where images come from or who waived them, checks with results, checks that did not run, and remaining risks. Leave out empty points.

@@ -41,13 +41,13 @@ When the user already chose a saved plan or work state, honor that choice withou
 
 ## By situation
 
-**Preparing an interview, workshop or survey.** Deliver a usable guide, 10 to 20 questions for an interview, with a time plan. Order: daily work, problems, exceptions and frequency, only then solution ideas, then quality and constraints, and "who else should I ask?". Name affected groups that are missing, such as operations or data protection. For method choice and templates read `references/WORKING-DOCUMENTS.md`.
+**Preparing an interview, workshop or survey.** Deliver a usable guide, 10 to 20 questions for an interview, with a time plan. Order: daily work, problems, exceptions and frequency, only then solution ideas, then quality and constraints, and "who else should I ask?". Name affected groups that are missing, such as operations or data protection. A survey is a draft for stakeholders. A Pi questionnaire lets the user choose in the chat. If it is unclear which is meant, ask who should answer and which decision it supports. For method choice and templates read `references/WORKING-DOCUMENTS.md`.
 
-**Eliciting in the chat.** Ask few related questions at a time and start with the problem. Ask for the last real case, frequency, quantity and what goes wrong. Stop asking "why" at a business or user goal. Summarize with the levels named and ask if it is right. Offer choices only when the options are known. If the person cannot answer now, continue with a labeled draft.
+**Eliciting in the chat.** Ask few related questions at a time and start with the problem. Ask for the last real case, frequency, quantity and what goes wrong. Stop asking "why" at a business or user goal. When the person is done, or after about 10 to 15 questions, write a summary in the format below with open questions and missing stakeholder groups, and ask if it is right. Offer choices only when the options are known. If the person cannot answer now, continue with a labeled draft.
 
-**Evaluating notes, transcripts or a specification.** Classify each statement with its source: problem, requirement, solution proposal, constraint, assumption or question. Report contradictions, requirements without a problem, problems without a requirement, and groups nobody asked. Results stay drafts. Use roles instead of names where possible and leave out credentials and private details.
+**Evaluating notes, transcripts or a specification.** Classify each statement with its source: problem, requirement, solution proposal, constraint, assumption or question. Report contradictions, requirements without a problem, problems without a requirement, and groups nobody asked. Results stay drafts. For a diagram, follow the project's conventions and do not claim formal BPMN or UML validation. Use roles instead of names where possible and leave out credentials and private details.
 
-**Aligning conflicting wishes.** Put positions next to the problems behind them. Look for a solution that serves both problems. Say if the conflict is about facts (measure), goals (the sponsor decides), values or law (check the rule), or responsibility (needs escalation, not arguments). Propose priorities with reasons, but do not set priorities yourself. Something is a Must only if the goal fails without it. If almost everything is a Must, say so. Record rejected options with the reason.
+**Aligning conflicting wishes.** Put positions next to the problems behind them. Look for a solution that serves both problems. Say if the conflict is about facts (measure), goals (the sponsor decides), values or law (check the rule), or responsibility (needs escalation, not arguments). Propose priorities with reasons, but do not set priorities yourself. Use the project's method, otherwise MoSCoW: Must, Should, Could, Won't this time. Something is a Must only if the goal fails without it. If almost everything is a Must, say so. Record rejected options with the reason.
 
 **Changing a requirement.** Name the source and date of the change and trace what it affects: other requirements, acceptance criteria, tests, decisions, plan steps. Agreements and reviews of the old version are stale for the new one. Show a change preview from `references/RECORDS.md`, and get confirmation from the responsible person before changing an agreed requirement, approved scope or an active plan. Until then the old version is valid. Keep it with its evidence.
 
@@ -75,7 +75,7 @@ Approved for implementation: open
 Open questions: Which format can the accounting system import? Ask: IT operations.
 ```
 
-One requirement per sentence. "Shall" is binding, "should" is desirable. The Excel export the person asked for is noted as a solution proposal, not as REQ-1.
+One requirement per sentence. "Shall" is binding, "should" is desirable. In a user story, the part after "so that" names the actual problem. The Excel export the person asked for is noted as a solution proposal, not as REQ-1.
 
 Before review, replace words that cannot be tested ("fast", "simple", "all", "etc.") with a value and the condition it applies to. If nobody named the value, keep the status at Draft and write the question. Do not suggest a number as if it were agreed.
 

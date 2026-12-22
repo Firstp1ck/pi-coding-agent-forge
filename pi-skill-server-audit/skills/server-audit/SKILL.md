@@ -45,4 +45,4 @@ Name what a setting breaks. `AllowTcpForwarding no` stops tunnels, and remote ed
 
 ## Report
 
-Lead with the most serious exposure and whether action is needed now. For each finding give the severity, the evidence (setting or socket), who can reach it, the fix and how to check it. End with what was not checked. Leave out ports and settings that are fine unless the user asked for an inventory.
+Open with an overall health rating and the number of critical findings, then the most serious exposure and whether action is needed now. Deadlines: high within 24 hours, medium within a week, low when convenient. For each finding give the severity, the evidence (setting or socket), who can reach it, the fix and how to check it. Then a short **What's Good** section with what is already well configured, without a full inventory of ports and settings unless the user asked for one. End with what was not checked.

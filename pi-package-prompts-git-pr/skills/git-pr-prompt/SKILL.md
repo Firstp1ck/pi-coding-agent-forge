@@ -21,7 +21,7 @@ Use the `pr-writing` skill for the wording if it is available. Otherwise:
 
 - Open with the problem: what triggers it, what happens, what should happen. Then say how the patch changes that. A reviewer must understand this without the chat. For a small fix, two short paragraphs are enough, with no invented headings.
 - Describe the final result, not the history of commits. Say why edits in different components belong together, if they do.
-- Name the check that was run and what it showed, including the result on the base if known. A test in the diff was added, not passed. Say who supplied a result you did not observe, and which important path was not checked.
+- Name the check that was run and what it showed, including the result on the base if known. A test in the diff was added, not passed. If it affects the claim, say which part ran in the real app and which part a fixture simulated. Say who supplied a result you did not observe, and which important path was not checked.
 - Use `Fixes #N` only when this PR resolves the issue. Otherwise link it.
 
 ## Save

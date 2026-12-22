@@ -19,6 +19,8 @@ Keep the source's uncertainty. "Erste Tests deuten auf ..." must not become "red
 
 ## Build
 
+Track a deck with several steps in the live todo checklist.
+
 1. Copy `assets/starter-template.html`, `assets/lab-qc-theme.css` and `assets/lab-qc-deck.js` into the output directory. Keep HTML, CSS and JS separate. Do not rewrite the CSS or JS. Put deck-specific rules in a small extra stylesheet.
 2. Copy a supplied logo next to the deck and set `src` in both places. Without a logo, remove both `<img>` elements, because the template points to a file that does not exist.
 3. Choose the story from the source. A usual order is reason, workflow, effect per role, risks and controls, checklist, next step. Use as many slides as the content needs.
@@ -52,6 +54,7 @@ It reports missing local files, external files, unfilled template positions, sli
 
 ## Limits
 
+- After editing this package, do not install or enable it without the user's explicit confirmation.
 - Do not overwrite or delete the user's files unless they asked for replacement.
 - No credentials, customer data or unredacted production data in a deck. If the source contains them, use anonymized values and say so.
 - For another audience, such as sales or executives, ask whether the theme should still be used.

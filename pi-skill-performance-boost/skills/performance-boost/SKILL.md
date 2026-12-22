@@ -16,9 +16,9 @@ Make software measurably faster or lighter with unchanged results. Input is the 
 ## Diagnose and advise
 
 1. **Reproduce** the slow operation as the user meets it, with a workload of realistic size. Ask only for facts you cannot inspect.
-2. **Measure** before you name a cause. Time the whole operation, then split it until the parts explain the total. Report how much of the time your cause accounts for. If you cannot run it, call the cause a hypothesis and give the one measurement that would confirm it.
+2. **Measure** before you name a cause. Time the whole operation, then split it until the parts explain the total. Report how much of the time your cause accounts for. Keep cold and warm runs apart, and name variation that comes from external services. If you cannot run it, call the cause a hypothesis and give the one measurement that would confirm it.
 3. **Check scaling** with two or three input sizes. A nested loop over 50 items is not the problem because it looks like one.
-4. **Recommend** the smallest change that removes the measured cost, with what it costs in memory, freshness of data or complexity. Add an alternative only if it is a real choice for the user. If the gain is too small to notice, say "leave it".
+4. **Recommend.** Offer two or three options in the trade-off table from the reference, and recommend the smallest change that removes the measured cost. If the gain is too small to notice, say "leave it".
 5. **After a change,** measure the same workload in the same environment again and compare the outputs, including empty input, duplicates, order and errors.
 
 Profilers per stack, optimization patterns and a trade-off table are in [profiling and optimization patterns](references/profiling.md). Open it when you need a tool for Rust, TypeScript/React or Django/Python.
@@ -31,7 +31,7 @@ Example of a finding:
 
 ## Ambitious speedup
 
-1. **Baseline.** Trace the complete workflow, its callers and supported behavior. Ask if neither the request nor the active task says what should become faster. Establish a reproducible baseline, with cold and warm runs separate, and write down which outputs must stay identical before editing.
+1. **Baseline.** Trace the complete workflow, its callers and supported behavior. Ask if neither the request nor the active task says what should become faster. Establish a reproducible baseline, with cold and warm runs separate, and write down which outputs must stay identical. Then write a short plan with the performance and behavior checks before editing.
 2. **Model.** Use Gemini Neon for investigation and implementation unless the user selects another model, with the version and effort the host's model guidance sets. If you are that model, do the work directly. Otherwise use the host's delegation tools and rules. Report unavailable model access; do not substitute another model silently.
 3. **Target.** Take the supplied target or derive one from the measurements. Treat it as a hypothesis, not a promised result. The part you do not touch sets the limit: if 30% of the time is a remote call, removing everything else gives at most 3.3x.
 4. **Change structure first:** work that is repeated, unneeded, done per item instead of in a batch, or done in sequence without a dependency. Small local tweaks come last. Measure after each change and drop the ones that do not pay.
@@ -41,6 +41,6 @@ Example of a finding:
 
 ## Report
 
-Lead with the result: what was slow, why, and the time before and after. State the speedup as baseline time divided by final time, for example "41.2 s → 3.1 s, 13.3x, median of 5, warm". Then give the commands to reproduce it, resource use if it changed, the correctness checks you ran, and what is not measured or only assumed.
+Lead with the result: what was slow, why, and the time before and after. State the speedup as baseline time divided by final time, for example "41.2 s → 3.1 s, 13.3x, median of 5, warm". Then give the commands to reproduce it, resource use, the correctness checks you ran, the review result, and what is not measured or only assumed.
 
-Follow the host's branch and commit rules; do not push, publish, merge, or dispatch hosted CI unless separately authorized.
+Record reusable findings only in notes the project already keeps, never in global memory. Follow the host's branch and commit rules; do not push, publish, merge, or dispatch hosted CI unless separately authorized.

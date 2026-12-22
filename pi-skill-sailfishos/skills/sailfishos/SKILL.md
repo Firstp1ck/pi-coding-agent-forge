@@ -29,6 +29,7 @@ Do not assume the user is `defaultuser` or `nemo`, or that a tool, repository or
 ## Shell and root
 
 - A file named `/bin/bash` may be BusyBox rather than GNU Bash. Write POSIX `sh`. Do not use arrays, `[[ ]]`, `shopt`, brace expansion, `grep -P`, `find -printf` or `date -d` without checking.
+- In Pi, each bash call can be a separate process. Put dependent `cd`, `export` and commands into one call, and do not expect root to persist.
 - Do not install Bash or coreutils only to make a snippet work, and never replace `/bin/sh` or root's shell.
 - For authorized root work, give `devel-su` the program directly: `devel-su /bin/sh /absolute/path/script ARG`. Do not treat `devel-su -c` as standard su syntax. For a shell expression, write `devel-su /bin/sh -c 'command'`.
 - `devel-su` asks for a password. If nobody can type it, stop after one failure and give the user the exact command. Do not ask for the password in chat or change PAM or Polkit.
@@ -42,7 +43,7 @@ More differences and paths: [shell and paths](references/shell-and-paths.md).
 ssh -o BatchMode=yes HOST /bin/sh -s -- PACKAGE < <skill-directory>/scripts/package-available.sh
 ```
 
-Exit 0: every name is installed or available. 3: at least one is missing. 2: invalid name. 1: the query failed, so availability is unknown. A zero pkcon exit status with empty Results is not availability proof; the helper handles that. It reads cached metadata, which can be old.
+Exit 0: every name is installed or available. 3: at least one is missing. 2: invalid name. 1: the query failed, so availability is unknown. A zero pkcon exit status with empty Results is not availability proof; the helper handles that. It reads cached metadata, which can be old. A query can start PackageKit; that is not a fault.
 
 Before an install, repository or OS change, read [packages and repositories](references/packages-and-repositories.md). In short:
 
@@ -62,7 +63,7 @@ Read [services and diagnostics](references/services-and-diagnostics.md) or [apps
 
 ## Changes that can cost the device or the connection
 
-OS upgrades, release or domain changes, flashing, partitions, encryption, kernel, forced RPM operations and database rebuilds need the exact target, current official instructions, a backup, enough storage and battery, and a way back. Do not skip mandatory stop releases.
+OS upgrades and downgrades, release, domain or RnD changes, flashing, reset, partitions, encryption, bootloader, kernel, forced RPM operations, database rebuilds, permanent power settings and bulk deletion need the exact target, current official instructions, a backup, enough storage and battery, and a way back. Do not skip mandatory stop releases.
 
 A restart of network, USB, UI, modem or audio can cut the SSH session or a call. Name that effect and the way to reconnect, and do it only when the request covers it.
 
@@ -70,4 +71,4 @@ Do not print SSU credentials, environment values, SSH keys, accounts, contacts, 
 
 ## Report
 
-After a change, read back the state and repeat what the user originally wanted to do. Keep three groups apart: verified on this phone, prepared but not run, and taken from documentation. The evidence for documented claims is in [sources](references/sources.md). What to record per device is in [capability checks](references/capability-checks.md).
+After a change, read back the state and repeat what the user originally wanted to do. Keep three groups apart: verified on this phone, prepared but not run, and taken from documentation. Include commands, paths, failures and checks you left out. The evidence for documented claims is in [sources](references/sources.md). What to record per device is in [capability checks](references/capability-checks.md).
