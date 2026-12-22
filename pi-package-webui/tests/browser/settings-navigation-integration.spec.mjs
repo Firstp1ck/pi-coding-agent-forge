@@ -14,7 +14,6 @@ const categories = [
 ];
 const search = (page) => page.getByRole('searchbox', { name: 'Search settings', exact: true });
 const categoryNavigation = (page) => page.getByRole('navigation', { name: 'Settings categories', exact: true });
-const destinations = (page) => page.getByRole('navigation', { name: 'Workspace destinations' });
 const searchResults = (page) => page.getByRole('list', { name: 'Settings search results', exact: true });
 const settingResult = (page, label) => searchResults(page).getByRole('listitem')
   .filter({ has: page.getByText(label, { exact: true }) });
@@ -149,7 +148,7 @@ test('actual Settings exposes accessible categories and searches without changin
   await expect(searchResults(page).getByRole('listitem')).toHaveCount(0);
   await search(page).press('Enter');
   await expectLocation(page, 'appearance');
-  await search(page).press('Escape');
+  await page.getByRole('button', { name: 'Clear settings search' }).click();
   await expect(search(page)).toHaveValue('');
   await expect(search(page)).toBeFocused();
   expect(await preferenceSnapshot(page)).toEqual(before);
@@ -170,7 +169,7 @@ test('Theme search focuses the original control and restores its anchor through 
   expect(await page.locator('#themeSelect').evaluate((node) => node === window.settingsOriginalTheme)).toBe(true);
   await expect(page.locator('#themeSelect')).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath('actual-settings-theme-focus.png'), animations: 'disabled' });
-  await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-destination', 'conversation');
   await page.goBack();
   await expectLocation(page, 'appearance', 'theme');
@@ -233,7 +232,7 @@ test('invalid category and entry anchors replace history without changing the se
     ['view=settings&inspector=settings:appearance&setting=does-not-exist', 'appearance'],
     ['view=settings&inspector=settings:resources&setting=does-not-exist', 'resources'],
   ]) {
-    await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     const url = new URL(ownership.baseURL);
     url.search = query;
     url.searchParams.set('tab', ownership.tabs[0].id);
@@ -274,13 +273,13 @@ test('Settings search and canonical controls retain the composer draft through C
   await revealTheme(page);
   await search(page).fill('Theme');
   await search(page).evaluate((input) => input.setSelectionRange(1, 4, 'backward'));
-  await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await expect(prompt).toHaveValue('keep my Settings navigation draft');
   await navigateFocused(page, 'Settings');
   await expect(search(page)).toHaveValue('Theme');
   expect(await search(page).evaluate((input) => [input.selectionStart, input.selectionEnd, input.selectionDirection]))
     .toEqual([1, 4, 'backward']);
-  await search(page).press('Escape');
+  await page.getByRole('button', { name: 'Clear settings search' }).click();
   await expect(page.locator('#desktopShellSelect')).toBeVisible();
   await page.locator('#desktopShellSelect').selectOption('classic');
   await expect(page.locator('#focusedWorkspace')).toBeHidden();
@@ -292,11 +291,11 @@ test('Settings search and canonical controls retain the composer draft through C
   }
   await page.locator('#desktopShellSelect').selectOption('focused');
   await expect(page.locator('#focusedWorkspace')).toBeVisible();
-  await openSettings(page);
+  await expect(search(page)).toBeVisible();
   await revealTheme(page);
   expect(await page.evaluate(() => Object.entries(window.settingsCanonicalControls)
     .every(([id, node]) => node === document.getElementById(id) && document.querySelectorAll(`#${id}`).length === 1))).toBe(true);
-  await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await expect(prompt).toHaveValue('keep my Settings navigation draft');
   await expect(page.locator('#sendButton')).toBeVisible();
   await expect(page.locator('#modelSelect')).toBeAttached();
@@ -322,7 +321,7 @@ test('Back and Forward replace stale Settings anchors without adding history or 
       url.hash = 'preserved-fragment';
       history.replaceState({ ...history.state, externalKeep: 'yes', focusedShellState: { destination: 'settings', inspector, setting } }, '', url);
     }, { inspector, setting });
-    await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+    await page.getByRole('button', { name: 'Close settings', exact: true }).click();
     const length = await page.evaluate(() => history.length);
     await page.goBack();
     await expectLocation(page, expectedCategory);
@@ -345,7 +344,7 @@ test('Back and Forward replace stale Settings anchors without adding history or 
 });
 
 for (const width of [1100, 1440]) {
-  test(`sidebar Settings gear opens the canonical page at ${width}px`, async ({ page, ownership }, info) => {
+  test(`sidebar Settings gear opens the settings dialog at ${width}px`, async ({ page, ownership }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await openFocused(page, ownership);
     await page.locator('#promptInput').fill('Keep my settings draft');
@@ -360,7 +359,7 @@ for (const width of [1100, 1440]) {
     await gear.press('Enter');
     await expect(search(page)).toBeVisible();
     await expectLocation(page, 'appearance');
-    await expect(gear).toHaveAttribute('aria-current', 'page');
+    await expect(gear).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#desktopShellSelect')).toHaveCount(1);
     await page.screenshot({ path: info.outputPath('settings-sidebar-gear.png') });
     await page.goBack();

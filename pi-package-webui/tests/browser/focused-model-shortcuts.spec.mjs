@@ -25,7 +25,7 @@ for (const layout of ['flat', 'advanced']) {
     await expect(page.locator('.focused-composer-controls')).toBeHidden();
     const rail = page.getByRole('navigation', { name: 'Workspace destinations' });
     await navigateFocused(page, 'Settings');
-    await rail.getByRole('button', { name: 'All tools', exact: true }).click();
+    await page.keyboard.press('Control+k');
     await page.getByRole('searchbox', { name: 'Search all tools' }).fill('Model shortcuts');
     await page.locator('#shellToolsLauncher').getByRole('button', { name: 'Model shortcuts', exact: true }).click();
     const picker = page.locator('.footer-model-picker');

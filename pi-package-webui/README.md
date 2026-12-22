@@ -123,6 +123,8 @@ To open a project directly, run `/webui-start --cwd ~/src/my-project` in Pi or `
 
 ### Tools and settings
 
+In Compact, click the **Settings** gear to open a popup over your workspace. Press `Esc`, click outside the popup, or select **×** to return to your work.
+
 Press `Ctrl/Cmd+K` for **All tools** in Compact. Try asking “Use medium thinking for new sessions. Keep my current model.” [Settings changed in chat](TECHNICAL.md#settings-in-chat) apply across projects. Changing the default model requires confirmation.
 
 - **Files** lets you edit text, preview Markdown, and view PNG, JPEG, GIF, WebP, and AVIF images. Select the magnifying glass in the file viewer to search the open file. Fenced code blocks in replies and Markdown previews use [syntax highlighting](TECHNICAL.md#code-block-syntax-highlighting) that follows your active theme. [App runners](TECHNICAL.md#app-runners) show live output from project commands. If none are detected, choose **Configure runners** in **Project → Runners**.

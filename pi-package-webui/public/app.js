@@ -2057,6 +2057,7 @@ const focusedWidgetPlacements = new Map();
 let focusedAgentWidgetHost = null;
 let focusedShellRenderPending = false;
 let focusedShellState = { destination: "conversation", inspector: null };
+let workspaceView = focusedShellState;
 const shellHistory = createShellHistory({ window, onPopState: restoreShellNavigation });
 document.body.classList.toggle("embedded-split", embeddedSplitMode);
 
@@ -2823,8 +2824,8 @@ function overviewWorkspaceItems(target, branch, changes) {
   return items;
 }
 
-function focusedOverviewSnapshot() {
-  if (!isOverviewRequested() || !isFocusedShellRequested() || ["home", "settings"].includes(focusedShellState.destination)) {
+function focusedOverviewSnapshot(destination = focusedShellState.destination) {
+  if (!isOverviewRequested() || !isFocusedShellRequested() || destination === "home") {
     overviewGit = null;
     return { open: false };
   }
@@ -2912,20 +2913,23 @@ function renderFocusedShell() {
   if (!focusedShell) return;
   const wasActive = focusedShell.active;
   const previousInspector = focusedShell.inspector;
-  const overview = focusedOverviewSnapshot();
+  const settingsOpen = focusedShellState.destination === "settings";
+  if (!settingsOpen) workspaceView = focusedShellState;
+  const overview = focusedOverviewSnapshot(workspaceView.destination);
   if (overview.open) overview.editors = overviewEditorState(overview.target);
   else if (!overviewEditorPending) overviewEditors = null;
   const active = activeTab();
-  const record = focusedInspectorRecords().find(({ id }) => id === focusedShellState.inspector);
+  const record = focusedInspectorRecords().find(({ id }) => id === workspaceView.inspector);
   focusedShell.update({
     ...shellPreferenceState.value,
-    ...focusedShellState,
+    ...workspaceView,
+    settingsOpen,
     enabled: isFocusedShellRequested(),
     navCollapsed: compactSplit || shellPreferenceState.value.navCollapsed,
     overviewOpen: overview.open,
-    inspectorOpen: !!record && !["home", "settings"].includes(focusedShellState.destination),
+    inspectorOpen: !!record && workspaceView.destination !== "home",
     inspectorTitle: record?.label || record?.button?.querySelector(".side-panel-section-label")?.textContent || "",
-    inspectorTopics: record && focusedShellState.destination !== "settings" ? focusedInspectorTopics(focusedShellState.destination) : [],
+    inspectorTopics: record ? focusedInspectorTopics(workspaceView.destination) : [],
     title: threadDisplayTitle(active?.title) || "Start a conversation",
     context: !active ? (activeDraftCwd() ? normalizeDisplayPath(activeDraftCwd()) : "No Project") : active.workspaceKind === "no-project" ? "No Project" : active.cwd || "",
     attentionCount: focusedAttentionSnapshot().items.filter(item => item.state === "blocked").reduce((sum, item) => sum + item.decisionCount, 0),
@@ -2956,6 +2960,7 @@ function renderFocusedShell() {
       message: optionalFeatureUnavailableMessage("remoteWebui"),
     },
   });
+  sidebarUpdateMenu?.syncHost();
   if (wasActive && !focusedShell.active) reconcileControlDeckHosts();
   const resourcesVisible = focusedShell.active && focusedShellState.destination === "settings" && settingsCategory(focusedShellState.inspector) === "resources";
   const activitySamplingVisible = focusedShell.active && focusedShellState.destination === "activity" && focusedShellState.inspector === "sampling";
@@ -3008,7 +3013,7 @@ function renderFocusedShell() {
     refreshControlVisibilitySetupDialog();
   }
   if (focusedShell.active && elements.workspaceDashboardToggleButton) {
-    const homeOpen = focusedShellState.destination === "home";
+    const homeOpen = workspaceView.destination === "home";
     elements.workspaceDashboardToggleButton.setAttribute("aria-expanded", homeOpen ? "true" : "false");
     const tooltip = homeOpen ? "Hide workspace overview" : "Show workspace overview";
     elements.workspaceDashboardToggleButton.setAttribute("aria-label", tooltip);
@@ -3172,6 +3177,10 @@ function invokeSettingsAction(actionId, target, { triggerButton = null } = {}) {
   if (action) return invokeFocusedTool({ ...action, target }, { triggerButton });
 }
 
+function closeFocusedSettings() {
+  return navigateFocusedShell(workspaceView.destination, workspaceView.inspector);
+}
+
 function navigateSettings(category, setting, target) {
   if (!isCurrentSettingsTarget(target)) return;
   if (!navigateFocusedShell("settings", `settings:${category}`, { setting })) return;
@@ -3298,6 +3307,7 @@ function initializeFocusedShell() {
     document, viewHost: canonicalViewHost,
     nodes: { ...elements, settingsRoot: settingsWorkspace.element, layout: $(".layout"), conversation: $(".workspace-column"), navigation: elements.terminalTabsShell, home: elements.workspaceDashboard, footer: $("[data-control-deck-shared-footer]"), versions: $(".side-panel-version-row") },
     sections: focusedInspectorRecords(), onNavigate: navigateFocusedShell,
+    onSettingsClose: closeFocusedSettings,
     onHome: () => openNoProjectConversation(),
     onPreferences: saveFocusedShellPreferences, onInvoke: invokeFocusedTool,
     getTools: focusedToolsSnapshot, getContextActions: focusedContextActions,
@@ -49259,10 +49269,10 @@ function isFocusableSessionSummaryElement(value) {
     : Boolean(value && typeof value === "object" && typeof value.focus === "function");
 }
 
-function hasOtherOpenSessionSummaryModalDialog(allowedDialog = null) {
+function hasOtherOpenSessionSummaryModalDialog(...allowedDialogs) {
   if (typeof document === "undefined" || typeof document.querySelectorAll !== "function") return false;
   for (const dialog of document.querySelectorAll("dialog[open]")) {
-    if (dialog && dialog !== allowedDialog) return true;
+    if (dialog && !allowedDialogs.includes(dialog)) return true;
   }
   return false;
 }
@@ -50978,12 +50988,13 @@ function gitWorkflowSetupModelKey(model) {
 }
 
 async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved, tabId = activeTabId, focusReturnKey = "" } = {}) {
+  const parentSettings = document.activeElement?.closest?.(".focused-settings:modal");
   const pendingLaunch = pendingSessionSummaryLaunch && pendingSessionSummaryLaunch.target?.tabId === tabId
     ? pendingSessionSummaryLaunch
     : null;
   if (pendingLaunch) pendingSessionSummaryLaunch = null;
   const launch = pendingLaunch || captureSessionSummaryLaunch(tabId, { allowInactive: false });
-  if (!isSessionSummaryTargetCurrent(launch) || launch.requestSerial !== sessionSummaryOpenRequestSerial || hasOtherOpenSessionSummaryModalDialog()) {
+  if (!isSessionSummaryTargetCurrent(launch) || launch.requestSerial !== sessionSummaryOpenRequestSerial || hasOtherOpenSessionSummaryModalDialog(parentSettings)) {
     return;
   }
   nativeCommandTabId = tabId;
@@ -50993,12 +51004,12 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
   });
   const ownsDialog = () => elements.nativeCommandDialog.open && nativeCommandDialogGeneration === dialogGeneration;
   const isCurrentSetup = () => ownsDialog()
-    && !hasOtherOpenSessionSummaryModalDialog(elements.nativeCommandDialog)
+    && !hasOtherOpenSessionSummaryModalDialog(parentSettings, elements.nativeCommandDialog)
     && isSessionSummaryTargetCurrent(launch)
     && launch.requestSerial === sessionSummaryOpenRequestSerial;
   const closeStaleOwnedSetupDialog = () => {
     if (sessionSummarySetupDialogOwner === setupOwner) sessionSummarySetupDialogOwner = null;
-    if (ownsDialog() && !hasOtherOpenSessionSummaryModalDialog(elements.nativeCommandDialog)) {
+    if (ownsDialog() && !hasOtherOpenSessionSummaryModalDialog(parentSettings, elements.nativeCommandDialog)) {
       nativeSettingsDirty = false;
       closeNativeCommandDialog({ force: true });
     }
@@ -51154,9 +51165,10 @@ async function openNativeSessionSummarySetupDialog({ initialData = null, onSaved
       if (sessionSummarySetupDialogOwner === setupOwner) sessionSummarySetupDialogOwner = null;
       nativeSettingsDirty = false;
       closeNativeCommandDialog({ force: true });
-      if (!isSessionSummaryTargetCurrent(launch) || launch.requestSerial !== sessionSummaryOpenRequestSerial || hasOtherOpenSessionSummaryModalDialog()) {
+      if (!isSessionSummaryTargetCurrent(launch) || launch.requestSerial !== sessionSummaryOpenRequestSerial || hasOtherOpenSessionSummaryModalDialog(parentSettings)) {
         return;
       }
+      if (parentSettings?.open && !closeFocusedSettings()) return;
       openSessionSummaryOverlay(targetTabId, { loading: true, focusReturnKey, focusReturn: launch.focusReturn, owner: launch });
       pendingSessionSummaryGenerationContext = launch;
       try {

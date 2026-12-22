@@ -77,6 +77,7 @@ window.shell = createFocusedWorkspace({ document,
   onProjectMenu: () => events.push(['project']),
   onInspectorSelect: id => { events.push(['inspector', id]); shell.update({ inspector: id }); },
   onInspectorClose: () => { events.push(['close']); shell.update({ destination: 'conversation', inspectorOpen: false }); },
+  onSettingsClose: () => { events.push(['close settings']); shell.update({ settingsOpen: false }); },
   onConversation: () => { events.push(['conversation']); shell.update({ destination: 'conversation', inspectorOpen: false }); },
 });
 window.detachedBeforeMount = !shell.element.isConnected;
@@ -88,7 +89,7 @@ for (const [slot, id] of Object.entries({ navigation: 'roster', conversation: 'c
 shell.update({ title: 'Compact workspace', context: 'npm-packages / design', attentionCount: 2 });
 document.getElementById('fixtureSettings').addEventListener('click', () => {
   events.push(['navigate', 'settings']);
-  shell.update({ destination: 'settings' });
+  shell.update({ settingsOpen: true });
 });
 window.actionClicks = 0;
 document.getElementById('canonicalAction').addEventListener('click', () => window.actionClicks++);
@@ -153,9 +154,9 @@ test('keyboard controls route only their callback and show the selected destinat
   await expect(page.locator('#settingsView')).toBeVisible();
   await expect(rail.getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0);
   await expect(rail.locator('[aria-current]')).toHaveCount(0);
-  await expect(page.locator('.focused-inspector')).toBeHidden();
-  await page.getByRole('button', { name: 'Stop fixture run' }).click();
-  await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await expect(page.locator('.focused-inspector')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Stop fixture run' }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await rail.getByRole('button', { name: 'Conversation', exact: true }).click();
   await expect(page.locator('.focused-header').getByRole('button', { name: 'All tools', exact: true })).toHaveCount(0);
   await rail.getByRole('button', { name: 'All tools', exact: true }).click();
@@ -163,7 +164,7 @@ test('keyboard controls route only their callback and show the selected destinat
   await page.getByRole('button', { name: 'Project actions', exact: true }).click();
   expect(await page.evaluate(() => events)).toEqual([
     ['navigate', 'home'], ['conversation'], ['navigate', 'project'], ['close'],
-    ['attention'], ['navigate', 'activity'], ['navigate', 'settings'], ['conversation'], ['navigate', 'conversation'],
+    ['attention'], ['navigate', 'activity'], ['navigate', 'settings'], ['close settings'], ['navigate', 'conversation'],
     ['tools'], ['session'], ['project'],
   ]);
 });
@@ -220,7 +221,8 @@ test('destination and inspector switches retain dirty fields, selection, listene
     editor.setSelectionRange(2, 8, 'forward');
     settings.value = 'Uncommitted setting';
     for (const destination of ['project', 'activity', 'settings', 'home', 'conversation']) {
-      shell.update({ destination, inspectorOpen: false, navigation: 'top' });
+      if (destination === 'settings') shell.update({ settingsOpen: true });
+      else shell.update({ destination, settingsOpen: false, inspectorOpen: false, navigation: 'top' });
     }
     const focused = document.activeElement === draft;
     const selection = [draft.selectionStart, draft.selectionEnd, draft.selectionDirection];
@@ -315,14 +317,14 @@ test('real navigation clicks restore the latest field focus and selection on ret
   await page.locator('#draft').evaluate((draft) => draft.setSelectionRange(3, 18, 'backward'));
   await page.locator('#fixtureSettings').click();
   await expect(page.locator('#settingsView')).toBeVisible();
-  await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await expect(page.locator('#draft')).toBeFocused();
   expect(await page.locator('#draft').evaluate((draft) => [draft.selectionStart, draft.selectionEnd, draft.selectionDirection])).toEqual([3, 18, 'backward']);
   await openDestination(page, 'Project');
   await page.locator('#editor').fill('Unsaved work in the project inspector');
   await page.locator('#editor').evaluate((editor) => editor.setSelectionRange(1, 12, 'forward'));
   await page.locator('#fixtureSettings').click();
-  await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(page.locator('#editor')).toBeFocused();
   expect(await page.locator('#editor').evaluate((editor) => [editor.selectionStart, editor.selectionEnd, editor.selectionDirection])).toEqual([1, 12, 'forward']);
   await page.locator('#sessionSearch').fill('persistent roster search');
@@ -377,10 +379,10 @@ test('light tokens and Settings retain visible run controls and keyboard focus',
       '--ctp-mantle-rgb': '230, 233, 239', '--ctp-text-rgb': '76, 79, 105', '--ctp-subtext-rgb': '92, 95, 119',
     };
     for (const [name, value] of Object.entries(tokens)) document.documentElement.style.setProperty(name, value);
-    shell.update({ destination: 'settings' });
+    shell.update({ settingsOpen: true });
   });
-  await page.getByRole('button', { name: 'Back to conversation', exact: true }).focus();
-  const outline = await page.getByRole('button', { name: 'Back to conversation', exact: true }).evaluate((button) => getComputedStyle(button).outlineWidth);
+  await page.getByRole('button', { name: 'Close settings', exact: true }).focus();
+  const outline = await page.getByRole('button', { name: 'Close settings', exact: true }).evaluate((button) => getComputedStyle(button).outlineWidth);
   expect(outline).toBe('2px');
   await expect(page.getByRole('button', { name: 'Stop fixture run' })).toBeVisible();
   await expect(page.locator('#settingsView')).toBeVisible();

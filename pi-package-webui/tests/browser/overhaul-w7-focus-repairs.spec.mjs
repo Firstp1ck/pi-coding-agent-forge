@@ -30,13 +30,13 @@ async function component(page) {
           import { createFocusedWorkspace } from '/shell-workspace.mjs';
           window.shell = createFocusedWorkspace({ document,
             onNavigate: destination => shell.update({ destination }),
-            onConversation: () => shell.update({ destination: 'conversation' }),
+            onSettingsClose: () => shell.update({ settingsOpen: false }),
           });
           document.body.append(shell.element);
           const settingsEntry = document.createElement('button');
           settingsEntry.className = 'terminal-settings-button';
           settingsEntry.textContent = 'Settings';
-          settingsEntry.addEventListener('click', () => shell.update({ destination: 'settings' }));
+          settingsEntry.addEventListener('click', () => shell.update({ settingsOpen: true }));
           shell.slots.navigation.append(settingsEntry);
           shell.slots.conversation.innerHTML = '<textarea id="draft" aria-label="Message Pi">Keep this selected draft</textarea><button id="action">Composer action</button><div id="scroll" style="height:80px;overflow:auto"><div style="height:600px">Persistent transcript</div></div>';
           shell.slots.settings.innerHTML = '<input id="setting" aria-label="Setting" value="Uncommitted setting">';
@@ -51,7 +51,7 @@ async function component(page) {
 }
 
 const settings = page => page.getByRole('button', { name: 'Settings', exact: true });
-const back = page => page.getByRole('button', { name: 'Back to conversation', exact: true }).filter({ visible: true });
+const back = page => page.getByRole('button', { name: 'Close settings', exact: true }).filter({ visible: true });
 
 test('Tab traversal to Settings preserves the originating composer field and canonical state', async ({ page }, info) => {
   await component(page);
@@ -141,13 +141,16 @@ test('native modal and caller-owned external focus keep precedence over workspac
   await settings(page).click();
   await page.evaluate(() => {
     document.getElementById('native').showModal();
-    shell.update({ destination: 'conversation' });
+    shell.update({ settingsOpen: false });
   });
   await expect(page.locator('#nativeAction')).toBeFocused();
   await page.evaluate(() => document.getElementById('native').close());
   await settings(page).click();
   await page.locator('#outside').focus();
-  await page.evaluate(() => shell.update({ destination: 'conversation' }));
+  await expect(page.locator('#outside')).not.toBeFocused();
+  await page.evaluate(() => shell.update({ settingsOpen: false }));
+  await page.locator('#outside').focus();
+  await page.evaluate(() => shell.update({ title: 'Updated' }));
   await expect(page.locator('#outside')).toBeFocused();
 });
 
@@ -162,7 +165,7 @@ test('workspace updates never attempt focus behind a native dialog in a canonica
     let attempts = 0;
     const focus = originalDraft.focus.bind(originalDraft);
     originalDraft.focus = options => { attempts += 1; focus(options); };
-    shell.update({ destination: 'conversation' });
+    shell.update({ settingsOpen: false });
     return { attempts, modalOpen: dialog.open };
   })).toEqual({ attempts: 0, modalOpen: true });
 });
@@ -176,7 +179,7 @@ test('disposing during keyboard navigation releases focus bookkeeping without re
   await expect(page.locator('#draft')).toBeVisible();
   expect(await page.locator('#draft').evaluate(node => node === window.originalDraft)).toBe(true);
   await page.locator('#outside').focus();
-  await page.evaluate(() => shell.update({ destination: 'settings' }));
+  await page.evaluate(() => shell.update({ settingsOpen: true }));
   await expect(page.locator('#outside')).toBeFocused();
 });
 
@@ -197,10 +200,8 @@ test('actual Settings keyboard return restores the selected composer draft', asy
   await page.keyboard.press('Enter');
   await enterByTab(page, page.getByRole('searchbox', { name: 'Search settings', exact: true }));
   await page.keyboard.type('desktop');
+  await page.screenshot({ path: info.outputPath('actual-settings-keyboard.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
-  await enterByTab(page, back(page));
-  await page.screenshot({ path: info.outputPath('actual-settings-keyboard-back.png'), animations: 'disabled' });
-  await page.keyboard.press('Enter');
   await info.attach('keyboard-focus-events', { body: JSON.stringify(await page.evaluate(() => window.focusEvents), null, 2), contentType: 'application/json' });
   await expect(prompt).toBeFocused();
   await expect(prompt).toHaveValue('Keep this selected draft');

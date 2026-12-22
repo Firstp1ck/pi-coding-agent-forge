@@ -78,10 +78,12 @@ test('running session can be aborted from Settings and All tools without changin
   const rail = page.getByRole('navigation', { name: 'Workspace destinations' });
   await navigateFocused(page, 'Settings');
   await expect(page.locator('.focused-run-controls #abortButton')).toBeVisible();
-  await rail.getByRole('button', { name: 'All tools', exact: true }).click();
+  await page.keyboard.press('Control+k');
   await expect(page.locator('#shellToolsLauncher #abortButton')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#shellToolsLauncher')).toBeHidden();
+  await expect(page.locator('.focused-settings:modal #abortButton')).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(page.locator('.focused-run-controls #abortButton')).toBeVisible();
   await rail.getByRole('button', { name: 'All tools', exact: true }).click();
   await page.locator('#shellToolsLauncher').getByRole('button', { name: 'Choose directory for new thread', exact: true }).click();
@@ -135,6 +137,7 @@ test('compact navigation remains usable at 1100 and 1920 pixels with top and col
   }
   await navigateFocused(page, 'Settings');
   await page.locator('#focusedNavigationSelect').selectOption('top');
+  await page.keyboard.press('Escape');
   await rail.getByRole('button', { name: 'Conversation', exact: true }).click();
   await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-navigation', 'top');
   await page.locator(`#tabBar [data-tab-id="${peer.id}"] .terminal-tab-button`).click();
@@ -175,11 +178,12 @@ test('End conversation stays canonical and reachable through More, Settings and 
   await page.locator('#composerActionsButton').click();
   await page.locator('#composerActionsButton').click();
   await expect(page.locator('.focused-run-controls #conversationModeEndButton')).toBeVisible();
-  const rail = page.getByRole('navigation', { name: 'Workspace destinations' });
   await navigateFocused(page, 'Settings');
   await expect(end).toBeVisible();
-  await rail.getByRole('button', { name: 'All tools', exact: true }).click();
+  await page.keyboard.press('Control+k');
   await expect(page.locator('#shellToolsLauncher #conversationModeEndButton')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.focused-settings:modal #conversationModeEndButton')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('.focused-run-controls #conversationModeEndButton')).toBeVisible();
   expect(await end.evaluate(node => node === window.originalEnd)).toBe(true);
@@ -192,9 +196,8 @@ test('End conversation stays canonical and reachable through More, Settings and 
 
 test('Search transcript reveals Conversation from Settings and launcher run controls have an accessible group', async ({ page, ownership }, testInfo) => {
   await openFocused(page, ownership);
-  const rail = page.getByRole('navigation', { name: 'Workspace destinations' });
   await navigateFocused(page, 'Settings');
-  await rail.getByRole('button', { name: 'All tools', exact: true }).click();
+  await page.keyboard.press('Control+k');
   const dialog = page.locator('#shellToolsLauncher');
   await expect(dialog.getByRole('group', { name: /^Run controls for / })).toBeAttached();
   expect((await new AxeBuilder({ page }).include('#shellToolsLauncher').analyze()).violations).toEqual([]);

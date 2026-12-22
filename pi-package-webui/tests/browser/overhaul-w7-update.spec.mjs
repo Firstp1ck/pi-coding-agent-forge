@@ -6,7 +6,6 @@ import { navigateFocused } from './focused-navigation-fixture.mjs';
 test.use({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block', video: 'off', reducedMotion: 'reduce', actionTimeout: 5_000 });
 test.setTimeout(60_000);
 
-const destinations = page => page.getByRole('navigation', { name: 'Workspace destinations' });
 const plan = {
   requested: 'webui', transactionId: 'w7-webui-job', digest: '7'.repeat(64),
   active: { pi: '0.87.1', piRoot: '/fixture/pi', webui: '0.8.1', webuiRoot: '/fixture/webui' },
@@ -129,7 +128,7 @@ test('System update keeps its job through destination changes and a real browser
   await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('verification healthy');
   await page.screenshot({ path: info.outputPath('system-update-reconnected-receipts.png') });
   await page.keyboard.press('Escape');
-  await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await expect(page.locator('#promptInput')).toHaveValue('update navigation retains the live draft');
   expect(await page.evaluate(() => window.w7Prompt === document.querySelector('#promptInput'))).toBe(true);
   expect(streams.every(id => id === ownership.tabs[0].id)).toBe(true);
@@ -153,7 +152,8 @@ for (const phase of ['unknown']) {
     await expect(page.locator('#webuiComponentUpdateStatus')).not.toContainText(plan.transactionId);
     await expect(page.locator('#webuiComponentUpdateOutput')).toContainText('W7 simulated installation failure');
     await page.reload();
-    await openSystem(page);
+    await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible();
+    await expect(page.locator('#serverActionSelect')).toBeVisible();
     await page.locator('#webuiVersionButton').click();
     await expect(page.locator('#webuiVersionButton')).toHaveAttribute('data-update-state', 'unknown');
     await expect(page.locator('#webuiComponentUpdateStatus')).toContainText(phase === 'unknown' ? 'Update completion is unknown' : 'Partial result');
@@ -330,7 +330,7 @@ test('System restart reconnect rejects the old boot identity and retains the liv
   await expect.poll(() => postRestartOrgReads).toBeGreaterThan(0);
   expect(postRestartOrgRequestedBoots.every(boot => boot !== oldBoot)).toBe(true);
   await expect.poll(() => postRestartEventStreams).toBeGreaterThan(0);
-  await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await expect(page.locator('#promptInput')).toHaveValue('same document restart draft');
   await expect(page.locator('#promptInput')).toBeEditable();
   expect(await page.evaluate(() => window.w7Prompt === document.querySelector('#promptInput'))).toBe(true);
@@ -378,7 +378,7 @@ test('System stop panel resets when the server returns with a new boot identity 
 
   restartedElsewhere = true;
   serverDown = false;
-  await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await openSystem(page);
   await expect(page.locator('#serverActionSelect')).toBeEnabled();
   await expect(page.locator('#serverActionSelect')).toHaveValue('');

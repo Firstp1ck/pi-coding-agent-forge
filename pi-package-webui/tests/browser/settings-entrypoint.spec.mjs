@@ -22,16 +22,16 @@ async function openFocused(page, ownership) {
 
 async function expectCanonicalSettings(page) {
   await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-destination', 'settings');
-  await expect(page.locator('.focused-page-content > .settings-workspace')).toBeVisible();
+  await expect(page.locator('.focused-settings:modal .settings-workspace')).toBeVisible();
   await expect(page.locator('.settings-workspace')).toHaveCount(1);
   expect(await page.locator('.settings-workspace').evaluate(node => node === window.canonicalSettings)).toBe(true);
   await expect(page.locator('#desktopShellSelect')).toBeVisible();
   await expect(rail(page).getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0);
-  await expect(rail(page).locator('[aria-current]')).toHaveCount(0);
+  await expect(page.locator('#promptInput')).toBeVisible();
 }
 
 async function expectDraftOnReturn(page) {
-  await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   const prompt = page.locator('#promptInput');
   await expect(prompt).toBeVisible();
   await expect(prompt).toHaveValue('Keep this unfinished Settings draft');
@@ -53,14 +53,14 @@ for (const width of [1100, 1440]) {
     await gear(page).focus();
     await page.keyboard.press('Enter');
     await expectCanonicalSettings(page);
-    await expect(gear(page)).toHaveAttribute('aria-current', 'page');
+    await expect(gear(page)).toHaveAttribute('aria-expanded', 'true');
     const search = page.getByRole('searchbox', { name: 'Search settings', exact: true });
     await search.fill('Session navigation');
     await expect(page.getByRole('list', { name: 'Settings search results' })).toContainText('Session navigation');
     await search.fill('');
     await page.screenshot({ path: info.outputPath(`settings-${width}.png`), animations: 'disabled' });
     await expectDraftOnReturn(page);
-    await expect(gear(page)).not.toHaveAttribute('aria-current');
+    await expect(gear(page)).toHaveAttribute('aria-expanded', 'false');
     await page.keyboard.press('Control+k');
     await expect(page.locator('#shellToolsLauncher')).toBeVisible();
     await page.getByRole('searchbox', { name: 'Search all tools' }).fill('theme');
@@ -105,3 +105,35 @@ for (const layout of ['top', 'collapsed']) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   });
 }
+
+test('Settings overlays the active inspector and closes on Escape or a backdrop click', async ({ page, ownership }) => {
+  await openFocused(page, ownership);
+  await page.getByRole('button', { name: 'Inspector', exact: true }).click();
+  const inspector = page.locator('.focused-inspector');
+  await expect(inspector).toBeVisible();
+  const previous = page.url();
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await gear(page).click();
+  await expect(dialog).toBeVisible();
+  await expect(inspector).toBeVisible();
+  await expect(page.locator('#promptInput')).toBeVisible();
+  const box = await dialog.boundingBox();
+  expect(box.x).toBeGreaterThan(10);
+  expect(box.y).toBeGreaterThan(10);
+  await page.mouse.click(box.x + 8, box.y + 15);
+  await page.mouse.down();
+  await page.mouse.move(8, 8);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(8, 8);
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(previous);
+  await expect(inspector).toBeVisible();
+  await gear(page).click();
+  const search = dialog.getByRole('searchbox', { name: 'Search settings' });
+  await search.fill('Theme');
+  await search.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(previous);
+  await expect(page.locator('#promptInput')).toHaveValue('Keep this unfinished Settings draft');
+});

@@ -1,6 +1,11 @@
 import { expect } from '@playwright/test';
 
 export async function navigateFocused(page, destination, act = async (_label, action) => action()) {
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  if (await dialog.isVisible()) {
+    if (destination === 'Settings') return;
+    await act('close Settings', () => dialog.getByRole('button', { name: 'Close settings' }).click());
+  }
   if (destination === 'Settings') {
     const gear = page.locator('.terminal-settings-button');
     if (await gear.isVisible()) {

@@ -333,7 +333,7 @@ test("real layout controls keep canonical composer, draft and settings nodes thr
   await expect(page.locator("#focusedWorkspace")).toBeHidden();
   await expect(page.locator("#promptInput")).toHaveValue("W7 canonical draft survives presentation changes");
   await chooseDesktop(page, "focused");
-  await destinations(page).getByRole("button", { name: "Conversation", exact: true }).click();
+  await page.getByRole("button", { name: "Close settings", exact: true }).click();
   await expect(page.locator("#promptInput")).toHaveValue("W7 canonical draft survives presentation changes");
   expect(await page.evaluate(() => Object.entries(window.rolloutNodes).every(([id, node]) => node === document.getElementById(id) && document.querySelectorAll(`#${id}`).length === 1))).toBe(true);
   expect((await shellWrites(page)).map(write => JSON.parse(write.value).desktopLayout)).toEqual(["classic", "focused"]);

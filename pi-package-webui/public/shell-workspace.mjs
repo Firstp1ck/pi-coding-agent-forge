@@ -1,7 +1,7 @@
 import { createNavigationResize } from './shell-navigation-resize.mjs';
 import { createInspectorResize } from './shell-inspector-resize.mjs';
 
-const DESTINATIONS = new Set(['conversation', 'home', 'project', 'activity', 'settings']);
+const DESTINATIONS = new Set(['conversation', 'home', 'project', 'activity']);
 const ICONS = {
   conversation: 'M4 4h16v11H9l-5 4V4Z',
   sessions: 'M4 5h16M4 12h16M4 19h10',
@@ -17,7 +17,7 @@ const ICONS = {
 /** Creates presentation chrome. The caller owns mounting, slot contents and state. */
 export function createFocusedWorkspace({
   document, onNavigate, onHome, onTools, onToggleNavigation, onSessionMenu,
-  onProjectMenu, onInspectorClose, onConversation, onInspectorSelect, onAttention, onNavigationResize,
+  onProjectMenu, onInspectorClose, onConversation, onSettingsClose, onInspectorSelect, onAttention, onNavigationResize,
   onToggleOverview, onToggleInspector, onInspectorResize,
 }) {
   const listeners = [];
@@ -114,17 +114,52 @@ export function createFocusedWorkspace({
   const overview = node('div', 'focused-overview-host');
   overview.id = 'focusedWorkspaceOverview';
   conversation.append(overview);
-  const centralPages = {};
-  for (const [destination, label] of [['home', 'Home'], ['settings', 'Settings']]) {
-    const page = node('section', 'focused-page');
-    page.setAttribute('aria-label', label);
-    const back = button('Back to conversation', 'conversation', onConversation);
-    back.classList.add('focused-back');
-    back.append(node('span', '', 'Back to conversation'));
-    const content = node('div', 'focused-page-content');
-    page.append(back, content);
-    centralPages[destination] = { page, content };
+  const home = node('section', 'focused-page');
+  home.setAttribute('aria-label', 'Home');
+  const back = button('Back to conversation', 'conversation', onConversation);
+  back.classList.add('focused-back');
+  back.append(node('span', '', 'Back to conversation'));
+  const homeContent = node('div', 'focused-page-content');
+  home.append(back, homeContent);
+
+  const settings = node('dialog', 'focused-settings');
+  settings.setAttribute('aria-label', 'Settings');
+  const settingsHeader = node('div', 'focused-settings-header');
+  const closeSettings = button('Close settings', 'close', onSettingsClose);
+  settingsHeader.append(node('h2', '', 'Settings'), closeSettings);
+  const settingsContent = node('div', 'focused-settings-content');
+  settings.append(settingsHeader, settingsContent);
+
+  function hideSettings() {
+    if (!settings.open) return;
+    settings.close();
+    header.append(runControls);
   }
+
+  function outsideSettings(event) {
+    if (event.target !== settings || event.button !== 0) return false;
+    const rect = settings.getBoundingClientRect();
+    return event.clientX < rect.left || event.clientX >= rect.right
+      || event.clientY < rect.top || event.clientY >= rect.bottom;
+  }
+
+  let backdropPress = false;
+  settings.addEventListener('pointerdown', event => { backdropPress = outsideSettings(event); });
+  settings.addEventListener('click', event => {
+    if (backdropPress && outsideSettings(event)) onSettingsClose();
+    backdropPress = false;
+  });
+  // Browsers consume Escape in a populated search field before firing cancel.
+  settings.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing
+      || !event.target.matches('input[type="search"]')) return;
+    event.preventDefault();
+    onSettingsClose();
+  });
+  settings.addEventListener('cancel', event => {
+    event.preventDefault();
+    onSettingsClose();
+  });
   const inspector = node('aside', 'focused-inspector');
   inspector.id = 'focusedWorkspaceInspector';
   const inspectorNavigation = node('div', 'focused-inspector-navigation');
@@ -193,7 +228,7 @@ export function createFocusedWorkspace({
   inspectorResize.setAttribute('aria-controls', inspector.id);
   inspectorResize.title = 'Drag to resize inspector. Arrow keys adjust width; double-click resets.';
   inspector.append(inspectorResize, inspectorNavigation, inspectorPanel);
-  body.append(conversation, centralPages.home.page, centralPages.settings.page, inspector);
+  body.append(conversation, home, inspector);
   const navigationResize = node('div', 'focused-navigation-resize');
   navigationResize.tabIndex = 0;
   navigationResize.setAttribute('role', 'separator');
@@ -201,15 +236,15 @@ export function createFocusedWorkspace({
   navigationResize.setAttribute('aria-label', 'Resize session sidebar');
   navigationResize.setAttribute('aria-controls', navigation.id);
   navigationResize.title = 'Drag to resize sessions. Arrow keys adjust width; double-click resets.';
-  element.append(rail, navigation, navigationResize, header, body);
+  element.append(rail, navigation, navigationResize, header, body, settings);
   const resizer = createNavigationResize({ element, handle: navigationResize, onCommit: onNavigationResize });
   const inspectorResizer = createInspectorResize({ element, body, handle: inspectorResize, onCommit: onInspectorResize });
 
   const slots = Object.freeze({
-    navigation, conversation, home: centralPages.home.content,
-    settings: centralPages.settings.content, inspector: inspectorContent, runControls, overview,
+    navigation, conversation, home: homeContent,
+    settings: settingsContent, inspector: inspectorContent, runControls, overview,
   });
-  const visibleHosts = [navigation, conversation, centralPages.home.page, centralPages.settings.page, inspector];
+  const visibleHosts = [navigation, conversation, home, inspector];
 
   function rememberFocus(target) {
     for (const host of visibleHosts) {
@@ -326,7 +361,14 @@ export function createFocusedWorkspace({
     const wasHidden = new Map(visibleHosts.map((host) => [host, host.hidden]));
     rememberFocus(active);
     state = next;
-    element.dataset.destination = state.destination;
+    element.dataset.destination = state.settingsOpen ? 'settings' : state.destination;
+    const closingSettings = settings.open && !state.settingsOpen;
+    if (closingSettings) hideSettings();
+    if (state.settingsOpen && !settings.open) {
+      settingsHeader.insertBefore(runControls, closeSettings);
+      settingsContent.scrollTop = 0;
+      settings.showModal();
+    }
     element.dataset.navigation = state.navigation;
     element.dataset.navCollapsed = String(Boolean(state.navCollapsed));
     navigation.hidden = Boolean(state.navCollapsed);
@@ -335,10 +377,9 @@ export function createFocusedWorkspace({
     const toggleLabel = navigation.hidden ? 'Expand sessions' : 'Collapse sessions';
     navigationToggle.setAttribute('aria-label', toggleLabel);
     navigationToggle.title = toggleLabel;
-    const central = state.destination === 'home' || state.destination === 'settings';
+    const central = state.destination === 'home';
     conversation.hidden = central;
-    centralPages.home.page.hidden = state.destination !== 'home';
-    centralPages.settings.page.hidden = state.destination !== 'settings';
+    home.hidden = !central;
     inspector.hidden = central || !(state.inspectorOpen || state.destination === 'project' || state.destination === 'activity');
     inspectorResizer.update({ inspectorWidth: state.inspectorWidth, active: state.enabled !== false && !inspector.hidden });
     inspectorToggle.setAttribute('aria-expanded', String(!inspector.hidden));
@@ -368,8 +409,8 @@ export function createFocusedWorkspace({
     // CSS can conceal a focused host. Remember its node and restore it only on
     // return, without taking focus away from another caller-owned view.
     const inSlot = Object.values(slots).some((slot) => slot.contains(active));
-    if (!inSlot || visibleHosts.some((host) => host.hidden && host.contains(active))) {
-      const revealed = visibleHosts.filter((host) => wasHidden.get(host) && !host.hidden)
+    if (closingSettings || !inSlot || visibleHosts.some((host) => host.hidden && host.contains(active))) {
+      const revealed = visibleHosts.filter((host) => (wasHidden.get(host) || (closingSettings && host !== navigation)) && !host.hidden)
         .map((host) => ({ host, ...rememberedFocus.get(host) }))
         .sort((a, b) => (b.order ?? 0) - (a.order ?? 0));
       for (const { host, target } of revealed) {
@@ -387,6 +428,7 @@ export function createFocusedWorkspace({
   function dispose() {
     if (disposed) return;
     disposed = true;
+    hideSettings();
     resizer.dispose();
     inspectorResizer.dispose();
     for (const removeListener of listeners) removeListener();
@@ -398,7 +440,7 @@ export function createFocusedWorkspace({
   }
 
   update();
-  return { element, slots, update, dispose,
+  return { element, slots, update, dispose, hideSettings,
     cancelNavigationResize: () => resizer.update({ navigationWidth: state.navigationWidth, active: false }),
     cancelInspectorResize: () => inspectorResizer.update({ inspectorWidth: state.inspectorWidth, active: false }),
   };

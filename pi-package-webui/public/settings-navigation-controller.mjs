@@ -188,14 +188,16 @@ export function createSettingsNavigator({ document, onNavigate, onInvoke }) {
 
   function handleKeydown(event) {
     if (disposed || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey ||
-        event.metaKey || event.shiftKey || document.querySelector(':modal')) return;
+        event.metaKey || event.shiftKey) return;
+    const dialog = element.closest('dialog:modal');
+    if (document.querySelector(':modal') && !dialog) return;
     const inSearch = event.target === search;
     const categoryControls = [...nav.children];
     const resultControls = [...list.querySelectorAll('button')].filter((control) => !control.disabled && !control.hidden);
     const controls = categoryControls.includes(event.target) ? categoryControls : resultControls;
     if (!inSearch && !controls.includes(event.target) && event.target !== clear) return;
     if (event.key === 'Escape') {
-      if (!search.value) return;
+      if (dialog || !search.value) return;
       event.preventDefault();
       event.stopPropagation();
       clearSearch();

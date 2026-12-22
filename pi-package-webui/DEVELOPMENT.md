@@ -277,6 +277,8 @@ PI_WEBUI_SIDEBAR_PERF=1 npx playwright test tests/browser/sidebar-performance.sp
 
 ## Settings ownership
 
+Compact keeps the current workspace mounted beneath a native Settings dialog. `shell-workspace.mjs` moves the run controls into its header. The app keeps the underlying view separate from the Settings history entry so dismissal restores the previous inspector. `tests/browser/settings-entrypoint.spec.mjs` covers backdrop clicks, drag selection, Escape during search and draft preservation.
+
 `settings-workspace.mjs` places the original settings groups in categorized pages through `shell-view-host.mjs`. `settings-navigation-controller.mjs` owns only search, result presentation and keyboard navigation. The app remains the sole history writer and action dispatcher. Settings URLs use the existing `view=settings` and `inspector=settings:<category>` fields plus an optional stable `setting` anchor; invalid entries are dropped and unknown categories recover to Appearance without applying preferences. Existing Theme focus opens its searchable picker. Classic restores original groups and disclosure state.
 
 `settings-resource-controller.mjs` owns tools/skills resources, scope and exact provider/model selection. The app supplies existing HTTP calls and captured tab, session lifetime and native-dialog generation guards. Reads and writes retain their original scope; detached controls and late completions cannot target a replacement. Empty enabled lists and inheritance remain distinct. Companion availability comes from the existing catalog and package state; the Settings search index adds placement metadata, not a second package policy.

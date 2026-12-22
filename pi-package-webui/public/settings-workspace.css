@@ -8,11 +8,6 @@
 .settings-workspace .settings-page { min-width: 0; }
 .settings-workspace .settings-page-note { color: var(--muted); font-size: var(--text-sm); line-height: 1.5; margin: 0 0 1rem; }
 
-/* Offset the focused page’s top padding when pinned. Reserve space for
-   controls revealed by keyboard navigation or a direct link. */
-.settings-workspace .settings-navigation-search { top: -20px; }
-.focused-page:has(.settings-workspace) { scroll-padding-top: 4.75rem; }
-
 .settings-workspace :is(.control-group, .sampling-parameters, .settings-action-row, .optional-feature-section, .optional-feature-batch-toolbar) {
   border: 1px solid var(--settings-edge);
   border-radius: .875rem;
@@ -221,7 +216,7 @@
 }
 
 @media (max-width: 760px) {
-  .focused-page:has(.settings-workspace) { scroll-padding-top: 6.75rem; }
+  #focusedWorkspace .focused-settings-content { scroll-padding-top: 6.75rem; }
   .settings-workspace .settings-action-row { grid-template-columns: minmax(0, 1fr); }
   .settings-workspace .control-row > :is(.toggle-control-hint, .background-status) { grid-column: 1 / -1; }
 }

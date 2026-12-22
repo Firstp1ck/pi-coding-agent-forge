@@ -83,7 +83,7 @@ test('reachability, Home toggle, Top bar gear, and collapsed All tools navigatio
   // 4. Collapsed navigation: All tools search "settings" finds Settings and omits Classic-only "Show side panel"
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.locator('#focusedNavigationSelect').selectOption('left');
-  await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Collapse sessions', exact: true }).click();
   await expect(gear(page)).toBeHidden();
   await page.keyboard.press('Control+k');
@@ -524,7 +524,7 @@ test('Agent models & Sampling nested borrow round-trip, visible Event display mo
   await page.locator('#focusedNavigationSelect').selectOption('left');
 
   // 7. Activity -> Events visible Event display mode selector works even with 0 events, and Agent models restores to Activity -> Agents
-  await page.getByRole('button', { name: 'Back to conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await navigateFocused(page, 'Activity');
   const inspectorPicker = page.locator('#focusedWorkspace select[aria-label="Activity section"]');
   await inspectorPicker.selectOption('subagents');

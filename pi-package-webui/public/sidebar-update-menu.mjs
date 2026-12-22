@@ -138,7 +138,14 @@ export function createSidebarUpdateMenu({ button, systemButton, onSelect }) {
   const receipts = node('pre', 'sidebar-update-receipts');
   commandResults.append(resultsTitle, commands, receipts);
   card.append(summary, actions, step, timing, track, heuristic, commandResults, output);
-  document.body.append(popup, card);
+  // Body-level controls are inert while the System settings dialog is open.
+  function syncHost() {
+    const host = systemButton?.closest('dialog:modal') || document.body;
+    if (disposed || popup.parentElement === host) return;
+    close({ restoreFocus: false });
+    host.append(popup, card);
+    schedulePosition();
+  }
   for (const trigger of triggers) {
     trigger.classList.add('sidebar-update-trigger');
     trigger.disabled = false;
@@ -652,6 +659,7 @@ export function createSidebarUpdateMenu({ button, systemButton, onSelect }) {
     }
   }
 
+  syncHost();
   update();
-  return { update, close, dispose };
+  return { update, close, dispose, syncHost };
 }

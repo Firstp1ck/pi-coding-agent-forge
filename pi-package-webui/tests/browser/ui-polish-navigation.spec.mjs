@@ -64,7 +64,7 @@ test('new tab choices stay reachable in focused navigation', async ({ page, owne
   await checkMenu(page);
   await navigateFocused(page, 'Settings');
   await page.locator('#focusedNavigationSelect').selectOption('top');
-  await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-navigation', 'top');
   await checkMenu(page);
   await page.setViewportSize({ width: 1100, height: 220 });

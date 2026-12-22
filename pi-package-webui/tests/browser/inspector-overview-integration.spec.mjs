@@ -72,8 +72,9 @@ for (const [width, height] of [[1440, 900], [1100, 500]]) {
       await expect(page.locator('#promptInput')).toHaveValue('Preserve this overview draft');
       await toggle.click();
       await navigateFocused(page, 'Settings');
-      await expect(overview).toBeHidden();
-      await toggle.click();
+      await expect(overview).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.focused-settings')).toBeHidden();
       await expect(overview).toBeVisible();
       await expect(page.locator('#promptInput')).toHaveValue('Preserve this overview draft');
       await page.reload();

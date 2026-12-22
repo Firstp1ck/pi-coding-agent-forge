@@ -167,7 +167,7 @@ async function openDesktopSettings(desktopPage) {
 }
 
 async function returnDesktopToConversation(desktopPage) {
-  const backButton = desktopPage.getByRole("button", { name: "Back to conversation", exact: true });
+  const backButton = desktopPage.getByRole("button", { name: "Close settings", exact: true });
   if (await backButton.isVisible()) {
     await backButton.click();
   } else {

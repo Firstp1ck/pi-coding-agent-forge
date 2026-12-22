@@ -231,7 +231,7 @@ for (const destination of ["another session", "settings"]) test(`first native se
     await expect(page.locator('#tabBar [data-tab-id] [aria-selected="true"]')).toHaveCount(0);
   } else {
     await expect(page).toHaveURL(/view=settings/);
-    await page.getByRole("button", { name: "Back to conversation", exact: true }).click();
+    await page.getByRole("button", { name: "Close settings", exact: true }).click();
   }
   await page.locator(`#tabBar [data-tab-id="${first.id}"] .terminal-tab-button`).click();
   await expect(page.locator("#promptInput")).toHaveValue("/name");

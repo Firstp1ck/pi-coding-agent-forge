@@ -44,11 +44,10 @@ async function open(page, ownership, { commands = true, speedData = speed } = {}
   await navigateFocused(page, 'Settings');
 }
 
-async function selectTab(page, id, { behindDialog = false } = {}) {
+async function selectTab(page, id) {
   const tab = page.locator(`#tabBar [data-tab-id="${id}"] .terminal-tab-button`);
   // Exercise the real tab handler while a modal is pending, as an external target change would.
-  if (behindDialog) await tab.evaluate(node => node.click());
-  else await tab.click();
+  await tab.evaluate(node => node.click());
   await expect(tab).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#chat')).toContainText('fake answer');
 }
@@ -76,7 +75,7 @@ test('all six homes and Runtime aliases are discoverable; navigation preserves c
   });
   await routeMatchedScopedModels(page);
   await open(page, ownership);
-  await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.locator('#promptInput').fill('Keep this unsent draft');
   const sampleNode = await page.locator('.sampling-parameters').elementHandle();
   const speedNode = await page.locator('.codex-fast-mode-control').elementHandle();
@@ -128,7 +127,7 @@ test('all six homes and Runtime aliases are discoverable; navigation preserves c
   expect(await speedNode.evaluate(node => node === document.querySelector('.codex-fast-mode-control'))).toBe(true);
   await expect(page.locator('.sampling-parameters')).toHaveCount(1);
   await expect(page.locator('.codex-fast-mode-control')).toHaveCount(1);
-  await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await expect(page.locator('#promptInput')).toHaveValue('Keep this unsent draft');
   const model = page.locator('#statusBar .footer-model.footer-meta-action, #statusBar .footer-tui-model');
   await expect(model).toBeVisible();
@@ -249,7 +248,7 @@ test('runner configuration keeps project ownership across delayed loads, saves, 
   await expect(dialog).not.toContainText('retired original load');
   await expect(page.locator('#appRunnerCustomLabelInput')).toHaveValue('');
   await page.screenshot({ path: info.outputPath('settings-runner-project.png'), animations: 'disabled' });
-  await selectTab(page, ownership.tabs[0].id, { behindDialog: true });
+  await selectTab(page, ownership.tabs[0].id);
   await expect(dialog).toContainText('session or project changed');
   await expect(page.locator('#appRunnerCustomPathInput')).toHaveCount(0);
 });
@@ -269,7 +268,7 @@ test('Git-footer batches retain the origin and stop after its target changes', a
   await expect.poll(() => prompts.length).toBe(1);
   expect(tabId(prompts[0])).toBe(ownership.tabs[0].id);
   expect(prompts[0].request().postDataJSON().message).toContain('hide webui');
-  await selectTab(page, ownership.tabs[1].id, { behindDialog: true });
+  await selectTab(page, ownership.tabs[1].id);
   await release(page, prompts[0], { accepted: true });
   await turn(page);
   expect(prompts).toHaveLength(1);
@@ -317,7 +316,7 @@ test('Summary Setup ignores retired loads and requires the original target after
   await expect(page.locator('.session-summary-setup-panel')).toContainText('Selected active-branch text');
   await page.locator('#nativeCommandActions').getByRole('button', { name: 'Save and generate', exact: true }).click();
   await expect(page.locator('#confirmationDialog')).toBeVisible();
-  await selectTab(page, ownership.tabs[1].id, { behindDialog: true });
+  await selectTab(page, ownership.tabs[1].id);
   await page.locator('#confirmationConfirmButton').click();
   await turn(page);
   expect(calls.filter(route => route.request().method() !== 'GET')).toEqual([]);
@@ -362,7 +361,7 @@ test('Codex speed keeps its confirmation and original target; Summary Setup gene
   await page.locator('#setCodexFastModeButton').click();
   await expect(page.locator('#confirmationDialog')).toContainText('8x');
   expect(speedWrites).toEqual([]);
-  await selectTab(page, ownership.tabs[1].id, { behindDialog: true });
+  await selectTab(page, ownership.tabs[1].id);
   if (await page.locator('#confirmationDialog').isVisible()) await page.locator('#confirmationConfirmButton').click();
   await turn(page);
   expect(speedWrites).toEqual([]);
@@ -392,6 +391,7 @@ test('Codex speed keeps its confirmation and original target; Summary Setup gene
   expect(preferences[0].tab).toBe(ownership.tabs[1].id);
   expect(preferences[0].body.confirmed).toBe(true);
   await expect(page.locator('#nativeCommandDialog')).toBeHidden();
+  await expect(settings(page)).toBeHidden();
   await expect(page.locator('#sessionSummaryOverlay')).toBeVisible();
   await expect(page.locator('#sessionSummaryOverlay')).toContainText('Settings homes verified.');
   await page.screenshot({ path: info.outputPath('settings-confirmed-summary.png'), animations: 'disabled' });
@@ -410,7 +410,7 @@ test('a replacement session cannot reuse a held sampling load from the same tab'
   });
   await page.locator('#reloadSamplingParametersButton').click();
   await expect.poll(() => Boolean(held)).toBe(true);
-  await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   const replaced = await page.request.post(`${ownership.baseURL}/api/new-session?tab=${encodeURIComponent(ownership.tabs[0].id)}`, {
     data: { parentSession: 'explicit-parent-session' },
   });
@@ -459,7 +459,7 @@ test('Git-footer context hide remains available without opening its Settings dia
     await reply(route, { accepted: true });
   });
   await open(page, ownership);
-  await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.locator('.footer-workspace.footer-meta-action').click({ button: 'right' });
   await page.locator('#gitFooterContextMenu [data-git-footer-menu-action="disable"]').click();
   await expect.poll(() => prompts.length).toBe(1);

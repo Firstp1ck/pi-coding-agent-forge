@@ -51,6 +51,7 @@ for (const target of Object.keys(names)) test(`${target} starts its discovered p
   await expect(page.locator('#confirmationDialog')).toBeHidden();
   await expect.poll(() => requests.filter(item => item.kind === 'apply').length).toBe(1);
   expect(requests.at(-1).body).toEqual({ transactionId: `menu-${target}`, planDigest: 'fixture-preview-token' });
+  await page.getByRole('button', { name: 'Close settings' }).click();
   await page.locator('#sidebarUpdateButton').click();
   await expect(choice()).toBeDisabled();
   jobs[target] = { ...jobs[target], phase: 'success', receipts: [{ id: target, status: 'success', stdout: 'fixture completed' }] };
@@ -73,6 +74,7 @@ test('missing installation feedback is visible in the menu and launches no comma
   const { requests } = await setup(page, emptyStartup, { error: 'WebUI was not found in Pi or global npm installations.' });
   await page.getByRole('menuitem').filter({ hasText: names.webui }).click();
   await expect.poll(() => requests.length).toBe(1);
+  await page.getByRole('button', { name: 'Close settings' }).click();
   await page.locator('#sidebarUpdateButton').click();
   await expect(page.locator('.sidebar-update-menu-status').filter({ hasText: 'WebUI was not found in Pi or global npm installations.' })).toBeVisible();
   await expect(page.locator('#confirmationDialog')).toBeHidden();
@@ -109,6 +111,7 @@ for (const target of ['pi', 'all']) test(`${target} feedback replaces an older p
   await page.locator('#systemUpdateButton').click();
   await expect(page.locator('.sidebar-update-menu-status')).toContainText('Some commands completed; others failed.');
   await page.getByRole('menuitem').filter({ hasText: names[target] }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
   await page.locator('#sidebarUpdateButton').click();
   const status = page.locator('.sidebar-update-menu-status');
   await expect(status).toContainText(target === 'all' ? 'Pi, extensions and Web UI:' : 'Pi:');
@@ -195,6 +198,7 @@ for (const responseOrder of ['status-before-apply', 'status-after-apply', 'apply
   }, { times: 1 });
   try {
     const statusResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/update-status');
+    await page.getByRole('button', { name: 'Close settings' }).click();
     await page.locator('#sidebarUpdateButton').click();
     await expect.poll(() => statusRequested).toBe(true);
     if (responseOrder === 'status-after-apply') {
@@ -223,6 +227,7 @@ for (const responseOrder of ['status-before-apply', 'status-after-apply', 'apply
 for (const kind of ['rejected', 'invalid']) test(`${kind} discovery never applies`, async ({ page, emptyStartup }) => {
   const { requests } = await setup(page, emptyStartup, kind === 'rejected' ? { error: 'Discovery refused' } : { invalidPlan: true });
   await page.getByRole('menuitem').filter({ hasText: names.pi }).click();
+  await page.getByRole('button', { name: 'Close settings' }).click();
   await page.locator('#sidebarUpdateButton').click();
   await expect(page.locator('.sidebar-update-menu-status')).toContainText(kind === 'rejected' ? 'Discovery refused' : 'no command was launched');
   expect(requests.map(item => item.kind)).toEqual(['plan']);
@@ -260,6 +265,7 @@ test('partial EROFS is concise; Details follows the running job and preserves ou
   expect(await compact.innerText()).not.toContain('npm error rename');
   await expect(compact.locator('.sidebar-update-progress-output')).toBeHidden();
   await page.screenshot({ path: info.outputPath('partial-erofs-compact.png') });
+  await page.getByRole('button', { name: 'Close settings' }).click();
   await page.locator('#sidebarUpdateButton').click();
   await expect(page.getByRole('button', { name: 'Back to progress' })).toBeHidden();
   await page.keyboard.press('Escape');

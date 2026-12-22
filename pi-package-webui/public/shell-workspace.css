@@ -168,6 +168,36 @@
 #focusedWorkspace .focused-page { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 20px 24px; }
 #focusedWorkspace .focused-back { margin-bottom: 16px; }
 #focusedWorkspace .focused-page-content { max-width: 980px; margin-inline: auto; }
+#focusedWorkspace .focused-settings {
+  box-sizing: border-box;
+  width: min(64rem, calc(100% - 3rem));
+  height: min(54rem, calc(100dvh - 5rem));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text);
+  background: var(--ctp-base);
+  border: 1px solid var(--focused-rule);
+  border-radius: 1rem;
+  box-shadow: 0 22px 64px var(--shadow);
+}
+#focusedWorkspace .focused-settings[open] { display: flex; flex-direction: column; }
+#focusedWorkspace .focused-settings::backdrop { background: rgb(0 0 0 / 48%); backdrop-filter: blur(3px); }
+#focusedWorkspace .focused-settings-header {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .625rem 1rem .625rem 1.25rem;
+}
+#focusedWorkspace .focused-settings-header h2 { margin: 0 auto 0 0; font-size: 1.125rem; }
+#focusedWorkspace .focused-settings-header .focused-button { width: 36px; height: 36px; }
+#focusedWorkspace .focused-settings-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 1.25rem 1.25rem;
+  scroll-padding-top: 4.75rem;
+}
 #focusedWorkspace .focused-inspector {
   position: relative;
   box-sizing: border-box;

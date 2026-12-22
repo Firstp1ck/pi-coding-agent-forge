@@ -102,7 +102,7 @@ test('changed desktop destinations and all Settings categories have zero selecte
 
   await settingsGear(page).click();
   await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-destination', 'settings');
-  await expect(settingsGear(page)).toHaveAttribute('aria-current', 'page');
+  await expect(settingsGear(page)).toHaveAttribute('aria-expanded', 'true');
   await audit(page, '#focusedWorkspace', info, 'Settings');
 
   const categories = page.getByRole('navigation', { name: 'Settings categories' }).getByRole('button');
@@ -124,7 +124,7 @@ test('Settings keyboard entry arrows Home End search Escape and conversation ret
   await enterByTab(page, settingsGear(page));
   await page.keyboard.press('Enter');
   await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-destination', 'settings');
-  await expect(settingsGear(page)).toHaveAttribute('aria-current', 'page');
+  await expect(settingsGear(page)).toHaveAttribute('aria-expanded', 'true');
   const categories = page.getByRole('navigation', { name: 'Settings categories' }).getByRole('button');
   await enterByTab(page, categories.first());
   for (const [key, index] of [['End', -1], ['Home', 0], ['ArrowDown', 1], ['ArrowUp', 0], ['ArrowRight', 1], ['ArrowLeft', 0]]) {
@@ -138,10 +138,7 @@ test('Settings keyboard entry arrows Home End search Escape and conversation ret
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.settings-navigation-open:enabled').first()).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(search).toHaveValue('');
-  await expect(search).toBeFocused();
-  await enterByTab(page, page.getByRole('button', { name: 'Back to conversation', exact: true }).filter({ visible: true }));
-  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeHidden();
   await expect.soft(prompt).toBeFocused();
   await expect(prompt).toHaveValue('Keep this selected draft');
   expect(await prompt.evaluate(node => [node.selectionStart, node.selectionEnd, node.selectionDirection])).toEqual([5, 9, 'backward']);

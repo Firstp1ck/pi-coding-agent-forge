@@ -90,7 +90,7 @@ test('Settle and Restore organize sessions without stopping them or discarding d
   await expect(page.locator('#newTabButton')).toBeVisible();
   await navigateFocused(page, 'Settings');
   await page.locator('[data-scheme-mode="light"]').click();
-  await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.screenshot({ path: info.outputPath('shelves-light.png') });
 });
 

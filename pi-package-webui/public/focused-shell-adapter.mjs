@@ -6,7 +6,7 @@ import { createAttentionInbox } from './shell-attention-inbox.mjs';
 import { createConversationOverview } from './conversation-overview.mjs';
 
 /** Places existing application views. The caller retains feature state and navigation. */
-export function createFocusedShellAdapter({ document, viewHost, nodes, sections, onNavigate, onPreferences, onInvoke, getTools, getContextActions, onBehaviorChange, onModel, onEffort, onScopedModels, getAttention, onAttentionSelect, onOverviewAction, onHome }) {
+export function createFocusedShellAdapter({ document, viewHost, nodes, sections, onNavigate, onSettingsClose, onPreferences, onInvoke, getTools, getContextActions, onBehaviorChange, onModel, onEffort, onScopedModels, getAttention, onAttentionSelect, onOverviewAction, onHome }) {
   let mounted = false;
   let inspector = null;
   let toolsTrigger = null;
@@ -23,6 +23,7 @@ export function createFocusedShellAdapter({ document, viewHost, nodes, sections,
   sidebarSettings.type = 'button';
   sidebarSettings.className = 'terminal-settings-button';
   sidebarSettings.setAttribute('aria-label', 'Settings');
+  sidebarSettings.setAttribute('aria-haspopup', 'dialog');
   sidebarSettings.title = 'Settings';
   sidebarSettings.hidden = true;
   const settingsIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -61,10 +62,10 @@ export function createFocusedShellAdapter({ document, viewHost, nodes, sections,
     },
   });
   let lastInspector = { destination: 'project', inspector: 'files' };
-  const workspace = createFocusedWorkspace({ document, onNavigate, onHome,
+  const workspace = createFocusedWorkspace({ document, onNavigate, onHome, onSettingsClose,
     onToggleOverview: () => {
       const open = !snapshot.overviewOpen;
-      if (open && ['home', 'settings'].includes(snapshot.destination) && onNavigate('conversation', null) === false) return;
+      if (open && snapshot.destination === 'home' && onNavigate('conversation', null) === false) return;
       onPreferences({ overviewOpen: open });
     },
     onToggleInspector: () => snapshot.inspectorOpen
@@ -116,7 +117,7 @@ export function createFocusedShellAdapter({ document, viewHost, nodes, sections,
     if (dialog === tools.element) host = tools.slots.runControls;
     else if (dialog === contextActions.element) host = contextActions.slots.runControls;
     else if (dialog === inbox.element) host = inbox.slots.runControls;
-    else if (dialog) {
+    else if (dialog && !dialog.contains(host)) {
       host = modalHosts.get(dialog);
       if (!host) {
         host = document.createElement('div');
@@ -193,9 +194,9 @@ export function createFocusedShellAdapter({ document, viewHost, nodes, sections,
     if (['project', 'activity'].includes(next.destination) && next.inspector) lastInspector = { destination: next.destination, inspector: next.inspector };
     overview.update(next.enabled ? next.overview || { open: false } : { open: false });
     sidebarSettings.hidden = !next.enabled;
-    if (next.destination === 'settings') sidebarSettings.setAttribute('aria-current', 'page');
-    else sidebarSettings.removeAttribute('aria-current');
+    sidebarSettings.setAttribute('aria-expanded', String(next.enabled && next.settingsOpen));
     if (!next.enabled) {
+      workspace.hideSettings();
       workspace.cancelNavigationResize();
       workspace.cancelInspectorResize?.();
       if (!mounted) return;

@@ -28,7 +28,6 @@ async function prepare(page, ownership) {
   await expect(page.locator('.document-artifact-card')).toBeVisible();
   return requests;
 }
-const rail = page => page.getByRole('navigation', { name: 'Workspace destinations' });
 
 test('document inspector loads lazily and retains page/zoom through destinations before exact composer insertion', async ({ page, ownership }, testInfo) => {
   const requests = await prepare(page, ownership);
@@ -68,7 +67,7 @@ test('open document transfers to Classic dialog and explicit close permits a fre
   await expect(dialog).toBeHidden();
   await page.locator('#sidePanelSectionToggleControls').click();
   await page.locator('#desktopShellSelect').selectOption('focused');
-  await rail(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await page.locator('.document-artifact-card').getByRole('button', { name: 'Open viewer' }).click();
   await expect(page.locator('.document-artifact-meta')).toContainText('Page 1 of 2');
   expect(requests).toHaveLength(2);

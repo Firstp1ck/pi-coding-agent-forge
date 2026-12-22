@@ -255,6 +255,7 @@ test('Activity Progress keeps the fake-Pi run alive and routes Pause to the same
   await expect(widget).toContainText('Fixture Workflow');
   await expect(widget).toContainText('Status: running');
   await navigateFocused(page, 'Settings');
+  await page.keyboard.press('Escape');
   await page.locator(`#tabBar [data-tab-id="${ownership.tabs[1].id}"] .terminal-tab-button`).click();
   await navigateFocused(page, 'Activity');
   await page.getByRole('combobox', { name: 'Activity section', exact: true }).selectOption({ label: 'Progress' });

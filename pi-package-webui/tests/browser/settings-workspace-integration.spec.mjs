@@ -71,7 +71,8 @@ test('Voice Settings loads on entry and rejects an old tab list and detached voi
   holdNext = true;
   await category(page, 'Voice').click();
   await expect.poll(() => held).toBe(true);
-  await page.locator(`#tabBar [data-tab-id="${ownership.tabs[1].id}"] .terminal-tab-button`).click();
+  // Model an external session change while the modal blocks pointer input.
+  await page.locator(`#tabBar [data-tab-id="${ownership.tabs[1].id}"] .terminal-tab-button`).evaluate(node => node.click());
   await expect(page.locator('#conversationVoiceMenuPanel [data-voice-id="en_US-peer-medium"]')).toBeVisible();
   releaseOld();
   await expect.poll(async () => page.locator('#conversationVoiceMenuPanel [data-voice-id]').evaluateAll(nodes => nodes.map(node => node.dataset.voiceId))).toEqual(['en_US-peer-medium']);

@@ -228,7 +228,7 @@ test('desktop light theme is selectable and keeps draft', async ({ page, ownersh
   await light.click();
   await expect(light).toHaveAttribute('aria-pressed', 'true');
   await page.screenshot({ path: info.outputPath('desktop-light.png') });
-  await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await preserve(page, ownership);
 });
 

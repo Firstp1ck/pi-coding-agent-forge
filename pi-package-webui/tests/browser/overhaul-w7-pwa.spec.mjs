@@ -111,8 +111,6 @@ async function cacheSnapshot(page, name) {
   }, name);
 }
 
-const destinations = page => page.getByRole('navigation', { name: 'Workspace destinations' });
-
 test('complete current entry graph is precached, including Settings, and never caches APIs', async ({ page, assets }, info) => {
   const graph = await currentAssetGraph();
   expect(settingsAssets.length).toBeGreaterThanOrEqual(5);
@@ -158,7 +156,7 @@ test('old cache gains new Settings modules while a stale open client retains its
   await navigateFocused(page, 'Settings');
   await page.getByRole('navigation', { name: 'Settings categories' }).getByRole('button', { name: 'System', exact: true }).click();
   await expect(page.locator('#serverActionSelect')).toBeVisible();
-  await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await page.getByRole('button', { name: 'Close settings', exact: true }).click();
   await expect(page.locator('#promptInput')).toHaveValue('stale open client draft, no reload');
   expect(await page.evaluate(() => window.w7Document === document && window.w7Prompt === document.querySelector('#promptInput'))).toBe(true);
   await page.screenshot({ path: info.outputPath('stale-client-after-worker-update.png') });
