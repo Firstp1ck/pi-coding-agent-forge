@@ -1,35 +1,35 @@
 ---
 name: memory-rule-add
-description: "Draft a scoped Pi memory rule note from a repeated preference or workflow"
+description: "Draft a scoped agent memory rule note from a repeated preference or workflow."
 argument-hint: "<rule/preference>"
 disable-model-invocation: true
+license: MIT
 ---
 
 Turn a preference into a draft for a standing rule. The preference is the text after the command, or the request in the invoking message.
 
-**A file named `rule-*.md` in `~/.pi/agent/memory/notes/` is active as soon as it exists**, in every later session. So show the draft in the reply and write the file only after the user approved this wording. Good evidence for a rule is not an approval.
+Resolve `<memory-root>` to the user's configured private memory directory (in Pi, `$PI_CODING_AGENT_DIR` or `~/.pi/agent/`; ask if unknown). Never access another agent's store or activate a rule automatically. Show the draft in the reply and write the file only after the user explicitly approves the wording. Good evidence for a rule is not an approval.
 
 ## Check first
 
 1. **Is it a rule?** It must hold for future sessions and different tasks. A fact about one project belongs in that project's documentation, a one-time wish nowhere.
-2. **Does it exist already?** Read the global instructions of the agent in use (for example `~/.pi/agent/AGENTS.md` or `~/.claude/CLAUDE.md`), `~/.pi/agent/MEMORY.md` and all `rule-*` notes. If one covers it, propose a change to that text. If one contradicts it, show both and ask which one holds.
+2. **Does it exist already?** Read the active host's global instructions (if present and readable), `<memory-root>/MEMORY.md` and existing `rule-*` notes under `<memory-root>/memory/notes/`. If one covers it, propose a change to that text. If one contradicts it, show both and ask which one holds.
 3. **Is it clean?** No secrets, names or private details.
 
 ## Write the draft
 
-State when it applies, what to do, the exception, and the reason if it helps to decide a new case. Every session reads it, so keep it to a few lines. Do not make it broader than what the user said: "no emojis in commit messages" is not "no emojis".
+State when it applies, what to do, the exception, and the reason if it helps to decide a new case. Keep it to a few lines. Do not make it broader than what the user said: "no emojis in commit messages" is not "no emojis".
 
 ```markdown
 # Rule: commit message language
 
-Write commit messages in English, also when the conversation is in German.
-Exception: a repository whose history uses another language.
+Write commit messages in English unless the repository's history uses another language.
 ```
 
-If existing notes limit rules to some tools with a comment such as `<!-- harnesses: pi, omp -->`, propose that scope when the rule names a tool that others lack.
+If existing notes in that directory use a scope-marker comment for specific hosts, follow that existing convention when the rule names a host-specific tool.
 
-Reply with `## Rule Draft`, the target path `~/.pi/agent/memory/notes/rule-<short-slug>.md`, `## Why It Belongs as a Rule` with one sentence of evidence, `## Duplicate / Privacy Check` with overlaps or conflicts you found, and `## Confidence` with a reason if it is below 95/100. Then ask for approval.
+Reply with `## Rule Draft`, the proposed target path `<memory-root>/memory/notes/rule-<short-slug>.md`, `## Why It Belongs as a Rule` with one sentence of evidence, and `## Duplicate / Privacy Check` with overlaps, conflicts, or gaps you found. Then ask for approval.
 
 ## After approval
 
-Write the file, never over an existing one (the note tools only update and delete, they cannot create). Then add an entry in the same form as the others to `index.json` in that directory if it exists. Read the note again. If the setup copies rules into other agents' prompts, say that this step is still open.
+Write the new file without overwriting an existing one. If the target directory already maintains an index file, update it in the same format. Read the note again. If the user's setup syncs or loads `rule-*.md` notes into other agents' prompts, note whether that sync/activation step still needs to be run (creating the file alone does not activate it on hosts without such a loader).

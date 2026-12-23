@@ -24,4 +24,4 @@ Ask before you start or end a main arc. Follow platform rules only for a platfor
 
 `/writer new book "The Ninth Gate" --format web-novel`, then `/writer new chapter` or `/writer continue`
 
-Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/formats.md"`.
+Files under `../../` belong to this skill's package. If the skill is installed as a symlink, resolve its real directory before opening `../../references/formats.md`.

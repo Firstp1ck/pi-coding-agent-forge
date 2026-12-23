@@ -2,6 +2,7 @@
 name: summary
 description: "Summarize latest repository changes with context, impact, and unresolved items."
 disable-model-invocation: true
+license: MIT
 ---
 
 Summarize the latest work for someone who was not there. This is read-only.

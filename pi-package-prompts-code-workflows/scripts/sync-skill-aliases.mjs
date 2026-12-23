@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 // Canonical skill -> generated alias. Aliases keep the names that older releases used to avoid
 // same-named host or extension commands. They are deprecated: each alias is the canonical skill with
 // its name changed and its description prefixed, so hosts that list it point users to the canonical name.
-const ALIASES = { review: "code-review-prompt" };
+const ALIASES = { review: "code-review-prompt", recommended: "recomended" };
 // Every skill here is a user-started workflow. Hosts must not load one merely because a task resembles it.
 const CODEX_POLICY = "# Codex: run only when the user names this skill, like the other hosts' disable-model-invocation.\npolicy:\n  allow_implicit_invocation: false\n";
 // Prompt-template placeholders are not expanded by skill hosts, so a leftover one reaches the model verbatim.

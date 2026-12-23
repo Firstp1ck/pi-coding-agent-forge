@@ -27,20 +27,20 @@ The skill reads its input from the text after the command, or from the request i
 | `code-review-prompt [files/context]` | Optional | Deprecated alias of `review` under a name no known host or extension command claims. Use `review` instead. |
 | `fix [issue/context]` | Optional | Diagnose and repair an issue, verify it, and review compliance with its requirements. |
 | `test-audit [scope] [--fix]` | Optional | Review test quality and runtime; optionally correct confirmed test defects. |
-| `edge-case-review [scope]` | Optional | Discover edge cases with Gemini Neon and verify each candidate. |
+| `edge-case-review [scope]` | Optional | Discover edge cases with Gemini Neon or latest GPT Sol (or a user-chosen model) and verify each candidate. |
 | `work-on <outcome>` | Required | Start or update work; assess existing work with DROP or CONTINUE before proceeding. |
 | `implement <plan-doc>` | Required | Implement a complete plan and open a pull request ready to merge. |
 | `incident [issue/context]` | Optional | Triage impact, mitigation, and investigation. |
 | `issue-fix <issue>` | Required | Analyze an issue and save a plan in the repository's folder for active plans, or `dev/ISSUES/` without one. Each issue gets its own file. |
 | `issue-new <request>` | Required | Draft an issue title and body in the reply, using the repository's issue template if there is one. It does not post the issue. |
 | `land-page [context]` | Optional | Build five landing-page concepts. |
-| `recomended [exclusions]` | Optional | Implement the latest recommendations except supplied exclusions. |
+| `recommended [exclusions]` | Optional | Implement the latest recommendations except supplied exclusions. (`recomended` is a deprecated alias.) |
 | `sum-issue [context]` | Optional | Get a read-only DROP or CONTINUE recommendation, verified status, and next action. Defaults to the active task. |
 
-`recomended` uses the agent's latest relevant response as its source. Every argument is an exclusion and may be a recommendation number, label, or short description:
+`recommended` uses the agent's latest relevant response as its source (`recomended` remains as a deprecated alias). Every argument is an exclusion and may be a recommendation number, label, or short description:
 
 ```text
-/skill:recomended 2 "skip the database migration"
+/skill:recommended 2 "skip the database migration"
 ```
 
 Run it without input to implement all actionable recommendations. If the source recommendations or an exclusion are ambiguous, the skill tells the agent to ask before making changes.
@@ -70,7 +70,7 @@ The former `project` skill is now `work-on`, with the same request format. Repla
 
 `/skill:test-audit tests/storage` inspects the specified tests and the production behavior they exercise. Omit the scope to audit the current repository. The default is read-only. `/skill:test-audit tests/storage --fix` also authorizes focused test and test-setup corrections. It preserves useful regression, security, compatibility, and boundary checks. Production defects are reported for a separate fix. Timing claims require comparable workloads and environments.
 
-`/skill:edge-case-review plans/planned/import.md` reviews a plan, diff, files, or a named workflow. Without a scope, it uses the active task's changes, or the repository's main workflows when there is no active change. The host needs supported delegation and Gemini Neon access. The host's model guidance sets the Neon version and effort. Missing access is reported without a silent substitution. The parent verifies Neon's candidates against requirements, source, and observable behavior; candidates that cannot be reproduced remain unverified. This skill makes no project edits.
+`/skill:edge-case-review plans/planned/import.md` reviews a plan, diff, files, or a named workflow. Without a scope, it uses the active task's changes, or the repository's main workflows when there is no active change. It prefers Gemini Neon or latest GPT Sol through the host's delegation tools. If neither is available, it tells you and asks which available model or approach to use rather than substituting silently. The parent verifies each candidate against requirements, source, and observable behavior; candidates that cannot be reproduced remain unverified. This skill makes no project edits.
 
 Both skills follow the host's resource limits and review rules. They return results in chat unless you request a saved report, and neither starts hosted CI, pushes, or publishes changes.
 
@@ -90,7 +90,7 @@ Version 0.2.0 moved `performance-boost` into its own package, `@firstpick/pi-ski
 | Edge-case search on the plan and on each diff | Gemini Neon |
 | Trying to break a GUI | GPT Terra and Claude Sonnet |
 
-Availability is checked first. Your host's own guidance decides which model replaces a missing one. Without such guidance, a missing Neon, Terra, or Sonnet slot is skipped, and a missing worker or reviewer is reported as a blocker. The final report lists every substitution and skipped slot.
+Availability is checked first. Your host's own guidance decides which model replaces a missing one. If a preferred model and fallback are unavailable, the agent asks which available model or provider to use (or whether to skip an optional slot or run single-agent). The final report lists every substitution and skipped slot.
 
 Each wave gets at most two review rounds. A demonstrated defect in correctness, data, security, or required tests that is still open afterwards blocks the pull request and comes to you as a decision.
 
@@ -100,7 +100,7 @@ The run ends with a pushed branch and an open pull request that has passed local
 
 ## Landing-page concepts
 
-`/skill:land-page [brand, stack, or visual direction]` builds five landing-page concepts for a second-brain note-taking app. It creates routes at `/1`, `/2`, `/3`, `/4`, and `/5`, with a compact route switcher on every page.
+`/skill:land-page [product, audience, count, or visual direction]` builds distinct landing-page concepts (default five at `/1` through `/5`) for the user's product or project, with a compact route switcher on every page.
 
 Input is optional. Use it to point the agent toward existing brand files, name a preferred style, or clarify project constraints:
 

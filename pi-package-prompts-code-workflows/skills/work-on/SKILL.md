@@ -1,15 +1,16 @@
 ---
 name: work-on
-description: "Use when the user invokes work-on to start, update, or resume work; reassess existing work with DROP or CONTINUE before proceeding."
+description: "Start, update, or resume work; reassess existing work with DROP or CONTINUE before proceeding."
 argument-hint: "<outcome or work to resume>"
 disable-model-invocation: true
+license: MIT
 ---
 
 Start or resume work and carry it to a verified result. Input is the text after the command, or the request in the invoking message. If the goal is still unclear after reading the context, ask one question.
 
 ## Existing work: decide first
 
-Do not continue from a summary. Read the conversation, plan, issue and PR with their later corrections, and a referenced thread through the host's tools. Fetch the relevant remote refs when you can. Then check on the current default branch if the problem still exists, and look for merged fixes, competing PRs and changed requirements. Compare an existing PR with its actual base. Say what you could not verify.
+Do not continue from a summary. Read the conversation, plan, issue and PR with their later corrections, and any referenced session or discussion through the host's tools. Fetch the relevant remote refs when allowed. Then check on the current default branch if the problem still exists, and look for merged fixes, competing PRs and changed requirements. Compare an existing PR with its actual base. Say what you could not verify.
 
 Open with one decision and its evidence:
 
@@ -18,7 +19,7 @@ Open with one decision and its evidence:
 
 Age, effort already spent, a clean rebase or another open PR do not decide it. If continuing needs a different goal or scope, ask before that part and go on with the rest.
 
-Neither decision allows more than the user did. Deleting files or branches, closing or commenting on issues and PRs, rebasing, pushing and settling threads need their own authorization.
+Neither decision allows more than the user did. Deleting files or branches, closing or commenting on issues and PRs, rebasing, pushing and closing or resolving sessions/threads need their own authorization.
 
 ## New or continued work: carry it out
 

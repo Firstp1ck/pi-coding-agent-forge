@@ -3,6 +3,7 @@ name: fix
 description: "Fix a reported issue end-to-end with focused changes and verification."
 argument-hint: "[issue/context]"
 disable-model-invocation: true
+license: MIT
 ---
 
 Fix the reported issue and show that the reported symptom is gone. Input is the text after the command, or the request in the invoking message.

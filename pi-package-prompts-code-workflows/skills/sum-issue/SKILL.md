@@ -1,18 +1,20 @@
 ---
 name: sum-issue
-description: "Use when the user invokes sum-issue for a read-only DROP or CONTINUE assessment of a feature or fix, its verified status, and next step."
+description: "Read-only DROP or CONTINUE assessment of a feature or fix, its verified status, and next step."
+argument-hint: "[issue, PR, branch, or work context]"
 disable-model-invocation: true
+license: MIT
 ---
 
 Tell the user if the current feature or fix is still worth finishing, where it stands and what comes next. Use the context given with the command to identify the work, otherwise the active task. If the target is unclear, ask one question.
 
-This is read-only. Fetch the relevant remote refs first when you can. Editing files or plans, rebasing, pushing, commenting, closing or deleting is not part of it, whatever the decision is.
+Do not modify working-tree files, branches, plans, issues, or PRs. Fetch the relevant remote refs first when allowed. Editing files or plans, rebasing, pushing, commenting, closing or deleting is not part of it, whatever the decision is.
 
 ## Check before you judge
 
 Earlier summaries, plan checkboxes and PR descriptions are claims. Verify the ones your decision depends on.
 
-1. **Goal:** read the conversation, plan, issue and PR, including later corrections. Read a referenced thread with the host's tools before you say anything about it.
+1. **Goal:** read the conversation, plan, issue and PR, including later corrections. Read any referenced session or discussion with the host's tools before you say anything about it.
 2. **Need:** does the original problem still exist on the current default branch? Look at the code or run the check, not only at titles.
 3. **State:** compare the work with the PR's actual base. Read live issue, PR, CI and review state when you can.
 4. **Competition:** look for merged fixes, other PRs and changed requirements. An open competing PR is a proposal, not proof that the problem is solved.

@@ -31,4 +31,4 @@ Write camera distance only where it matters. Keep positions and light consistent
 
 `/writer new book "The Last Train" --format manga`, or `/writer adapt --format webtoon --target "chapters/chapter-0001.md"`
 
-Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/formats.md"`.
+Files under `../../` belong to this skill's package. If the skill is installed as a symlink, resolve its real directory before opening `../../references/formats.md`.

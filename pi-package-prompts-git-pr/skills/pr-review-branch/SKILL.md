@@ -1,7 +1,9 @@
 ---
 name: pr-review-branch
-description: "Review the current branch against its intended PR base and save findings without editing code."
+description: "Review the current branch against its intended PR base and save or return findings without editing code."
+argument-hint: "[base-branch]"
 disable-model-invocation: true
+license: MIT
 ---
 
 Review what this branch would merge and save a report. Do not change code, and do not post anything.
@@ -23,7 +25,7 @@ Try to disprove each finding before you keep it. Weaknesses that existed before 
 
 ## Report
 
-Save to `dev/PR/review-<branch>.md` under the repository root, with `/` in the branch name written as `%2F`. Use these headings, and write "None." under an empty severity:
+Save to `dev/PR/review-<branch>.md` under the repository root (with `/` in the branch name written as `%2F`) if `dev/PR/` already exists, is git-ignored, or the user asked for a saved file; otherwise return the report in chat (or ask before creating `dev/PR/` and suggest adding `dev/PR/` to `.gitignore` or `.git/info/exclude`). Use these headings, and write "None." under an empty severity:
 
 ```markdown
 Branch `feat/example` at `<head sha>`, base `origin/main`, merge base `<sha>`

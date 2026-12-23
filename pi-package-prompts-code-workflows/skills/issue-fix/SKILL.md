@@ -3,6 +3,7 @@ name: issue-fix
 description: "Convert an issue into a root-cause analysis and step-by-step implementation plan."
 argument-hint: "<issue-url|id|summary>"
 disable-model-invocation: true
+license: MIT
 ---
 
 Find the cause of an issue and write a plan that someone else can carry out. Do not edit code or comment on the issue.
@@ -16,7 +17,7 @@ Input is the text after the command, or the request in the invoking message: an 
 
 ## Save the plan
 
-Use the repository's place for active plans, such as `plans/planned/`. Without one, use `dev/ISSUES/`. Name the file after the issue: `issue-<id>-<short-name>-plan.md`, or `issue-<short-name>-plan.md` without an ID. Update an existing plan for the same issue, and never overwrite one for another issue.
+Use the repository's place for active plans, such as `plans/planned/`. Without one, save under `dev/ISSUES/` if that directory is already used or git-ignored; otherwise ask where to save (or return the plan in chat and suggest adding `dev/ISSUES/` to `.gitignore` or `.git/info/exclude`). Name the file after the issue: `issue-<id>-<short-name>-plan.md`, or `issue-<short-name>-plan.md` without an ID. Update an existing plan for the same issue, and never overwrite one for another issue.
 
 - `## Problem`: trigger, actual result, expected result, link.
 - `## Root Cause`: the path with file and line, and confirmed or likely.

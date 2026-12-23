@@ -1,6 +1,7 @@
 ---
 name: skill-creator
 description: Draft a reusable Agent Skill from a workflow that worked, notes or a PATCH.md file, or a recipe for verifying a specific application. Checks that a skill is worth having and leaves the draft disabled for review.
+license: MIT
 ---
 
 # Skill Creator
@@ -32,11 +33,11 @@ For a skill that verifies one application, follow [references/PROJECT-VERIFICATI
 
 4. **Check it.** Run every command in the draft that is safe to run, from the skill's directory. Follow the draft on one real case without using what you know from this conversation. Fix what you had to add from memory. If you cannot do this, report the draft as untested.
 
-Open `references/SKILL-PORTABILITY.md` if the skill should work in several agents, and `references/SKILL-QUALITY-GUIDE.md` to review a draft for no-ops, duplication, sediment and sprawl, or when it triggers badly. The full vocabulary is in `references/writing-great-skills/SKILL.md`.
+Open `references/SKILL-PORTABILITY.md` if the skill should work in several agents, and `references/SKILL-QUALITY-GUIDE.md` to review a draft for no-ops, duplication, sediment and sprawl, or when it triggers badly. The full vocabulary is in `references/writing-great-skills/guide.md`.
 
 ## Where the draft goes
 
-Default: `~/.pi/agent/drafts/skills/<skill-name>/SKILL.md`, or a folder the user names. **Never draft under `~/.pi/agent/skills/`, `~/.claude/skills/` or another folder that an agent scans.** A `SKILL.md` there is active immediately, also in a subfolder called `drafts`. Folder name and `name` must match, in lowercase with hyphens.
+Default: in Pi, `~/.pi/agent/drafts/skills/<skill-name>/SKILL.md` (or `$PI_CODING_AGENT_DIR/drafts/skills/<skill-name>/SKILL.md`); on other hosts, a user-approved draft folder outside scanned roots (for example `./drafts/<skill-name>/SKILL.md`), or return the draft in chat. **Never draft under any folder an agent scans automatically (such as `~/.pi/agent/skills/`, `~/.claude/skills/`, `~/.codex/skills/`, or `.agents/skills/`).** A `SKILL.md` there is active immediately, even inside a subfolder called `drafts`. Folder name and `name` must match, in lowercase with hyphens.
 
 ## The draft generator
 

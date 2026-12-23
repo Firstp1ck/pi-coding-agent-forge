@@ -1,8 +1,9 @@
 ---
 name: recomended
-description: "Implement the agent's latest recommendations, with optional exclusions."
+description: "Deprecated alias of recommended; use recommended. Implement the agent's latest recommendations, with optional exclusions."
 argument-hint: "[exclusions: numbers, labels, or descriptions]"
 disable-model-invocation: true
+license: MIT
 ---
 
 Implement the recommendations from your most recent relevant response.

@@ -3,6 +3,7 @@ name: test-audit
 description: "Audit test quality and runtime; use --fix to correct confirmed test defects without weakening useful coverage."
 argument-hint: "[scope/context] [--fix]"
 disable-model-invocation: true
+license: MIT
 ---
 
 Find tests that would pass while the behavior they name is broken, tests that block harmless refactoring, and runtime that can be avoided.

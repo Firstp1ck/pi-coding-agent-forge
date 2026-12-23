@@ -24,4 +24,4 @@ Say once that this is a simulated reading, not a test with real readers. Do not 
 
 `/writer review --brief "Read as a newcomer who enjoys quiet fantasy; mark confusion separately from suspense"`
 
-Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/review.md"`.
+Files under `../../` belong to this skill's package. If the skill is installed as a symlink, resolve its real directory before opening `../../references/review.md`.

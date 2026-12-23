@@ -26,7 +26,7 @@ Skills do not substitute placeholders. Each `SKILL.md` that takes input tells th
 - `issue-fix` — turn an issue into root-cause analysis and implementation plan, one file per issue in the repository's plan folder.
 - `issue-new` — draft a clean maintainer-friendly issue in the reply; it never posts.
 - `land-page` — build five distinct landing-page concepts at `/1` through `/5`.
-- `recomended` — implement the latest agent recommendations, excluding any points supplied in the invocation input.
+- `recommended`, plus the generated, deprecated alias `recomended` — implement the latest agent recommendations, excluding any points supplied in the invocation input.
 - `review`, plus the generated, deprecated alias `code-review-prompt` — review code for correctness, security, performance, and maintainability.
 - `sum-issue` — give a read-only DROP or CONTINUE recommendation, verified status, and one next action.
 

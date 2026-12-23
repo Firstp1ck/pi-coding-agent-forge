@@ -3,6 +3,7 @@ name: incident
 description: "Triage an incident with impact, severity, mitigation, and investigation plan."
 argument-hint: "[issue/context]"
 disable-model-invocation: true
+license: MIT
 ---
 
 Help the user limit the damage first and find the cause second. Input is the text after the command, or the request in the invoking message. Use the project's runbook and severity levels if it has them.

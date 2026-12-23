@@ -3,6 +3,7 @@ name: ship
 description: "Prepare a change for shipping with verification, release notes, commits, and risks."
 argument-hint: "[change/context]"
 disable-model-invocation: true
+license: MIT
 ---
 
 Tell the user if this change is ready to ship, and prepare the texts for it. Do not commit, tag, push, publish or deploy. Input is optional context after the command. Without it, use the current branch with its uncommitted work.

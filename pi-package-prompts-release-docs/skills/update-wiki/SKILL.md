@@ -2,6 +2,7 @@
 name: update-wiki
 description: "Apply branch changes to wiki docs comprehensively with minimal structural churn."
 disable-model-invocation: true
+license: MIT
 ---
 
 Bring the project's wiki in line with what the current branch changes.

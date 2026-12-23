@@ -3,6 +3,7 @@ name: pr-review-implement
 description: "Implement valid PR-review suggestions safely and document accepted vs rejected items."
 argument-hint: "[review-file]"
 disable-model-invocation: true
+license: MIT
 ---
 
 Apply the review suggestions that are right, and record a decision for every one. Do not commit, push or answer reviewers unless the user asked for it.
@@ -21,6 +22,6 @@ An unconfirmed high-severity finding is `open`, never `reject`. A real defect st
 
 **Fix.** Make the smallest change that removes the cause. Look for the same mistake at sibling call sites. Run the reviewer's failing case before and after, and add a test when it can catch the defect. Keep unrelated edits in the worktree as they are.
 
-**Record.** Write `dev/PR/review-implementation-summary.md` under the repository root. Start with the review file, the branch and the commit you worked on. Then one entry per suggestion, in the order and with the IDs of the review: decision, reason, changed files, check with its observed result, and what is not verified. If the existing summary is for another review, say in your reply that you replaced it.
+**Record.** Write `dev/PR/review-implementation-summary.md` under the repository root if `dev/PR/` already exists, is git-ignored, or the user requested a saved summary; otherwise return the summary in chat (or suggest adding `dev/PR/` to `.gitignore` or `.git/info/exclude`). Start with the review file, the branch and the commit you worked on. Then one entry per suggestion, in the order and with the IDs of the review: decision, reason, changed files, check with its observed result, and what is not verified. If the existing summary is for another review, say in your reply that you replaced it.
 
 Reply with the number of applied, rejected and open items, and the open questions in full.

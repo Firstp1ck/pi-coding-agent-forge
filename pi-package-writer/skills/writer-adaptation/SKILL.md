@@ -22,4 +22,4 @@ Check every beat from step 2 against the draft and check the real page or word c
 
 `/writer adapt --target "chapters/chapter-0001.md" --format manga --brief "A 20-page episode with two silent pages"`
 
-Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/formats.md"`.
+Files under `../../` belong to this skill's package. If the skill is installed as a symlink, resolve its real directory before opening `../../references/formats.md`.

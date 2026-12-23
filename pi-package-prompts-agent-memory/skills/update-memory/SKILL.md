@@ -1,21 +1,24 @@
 ---
 name: update-memory
-description: "Promote only durable, general daily-memory facts into long-term MEMORY.md"
+description: "Promote only durable, general daily-memory facts into long-term agent MEMORY.md."
 argument-hint: "[date-range|topic|recent]"
 disable-model-invocation: true
+license: MIT
 ---
 
-Move the few facts from the daily logs that will still help in many future sessions into `~/.pi/agent/MEMORY.md`. Most runs change little. Changing nothing is a good result.
+Move the few facts from the daily logs that will still help in many future sessions into `<memory-root>/MEMORY.md`. Most runs change little. Changing nothing is a good result.
 
-The text after the command is a date range, a topic or `recent`. Without it, take the entries since `_Last updated: YYYY-MM-DD_` in `MEMORY.md`, including that day, because the log may have grown after the update.
+Resolve `<memory-root>` to the user's configured private memory directory (in Pi, `$PI_CODING_AGENT_DIR` or `~/.pi/agent/`; ask if unknown). Never access another agent's store by default.
+
+The text after the command is a date range, a topic or `recent`. Without it, take the entries since `_Last updated: YYYY-MM-DD_` in `MEMORY.md` (if present), including that day, because the log may have grown after the update.
 
 ## Read
 
-1. All of `~/.pi/agent/MEMORY.md`, then `~/.pi/agent/memory/index.json` to find the relevant logs.
-2. Daily logs in the range: `~/.pi/agent/memory/YYYY-MM-DD.md`, and older ones in `~/.pi/agent/memory/YYYY-MM/`.
-3. `~/.pi/agent/memory/notes/` and the global instructions, to avoid duplicates.
+1. All of `<memory-root>/MEMORY.md`, and any existing index file in `<memory-root>/memory/` if present to locate relevant logs.
+2. Daily logs in the range: `<memory-root>/memory/YYYY-MM-DD.md`, and any older ones in `<memory-root>/memory/YYYY-MM/`.
+3. `<memory-root>/memory/notes/` and the active host's global instructions (if readable), to avoid duplicates.
 
-`index.json` files and blocks marked `AUTO-GENERATED` only show where to look. Never promote something that rests on them alone. Find the entry, note or session behind it.
+Any index files and blocks marked `AUTO-GENERATED` only show where to look. Never promote something that rests on them alone. Find the entry, note or session behind it.
 
 ## Decide
 
@@ -29,14 +32,14 @@ Do not promote:
 - Secrets, and private details that are not already stored on purpose.
 - **Instructions for agents.** `MEMORY.md` is context, not a rulebook. List them as proposals for a `rule-*` note, which the user has to approve.
 
-Your confidence must be at least 95/100 for each change. If it is lower, read more. If it stays lower, skip the item.
+Only promote items with direct, verified source evidence; if evidence is weak or conflicting, skip the item and note why.
 
 ## Edit
 
 Change an existing bullet before you add one. One bullet, one sentence, in the section and tone that is there. Replace wording that a newer entry clearly supersedes. If the newer entry only seems to contradict it, leave both and ask. Do not touch other entries.
 
-Update `_Last updated: YYYY-MM-DD_` only if the file changed. Read the edited sections again and check for duplicates.
+Update `_Last updated: YYYY-MM-DD_` (if the file uses that marker) only if the file changed. Read the edited sections again and check for duplicates.
 
 ## Report
 
-List each change with its source and confidence, the notable items you skipped with the reason, rule proposals, the source files you read, and the range with days that had no log.
+List each change with its source evidence, the notable items you skipped with the reason, rule proposals, the source files you read, and the range with days that had no log.
