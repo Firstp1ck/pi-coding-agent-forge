@@ -66,10 +66,14 @@ def default_state_dir():
     return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "compose-snapshots")
 
 
+_PS_SINGLE_QUOTES = re.compile(r"['\u2018\u2019\u201a\u201b]")
+
+
 def format_command(command):
     if os.name == "nt":
-        # PowerShell single-quoted call operator prevents $var and backtick expansion.
-        quoted = ["'" + arg.replace("'", "''") + "'" for arg in command]
+        # PowerShell single-quoted call operator prevents $var and backtick expansion;
+        # PowerShell also treats Unicode single-quote variants as delimiters, so double each.
+        quoted = ["'" + _PS_SINGLE_QUOTES.sub(lambda m: m.group(0) * 2, arg) + "'" for arg in command]
         return "& " + " ".join(quoted)
     return shlex.join(command)
 

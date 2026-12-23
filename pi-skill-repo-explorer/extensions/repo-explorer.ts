@@ -12,20 +12,26 @@ const packageRoot = dirname(extensionDir);
 const skillDir = join(packageRoot, "skills", "repo-explorer");
 const scriptsDir = join(skillDir, "scripts");
 
+function expandHome(value: string): string {
+	if (value === "~") return homedir();
+	if (value.startsWith("~/") || value.startsWith("~\\")) return join(homedir(), value.slice(2));
+	return value;
+}
+
 function resolveStateDir(): string {
-	if (process.env.REPO_EXPLORER_STATE_DIR) return process.env.REPO_EXPLORER_STATE_DIR;
-	if (process.env.PI_AGENT_DIR) return join(process.env.PI_AGENT_DIR, "state", "repo-explorer");
+	if (process.env.REPO_EXPLORER_STATE_DIR) return expandHome(process.env.REPO_EXPLORER_STATE_DIR);
+	if (process.env.PI_AGENT_DIR) return join(expandHome(process.env.PI_AGENT_DIR), "state", "repo-explorer");
 	if (process.platform === "win32") {
-		return join(process.env.LOCALAPPDATA || homedir(), "pi-repo-explorer");
+		return join(process.env.LOCALAPPDATA ? expandHome(process.env.LOCALAPPDATA) : homedir(), "pi-repo-explorer");
 	}
 	if (process.platform === "darwin") {
 		return join(homedir(), "Library", "Application Support", "pi-repo-explorer");
 	}
-	return join(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "pi-repo-explorer");
+	return join(process.env.XDG_STATE_HOME ? expandHome(process.env.XDG_STATE_HOME) : join(homedir(), ".local", "state"), "pi-repo-explorer");
 }
 
 const cacheDir = resolveStateDir();
-const reportDir = process.env.REPO_EXPLORER_REPORT_DIR || join(cacheDir, "reports");
+const reportDir = process.env.REPO_EXPLORER_REPORT_DIR ? expandHome(process.env.REPO_EXPLORER_REPORT_DIR) : join(cacheDir, "reports");
 
 const ExploreParams = Type.Object({
 	targetPath: Type.String({ description: "Repository or directory to explore. Relative paths resolve from cwd; leading @ is ignored." }),

@@ -145,9 +145,25 @@ def neighbour(address, interface):
     return "/".join(rows[0].get("state", [])) or "none"
 
 
+def split_scoped_address(address):
+    if "%" not in address:
+        return address, None
+    bare, zone = address.split("%", 1)
+    if zone.isdigit():
+        try:
+            zone = socket.if_indextoname(int(zone))
+        except OSError:
+            zone = None
+    return bare, zone or None
+
+
 def path(address):
     """Route, link and next hop. The neighbour entry is fresh because the TCP check ran first."""
-    code, out, error = run("ip", "-j", "route", "get", address)
+    bare, zone = split_scoped_address(address)
+    route_cmd = ["ip", "-j", "route", "get", bare]
+    if zone:
+        route_cmd.extend(["oif", zone])
+    code, out, error = run(*route_cmd)
     rows = load(out)
     if code is None:
         return {"status": "not-run", "reason": error}
@@ -162,7 +178,7 @@ def path(address):
     link = (load(out) or [{}])[0]
     result["link"] = link.get("operstate", "?")
     if link.get("link_type") == "ether":
-        result["next_hop_neighbour"] = neighbour(route.get("gateway") or address, interface)
+        result["next_hop_neighbour"] = neighbour(route.get("gateway") or bare, interface)
     if result["link"] == "DOWN" or "FAILED" in result.get("next_hop_neighbour", ""):
         result["status"] = "failed"
     return result

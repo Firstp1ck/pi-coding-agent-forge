@@ -1591,15 +1591,19 @@ def _tmpl_start_sh(ctx: dict) -> str:
         echo
         echo "Press Ctrl+C to stop both processes."
 
-        # Bash 3.2-compatible wait loop (macOS ships Bash 3.2 where `wait -n` is unavailable).
         exit_code=0
-        while kill -0 "$backend_pid" 2>/dev/null && kill -0 "$frontend_pid" 2>/dev/null; do
-          sleep 0.2 2>/dev/null || sleep 1
-        done
-        if ! kill -0 "$backend_pid" 2>/dev/null; then
-          wait "$backend_pid" || exit_code=$?
-        elif ! kill -0 "$frontend_pid" 2>/dev/null; then
-          wait "$frontend_pid" || exit_code=$?
+        if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )); then
+          wait -n || exit_code=$?
+        else
+          # Bash 3.2 fallback (stock macOS lacks `wait -n`).
+          while kill -0 "$backend_pid" 2>/dev/null && kill -0 "$frontend_pid" 2>/dev/null; do
+            sleep 0.2 2>/dev/null || sleep 1
+          done
+          if ! kill -0 "$backend_pid" 2>/dev/null; then
+            wait "$backend_pid" || exit_code=$?
+          elif ! kill -0 "$frontend_pid" 2>/dev/null; then
+            wait "$frontend_pid" || exit_code=$?
+          fi
         fi
         exit "$exit_code"
     """).replace("__PORT_START__", str(ctx["port_start"]))
@@ -1931,19 +1935,23 @@ def _tmpl_release_sh(ctx: dict) -> str:
           exit 1
         fi
         REMOTE_URL="$(git remote get-url origin)"
-        # Strip embedded userinfo (user:token@) before any logging.
-        SAFE_REMOTE_URL="$(printf '%s' "$REMOTE_URL" | sed -E 's#(https?://)[^/@]+@#\1#; s#(ssh://)[^/@]+@#\1#')"
+        # Strip embedded userinfo (user[:pass]@) for any URL scheme or SCP-style remote before logging.
+        SAFE_REMOTE_URL="$(printf '%s' "$REMOTE_URL" | sed -E 's#^([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@]*@#\1#; s#^[^/@:]+:[^/@]*@##')"
+        REMOTE_HOST=""
         REPO_NAME=""
         FORGE="generic"
-        if [[ "$SAFE_REMOTE_URL" =~ github\.com[:/]([^/]+/[^/]+) ]]; then
-          REPO_NAME="${BASH_REMATCH[1]}"
-          REPO_NAME="${REPO_NAME%.git}"
+        if [[ "$SAFE_REMOTE_URL" =~ ^[a-zA-Z][a-zA-Z0-9+.-]*://([^/]+)/(.+)$ ]]; then
+          REMOTE_HOST="${BASH_REMATCH[1]}"
+          REMOTE_HOST="${REMOTE_HOST%%:*}"
+          REPO_NAME="${BASH_REMATCH[2]%.git}"
+        elif [[ "$SAFE_REMOTE_URL" =~ ^([^/@]+@)?([^/:]+):(.+)$ ]]; then
+          REMOTE_HOST="${BASH_REMATCH[2]}"
+          REPO_NAME="${BASH_REMATCH[3]%.git}"
+        fi
+        REMOTE_HOST_LOWER="$(printf '%s' "$REMOTE_HOST" | tr '[:upper:]' '[:lower:]')"
+        if [ "$REMOTE_HOST_LOWER" = "github.com" ] && [ -n "$REPO_NAME" ]; then
           FORGE="github"
-        elif [[ "$SAFE_REMOTE_URL" =~ ^https?://[^/]+/(.+)$ ]]; then
-          REPO_NAME="${BASH_REMATCH[1]%.git}"
-          print_warning "Origin is not GitHub ($SAFE_REMOTE_URL); continuing with repository $REPO_NAME."
-        elif [[ "$SAFE_REMOTE_URL" =~ ^[^/]+:(.+)$ ]]; then
-          REPO_NAME="${BASH_REMATCH[1]%.git}"
+        elif [ -n "$REPO_NAME" ]; then
           print_warning "Origin is not GitHub ($SAFE_REMOTE_URL); continuing with repository $REPO_NAME."
         else
           print_warning "Could not parse repository slug from origin ($SAFE_REMOTE_URL); continuing without forge URL links."

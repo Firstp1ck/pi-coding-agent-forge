@@ -95,8 +95,15 @@ function build(pkg, name) {
       // pick up an unrelated project's .env. Require an explicit file here.
       const helper = 'scripts/environments.py';
       const script = source(prefix + helper).toString();
-      if (!script.includes("type=Path, default=DEFAULT_FILE")) throw new Error('Check registry argument');
-      put(helper, script.replace('type=Path, default=DEFAULT_FILE', 'type=Path, required=True'));
+      if (!script.includes("type=Path, default=DEFAULT_FILE") || !script.includes("LEGACY_FILE = legacy_package_file()")) {
+        throw new Error('Check registry argument');
+      }
+      put(
+        helper,
+        script
+          .replace('type=Path, default=DEFAULT_FILE', 'type=Path, required=True')
+          .replace('LEGACY_FILE = legacy_package_file()', 'LEGACY_FILE = None')
+      );
     }
   }
   if (!text.startsWith('---\nname: ' + name + '\n') || !/^description: .+/m.test(text)) {
