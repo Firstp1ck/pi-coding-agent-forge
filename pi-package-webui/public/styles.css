@@ -13220,7 +13220,7 @@ body:not(.mobile-keyboard-open) .composer-input-row:has(.composer-workflow-mode-
   outline-offset: 1px;
   box-shadow: none;
 }
-:is(.control-visibility-setup-dialog, .path-picker-dialog, .edit-retry-dialog, .git-changes-dialog) menu button.primary {
+:is(.control-visibility-setup-dialog, .path-picker-dialog, .edit-retry-dialog, .git-changes-dialog) :is(menu, .edit-retry-choice-actions) button.primary {
   color: var(--bg);
   background: linear-gradient(115deg, color-mix(in srgb, var(--accent) 72%, var(--text)), color-mix(in srgb, var(--ctp-blue) 65%, var(--text)));
   box-shadow: 0 3px 10px color-mix(in srgb, var(--shadow) 36%, transparent);
@@ -18159,10 +18159,10 @@ button.workspace-dashboard-chip {
 }
 .edit-retry-dialog form {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
   width: 100%;
   max-height: calc(var(--visual-viewport-height, 100dvh) - 4rem);
   min-height: 0;
+  overflow-y: auto;
 }
 .edit-retry-dialog h2,
 .edit-retry-dialog p {
@@ -18176,6 +18176,50 @@ button.workspace-dashboard-chip {
   font-size: var(--text-sm);
 }
 .edit-retry-dialog .edit-retry-status:empty { margin: 0; }
+.edit-retry-choices {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin-top: 0.85rem;
+}
+.edit-retry-choice {
+  display: grid;
+  min-width: 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+}
+.edit-retry-choice h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.edit-retry-choice p { margin-top: 0.2rem; }
+.edit-retry-choice .edit-retry-files-hint:empty { display: none; }
+.edit-retry-files {
+  min-width: 0;
+  margin-top: 0.35rem;
+  font-size: var(--text-sm);
+}
+.edit-retry-files summary { cursor: pointer; }
+.edit-retry-files ul {
+  max-height: min(9rem, 22vh);
+  margin: 0.35rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.edit-retry-files li {
+  color: var(--dialog-detail);
+  overflow-wrap: anywhere;
+}
+.edit-retry-choice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.edit-retry-choices > menu { margin: 0; }
 .command-palette-header {
   display: flex;
   align-items: center;
@@ -18351,7 +18395,7 @@ button.workspace-dashboard-chip {
 .edit-retry-text {
   width: 100%;
   min-width: 0;
-  min-height: min(12rem, 38vh);
+  min-height: min(12rem, 24vh);
   max-height: min(32rem, 48vh);
   margin-top: 0.65rem;
   overflow-x: hidden;

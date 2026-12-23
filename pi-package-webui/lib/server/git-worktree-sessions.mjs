@@ -24,6 +24,7 @@ export function createGitWorktreeSessionService({
   tabRestorableSessionFile,
   requireAllowedSessionPath,
   getOpenTabs,
+  useFolder = () => () => {},
   createTab,
   tabMeta,
   listTabs,
@@ -387,7 +388,13 @@ export function createGitWorktreeSessionService({
       error.details = { path: requestedPath, tabIds: activeTabs.map((item) => item.id) };
       throw error;
     }
-    const result = await removeGitWorktree(tab.cwd, worktreePath, { force: body.force === true });
+    const releaseFolder = useFolder(tab, worktreePath);
+    let result;
+    try {
+      result = await removeGitWorktree(tab.cwd, worktreePath, { force: body.force === true });
+    } finally {
+      releaseFolder();
+    }
     recordEvent({ type: "webui_worktree_removed", tabId: tab.id, cwd: result.path || requestedPath, branch: result.branch || "" });
     return { ...result, tabs: listTabs() };
   }

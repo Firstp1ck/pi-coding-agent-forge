@@ -7,6 +7,7 @@ import path, { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createSseDelivery } from "../lib/server/sse-delivery.mjs";
+import { createFolderReservations } from "../lib/server/folder-reservations.mjs";
 import { createSessionPathReservations } from "../lib/server/session-file-actions.mjs";
 import { createSidebarLifecycleService } from "../lib/server/sidebar-lifecycle.mjs";
 import { sessionPathKey } from "../lib/session-actions.mjs";
@@ -181,7 +182,7 @@ function pidAlive(pid) {
       piRpcEnvironment, attachRpcToTab, resetTabActivity, gitLiveWatcher,
       workspaceFilesLiveWatcher, primeTabRpc, tabActivitySnapshot,
       rememberTabState, writeNativeRestartMarker, assertRestoredPiState,
-      supervisedChild, sessionPathReservations, sessionPathKey,
+      supervisedChild, sessionPathReservations, sessionPathKey, folderReservations,
     } = deps;
     let shutdownInProgress = false;
     let shutdownPreservesSessions = false;
@@ -209,6 +210,7 @@ function pidAlive(pid) {
   const tabsMap = new Map();
   const makeHttpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
   const sessionPathReservations = createSessionPathReservations();
+  const folderReservations = createFolderReservations({ makeHttpError });
   const { performTabCwdUpdate, restartTabRpc, inFlightChildSpawns } = factory({
     tabs: tabsMap,
     makeHttpError,
@@ -249,6 +251,7 @@ function pidAlive(pid) {
     assertRestoredPiState: () => {},
     sessionPathReservations,
     sessionPathKey,
+    folderReservations,
   });
 
   // Direct stop failure refuses replacement on BOTH restartTabRpc and performTabCwdUpdate,
@@ -313,6 +316,12 @@ function pidAlive(pid) {
   assert.equal(listenerUnsubscribed, 0, "failed direct stop in performTabCwdUpdate must retain tab.rpcUnsubscribe");
   assert.equal(directTab.cwd, "/workspace/old", "failed direct stop must preserve prior tab.cwd");
   assert.ok(emittedEvents.some((e) => e.type === "webui_cwd_change_failed"), "failed direct stop during CWD update must emit webui_cwd_change_failed");
+  const hold = folderReservations.hold({ tabId: directTab.id });
+  try {
+    hold.addFolder("/workspace/new");
+  } finally {
+    hold.release();
+  }
 
   // Supervised reload failure in oldRpc.replace() preserves old event listener (rpcUnsubscribe never called).
   let supervisedUnsubscribed = 0;

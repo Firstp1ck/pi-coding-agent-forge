@@ -22,7 +22,7 @@ async function waitFor(probe, description, timeoutMs = 6_000) {
   assert.fail(`Timed out waiting for ${description}`);
 }
 
-async function fixture(t, { available = [process.execPath], commandResult, helper, readJsonFileIfExists: customReadJson, spawnChild } = {}) {
+async function fixture(t, { available = [process.execPath], commandResult, helper, readJsonFileIfExists: customReadJson, spawnChild, useFolder } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "webui-runner-service-"));
   const tab = { id: "runner-tab", title: "Runner fixture", cwd: root, appRunner: null };
   const tabs = new Map([[tab.id, tab]]);
@@ -68,6 +68,7 @@ async function fixture(t, { available = [process.execPath], commandResult, helpe
       return helper ? helper(target, command, payload) : { delivery: "context" };
     },
     ...(spawnChild ? { spawnChild } : {}),
+    ...(useFolder ? { useFolder } : {}),
   });
   await writeFile(path.join(root, configName), JSON.stringify({ version: 2, searchPaths: [], runners: [] }));
   t.after(async () => {
@@ -586,6 +587,36 @@ test("startAppRunner synchronously reserves the tab so concurrent double-start l
   assert.equal(started.activeRun.status, "running");
   assert.equal(spawnCount, 1);
   await waitFor(() => output(f).includes("single-start"), "single runner startup output");
+});
+
+test("a pending launch keeps its folders in use until the runner is attached or refused", async (t) => {
+  pipeMode(t);
+  const held = new Set();
+  let refuse = false;
+  let heldAtSpawn = 0;
+  const f = await fixture(t, {
+    useFolder: (use) => {
+      if (refuse) throw Object.assign(new Error("being rewound"), { statusCode: 409 });
+      held.add(use);
+      return () => held.delete(use);
+    },
+    spawnChild: (...args) => {
+      heldAtSpawn = held.size;
+      return spawn(...args);
+    },
+  });
+  const runner = await addNodeRunner(f, "setInterval(() => {}, 1000);", { id: "held-folder" });
+
+  refuse = true;
+  await assert.rejects(f.service.startAppRunner(f.tab, runner.id), errorStatus(409));
+  assert.equal(heldAtSpawn, 0, "a refused launch never spawns");
+  refuse = false;
+  const pending = f.service.startAppRunner(f.tab, runner.id);
+  assert.ok(held.size > 0, "the use starts before the first await");
+  await pending;
+  assert.ok(heldAtSpawn > 0, "the use lasts through the spawn");
+  assert.equal(f.tab.appRunner.status, "running");
+  assert.equal(held.size, 0);
 });
 
 test("stop, tab close, and CWD change during async discovery cancel startup without leaking runners", async (t) => {
