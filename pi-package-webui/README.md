@@ -149,7 +149,7 @@ For guided staging, commits, pushes, and pull requests, install `@firstpick/pi-e
 
 In this sample project, Pi has added a trail filter and one test. The next prompt asks Pi to cover two more cases. To try a different approach, choose [**Fork from here**](TECHNICAL.md#fork-from-a-completed-answer) on a reply. Use the split button to compare both threads.
 
-To change something you already sent, choose **Edit & retry from here** (`↺`) on your message. **Keep file changes** rewinds this chat and puts your edited prompt back in the composer. **Revert files too** also puts the files in a separate Git worktree back to how they were before that message. This removes later edits in that worktree, including your own, so check the listed files first. [Read when each choice is available](TECHNICAL.md#edit-an-earlier-message).
+To change something you already sent, choose **Edit & retry from here** (`↺`) on your message. **Keep file changes** rewinds this chat and puts your edited prompt back in the composer. **Revert files too** also puts the files in a separate Git worktree back to how they were before that message. This removes later edits in that worktree, including your own, so check the listed files first. Web UI saves the current files before it reverts them, and you can [bring them back](TECHNICAL.md#undo-a-file-revert). [Read when each choice is available](TECHNICAL.md#edit-an-earlier-message).
 
 ## Feature gallery
 

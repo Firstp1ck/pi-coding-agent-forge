@@ -11974,9 +11974,16 @@ function setEditRetryStatus(message = "", level = "info") {
 }
 
 const EDIT_RETRY_SESSION_HINT = "Rewinds this chat to just before this message and puts your edited prompt in the composer. Later messages stay in the session tree.";
+// Longer than the server allows itself for these answers, so its reason for a
+// refusal arrives instead of a browser timeout.
+const REWIND_SESSION_TIMEOUT_MS = 30_000;
+const REWIND_FILES_TIMEOUT_MS = 75_000;
+const REWIND_ATTACHMENTS_TIMEOUT_MS = 60_000;
 const sessionRewindsInFlight = new Set();
 
 function setEditRetryBusy(busy, { forking = false } = {}) {
+  // The submitted text is already captured, so typing now would be lost.
+  if (elements.editRetryText) elements.editRetryText.readOnly = !!busy;
   for (const button of [elements.editRetryForkButton, elements.editRetrySendButton, elements.editRetryCancelButton].filter(Boolean)) button.disabled = !!busy;
   if (elements.editRetrySendButton) elements.editRetrySendButton.textContent = forking ? "Forking…" : "Fork & run";
   if (elements.editRetryForkButton) elements.editRetryForkButton.textContent = forking ? "Forking…" : "Fork only";
@@ -11991,14 +11998,20 @@ function describeRewindFiles(files) {
   const parts = [];
   if (files.restored.count) parts.push(`${fileCountText(files.restored.count)} will be restored`);
   if (files.deleted.count) parts.push(`${fileCountText(files.deleted.count)} added since then will be deleted`);
-  if (files.stagedChanged) parts.push("staged changes will be reset to that point");
+  if (files.folders.count) parts.push(`the permissions of ${files.folders.count} ${files.folders.count === 1 ? "folder" : "folders"} will be restored`);
+  if (files.staged.count) parts.push(`the staging of ${fileCountText(files.staged.count)} will be reset to that point`);
   if (files.kept.count) parts.push(`${fileCountText(files.kept.count)} ignored at that point will stay`);
   return parts.length ? `Reverting files: ${parts.join(", ")}. This includes your own edits since this message.` : "No files changed in this worktree since this message.";
 }
 
 function renderEditRetryFileList(files) {
-  const rows = [["Restore", files?.restored], ["Delete", files?.deleted], ["Keep", files?.kept]].flatMap(([action, list]) => {
-    const items = (list?.paths || []).map((path) => make("li", "", `${action} ${path}`));
+  const ignored = new Set(files?.ignored);
+  const rows = [
+    ["Restore", files?.restored], ["Restore permissions of", files?.folders], ["Delete", files?.deleted],
+    ["Keep", files?.kept], ["Reset staging of", files?.staged],
+  ].flatMap(([action, list]) => {
+    const marked = list === files?.restored || list === files?.deleted;
+    const items = (list?.paths || []).map((path) => make("li", "", `${action} ${path}${marked && ignored.has(path) ? " (now ignored by Git)" : ""}`));
     const hidden = (list?.count || 0) - items.length;
     if (hidden > 0) items.push(make("li", "", `${action} ${hidden} more`));
     return items;
@@ -12032,7 +12045,7 @@ async function loadEditRetrySession(target) {
   const query = entryId ? `entryId=${encodeURIComponent(entryId)}` : `timestamp=${encodeURIComponent(timestamp)}`;
   try {
     if (!entryId && !Number.isSafeInteger(timestamp)) throw new Error("this message has no saved position in the session.");
-    const { data } = await api(`/api/session-rewind?${query}`, { tabId: target.tabId });
+    const { data } = await api(`/api/session-rewind?${query}`, { tabId: target.tabId, timeoutMs: REWIND_SESSION_TIMEOUT_MS });
     Object.assign(target, { entryId: data.entryId, sessionId: data.sessionId, leafId: data.leafId, session: data.session });
   } catch (error) {
     target.session = { available: false, reason: error.message || String(error) };
@@ -12046,7 +12059,7 @@ async function loadEditRetryFiles(target) {
   target.files = null;
   if (activeEditRetry === target) renderEditRetrySession(target.busy);
   try {
-    const { data } = await api(`/api/session-rewind?files=1&entryId=${encodeURIComponent(target.entryId)}`, { tabId: target.tabId });
+    const { data } = await api(`/api/session-rewind?files=1&entryId=${encodeURIComponent(target.entryId)}`, { tabId: target.tabId, timeoutMs: REWIND_FILES_TIMEOUT_MS });
     target.files = data.files;
   } catch (error) {
     target.files = { available: false, reason: error.message || String(error) };
@@ -12142,6 +12155,16 @@ function rewindResultText({ files, durable }, { keepsDraft, attached, missing })
   return parts.join(" ");
 }
 
+/** Report a rewind whose edited prompt has no composer to go to, without losing that prompt. */
+function keepEditedPrompt(target, editedText, message, level) {
+  if (activeEditRetry === target) {
+    setEditRetryStatus(`${message} Copy your edited prompt before you close this dialog.`, level);
+    return;
+  }
+  addEvent(`${message}\nYour edited prompt:\n${editedText}`, level);
+  showNoticeToast(`${message} Your edited prompt is in the Events log.`, level);
+}
+
 async function submitSessionRewind(fileMode) {
   const target = activeEditRetry;
   if (!target || target.busy || target.session?.available !== true || (fileMode === "revert" && target.files?.available !== true)) return;
@@ -12160,7 +12183,7 @@ async function submitSessionRewind(fileMode) {
   sessionRewindsInFlight.add(tabId);
   let requested = false;
   try {
-    const { data: original } = await api(`/api/session-rewind/attachments?entryId=${encodeURIComponent(entryId)}&sessionId=${encodeURIComponent(sessionId)}`, { tabId });
+    const { data: original } = await api(`/api/session-rewind/attachments?entryId=${encodeURIComponent(entryId)}&sessionId=${encodeURIComponent(sessionId)}`, { tabId, timeoutMs: REWIND_ATTACHMENTS_TIMEOUT_MS });
     const restoredFiles = original.files.map((file) => new File([Uint8Array.from(atob(file.data), (char) => char.charCodeAt(0))], file.name, { type: file.mimeType }));
     assertAttachmentsFit(tabId, restoredFiles);
     if (!sessionContext.isLifetimeCurrent(lifetime)) throw new Error("This thread changed. Close this dialog and try again.");
@@ -12171,6 +12194,11 @@ async function submitSessionRewind(fileMode) {
       body: { entryId, sessionId, leafId, files: fileMode, ...(revert ? { checkpointId: filePlan.checkpointId, token: filePlan.token } : {}) },
       tabId,
     });
+    if (!sessionContext.isLifetimeCurrent(lifetime)) {
+      target.session = { available: false, reason: "this thread now shows another session." };
+      keepEditedPrompt(target, editedText, "The chat was rewound, but this thread shows another session by now.", "warn");
+      return;
+    }
     const keepsDraft = placeRewoundPrompt(tabId, withoutRecoveredAttachmentLines(editedText, original.recoveredLines), restoredFiles);
     if (activeEditRetry === target) closeEditRetryDialog();
     applyResponseTab(result);
@@ -12193,7 +12221,7 @@ async function submitSessionRewind(fileMode) {
         if (tabId === activeTabId) refreshMessages(activeTabContext(tabId), { authoritative: true }).catch(() => {});
         void loadEditRetryFiles(target);
       }
-    } else showNoticeToast(`Rewind failed: ${message}`, "error");
+    } else keepEditedPrompt(target, editedText, `Rewind failed: ${message}`, "error");
   } finally {
     sessionRewindsInFlight.delete(tabId);
     target.busy = false;

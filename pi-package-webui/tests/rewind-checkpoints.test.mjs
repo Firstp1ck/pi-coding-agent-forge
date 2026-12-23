@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmod, lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { chmod, link, lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { runRewindBackupCli } from "../lib/rewind-backup-cli.mjs";
 import { captureRewindCheckpoint, foldersOverlap, previewRewindFiles, recordSessionPresence, requireRewindableWorktree, restoreRewindFiles } from "../lib/rewind-checkpoints.mjs";
+import { acquireWorktreeLock } from "../lib/worktree-lock.mjs";
 
 const skip = process.platform === "win32" ? "file checkpoints are unavailable on Windows" : false;
 const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "Fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid" };
@@ -38,7 +41,12 @@ async function fixture(t, files = {}) {
     exists: (name) => lstat(at(name)).then(() => true, () => false),
     capture: (sessionId = "s1") => captureRewindCheckpoint({ cwd: tree, sessionId }),
     preview: (checkpoint, sessionId = "s1") => previewRewindFiles({ cwd: tree, checkpoint, sessionId }),
-    restore: async (checkpoint, token) => restoreRewindFiles({ cwd: tree, checkpoint, sessionId: "s1", token: token ?? (await previewRewindFiles({ cwd: tree, checkpoint, sessionId: "s1" })).token }),
+    restore: async (checkpoint, token) => {
+      const result = await restoreRewindFiles({ cwd: tree, checkpoint, sessionId: "s1", token: token ?? (await previewRewindFiles({ cwd: tree, checkpoint, sessionId: "s1" })).token });
+      t.after(result.release);
+      return result;
+    },
+    mode: async (name) => ((await lstat(at(name))).mode & 0o7777).toString(8),
   };
 }
 
@@ -93,8 +101,6 @@ test("restores exact files, staged state, modes and links, and leaves ignored fi
   assert.equal(await repo.exists("untracked.txt"), false);
   assert.match(git(repo.tree, "status", "--porcelain"), /A {2}new\/deep\/file\.txt/);
 
-  git(repo.tree, "restore", `--source=${result.backupRef}:worktree`, "--", ".");
-  assert.equal(await repo.read("a.txt"), "agent edit\n", "the documented manual recovery command must work");
 });
 
 test("keeps the exact bytes when Git would convert line endings or run filters", { skip }, async (t) => {
@@ -156,7 +162,7 @@ test("refuses stale previews and changed history without touching files", { skip
   await assert.rejects(repo.restore(checkpoint, token), (error) => error.code === "REWIND_FILES_CHANGED");
   assert.equal(await repo.read("a.txt"), "a later manual edit\n");
   await assert.rejects(repo.preview({ ...checkpoint, sessionId: "other" }), /belongs to another session/);
-  await assert.rejects(repo.preview({ ...checkpoint, version: 2 }), /not in a format/);
+  await assert.rejects(repo.preview({ ...checkpoint, version: 1 }), /not in a format/);
   await assert.rejects(repo.preview({ ...checkpoint, worktreePath: repo.main }), /another worktree/);
   git(repo.tree, "commit", "-qam", "agent commit");
   await assert.rejects(repo.preview(checkpoint), (error) => error.code === "REWIND_HEAD_CHANGED");
@@ -165,10 +171,12 @@ test("refuses stale previews and changed history without touching files", { skip
 
 test("puts everything back when a restore fails half way", { skip: skip || process.getuid?.() === 0 && "root ignores file permissions" }, async (t) => {
   const repo = await fixture(t, { "locked/c.txt": "c1\n" });
+  await chmod(repo.at("locked"), 0o555);
   const checkpoint = await repo.capture();
   await repo.write("a.txt", "agent\n");
   await repo.write("locked/c.txt", "agent\n");
   await repo.write("0-new.txt", "agent\n");
+  // The folder forbids replacing its files, before and after the restore.
   await chmod(repo.at("locked"), 0o555);
   try {
     await assert.rejects(repo.restore(checkpoint), /were put back as they were/);
@@ -215,4 +223,174 @@ test("refuses unsupported repositories", { skip }, async (t) => {
   assert.equal(await foldersOverlap(repo.tree, repo.at("dir")), true);
   assert.equal(await foldersOverlap(repo.at("dir"), repo.tree), true);
   assert.equal(await foldersOverlap(repo.tree, repo.main), false);
+});
+
+test("keeps private files private through a restore and its undo", { skip }, async (t) => {
+  const repo = await fixture(t);
+  const previousMask = process.umask(0o022);
+  t.after(() => process.umask(previousMask));
+  await repo.write("secret.env", "one\n");
+  await repo.write("private/key", "key\n");
+  await repo.write("mode-only.txt", "same\n");
+  for (const [name, mode] of [["secret.env", 0o600], ["mode-only.txt", 0o640], ["private/key", 0o600], ["private", 0o700], ["dir", 0o750]]) await chmod(repo.at(name), mode);
+  const checkpoint = await repo.capture();
+
+  await repo.write("secret.env", "two\n");
+  await chmod(repo.at("mode-only.txt"), 0o666);
+  await chmod(repo.at("dir"), 0o777);
+  await rm(repo.at("private"), { recursive: true });
+  await repo.write("added/token", "agent\n");
+  await chmod(repo.at("added/token"), 0o600);
+  await chmod(repo.at("added"), 0o700);
+
+  const preview = await repo.preview(checkpoint);
+  assert.deepEqual([...preview.restored].sort(), ["mode-only.txt", "private/key", "secret.env"]);
+  assert.deepEqual(preview.folders, ["dir"]);
+  await chmod(repo.at("mode-only.txt"), 0o644);
+  await assert.rejects(repo.restore(checkpoint, preview.token), (error) => error.code === "REWIND_FILES_CHANGED", "a permission change after the preview counts as a change");
+  await chmod(repo.at("mode-only.txt"), 0o666);
+
+  const result = await repo.restore(checkpoint);
+  const modes = async (names) => Object.fromEntries(await Promise.all(names.map(async (name) => [name, await repo.mode(name)])));
+  assert.deepEqual(await modes(["secret.env", "mode-only.txt", "private/key", "private", "dir"]), { "secret.env": "600", "mode-only.txt": "640", "private/key": "600", private: "700", dir: "750" });
+  assert.equal(await repo.read("secret.env"), "one\n");
+  await result.rollback();
+  assert.deepEqual(await modes(["secret.env", "mode-only.txt", "added/token", "added", "dir"]), { "secret.env": "600", "mode-only.txt": "666", "added/token": "600", added: "700", dir: "777" });
+  assert.equal(await repo.exists("private"), false);
+});
+
+test("refuses files whose links or permissions a restore would lose", { skip }, async (t) => {
+  const repo = await fixture(t);
+  const checkpoint = await repo.capture();
+  await repo.write("a.txt", "agent\n");
+  await link(repo.at("a.txt"), path.join(repo.base, "elsewhere"));
+  await assert.rejects(repo.preview(checkpoint), /a\.txt has another hard link/);
+  await unlink(path.join(repo.base, "elsewhere"));
+  await chmod(repo.at("a.txt"), 0o4755);
+  await assert.rejects(repo.preview(checkpoint), /a\.txt has special permission bits/);
+  await chmod(repo.at("a.txt"), 0o644);
+  if (spawnSync("setfacl", ["-m", `u:${process.getuid()}:r`, repo.at("a.txt")]).status === 0) await assert.rejects(repo.preview(checkpoint), /a\.txt has an access control list/);
+  else t.diagnostic("setfacl is unavailable, so access control lists were not checked");
+  assert.equal(await repo.read("a.txt"), "agent\n");
+});
+
+test("lists staging-only changes and files that are ignored by now", { skip }, async (t) => {
+  const repo = await fixture(t);
+  await repo.write("a.txt", "edited\n");
+  await repo.write("data.sqlite", "rows before\n");
+  const checkpoint = await repo.capture();
+  git(repo.tree, "add", "a.txt");
+  const preview = await repo.preview(checkpoint);
+  assert.deepEqual([preview.restored, preview.deleted, preview.staged], [[], [], ["a.txt"]]);
+  git(repo.tree, "reset", "-q");
+  await assert.rejects(repo.restore(checkpoint, preview.token), (error) => error.code === "REWIND_FILES_CHANGED");
+
+  await repo.write(".gitignore", "*.log\nbuild/\n*.sqlite\n");
+  await repo.write("data.sqlite", "rows after\n");
+  const ignored = await repo.preview(checkpoint);
+  assert.deepEqual(ignored.ignored, ["data.sqlite"]);
+  assert.ok(ignored.restored.includes("data.sqlite"));
+});
+
+test("only one process at a time saves or restores a worktree", { skip }, async (t) => {
+  const repo = await fixture(t);
+  const checkpoint = await repo.capture();
+  await repo.write("a.txt", "agent\n");
+  const { token } = await repo.preview(checkpoint);
+  const stateDir = path.join(checkpoint.gitDir, "pi-webui-rewind");
+  const lib = (name) => JSON.stringify(new URL(`../lib/${name}`, import.meta.url).href);
+  const child = spawn(process.execPath, ["--input-type=module", "-e", `
+    const { acquireWorktreeLock } = await import(${lib("worktree-lock.mjs")});
+    await acquireWorktreeLock(${JSON.stringify(stateDir)}, { waitMs: 0, busy: () => new Error("busy") });
+    console.log("held");
+    setInterval(() => {}, 1000);
+  `], { stdio: ["ignore", "pipe", "inherit"] });
+  t.after(() => child.kill("SIGKILL"));
+  await once(child.stdout, "data");
+  await assert.rejects(captureRewindCheckpoint({ cwd: repo.tree, sessionId: "s1", lockWaitMs: 200 }), (error) => error.code === "REWIND_BUSY");
+  child.kill("SIGKILL");
+  await once(child, "exit");
+
+  const restored = await repo.restore(checkpoint, token);
+  let captured = false;
+  const waiting = captureRewindCheckpoint({ cwd: repo.tree, sessionId: "s1" }).then(() => { captured = true; });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(captured, false, "a prompt waits until the restore and the rewind after it are over");
+  await restored.release();
+  await waiting;
+
+  const order = [];
+  await Promise.all(Array.from({ length: 5 }, async (_, index) => {
+    const release = await acquireWorktreeLock(stateDir, { waitMs: 5000, busy: () => new Error("busy") });
+    order.push(`in ${index}`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    order.push(`out ${index}`);
+    await release();
+  }));
+  for (let index = 0; index < order.length; index += 2) assert.equal(order[index].slice(3), order[index + 1].slice(4), order.join());
+});
+
+test("undoes a restore when another session opened meanwhile", { skip }, async (t) => {
+  const repo = await fixture(t);
+  const checkpoint = await repo.capture();
+  await repo.write("a.txt", "agent\n");
+  const { token } = await repo.preview(checkpoint);
+  // The restore runs Git to write files, so a wrapper can open a session then.
+  const bin = path.join(repo.base, "bin");
+  await mkdir(bin);
+  const realGit = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  const record = path.join(checkpoint.gitDir, "pi-webui-rewind/sessions/other.json");
+  await writeFile(path.join(bin, "git"), `#!/bin/sh\ncase "$*" in *checkout-index*) printf '%s' '{"sessionId":"other","pid":1,"startedAt":1,"endedAt":null}' > "${record}";; esac\nexec "${realGit}" "$@"\n`, { mode: 0o755 });
+  const previousPath = process.env.PATH;
+  process.env.PATH = `${bin}:${previousPath}`;
+  try {
+    await assert.rejects(repo.restore(checkpoint, token), /Another session has used this worktree/);
+  } finally {
+    process.env.PATH = previousPath;
+  }
+  assert.equal(await repo.read("a.txt"), "agent\n");
+});
+
+test("the documented recovery puts back files, permissions and staging of both states", { skip }, async (t) => {
+  const repo = await fixture(t);
+  const cli = async (...args) => {
+    const lines = [];
+    const code = await runRewindBackupCli(args, { cwd: repo.tree, log: (text) => lines.push(text), logError: (text) => lines.push(text) });
+    return { code, text: lines.join("\n") };
+  };
+  const checkpoint = await repo.capture();
+  await repo.write("staged.txt", "staged content\n");
+  await chmod(repo.at("staged.txt"), 0o600);
+  git(repo.tree, "add", "staged.txt");
+  await repo.write("staged.txt", "newer than staged\n");
+  await repo.write("untracked.txt", "untracked\n");
+  const before = git(repo.tree, "status", "--porcelain");
+  const restored = await repo.restore(checkpoint);
+  await restored.release();
+  assert.equal(git(repo.tree, "status", "--porcelain"), "");
+
+  await repo.write("edited-since.txt", "current edit\n");
+  const open = await cli(restored.backupRef);
+  assert.equal(open.code, 1);
+  assert.match(open.text, /session is still open/);
+  await recordSessionPresence({ cwd: repo.tree, sessionId: "s1", open: false });
+
+  assert.match((await cli()).text, new RegExp(restored.backupRef));
+  const preview = await cli(restored.backupRef);
+  for (const line of ['Restore: "staged.txt"', 'Restore: "untracked.txt"', 'Delete: "edited-since.txt"', 'Reset staging of: "staged.txt"']) assert.ok(preview.text.includes(line), preview.text);
+  assert.equal(await repo.exists("staged.txt"), false, "the list alone changes nothing");
+  assert.equal((await cli(restored.backupRef, "--apply", "wrong")).code, 1);
+
+  const applied = await cli(...preview.text.match(/rewind-backup (\S+) (--apply) (\S+)/).slice(1));
+  assert.equal(applied.code, 0, applied.text);
+  assert.equal(git(repo.tree, "status", "--porcelain"), before);
+  assert.equal(git(repo.tree, "show", ":staged.txt"), "staged content");
+  assert.equal(await repo.read("staged.txt"), "newer than staged\n");
+  assert.equal(await repo.mode("staged.txt"), "600");
+
+  const undo = applied.text.match(/saved as (\S+)\.$/)[1];
+  const back = await cli(...(await cli(undo)).text.match(/rewind-backup (\S+) (--apply) (\S+)/).slice(1));
+  assert.equal(back.code, 0, back.text);
+  assert.equal(await repo.read("edited-since.txt"), "current edit\n", "edits replaced by the recovery can be recovered too");
+  assert.equal(await repo.exists("untracked.txt"), false);
 });

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { createFolderReservations } from "../lib/server/folder-reservations.mjs";
 import { checkpointBefore, createSessionRewindService, parseAttachedFiles } from "../lib/server/session-rewind.mjs";
 
 const user = (id, parentId, content, timestamp = 1) => ({ type: "message", id, parentId, message: { role: "user", content, timestamp } });
@@ -57,6 +58,43 @@ test("never uses the checkpoint of an earlier message", () => {
   const checkpoint = { type: "custom", id: "c", customType: "webui-rewind-checkpoint", data: { id: "cp" } };
   assert.deepEqual(checkpointBefore([user("u1", "c", "one"), checkpoint], "u1"), { id: "cp" });
   assert.equal(checkpointBefore([user("u2", "u1", "two"), user("u1", "c", "one"), checkpoint], "u2"), null);
+});
+
+test("finds the checkpoint behind the agent's own system messages, but never behind a turn", () => {
+  const checkpoint = { type: "custom", id: "c", customType: "webui-rewind-checkpoint", data: { id: "cp" } };
+  const system = { type: "message", id: "sys", parentId: "c", message: { role: "system", content: "", sections: {} } };
+  const other = (type, message) => ({ type, id: "x", parentId: "sys", message });
+  assert.deepEqual(checkpointBefore([user("u1", "sys", "one"), system, checkpoint], "u1"), { id: "cp" });
+  for (const entry of [other("message", { role: "assistant" }), other("message", { role: "bashExecution" }), other("custom_message"), other("compaction")]) {
+    assert.equal(checkpointBefore([user("u2", "x", "two"), entry, system, checkpoint], "u2"), null, JSON.stringify(entry));
+  }
+});
+
+test("a rewind and other work in the same thread or folder exclude each other", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "webui-folders-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const tree = path.join(root, "tree");
+  await mkdir(path.join(tree, "sub"), { recursive: true });
+  await mkdir(path.join(root, "tree-2"));
+  await symlink(tree, path.join(root, "link"));
+  const folders = createFolderReservations({ makeHttpError: (statusCode, message) => Object.assign(new Error(message), { statusCode }) });
+  const busy = { statusCode: 409 };
+
+  const pending = folders.use({ folder: path.join(root, "link/sub/not-there-yet"), tabId: "other" });
+  const hold = folders.hold({ tabId: "t1", message: "rewinding" });
+  assert.throws(() => hold.addFolder(tree), busy, "work admitted before the restore blocks it until it ends");
+  pending();
+  hold.addFolder(tree);
+  for (const folder of [tree, root, path.join(tree, "sub"), path.join(root, "link")]) assert.throws(() => folders.use({ folder, tabId: "other" }), { ...busy, message: "rewinding" }, folder);
+  assert.throws(() => folders.use({ folder: path.join(root, "tree-2"), tabId: "t1" }), busy, "the thread itself is held in every folder");
+  assert.throws(() => folders.hold({ tabId: "t1", message: "again" }), busy);
+  folders.use({ folder: path.join(root, "tree-2"), tabId: "other" })();
+  hold.release();
+  folders.use({ folder: tree, tabId: "t1" })();
+
+  const own = folders.use({ folder: tree, tabId: "t1" });
+  assert.throws(() => folders.hold({ tabId: "t1", message: "rewinding" }), busy, "an unanswered request of the same thread blocks the rewind");
+  own();
 });
 
 test("reads attachments only from the upload folder and reports the rest", async (t) => {

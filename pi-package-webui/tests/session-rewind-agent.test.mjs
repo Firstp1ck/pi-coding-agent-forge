@@ -33,7 +33,8 @@ async function startFixture(t) {
   const main = path.join(root, "main");
   const tree = path.join(root, "tree");
   const start = path.join(root, "start");
-  for (const folder of [agentDir, main, start]) await mkdir(folder, { recursive: true });
+  const bin = path.join(root, "bin");
+  for (const folder of [agentDir, main, start, bin]) await mkdir(folder, { recursive: true });
 
   const git = (cwd, ...args) => execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8" });
   git(main, "init", "-q", "-b", "main");
@@ -80,7 +81,7 @@ async function startFixture(t) {
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
     env: {
-      PATH: process.env.PATH, HOME: home, TMPDIR: tmpdir(), LANG: "C.UTF-8", NODE_ENV: "test",
+      PATH: `${bin}:${process.env.PATH}`, HOME: home, TMPDIR: tmpdir(), LANG: "C.UTF-8", NODE_ENV: "test",
       XDG_CONFIG_HOME: path.join(home, "config"), XDG_DATA_HOME: path.join(home, "data"), XDG_CACHE_HOME: path.join(home, "cache"), XDG_STATE_HOME: path.join(home, "state"),
       GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
       PI_WEBUI_SETTINGS_FILE: path.join(home, "webui.json"), PI_WEBUI_UPDATE_TEST_HOME: path.join(home, "updates"), PI_WEBUI_RPC_SUPERVISOR: "0",
@@ -124,7 +125,7 @@ async function startFixture(t) {
   await until(async () => (await request("/api/health")).body.ok, "Web UI start");
 
   const file = (name) => path.join(tree, name);
-  return { root, main, tree, git, requests, held, cancelFlag, request, api, until, file, read: (name) => readFile(file(name), "utf8"), write: (name, text) => writeFile(file(name), text) };
+  return { root, bin, main, tree, git, requests, held, cancelFlag, request, api, until, file, read: (name) => readFile(file(name), "utf8"), write: (name, text) => writeFile(file(name), text) };
 }
 
 function threadClient(fixture, id) {
@@ -220,6 +221,8 @@ test("reverts files to the checkpoint saved before the message", { skip: skip ||
   const fixture = await startFixture(t);
   const thread = await openThread(fixture, fixture.tree);
   await thread.prompt("one");
+  const first = await thread.open("one");
+  assert.equal(first.files.available, true, `the first prompt has a checkpoint: ${first.files.reason}`);
   await fixture.write("a.txt", "my own edit\n");
   await fixture.write("notes.txt", "untracked before\n");
 
@@ -276,7 +279,7 @@ test("reverts files to the checkpoint saved before the message", { skip: skip ||
   assert.equal(reverted.status, 200, JSON.stringify(reverted.body));
   assert.equal(await fixture.read("a.txt"), "agent edit\n");
   assert.deepEqual(await thread.prompts(), ["one", "two", "three"]);
-  assert.equal(fixture.git(fixture.tree, "show", `${reverted.body.data.files.backupRef}:worktree/a.txt`), "after four\n");
+  assert.equal(fixture.git(fixture.tree, "show", `refs/worktree/pi-webui/rewind-backup/${reverted.body.data.files.backupRef}:worktree/a.txt`), "after four\n");
   assert.deepEqual(await thread.prompt("four edited"), ["one", "two", "three", "four edited"]);
 });
 
@@ -290,4 +293,61 @@ test("does not offer file restore for the main checkout", { skip: skip || agent 
   assert.equal((await thread.rewind(preview, "revert")).status, 409);
   assert.deepEqual(await thread.prompts(), ["one"]);
   assert.equal(fixture.git(fixture.main, "for-each-ref", "refs/worktree").trim(), "");
+});
+
+/** Makes the restore's own Git call wait, so that other requests arrive in the middle of it. */
+async function pauseRestore(fixture) {
+  const git = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  const paused = path.join(fixture.root, "restore-paused");
+  const resume = path.join(fixture.root, "restore-resume");
+  await writeFile(path.join(fixture.bin, "git"), `#!/bin/sh\ncase "$*" in *checkout-index*) touch "${paused}"; i=0; while [ ! -e "${resume}" ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done;; esac\nexec "${git}" "$@"\n`, { mode: 0o755 });
+  return { reached: () => existsSync(paused), resume: () => writeFile(resume, "") };
+}
+
+test("keeps other work out of the folder while files are being reverted", { skip: skip || agent === "omp" && "OMP has no file checkpoints", timeout: 110_000 }, async (t) => {
+  const fixture = await startFixture(t);
+  await fixture.write("package.json", JSON.stringify({ scripts: { start: "node -e \"setInterval(() => {}, 1000)\"" } }));
+  const thread = await openThread(fixture, fixture.tree);
+  const elsewhere = await openThread(fixture, fixture.main);
+  await thread.prompt("one");
+  await fixture.write("a.txt", "agent edit\n");
+  const preview = await thread.open("one");
+  assert.equal(preview.files.available, true, preview.files.reason);
+  const { runners } = await fixture.api(`/api/app-runners?tab=${thread.id}`);
+  assert.ok(runners.length, "the fixture needs an app runner");
+
+  const pause = await pauseRestore(fixture);
+  const reverting = thread.rewind(preview, "revert");
+  await fixture.until(pause.reached, "restore start");
+  const attempts = {
+    runner: ["/api/app-runner", { tab: thread.id, runnerId: runners[0].id }],
+    thread: ["/api/tabs", { cwd: fixture.tree }],
+    fork: ["/api/fork", { tab: thread.id, entryId: preview.entryId }],
+    tree: ["/api/tree-navigate", { tab: thread.id, entryId: preview.entryId }],
+    prompt: ["/api/prompt", { tab: thread.id, message: "too early" }],
+    shell: ["/api/bash", { tab: thread.id, command: "echo late > late.txt" }],
+    file: ["/api/files/content", { tab: thread.id, path: "a.txt", content: "late\n" }],
+    folder: ["/api/directories", { tab: elsewhere.id, parent: fixture.tree, name: "late" }],
+    move: [`/api/tabs/${elsewhere.id}`, { cwd: fixture.tree }, "PATCH"],
+  };
+  for (const [name, attempt] of Object.entries(attempts)) {
+    const answer = await fixture.request(...attempt);
+    assert.equal(answer.status, 409, `${name}: ${JSON.stringify(answer.body)}`);
+    assert.match(JSON.stringify(answer.body), /is being rewound/, name);
+  }
+  await elsewhere.prompt("unrelated work goes on");
+  await pause.resume();
+  const reverted = await reverting;
+  assert.equal(reverted.status, 200, JSON.stringify(reverted.body));
+  assert.equal(await fixture.read("a.txt"), "committed\n");
+  assert.deepEqual(await thread.prompts(), []);
+  await assert.rejects(fixture.read("late.txt"), { code: "ENOENT" });
+
+  await thread.prompt("two");
+  const later = await thread.open("two");
+  await fixture.api("/api/app-runner", { tab: thread.id, runnerId: runners[0].id });
+  const refused = await thread.rewind(later, "revert");
+  assert.equal(refused.status, 409);
+  assert.match(JSON.stringify(refused.body), /Stop the app runner/);
+  await fixture.api("/api/app-runner/stop", { tab: thread.id });
 });

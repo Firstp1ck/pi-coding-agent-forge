@@ -63,6 +63,7 @@ export function createAppRunnerService({
   recordEvent,
   sendWebuiHelperCommand,
   spawnChild = spawn,
+  useFolder = () => () => {},
 }) {
   const appRunnerCommandAvailability = new Map();
   const pendingStartups = new Map();
@@ -1573,6 +1574,9 @@ export function createAppRunnerService({
       cancelled: false,
       cancelReason: "",
     };
+    // Held until the runner is visible on its tab, so a rewind cannot start
+    // while this launch is pending, nor the other way round.
+    const releaseFolders = [useFolder(tab, reservation.cwd)];
     pendingStartups.set(key, reservation);
 
     try {
@@ -1581,6 +1585,7 @@ export function createAppRunnerService({
       const runner = runners.find((item) => item.id === runnerId) || (runners.length === 1 && !runnerId ? runners[0] : null);
       if (!runner) throw makeHttpError(400, "Selected app runner is unavailable in this tab cwd");
 
+      if (runner.cwd) releaseFolders.push(useFolder(tab, runner.cwd));
       const run = {
         id: randomUUID(),
         runnerId: runner.id,
@@ -1638,6 +1643,7 @@ export function createAppRunnerService({
       return { runners, customRunnerConfig: await getCustomAppRunnerConfigData(tab), activeRun: publicAppRunnerState(run), cwd: tab.cwd };
     } finally {
       if (pendingStartups.get(key) === reservation) pendingStartups.delete(key);
+      for (const release of releaseFolders) release();
     }
   }
 

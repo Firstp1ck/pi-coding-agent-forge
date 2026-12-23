@@ -575,34 +575,67 @@ Rewinding needs session storage, so it is unavailable with `--no-session`. Finis
 
 ### Revert files
 
-Before each prompt you send from a separate Git worktree, Web UI saves a checkpoint of its files. **Revert files too** is available only when that checkpoint exists. The dialog lists every file it will restore or delete, up to 200 of each. If a file changes after the list was shown, nothing is reverted and you can check the new list.
+Before each prompt you send from a separate Git worktree, Web UI saves a checkpoint of its files. **Revert files too** is available only when that checkpoint exists. The dialog lists what it will change, up to 200 entries of each kind: files it restores or deletes, folders whose permissions it restores, and files whose staging it resets. If something changes after the list was shown, nothing is reverted and you can check the new list.
 
 > [!WARNING]
 > Reverting covers every change in the worktree since that message, including your own edits and changes made by other programs. Web UI cannot tell who made a change.
 
-Reverting restores tracked files, untracked files and staged changes. It does not touch ignored files, commits, submodules, databases or anything outside the worktree.
+Reverting restores the content, permissions and group of tracked and untracked files, the permissions of their folders, and what was staged. It never changes commits or anything outside the worktree. These rules decide what happens to a file:
+
+| File | What a revert does |
+| --- | --- |
+| Tracked by Git, or untracked and not ignored when you sent the message | Restores it, even if you deleted it or Git ignores it by now. The list then says **now ignored by Git**. |
+| Added since the message, and now tracked or not ignored | Deletes it |
+| Added since the message, and now untracked and ignored | Leaves it in place and does not list it |
+| Untracked and ignored when you sent the message | Neither saves, changes nor deletes it |
+
+A database file follows the same rules as any other file. An SQLite file that Git does not ignore is restored to its old content, and a program that has it open can lose data or damage it. Ignore such files, or stop the program before you send prompts and before you revert.
+
+While files are being reverted, Web UI refuses prompts, app runners, file changes and new threads that would use the same worktree. Threads in other folders keep working. A prompt from another Pi session in the same worktree waits until the revert ends, if that session has the Web UI extension. Web UI cannot hold back editors, terminals or other programs, so stop them first. If one of them changes a file during the revert, Web UI may notice and stop with an error, but it cannot guarantee that.
 
 **Revert files too** stays disabled, with the reason shown, when:
 
 - the thread uses the main checkout or a folder without Git;
 - another open thread uses the same worktree or an overlapping folder, or another session has used it since the message;
 - the branch or its commits changed since the message;
-- an app runner or subagent in the thread is still working;
+- an app runner or subagent in the thread is still working, or another thread's app runner uses the worktree;
 - the message was sent before this feature was available, or was steered or queued into a running turn;
 - the worktree uses submodules, nested repositories or sparse checkout, or a merge or rebase is in progress;
+- an affected file belongs to another user or to a group you are not in, or has an access control list, special permission bits (setuid, setgid or sticky) or another hard link;
 - you use OMP, Windows, Git older than 2.41, or a remote browser. Files can only be reverted from the computer that runs Web UI.
 
 Each worktree keeps its latest 100 checkpoints. Web UI skips a checkpoint when more than 50,000 files or 512 MiB changed, or when saving takes longer than 15 seconds. After such a timeout, it saves no more checkpoints until the thread is reopened. Checkpoints and backups are stored in the repository's Git data, not on a branch, and are not pushed by a normal `git push`. They contain untracked files that Git does not ignore, so keep secrets in ignored files.
 
+Extended attributes and empty folders are not saved. Access control lists are detected with `ls`. BusyBox does not show them, and macOS hides them on files that also have extended attributes, so there a restored file can lose its list.
+
+If a message says that another process is saving or reverting files, wait for it to finish. A lock left by a process that has ended is normally removed automatically. If the message stays and no Pi or Web UI process uses the worktree, delete the lock file it names.
+
 ### Undo a file revert
 
-Before changing files, Web UI saves their current state as a backup and shows its name, such as `refs/worktree/pi-webui/rewind-backup/<id>`. The latest 20 backups per worktree are kept until the worktree is removed. To bring back the files from a backup, run this in the worktree:
+Before changing files, Web UI saves their current content, permissions and staging as a backup and shows its name. The latest 20 backups per worktree are kept until the worktree is removed.
 
-```bash
-git restore --source=refs/worktree/pi-webui/rewind-backup/<id>:worktree -- .
-```
+To go back to a backup:
 
-This overwrites the current versions of the files in that backup. Files that exist only in the current state stay in place.
+1. Close every Pi thread and terminal session that uses the worktree, and stop other programs that change its files.
+2. Open a terminal in the worktree and list the backups:
+
+   ```bash
+   pi-webui rewind-backup
+   ```
+
+3. Show what one of them would change. This changes nothing:
+
+   ```bash
+   pi-webui rewind-backup <name>
+   ```
+
+4. Check the list, then run the command printed below it. It ends in `--apply <code>`. The code is only valid for the files you were just shown.
+
+This makes the worktree match the backup. It **overwrites** files that differ from it, including edits you made after the revert. It **deletes** files that were added after the backup, except those that Git ignores now or ignored when the backup was saved. It also restores permissions and staging, so what was staged is staged again and untracked files are untracked again.
+
+Your current state is saved as another backup first, and the command prints its name. You can use that name to undo this step the same way. If something fails midway, the command puts the files back as they were.
+
+The command refuses to run while a session is open in the worktree, or when the worktree is on another branch or commit than the backup. The message then names the branch and commit to go back to. It also refuses files that a revert refuses. Use it as well if Web UI or the computer stopped during a revert.
 
 If the conversation cannot be rewound after files were reverted, Web UI puts the files back. If the agent does not answer, Web UI cannot tell whether the rewind happened. It leaves the files reverted, shows the backup name, and asks you to reload the thread.
 

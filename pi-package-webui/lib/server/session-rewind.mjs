@@ -12,6 +12,9 @@ import {
 } from "../rewind-checkpoints.mjs";
 
 const REWIND_TIMEOUT_MS = 30_000;
+// Together with the state request and the file preview, this stays below the
+// time the browser waits for the dialog's requests.
+const PREVIEW_ENTRIES_TIMEOUT_MS = 5_000;
 const LISTED_PATH_LIMIT = 200;
 const ATTACHMENTS_HEADER = "\n\nAttached files:\n";
 const ATTACHMENT_LINE = /^- \d+\. (.+) \(([^\s(),]+), [^()]*\): (sent inline and saved at|saved at) (.+)$/;
@@ -20,6 +23,10 @@ const IMAGE_EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/gif":
 // Entries that only describe the session. A rewind may still go ahead when one
 // of these was added after the dialog opened, because no conversation is lost.
 const CONVERSATION_ENTRY_TYPES = new Set(["message", "custom_message", "compaction", "branch_summary"]);
+
+// The agent stores changes to its system prompt as messages of their own, also
+// between a checkpoint and the prompt it belongs to. They are not a turn.
+const isConversationEntry = (entry) => CONVERSATION_ENTRY_TYPES.has(entry.type) && !(entry.type === "message" && entry.message?.role === "system");
 
 // Server errors otherwise reach the browser with their stack.
 const plainFailure = (error) => Object.assign(error, { userMessage: error.message });
@@ -65,7 +72,7 @@ export function checkpointBefore(branch, entryId) {
   if (start === -1) return null;
   for (const entry of branch.slice(start + 1)) {
     if (entry.type === "custom" && entry.customType === REWIND_CHECKPOINT_ENTRY_TYPE) return entry.data;
-    if (CONVERSATION_ENTRY_TYPES.has(entry.type)) return null;
+    if (isConversationEntry(entry)) return null;
   }
   return null;
 }
@@ -95,15 +102,15 @@ export function createSessionRewindService({
   requestTimeoutMs,
   rewindTimeoutMs = REWIND_TIMEOUT_MS,
 }) {
-  async function readConversation(tab) {
+  async function readConversation(tab, timeoutMs = requestTimeoutMs) {
     if (noSession) throw makeHttpError(400, "Rewinding needs saved sessions. Web UI was started with --no-session.");
     const state = await currentSessionState(tab);
-    const response = await safeRpcResponse(tab, { type: "get_entries" }, requestTimeoutMs);
+    const response = await safeRpcResponse(tab, { type: "get_entries" }, timeoutMs);
     if (response.success === false) throw makeHttpError(400, response.error || "The session entries could not be loaded.");
     const entries = Array.isArray(response.data?.entries) ? response.data.entries : [];
     let leafId = response.data?.leafId;
     if (leafId === undefined) {
-      const tree = await safeRpcResponse(tab, { type: "get_tree" }, requestTimeoutMs);
+      const tree = await safeRpcResponse(tab, { type: "get_tree" }, timeoutMs);
       leafId = tree.success === false ? undefined : tree.data?.leafId;
     }
     const branch = leafId === undefined ? null : activeBranch(entries, leafId);
@@ -129,14 +136,20 @@ export function createSessionRewindService({
     return tabBusyReason(tab);
   }
 
-  async function fileRestoreBlocker(tab) {
-    if (agent === "omp") return "File checkpoints are not available with OMP.";
+  async function fileRestoreRoot(tab) {
+    if (agent === "omp") throw new Error("File checkpoints are not available with OMP.");
+    return requireRewindableWorktree(tab.cwd);
+  }
+
+  async function fileRestoreBlocker(tab, root) {
     const activity = tabFileActivityReason(tab);
     if (activity) return activity;
-    const root = await requireRewindableWorktree(tab.cwd);
     if (pathInside(root, await realpath(startCwd).catch(() => startCwd))) return "Files cannot be reverted in the folder Web UI was started in.";
     for (const other of getOpenTabs()) {
-      if (other !== tab && await foldersOverlap(root, other.cwd)) return `“${other.title}” uses the same worktree, so its files cannot be reverted safely.`;
+      if (other === tab) continue;
+      if (await foldersOverlap(root, other.cwd)) return `“${other.title}” uses the same worktree, so its files cannot be reverted safely.`;
+      const runner = other.appRunner && !other.appRunner.endedAt ? other.appRunner.cwd : "";
+      if (runner && await foldersOverlap(root, runner)) return `The app runner of “${other.title}” uses the same worktree. Stop it before reverting files.`;
     }
     return "";
   }
@@ -145,16 +158,18 @@ export function createSessionRewindService({
     const unavailable = (reason) => ({ available: false, reason });
     if (!local) return unavailable("Files can only be reverted from the computer that runs Web UI.");
     try {
-      const blocker = await fileRestoreBlocker(tab);
+      const blocker = await fileRestoreBlocker(tab, await fileRestoreRoot(tab));
       if (blocker) return unavailable(blocker);
       const checkpoint = checkpointBefore(conversation.branch, entry.id);
       if (!checkpoint) return unavailable("No file checkpoint was saved before this message.");
       if (typeof checkpoint.unavailable === "string") return unavailable(`No file checkpoint was saved before this message: ${checkpoint.unavailable}`);
       const preview = await previewRewindFiles({ cwd: tab.cwd, checkpoint, sessionId: conversation.sessionId });
       const list = (paths) => ({ count: paths.length, paths: paths.slice(0, LISTED_PATH_LIMIT) });
+      const shown = new Set([...preview.restored.slice(0, LISTED_PATH_LIMIT), ...preview.deleted.slice(0, LISTED_PATH_LIMIT)]);
       return {
         available: true, checkpointId: checkpoint.id, token: preview.token, checkpointAt: checkpoint.createdAt,
-        restored: list(preview.restored), deleted: list(preview.deleted), kept: list(preview.kept), stagedChanged: preview.stagedChanged,
+        restored: list(preview.restored), deleted: list(preview.deleted), kept: list(preview.kept), staged: list(preview.staged), folders: list(preview.folders),
+        ignored: preview.ignored.filter((file) => shown.has(file)),
       };
     } catch (error) {
       return unavailable(errorMessage(error));
@@ -213,7 +228,7 @@ export function createSessionRewindService({
 
   /** What the dialog can offer for one message. Changes nothing. */
   async function preview(tab, target, { includeFiles = false, local = false } = {}) {
-    const conversation = await readConversation(tab);
+    const conversation = await readConversation(tab, PREVIEW_ENTRIES_TIMEOUT_MS);
     const entry = findUserEntry(conversation, target);
     const reason = busyReason(tab, conversation.state);
     return {
@@ -235,7 +250,7 @@ export function createSessionRewindService({
     const expectedLeafId = body.leafId ?? null;
     if (conversation.leafId === expectedLeafId) return;
     const position = conversation.branch.findIndex((entry) => entry.id === expectedLeafId);
-    if (position === -1 || conversation.branch.slice(0, position).some((entry) => CONVERSATION_ENTRY_TYPES.has(entry.type))) {
+    if (position === -1 || conversation.branch.slice(0, position).some(isConversationEntry)) {
       throw makeHttpError(409, "The conversation changed since you opened this dialog. Close it, check the thread and try again.");
     }
   }
@@ -279,7 +294,11 @@ export function createSessionRewindService({
     }
   }
 
-  async function rewind(tab, body, { local = false } = {}) {
+  /**
+   * @param hold keeps other Web UI work out of this thread. The caller releases
+   *   it; this function extends it to the worktree before it changes files.
+   */
+  async function rewind(tab, body, { local = false, hold } = {}) {
     if (body.files !== "keep" && body.files !== "revert") throw makeHttpError(400, "files must be keep or revert");
     if (typeof body.entryId !== "string" || !body.entryId || typeof body.sessionId !== "string" || !body.sessionId) throw makeHttpError(400, "entryId and sessionId are required");
     const revert = body.files === "revert";
@@ -294,7 +313,10 @@ export function createSessionRewindService({
     let restored = null;
     if (revert) {
       try {
-        const blocker = await fileRestoreBlocker(tab);
+        // Held before the checks: work that starts after them would be missed.
+        const root = await fileRestoreRoot(tab);
+        hold.addFolder(root);
+        const blocker = await fileRestoreBlocker(tab, root);
         if (blocker) throw new Error(blocker);
         const checkpoint = checkpointBefore(conversation.branch, entry.id);
         if (!isRewindCheckpoint(checkpoint) || checkpoint.id !== body.checkpointId) throw new Error("The file checkpoint for this message is no longer available. Close this dialog and try again.");
@@ -305,12 +327,17 @@ export function createSessionRewindService({
     }
 
     invalidateTabMessagesCache(tab);
-    const moved = await moveSession(tab, conversation, entry, restored);
+    let moved;
+    try {
+      moved = await moveSession(tab, conversation, entry, restored);
+    } finally {
+      await restored?.release();
+    }
     invalidateTabMessagesCache(tab);
     await onRewound(tab);
     return {
       entryId: entry.id, sessionId: conversation.sessionId, durable: moved.durable !== false,
-      files: restored ? { reverted: true, restored: restored.restored, deleted: restored.deleted, kept: restored.kept.length, backupRef: restored.backupRef } : { reverted: false },
+      files: restored ? { reverted: true, restored: restored.restored, deleted: restored.deleted, kept: restored.kept.length, staged: restored.staged, backupRef: restored.backupRef } : { reverted: false },
     };
   }
 

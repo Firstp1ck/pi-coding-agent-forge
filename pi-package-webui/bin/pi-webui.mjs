@@ -192,6 +192,7 @@ import {
   OUTPUT_MODE_PROTOCOL_VERSION,
   resolveOutputModeDefault,
 } from "../lib/webui-output-mode.mjs";
+import { createFolderReservations } from "../lib/server/folder-reservations.mjs";
 import { createSessionRewindService } from "../lib/server/session-rewind.mjs";
 import { enforceRoutePolicyPreamble } from "../lib/server/route-policy.mjs";
 import {
@@ -3552,12 +3553,15 @@ async function createDirectoryPickerDirectory(parentPath, nameValue, activeCwd) 
   const target = path.resolve(parent, name);
   if (path.dirname(target) !== parent) throw makeHttpError(400, "Directory must be created directly under the current path");
 
+  const releaseFolder = folderReservations.use({ folder: target });
   try {
     await mkdir(target);
   } catch (error) {
     if (error?.code === "EEXIST") throw makeHttpError(409, `Directory already exists: ${target}`);
     if (["EACCES", "EPERM"].includes(error?.code)) throw makeHttpError(403, `Cannot create directory ${target}: ${sanitizeError(error)}`);
     throw makeHttpError(400, `Cannot create directory ${target}: ${sanitizeError(error)}`);
+  } finally {
+    releaseFolder();
   }
 
   return getDirectoryPickerData(target, activeCwd);
@@ -5427,9 +5431,12 @@ const {
   getGitRoot, gitMutations, formatGitCommand, makeHttpError, sanitizeError,
   configuredSessionDir, currentSessionState, tabRestorableSessionFile,
   requireAllowedSessionPath, getOpenTabs: () => tabs.values(), createTab, tabMeta,
+  useFolder: (tab, folder) => folderReservations.use({ folder, tabId: tab.id }),
   listTabs, scheduleSupervisorMetadataUpdate, recordEvent, markTabWorking, markTabIdle,
   promptRequestTimeoutMs: PROMPT_REQUEST_TIMEOUT_MS,
 });
+
+const folderReservations = createFolderReservations({ makeHttpError });
 
 const sessionRewind = createSessionRewindService({
   agent: options.agent,
@@ -5488,6 +5495,7 @@ const {
   makeHttpError, formatCliError, sanitizeError, displayPath, stripAnsi,
   hasTab: (id) => tabs.has(id),
   broadcastTabEvent, tabActivitySnapshot, recordEvent, sendWebuiHelperCommand,
+  useFolder: (tab, folder) => folderReservations.use({ folder, tabId: tab.id }),
 });
 
 process.env.PI_WEBUI_HOST = options.host;
@@ -7168,6 +7176,7 @@ const DEFINITE_PRE_SEND_RPC_ERROR_CODES = new Set([
   "RPC_SUPERVISOR_STARTUP_SETTLED",
   "RPC_SUPERVISOR_STARTUP_RETAINED",
   "RPC_SUPERVISOR_RESTART_REQUIRED",
+  "SESSION_REWIND_IN_PROGRESS",
 ]);
 
 /**
@@ -7545,6 +7554,7 @@ function sendCoalescedGetCommands(tab, timeoutMs = REQUEST_TIMEOUT_MS) {
 function attachRpcToTab(tab, rpc) {
   tab.rpcUnsubscribe?.();
   tab.rpc = rpc;
+  rpc.assertCommandAllowed = (command) => assertCommandAllowedDuringRewind(tab, command);
   tab.inFlightGetCommands = null;
   invalidateTabMessagesCache(tab);
   const rawUnsubscribe = rpc.onEvent((rawEvent) => {
@@ -7665,6 +7675,7 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
 
 async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, freshSession = false, deferPrime = false, strictPrime = false, verifiedSaved = null, restoredConversationKey = null, organizationMode, beforeLaunch = null, allowDuringWorkspaceSwitch = false } = {}) {
   const releaseAdmittedWork = nativeAdmittedWork.begin();
+  let releaseFolder = null;
   try {
   if (!nativeAdmissionState) throw new Error("Update admission is not initialized.");
   await assertEffectAdmission(nativeAdmissionState.root, nativeAdmissionState.participant.canonicalRoots);
@@ -7706,6 +7717,9 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
   const requestedCwd = allocation?.cwd || cwd || options.cwd;
   const identity = allocation || await resolveNoProjectWorkspace(agentDir, { cwd: requestedCwd, workspaceKind, noProjectId });
   const tabCwd = identity.workspaceKind === "no-project" ? requestedCwd : cwd ? await resolveCwd(cwd, options.cwd) : options.cwd;
+  // Counts as work in this folder until the thread is open, so a file restore
+  // cannot start in between.
+  releaseFolder = folderReservations.use({ folder: tabCwd });
   const id = requestedId && !tabs.has(requestedId) ? requestedId : randomUUID();
   const launch = await buildPiLaunchForTab(tabIndex, tabTitle, tabCwd, identity.workspaceKind, {
     freshSession: Boolean(freshSession || freshNoProject),
@@ -7963,7 +7977,7 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
     recordEvent({ type: "webui_tab_restored", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd });
   }
   return tab;
-  } finally { releaseAdmittedWork(); }
+  } finally { releaseFolder?.(); releaseAdmittedWork(); }
 }
 
 async function hydrateManagedTabs(snapshot) {
@@ -9590,8 +9604,10 @@ async function updateTabCwd(id, cwd) {
 async function performTabCwdUpdate(tab, cwd) {
   const activeTransition = beginTabTransition(tab, "cwd");
   tab.cwdChangeInProgress = true;
+  let releaseFolder = null;
   try {
     const nextCwd = await resolveCwd(cwd, tab.cwd);
+    releaseFolder = folderReservations.use({ folder: nextCwd, tabId: tab.id });
     const identity = await resolveNoProjectWorkspace(agentDir, { cwd: nextCwd });
     if (!activeTransition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
     if (nextCwd === tab.cwd) return { tab, changed: false };
@@ -9707,6 +9723,7 @@ async function performTabCwdUpdate(tab, cwd) {
   } finally {
     tab.cwdChangeInProgress = false;
     activeTransition.release();
+    releaseFolder?.();
   }
 }
 
@@ -11264,8 +11281,18 @@ function rewindFileActivityReason(tab) {
   return "";
 }
 
+// Reading, answering a dialog and stopping work stay possible. Everything else,
+// also from timers and queues, must not reach the agent before the rewind ends.
+const COMMANDS_DURING_REWIND = /^(?:get_\w+|abort\w*|extension_ui_response)$/;
+const REWIND_HELPER_MESSAGE = /^\/webui-helper \{"requestId":"[^"]*","action":"session-rewind(?:-status)?"/;
+
+function assertCommandAllowedDuringRewind(tab, command) {
+  if (!tab.sessionRewindInProgress || COMMANDS_DURING_REWIND.test(command?.type) || REWIND_HELPER_MESSAGE.test(command?.message)) return;
+  assertTabNotRewinding(tab);
+}
+
 function assertTabNotRewinding(tab) {
-  if (tab?.sessionRewindInProgress) throw makeHttpError(409, `${tab.title || "Thread"} is being rewound. Try again when it has finished.`);
+  if (tab?.sessionRewindInProgress) throw Object.assign(makeHttpError(409, `${tab.title || "Thread"} is being rewound. Try again when it has finished.`), { code: "SESSION_REWIND_IN_PROGRESS" });
 }
 
 async function finishSessionRewind(tab) {
@@ -11280,6 +11307,7 @@ async function finishSessionRewind(tab) {
 }
 
 async function runSessionRewind(tab, body, req) {
+  if (shutdownInProgress) throw shutdownLaunchError();
   if (
     tab.closing
     || tabs.get(tab.id) !== tab
@@ -11292,15 +11320,19 @@ async function runSessionRewind(tab, body, req) {
   ) {
     throw makeHttpError(409, `${tab.title || "Thread"} is changing. Try again when it has finished.`);
   }
+  const hold = folderReservations.hold({ tabId: tab.id, message: `${tab.title || "Thread"} is being rewound. Try again when it has finished.` });
+  const releaseAdmittedWork = nativeAdmittedWork.begin();
   // The shared flag keeps close, reload, folder changes, clone and new session
   // out. The second one also holds back prompts and other session commands.
   tab.inPlaceReplacementInProgress = true;
   tab.sessionRewindInProgress = true;
   try {
-    return await sessionRewind.rewind(tab, body, { local: isLocalRequest(req) });
+    return await sessionRewind.rewind(tab, body, { local: isLocalRequest(req), hold });
   } finally {
     tab.sessionRewindInProgress = false;
     tab.inPlaceReplacementInProgress = false;
+    hold.release();
+    releaseAdmittedWork();
   }
 }
 
@@ -12790,6 +12822,33 @@ function isDraftRequestWithoutTab(req, url, body = {}) {
   return !requestedTabId(req, url, body) && (url.searchParams.get("draft") === "1" || body?.draft === true);
 }
 
+// Requests that change neither project files nor a session. They stay possible
+// during a rewind and do not hold one up.
+const FOLDER_NEUTRAL_ROUTES = new Set([
+  "/api/session-rewind", "/api/abort", "/api/abort-bash", "/api/extension-ui-response",
+  "/api/app-runner/stop", "/api/app-runner/clear", "/api/attachments",
+  "/api/conversation-voice", "/api/stt/transcribe", "/api/tts/speech", "/api/themes/custom", "/api/path-fast-picks",
+  "/api/subagents/cancel", "/api/subagents/dismiss", "/api/subagents/config",
+  "/api/session-summary/generate", "/api/session-summary/preferences",
+  "/api/files/open-default", "/api/files/open-workspace",
+  "/api/git-workflow/preferences", "/api/git-workflow/launch-admission",
+]);
+const requestFolderUses = new WeakMap();
+
+/** Count a changing request as work in its thread and folder until it has been answered. */
+function useFolderForRequest(req, url, { id = "", cwd }) {
+  if (req.method === "GET" || req.method === "HEAD" || !cwd || FOLDER_NEUTRAL_ROUTES.has(url.pathname)) return;
+  const uses = requestFolderUses.get(req) || new Map();
+  requestFolderUses.set(req, uses);
+  const key = `${id}\0${cwd}`;
+  if (!uses.has(key)) uses.set(key, folderReservations.use({ folder: cwd, tabId: id }));
+}
+
+function releaseRequestFolders(req) {
+  for (const release of requestFolderUses.get(req)?.values() || []) release();
+  requestFolderUses.delete(req);
+}
+
 /**
  * Resolves the tab a tab-required route acts on.
  *
@@ -12803,10 +12862,12 @@ function getRequestedTab(req, url, body = {}) {
     if (isDraftRequestWithoutTab(req, url, body)) throw makeHttpError(409, "This action needs an open Pi conversation; send the draft first.");
     const tab = firstTab();
     if (!tab) throw makeHttpError(503, "No Pi tabs are available");
+    useFolderForRequest(req, url, tab);
     return tab;
   }
   const tab = tabs.get(id);
   if (!tab) throw makeHttpError(404, `Unknown Pi tab: ${id}`);
+  useFolderForRequest(req, url, tab);
   return tab;
 }
 
@@ -12838,6 +12899,7 @@ async function requestedTabOrDraftTarget(req, url, body = {}) {
         throw error;
       });
     if (ownedNoProject) throw makeHttpError(400, "Draft workspace folder cannot be a managed No Project folder");
+    useFolderForRequest(req, url, { cwd: resolvedCwd });
     return { tab: null, cwd: resolvedCwd, isDraft: true };
   }
   const tab = getRequestedTab(req, url, body);
@@ -15813,6 +15875,8 @@ const server = createServer(async (req, res) => {
     sendError(res, 404, "Not found");
   } catch (error) {
     sendError(res, error?.statusCode || 500, error);
+  } finally {
+    releaseRequestFolders(req);
   }
 });
 

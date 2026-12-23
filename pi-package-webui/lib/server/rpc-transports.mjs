@@ -154,6 +154,7 @@ export function createRpcTransportTypes({
       command = adaptCommand(command);
       const response = await this.dispatchInOrder(async () => {
         await assertNativeRpcAdmission(command);
+        this.assertCommandAllowed?.(command);
         const requestId = command?.id || randomUUID();
         const boundedTimeoutMs = Math.min(Math.max(1, Number(timeoutMs) || requestTimeoutMs), supervisorCommandTimeoutMaxMs);
         return { response: this.supervisor.command(this.tabId, command, { requestId, timeoutMs: boundedTimeoutMs }) };
@@ -165,6 +166,7 @@ export function createRpcTransportTypes({
       command = adaptCommand(command);
       return this.dispatchInOrder(async () => {
         await assertNativeRpcAdmission(command);
+        this.assertCommandAllowed?.(command);
         return this.supervisor.write(this.tabId, command);
       });
     }
@@ -416,6 +418,7 @@ export function createRpcTransportTypes({
       // writes that Node would queue in order anyway.
       const dispatched = await this.dispatchInOrder(async () => {
         await assertNativeRpcAdmission(command);
+        this.assertCommandAllowed?.(command);
         const child = this.child;
         if (!this.isRunning() || !child?.stdin) throw notRunningError();
         const line = `${JSON.stringify(command)}\n`;

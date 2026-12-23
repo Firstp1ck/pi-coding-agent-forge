@@ -7,7 +7,7 @@ import { migrateLegacyBootstrap } from "../lib/update/migration.mjs";
 
 const bootstrapRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const bootstrapServer = path.join(bootstrapRoot, "bin", "pi-webui.mjs");
-const backend = process.argv[2] === "agent" ? "pi" : backendFromArgs(process.argv.slice(2));
+const backend = ["agent", "rewind-backup"].includes(process.argv[2]) ? "pi" : backendFromArgs(process.argv.slice(2));
 const agentDir = backendAgentDir(backend);
 
 if (process.argv[2] === "agent") {
@@ -18,6 +18,9 @@ if (process.argv[2] === "agent") {
     console.error(`Pi Web UI agent command failed: ${error?.message || error}`);
     process.exitCode = 1;
   }
+} else if (process.argv[2] === "rewind-backup") {
+  const { runRewindBackupCli } = await import("../lib/rewind-backup-cli.mjs");
+  process.exitCode = await runRewindBackupCli(process.argv.slice(3));
 } else {
   const selection = backend === "omp" ? { migrated: false, reason: "no-legacy-pointer", serverEntry: bootstrapServer } : await migrateLegacyBootstrap(agentDir, bootstrapRoot);
   if (!selection.migrated && selection.reason !== "no-legacy-pointer") {

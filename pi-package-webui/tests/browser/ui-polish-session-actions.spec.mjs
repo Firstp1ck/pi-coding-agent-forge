@@ -354,8 +354,9 @@ async function mockRewind(page, { files, attachments = { files: [], missing: [],
 }
 const noFiles = { available: false, reason: 'No file checkpoint was saved before this message.' };
 const someFiles = {
-  available: true, checkpointId: 'cp-1', token: 'token-1', stagedChanged: false,
+  available: true, checkpointId: 'cp-1', token: 'token-1', ignored: ['src/app.js'],
   restored: { count: 1, paths: ['src/app.js'] }, deleted: { count: 2, paths: ['src/new.js', 'src/other.js'] }, kept: { count: 0, paths: [] },
+  staged: { count: 1, paths: ['src/staged.js'] }, folders: { count: 0, paths: [] },
 };
 
 test('rewind keeping files returns the prompt and attachments next to the draft in the same tab', async ({ page, ownership }) => {
@@ -385,7 +386,7 @@ test('rewind reverting files shows them first and keeps the edited text after a 
     files: someFiles,
     rewind: (route, attempt) => attempt === 1
       ? route.fulfill({ status: 409, json: { ok: false, error: 'Files in this worktree changed after the list was shown.' } })
-      : route.fulfill({ json: { ok: true, data: { entryId: 'entry-1', sessionId: 'session-1', durable: true, files: { reverted: true, restored: 1, deleted: 2, kept: 0, backupRef: 'refs/worktree/pi-webui/rewind-backup/b1' } } } }),
+      : route.fulfill({ json: { ok: true, data: { entryId: 'entry-1', sessionId: 'session-1', durable: true, files: { reverted: true, restored: 1, deleted: 2, kept: 0, backupRef: 'mxzdem49-0b3f647a' } } } }),
   });
   await ready(page, ownership);
   await page.locator('#promptInput').fill('');
@@ -394,12 +395,13 @@ test('rewind reverting files shows them first and keeps the edited text after a 
   await expect(revert).toBeEnabled();
   await expect(page.locator('#editRetryFilesHint')).toContainText('1 file will be restored, 2 files added since then will be deleted');
   await page.locator('#editRetryFiles summary').click();
-  await expect(page.locator('#editRetryFilesList li')).toHaveText(['Restore src/app.js', 'Delete src/new.js', 'Delete src/other.js']);
+  await expect(page.locator('#editRetryFilesList li')).toHaveText(['Restore src/app.js (now ignored by Git)', 'Delete src/new.js', 'Delete src/other.js', 'Reset staging of src/staged.js']);
   await page.locator('#editRetryText').fill('edited fixture');
   await page.screenshot({ path: info.outputPath('rewind-dialog.png') });
   await revert.click();
   await expect(page.locator('#editRetryStatus')).toContainText('changed after the list was shown');
   await expect(page.locator('#editRetryText')).toHaveValue('edited fixture');
+  await expect(page.locator('#editRetryText')).toHaveJSProperty('readOnly', false);
   await expect(page.locator('#promptInput')).toHaveValue('');
   await expect(revert).toBeEnabled();
   await revert.click();
@@ -421,6 +423,7 @@ test('rewind that finishes after a tab switch keeps the prompt with its own tab'
   await page.locator('#editRetryText').fill('edited fixture');
   await page.locator('#editRetryKeepButton').click();
   await expect(page.locator('#editRetryCancelButton')).toBeDisabled();
+  await expect(page.locator('#editRetryText')).toHaveJSProperty('readOnly', true);
   await page.keyboard.press('Escape');
   await expect(page.locator('#editRetryDialog')).toBeVisible();
   await page.evaluate(id => document.querySelector(`#tabBar [data-tab-id="${id}"] .terminal-tab-button`).click(), ownership.tabs[1].id);
@@ -430,6 +433,39 @@ test('rewind that finishes after a tab switch keeps the prompt with its own tab'
   await expect(page.locator('#promptInput')).toHaveValue('');
   await page.locator(`#tabBar [data-tab-id="${ownership.tabs[0].id}"] .terminal-tab-button`).click();
   await expect(page.locator('#promptInput')).toHaveValue('edited fixture\n\noriginal draft');
+});
+
+test('rewind that finishes after the session was replaced keeps the prompt in the dialog', async ({ page, ownership }) => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await mockRewind(page, { files: noFiles, rewind: async route => {
+    await held;
+    await route.fulfill({ json: { ok: true, data: { entryId: 'entry-1', sessionId: 'session-1', durable: true, files: { reverted: false } } } });
+  } });
+  await ready(page, ownership);
+  await page.locator('#chat .message-edit-retry-button').first().click();
+  await page.locator('#editRetryText').fill('edited fixture');
+  await page.locator('#editRetryKeepButton').click();
+  await page.route(/\/api\/state\?/, async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    if (new URL(route.request().url()).searchParams.get('tab') === ownership.tabs[0].id) json.data.sessionId = 'replacement-session';
+    await route.fulfill({ response, json });
+  });
+  const open = id => page.evaluate(tab => document.querySelector(`#tabBar [data-tab-id="${tab}"] .terminal-tab-button`).click(), id);
+  await open(ownership.tabs[1].id);
+  await expect(page.locator('#promptInput')).toHaveValue('');
+  const replaced = page.waitForResponse(response => response.url().includes('/api/state?') && response.url().includes(ownership.tabs[0].id));
+  await open(ownership.tabs[0].id);
+  await replaced;
+  await page.waitForTimeout(200);
+  const before = await page.locator('#promptInput').inputValue();
+  release();
+  await expect(page.locator('#editRetryStatus')).toContainText('shows another session by now');
+  await expect(page.locator('#editRetryText')).toHaveValue('edited fixture');
+  await expect(page.locator('#editRetryText')).toHaveJSProperty('readOnly', false);
+  await expect(page.locator('#promptInput')).toHaveValue(before);
+  expect(before).not.toContain('edited fixture');
 });
 
 test('an unavailable rewind explains why and leaves forking usable', async ({ page, ownership }) => {
