@@ -60,7 +60,9 @@ function build(pkg, name) {
   }
 
   if (pkg === 'pi-package-prompts-agent-memory') {
-    text = text.replaceAll('Pi memory', 'agent memory').replaceAll('~/.pi/agent/', '<memory-root>/')
+    text = text.replaceAll('Pi memory', 'agent memory')
+      .replaceAll('(in Pi, `$PI_CODING_AGENT_DIR` or `~/.pi/agent/`; ask if unknown)', '(ask if unknown)')
+      .replaceAll('~/.pi/agent/', '<memory-root>/')
       .replace('\n---\n', '\n---\n\nUse only on explicit request. Resolve <memory-root> to the private directory the user selected for MEMORY.md and memory/. Ask if unknown. Never assume a Pi installation, access another agent’s store by default or activate a rule automatically.\n');
   }
   if (pkg === 'pi-package-learnings' && name !== 'ret-learnings') {

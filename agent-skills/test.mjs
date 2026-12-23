@@ -16,7 +16,7 @@ const agents = ['-a', 'codex', 'claude-code', 'antigravity', 'github-copilot', '
 const source = '@firstpick/agent-skills';
 
 test('catalog accounts for the source skills without vendor and template duplicates', () => {
-  const excluded = new Set(['docx-editor', 'workbook-editor', 'summary-prompt']);
+  const excluded = new Set(['docx-editor', 'workbook-editor']);
   assert.equal(new Set(expected).size, expected.length);
   const repo = dirname(root);
   for (const file of tracked) {
