@@ -9,7 +9,7 @@ compatibility: Works in any Agent Skills host. A host with the reliability exten
 
 Two failures matter here: going past a limit because it seemed helpful, and repeating a failing action until the budget is gone.
 
-## Portable Workflow
+## Portable workflow
 
 1. **Write down the boundary** in a few lines: the result, how it will be checked, what may be changed, limits, and what needs a decision. Take limits from the user and the project. If none is given, use the smallest scope that produces the result; do not invent a call budget.
 2. **Work toward the result.** Independent read-only steps can run together. Make a change only after a fresh read of the current file, and inspect its result before the next one. For a code patch in named files, use `bounded-code-repair` if it is available.
@@ -33,7 +33,7 @@ For details on approvals, paths and recovery, read [references/ACTION-AND-ESCALA
 
 Start with done, partial, blocked, or escalate when the next action needs a decision. Then give the evidence, what was changed, and for a block the exact decision needed and the next step after it. Name checks that were not run.
 
-## Pi Adapter
+## Pi adapter
 
 Only when the `reliability_*` tools are present:
 

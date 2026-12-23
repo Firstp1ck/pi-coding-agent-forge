@@ -135,7 +135,7 @@ function normalizeSpec(input: WikiSpec, cwd: string) {
   const extensionId = slugify(input.extensionId || inferred.extensionId || topicName!);
   const displayName = input.displayName || inferred.displayName || `${titleCaseFromSlug(extensionId)} Wiki`;
   const skillName = input.skillName || `${extensionId}-local`;
-  const packageName = input.packageName || `@firstpick/pi-extension-${extensionId}-wiki-local`;
+  const packageName = input.packageName || `pi-extension-${extensionId}-wiki-local`;
   const docsPath = input.docsPath || `~/.${extensionId}wiki`;
   const setupCommand = input.setupCommand || `/${extensionId}-wiki-local-setup`;
   const fileExtensionsRegex = input.fileExtensionsRegex || inferred.fileExtensionsRegex || "\\.mdx?$";

@@ -225,12 +225,20 @@ export function registerRaspberryPiTools(pi: Pick<ExtensionAPI, "registerCommand
     },
   });
 
-  pi.registerCommand(`${CONFIG.extensionId}_wiki-smoke-test`, {
+  const smokeTestHandler = async (_args: string, ctx: ExtensionContext) => {
+    const result = await executeSmokeTest();
+    ctx.ui.notify(JSON.stringify(result, null, 2), result.ok ? "info" : "warning");
+  };
+
+  pi.registerCommand(`${CONFIG.extensionId}-wiki-smoke-test`, {
     description: `Run compact local ${CONFIG.displayName} parser/search/link smoke tests`,
-    handler: async (_args, ctx) => {
-      const result = await executeSmokeTest();
-      ctx.ui.notify(JSON.stringify(result, null, 2), result.ok ? "info" : "warning");
-    },
+    handler: smokeTestHandler,
+  });
+
+  // Backwards-compatible alias for the earlier underscore command name.
+  pi.registerCommand(`${CONFIG.extensionId}_wiki-smoke-test`, {
+    description: `Deprecated alias for /${CONFIG.extensionId}-wiki-smoke-test`,
+    handler: smokeTestHandler,
   });
 
   pi.registerTool({ name: `${CONFIG.extensionId}_wiki_search`, label: `${CONFIG.displayName} Search`, description: `Search local ${CONFIG.displayName} documentation pages from ${CONFIG.docsPath}.`, promptSnippet: `Search local ${CONFIG.displayName} pages before using web sources for ${CONFIG.topicName} questions`, promptGuidelines: [`Use ${CONFIG.extensionId}_wiki_search first for ${CONFIG.topicName} questions before consulting web sources.`, `Use ${CONFIG.extensionId}_wiki_extract after search to retrieve focused sections with citations.`], parameters: searchParams, async execute(_toolCallId, params) { return jsonToolResult(await wiki.search(params)); } });

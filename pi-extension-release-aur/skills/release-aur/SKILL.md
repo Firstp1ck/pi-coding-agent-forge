@@ -1,6 +1,7 @@
 ---
 name: release-aur
 description: Create, update, review or publish an Arch User Repository (AUR) package. Judge PKGBUILD, .SRCINFO, build and namcap evidence, then return GO or NO-GO with the exact publish command. Covers /release-aur, /release-aur-setup and AUR SSH access.
+license: MIT
 ---
 
 # Release AUR
@@ -41,7 +42,6 @@ GO needs a passed source check, build and package, no open blocker, and a staged
 ## AUR Release Review — <target>
 
 Verdict: GO / NO-GO
-Confidence: NN/100
 
 Checks:
 - latest release update check: PASS/WARN/FAIL/SKIPPED

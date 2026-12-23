@@ -1,6 +1,7 @@
 ---
 name: hyprland-local
 description: Answer Hyprland questions and fix Hyprland setups from the local official wiki - config, monitors, binds, window and layer rules, input, portals and screen sharing, NVIDIA, plugins, crashes, hyprctl, hyprpm. Not for general Arch packages or Quickshell components.
+license: MIT
 ---
 
 # Hyprland Local Wiki

@@ -41,7 +41,7 @@ Use only what the passage supports. Name the version and the place in one line, 
 
 If no source for the installed version is available, say that the advice is unverified for it. For code without an external contract, say nothing about versions.
 
-## Pi Adapter
+## Pi adapter
 
 Only when the `reliability_*` tools are present:
 

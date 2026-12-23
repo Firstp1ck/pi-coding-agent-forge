@@ -1,6 +1,7 @@
 ---
 name: workbook-editor
 description: Inspect, read, render, edit, format, compare or validate local Excel workbooks (.xlsx, .xlsm) with the workbook_* tools. Edits are planned first, checked against a file hash and keep macros intact. Also edits VBA modules on Windows Excel with user approval. Not for CSV files or for running macros.
+license: MIT
 ---
 
 # Workbook Editor

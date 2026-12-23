@@ -69,7 +69,7 @@ test("native admission and TUI selections gate skill triggers without suppressin
 test("missing corpus leaves commands and shell input for native dispatch and visibly refuses lookups", async () => {
   await defaults({});
   const h = fixture();
-  for (const text of ["/raspberrypi-wiki-local-setup", "/raspberrypi_wiki-status", "/raspberrypi_wiki-smoke-test", "/exit", "!echo raspberrypi", "!!echo raspberrypi", "$ print('raspberrypi')", "$$ print('raspberrypi')"]) {
+  for (const text of ["/raspberrypi-wiki-local-setup", "/raspberrypi_wiki-status", "/raspberrypi-wiki-smoke-test", "/raspberrypi_wiki-smoke-test", "/exit", "!echo raspberrypi", "!!echo raspberrypi", "$ print('raspberrypi')", "$$ print('raspberrypi')"]) {
     assert.equal(await h.hooks.get("input")({ source: "interactive", text }, h.ctx), undefined, text);
   }
   assert.equal(await h.hooks.get("input")({ source: "extension", get text() { throw Error("custom continuation read"); } }, h.ctx), undefined);

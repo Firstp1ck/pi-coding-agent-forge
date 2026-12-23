@@ -18,7 +18,7 @@ OMP also routes when its admitted, visible `raspberrypi-local` skill is enabled.
 
 - Command: `/raspberrypi_wiki-status`
 - Command: `/raspberrypi-wiki-local-setup`
-- Command: `/raspberrypi_wiki-smoke-test`
+- Command: `/raspberrypi-wiki-smoke-test` (backwards-compatible alias: `/raspberrypi_wiki-smoke-test`)
 - Tools: `raspberrypi_wiki_search`, `raspberrypi_wiki_read`, `raspberrypi_wiki_sections`, `raspberrypi_wiki_extract`, `raspberrypi_wiki_related`, `raspberrypi_wiki_smoke_test`
 - Skill: `raspberrypi-local`
 
@@ -70,7 +70,7 @@ Then verify:
 
 ```txt
 /raspberrypi_wiki-status
-/raspberrypi_wiki-smoke-test
+/raspberrypi-wiki-smoke-test
 ```
 
 ## Retrieval limits

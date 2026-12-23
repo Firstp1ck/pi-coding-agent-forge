@@ -1,6 +1,7 @@
 ---
 name: nixos-local
 description: Answer Nix and NixOS questions from the local official documentation - flakes, the Nix language, nix commands, NixOS modules and options, Home Manager configuration, nixpkgs packaging, overlays, derivations, store and daemon problems. Also for projects that contain a flake.nix or shell.nix.
+license: MIT
 ---
 
 # NixOS/Nix Local Wiki
