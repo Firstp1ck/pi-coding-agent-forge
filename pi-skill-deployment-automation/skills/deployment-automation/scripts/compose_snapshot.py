@@ -57,13 +57,25 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "x"
 
 
+def default_state_dir():
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "compose-snapshots")
+    if sys.platform == "darwin":
+        return os.path.join(os.path.expanduser("~/Library/Application Support"), "compose-snapshots")
+    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "compose-snapshots")
+
+
+def format_command(command):
+    return subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     where = p.add_mutually_exclusive_group(required=True)
     where.add_argument("--project-directory", help="directory the project was started from")
     where.add_argument("-p", "--project-name")
-    p.add_argument("--state-dir", default=os.path.join(
-        os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "compose-snapshots"))
+    p.add_argument("--state-dir", default=default_state_dir())
     a = p.parse_args()
 
     found = containers(a.project_name, a.project_directory)
@@ -115,7 +127,7 @@ def main():
         command += ["-f", f]
     command += ["up", "-d", "--no-build", "--wait", "--wait-timeout", "120", *sorted(running or services)]
     print(json.dumps({"ok": not warnings, "project": project, "services": services, "override": str(override),
-                      "rollback": shlex.join(command), "warnings": warnings,
+                      "rollback": format_command(command), "warnings": warnings,
                       "not_covered": ["data in volumes and databases", "compose and env file changes"]}, indent=1))
     return 1 if warnings else 0
 

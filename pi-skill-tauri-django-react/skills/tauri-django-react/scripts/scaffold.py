@@ -1591,7 +1591,12 @@ def _tmpl_start_sh(ctx: dict) -> str:
         echo
         echo "Press Ctrl+C to stop both processes."
 
-        wait -n "$backend_pid" "$frontend_pid"
+        # Bash 3.2-compatible wait loop (macOS ships Bash 3.2 where `wait -n` is unavailable).
+        while kill -0 "$backend_pid" 2>/dev/null && kill -0 "$frontend_pid" 2>/dev/null; do
+          sleep 1
+        done
+        wait "$backend_pid" 2>/dev/null || true
+        wait "$frontend_pid" 2>/dev/null || true
     """).replace("__PORT_START__", str(ctx["port_start"]))
 
 
@@ -1922,13 +1927,16 @@ def _tmpl_release_sh(ctx: dict) -> str:
         fi
         REMOTE_URL="$(git remote get-url origin)"
         REPO_NAME=""
+        FORGE="generic"
         if [[ "$REMOTE_URL" =~ github\.com[:/]([^/]+/[^/]+) ]]; then
           REPO_NAME="${BASH_REMATCH[1]}"
           REPO_NAME="${REPO_NAME%.git}"
-        fi
-        if [ -z "$REPO_NAME" ]; then
-          print_error "Could not determine GitHub repository from origin: $REMOTE_URL"
-          exit 1
+          FORGE="github"
+        elif [[ "$REMOTE_URL" =~ [:\/]([^:/]+/[^/]+?)(\.git)?$ ]]; then
+          REPO_NAME="${BASH_REMATCH[1]}"
+          print_warning "Origin is not GitHub ($REMOTE_URL); continuing with repository $REPO_NAME."
+        else
+          print_warning "Could not parse repository slug from origin ($REMOTE_URL); continuing without forge URL links."
         fi
 
         TRACKED_CHANGES="$(git status --porcelain | grep -v '^??' || true)"

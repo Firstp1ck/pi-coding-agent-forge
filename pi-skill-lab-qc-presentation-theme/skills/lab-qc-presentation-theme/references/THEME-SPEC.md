@@ -8,7 +8,7 @@ Target one or more of these roles:
 
 - **Laboratory technician** — practical steps, sample handling, instrument outputs, repeatability, checklists, clear do/don't guidance.
 - **Scientist** — method logic, data interpretation, validation evidence, assumptions, experimental/analytical workflow.
-- **Quality-control teamleader** — review standards, role assignment, escalation, SOP fit, traceability, training, deviation control.
+- **Quality-control team leader** — review standards, role assignment, escalation, SOP fit, traceability, training, deviation control.
 
 Language and tone:
 
@@ -50,10 +50,7 @@ Use a modern professional green laboratory theme.
 
 ### Logo usage
 
-- If a company logo is provided, use it in:
-  - top navigation/header lockup;
-  - title/hero or side card;
-  - closing slide.
+- If a company logo is provided, use it in the starter template's two logo slots (top navigation/header lockup and title/hero or side card), and optionally on a closing slide if added.
 - Keep logo local to the deck directory. Do not hotlink or embed base64 unless the user asks.
 - Logo should be visually prominent but not oversized; keep whitespace.
 

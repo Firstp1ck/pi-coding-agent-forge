@@ -2,6 +2,7 @@
 name: research-orchestration
 description: Answer engineering questions from primary sources, choose between libraries, frameworks, databases, tools or APIs with comparable evidence, or look up a fact with cited passages and an honest outcome. Not for user opinions or scientific claims.
 license: MIT
+compatibility: Core guidance works in any host. Optional offline helpers under `scripts/` require Python 3 (`python3`, or `py -3` on Windows).
 ---
 
 # Research orchestration
@@ -65,7 +66,7 @@ Recommend one. Name what the user gives up, what would change the choice, and wh
 3. Close the gap that matters most with a targeted search. Stop when new sources no longer change the answer.
 4. Before you deliver, reopen the source of every claim the decision rests on and check that it says that.
 
-For a large collection, optional [offline helpers](scripts/README.md) plan queries, remove duplicate sources and find uncited statements. For example, `python3 scripts/scout_citation_audit.py --report report.json` checks that findings name sources. That is no semantic proof. Skip the helpers for a normal question.
+For a large collection, optional [offline helpers](scripts/README.md) plan queries, remove duplicate sources and find uncited statements. For example, run `python3 scripts/scout_citation_audit.py --report report.json` (`py -3` on Windows) from this skill's directory to check that findings name sources. That is no semantic proof. Skip the helpers for a normal question.
 
 ## Verification and safety
 

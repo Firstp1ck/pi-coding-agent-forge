@@ -14,6 +14,7 @@ Usage:
 """
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -921,9 +922,9 @@ def check_update_system(root: Path) -> list[Result]:
 
     if service_path is None:
         results.append(Result(
-            Result.FAIL,
-            "Filesystem update service not found",
-            fix="Create backend/api/services/update_service.py with configurable update_source_path scanning",
+            Result.WARN,
+            "Optional filesystem update service not found (ok if using Tauri's built-in updater or no self-updater; confirm with user)",
+            fix="Create backend/api/services/update_service.py if using folder-based LAN updates, or use tauri-plugin-updater",
             layer="django",
         ))
     else:
@@ -966,9 +967,9 @@ def check_update_system(root: Path) -> list[Result]:
 
     if views_path is None:
         results.append(Result(
-            Result.FAIL,
-            "Update API views not found",
-            fix="Create backend/api/views/updates.py with check/settings/install endpoints",
+            Result.WARN,
+            "Optional update API views not found (ok if using Tauri's built-in updater or no custom update endpoints; confirm with user)",
+            fix="Create backend/api/views/updates.py if using folder-based LAN updates",
             layer="django",
         ))
     else:
@@ -1007,9 +1008,9 @@ def check_update_system(root: Path) -> list[Result]:
 
     if update_service_ts is None:
         results.append(Result(
-            Result.FAIL,
-            "React update service not found",
-            fix="Create frontend/src/services/update-service.ts with check/settings/install API helpers",
+            Result.WARN,
+            "Optional React update service not found (ok if using Tauri's built-in updater or no custom update UI; confirm with user)",
+            fix="Create frontend/src/services/update-service.ts if using folder-based LAN updates",
             layer="react",
         ))
     else:
@@ -1194,31 +1195,33 @@ def check_start_script(root: Path) -> list[Result]:
     script = root / "scripts" / "start.sh"
     if not script.exists():
         results.append(Result(
-            Result.FAIL,
-            "Mandatory scripts/start.sh not found",
-            fix="Create executable scripts/start.sh that starts Django and React together with uv and bun",
+            Result.WARN,
+            "Optional scripts/start.sh not found (ok if the project uses another dev runner or Windows PowerShell scripts; confirm with user)",
+            fix="Create scripts/start.sh if using the POSIX combined dev runner, or use the project's existing dev runner",
             layer=layer,
         ))
         return results
 
     content = read_text(script)
 
-    if script.stat().st_mode & 0o111:
+    if os.name == "nt":
+        results.append(Result(Result.SKIP, "POSIX executable bit check skipped on Windows for scripts/start.sh", layer=layer))
+    elif script.stat().st_mode & 0o111:
         results.append(Result(Result.PASS, "scripts/start.sh is executable", layer=layer))
     else:
         results.append(Result(
-            Result.FAIL,
+            Result.WARN,
             "scripts/start.sh is not executable",
-            fix="Run chmod +x scripts/start.sh",
+            fix="Run chmod +x scripts/start.sh on POSIX hosts",
             layer=layer,
         ))
 
     required_patterns = [
-        ("uv", "scripts/start.sh uses uv for backend commands", "Use uv sync and uv run python manage.py ..."),
-        ("bun", "scripts/start.sh uses bun for frontend commands", "Use bun install and bun run dev"),
-        ("manage.py migrate", "scripts/start.sh runs Django migrations", "Run uv run python manage.py migrate before starting the backend"),
-        ("manage.py runserver", "scripts/start.sh starts the Django backend", "Start Django with uv run python manage.py runserver"),
-        ("bun run dev", "scripts/start.sh starts the React/Vite frontend", "Start React with bun run dev"),
+        ("uv", "scripts/start.sh uses uv for backend commands", "Confirm backend package manager (uv, poetry, or venv) with user"),
+        ("bun", "scripts/start.sh uses bun for frontend commands", "Confirm frontend package manager (bun, npm, pnpm, or yarn) with user"),
+        ("manage.py migrate", "scripts/start.sh runs Django migrations", "Run Django migrations before starting the backend"),
+        ("manage.py runserver", "scripts/start.sh starts the Django backend", "Start Django runserver in dev mode"),
+        ("bun run dev", "scripts/start.sh starts the React/Vite frontend", "Start the frontend dev server (bun/npm/pnpm run dev)"),
         ("VITE_API_BASE_URL", "scripts/start.sh exports/provides VITE_API_BASE_URL", "Set VITE_API_BASE_URL to the Django /api base URL unless already set"),
         ("trap cleanup EXIT INT TERM", "scripts/start.sh traps EXIT/INT/TERM for cleanup", "Trap EXIT, INT, and TERM and kill child processes"),
         ("kill", "scripts/start.sh stops child processes", "Track backend/frontend PIDs and kill them in cleanup()"),
@@ -1228,7 +1231,7 @@ def check_start_script(root: Path) -> list[Result]:
         if needle in content:
             results.append(Result(Result.PASS, ok_message, layer=layer))
         else:
-            results.append(Result(Result.FAIL, ok_message.replace("uses", "missing").replace("runs", "missing").replace("starts", "missing"), fix=fix, layer=layer))
+            results.append(Result(Result.WARN, ok_message.replace("uses", "missing").replace("runs", "missing").replace("starts", "missing"), fix=fix, layer=layer))
 
     if "seed_demo" in content or "manage.py help" in content:
         results.append(Result(
@@ -1259,9 +1262,9 @@ def check_release_automation(root: Path) -> list[Result]:
     workflow = root / ".github" / "workflows" / "release.yml"
     if not workflow.exists():
         results.append(Result(
-            Result.FAIL,
-            "Mandatory GitHub release workflow not found",
-            fix="Create .github/workflows/release.yml that builds the Tauri installer and publishes GitHub releases",
+            Result.WARN,
+            "Optional GitHub release workflow (.github/workflows/release.yml) not found (ok if using another forge or manual releases; confirm with user)",
+            fix="Create .github/workflows/release.yml for GitHub releases, or use your forge's CI workflow",
             layer=layer,
         ))
     else:
@@ -1273,9 +1276,9 @@ def check_release_automation(root: Path) -> list[Result]:
             ("tags:", "release workflow declares tag filtering", "Add tags: ['v*'] under on.push"),
             ("v*", "release workflow listens for v* tags", "Configure the workflow to run for v* tags"),
             ("workflow_dispatch", "release workflow supports manual dispatch", "Add workflow_dispatch with a version input"),
-            ("dev/RELEASES/RELEASE_${VERSION}.md", "release workflow uses dev/RELEASES release notes", "Read notes from dev/RELEASES/RELEASE_${VERSION}.md"),
-            ("scripts/build-backend.ps1", "release workflow builds the Python backend bundle", "Run scripts/build-backend.ps1 before Tauri build on Windows"),
-            ("bunx tauri build", "release workflow builds the Tauri desktop app", "Run bunx tauri build --bundles nsis or the project-specific Tauri build command"),
+            ("dev/RELEASES/RELEASE_${VERSION}.md", "release workflow uses dev/RELEASES release notes", "Confirm release notes path with user"),
+            ("scripts/build-backend.ps1", "release workflow builds the Python backend bundle", "Run backend build script before Tauri build"),
+            ("bunx tauri build", "release workflow builds the Tauri desktop app", "Run the project's Tauri build command (bunx/npx/pnpm tauri build)"),
             ("softprops/action-gh-release", "release workflow publishes a GitHub Release", "Use softprops/action-gh-release or an equivalent release publishing action"),
             ("GITHUB_TOKEN", "release workflow uses GITHUB_TOKEN for publishing", "Pass secrets.GITHUB_TOKEN to the release publishing step"),
         ]
@@ -1283,37 +1286,37 @@ def check_release_automation(root: Path) -> list[Result]:
             if needle in workflow_text:
                 results.append(Result(Result.PASS, ok_message, layer=layer))
             else:
-                results.append(Result(Result.FAIL, ok_message.replace("has", "missing").replace("uses", "missing").replace("builds", "missing").replace("publishes", "missing"), fix=fix, layer=layer))
+                results.append(Result(Result.WARN, ok_message.replace("has", "missing").replace("uses", "missing").replace("builds", "missing").replace("publishes", "missing"), fix=fix, layer=layer))
 
         if "Release-docs" in workflow_text:
             results.append(Result(
-                Result.FAIL,
-                "release workflow still references old Release-docs path",
-                fix="Replace Release-docs references with dev/RELEASES",
+                Result.WARN,
+                "release workflow references Release-docs path",
+                fix="Confirm whether this project still uses Release-docs or should migrate to dev/RELEASES or another notes path",
                 layer=layer,
             ))
-        else:
-            results.append(Result(Result.PASS, "release workflow does not reference old Release-docs path", layer=layer))
 
     release_script = root / "scripts" / "release.sh"
     if not release_script.exists():
         results.append(Result(
-            Result.FAIL,
-            "Mandatory release helper script not found",
-            fix="Create executable scripts/release.sh that bumps versions, commits, tags, and pushes the vX.X.X tag",
+            Result.WARN,
+            "Optional release helper script (scripts/release.sh) not found (confirm release workflow with user)",
+            fix="Create scripts/release.sh if using tag-triggered template releases",
             layer=layer,
         ))
     else:
         script_text = read_text(release_script)
         results.append(Result(Result.PASS, "scripts/release.sh exists", layer=layer))
 
-        if release_script.stat().st_mode & 0o111:
+        if os.name == "nt":
+            results.append(Result(Result.SKIP, "POSIX executable bit check skipped on Windows for scripts/release.sh", layer=layer))
+        elif release_script.stat().st_mode & 0o111:
             results.append(Result(Result.PASS, "scripts/release.sh is executable", layer=layer))
         else:
             results.append(Result(
-                Result.FAIL,
+                Result.WARN,
                 "scripts/release.sh is not executable",
-                fix="Run chmod +x scripts/release.sh",
+                fix="Run chmod +x scripts/release.sh on POSIX hosts",
                 layer=layer,
             ))
 
@@ -1322,36 +1325,34 @@ def check_release_automation(root: Path) -> list[Result]:
             ("frontend/package.json", "release script updates frontend package version", "Update frontend/package.json during releases"),
             ("frontend/src-tauri/Cargo.toml", "release script updates Cargo package version", "Update frontend/src-tauri/Cargo.toml during releases"),
             ("backend/pyproject.toml", "release script updates Python package version", "Update backend/pyproject.toml during releases"),
-            ("uv lock", "release script can regenerate uv.lock", "Regenerate backend/uv.lock when uv is available"),
+            ("uv lock", "release script can regenerate uv.lock", "Regenerate lockfile for the project's Python package manager"),
             ("cargo update", "release script can regenerate Cargo.lock", "Regenerate frontend/src-tauri/Cargo.lock when cargo is available"),
-            ("dev/RELEASES", "release script uses dev/RELEASES release notes", "Use dev/RELEASES/RELEASE_vX.X.X.md as the release-notes path"),
+            ("dev/RELEASES", "release script uses dev/RELEASES release notes", "Confirm release notes path with user"),
             ("git tag -a", "release script creates annotated tags", "Create annotated vX.X.X tags so the workflow can use tag notes as fallback release notes"),
-            ("git push origin", "release script pushes the release tag", "Push the vX.X.X tag to origin to trigger GitHub Actions"),
+            ("git push origin", "release script pushes the release tag", "Push the vX.X.X tag to origin to trigger CI"),
         ]
         for needle, ok_message, fix in script_patterns:
             if needle in script_text:
                 results.append(Result(Result.PASS, ok_message, layer=layer))
             else:
-                results.append(Result(Result.FAIL, ok_message.replace("updates", "missing").replace("uses", "missing").replace("creates", "missing").replace("pushes", "missing"), fix=fix, layer=layer))
+                results.append(Result(Result.WARN, ok_message.replace("updates", "missing").replace("uses", "missing").replace("creates", "missing").replace("pushes", "missing"), fix=fix, layer=layer))
 
         if "Release-docs" in script_text:
             results.append(Result(
-                Result.FAIL,
-                "release script still references old Release-docs path",
-                fix="Replace Release-docs references with dev/RELEASES",
+                Result.WARN,
+                "release script references Release-docs path",
+                fix="Confirm whether this project still uses Release-docs or should migrate to dev/RELEASES or another notes path",
                 layer=layer,
             ))
-        else:
-            results.append(Result(Result.PASS, "release script does not reference old Release-docs path", layer=layer))
 
     releases_dir = root / "dev" / "RELEASES"
     if releases_dir.is_dir():
         results.append(Result(Result.PASS, "dev/RELEASES directory exists", layer=layer))
     else:
         results.append(Result(
-            Result.FAIL,
-            "canonical dev/RELEASES release-notes directory not found",
-            fix="Create dev/RELEASES/ and keep it tracked with dev/RELEASES/.gitkeep if needed",
+            Result.WARN,
+            "Optional dev/RELEASES release-notes directory not found (ok if release notes live elsewhere; confirm with user)",
+            fix="Create dev/RELEASES/ if using the template release-notes path",
             layer=layer,
         ))
 

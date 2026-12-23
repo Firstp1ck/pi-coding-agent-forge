@@ -21,7 +21,7 @@ A claim with nothing behind it, such as "significantly faster", gets the real nu
 ## Order of work
 
 1. Read the whole text and note what must survive.
-2. If the `stop-slop` skill is installed and the text is English, run its `scripts/slopcheck.mjs <file> --json` on the draft. Use the findings as places to look, not as orders.
+2. If the `stop-slop` skill is installed and the text is English, run `node "<stop-slop-dir>/scripts/slopcheck.mjs" "<file>" --json` on the draft. Use the findings as places to look, not as orders.
 3. Rewrite. Leave sentences alone that are already clear.
 4. Compare with the original, claim by claim. Restore anything that was lost or became stronger.
 5. Return the text. Add notes only for claims that need a source or a decision from the author.
@@ -44,7 +44,7 @@ These are the habits that survive an ordinary edit.
 - **Hidden actors.** "Queries are validated" becomes "the compiler validates queries" when the actor matters.
 - **Dense sentences.** If a reader has to go back, split it. One idea per sentence, but vary the length.
 
-Formatting: no em dashes, and no en dashes, parentheses or hyphens standing in for them. Commas and periods do the work. A colon introduces a list or an example, and does not join two half-sentences. Parentheses for units, references or short qualifiers are fine. Sentence case headings, straight quotes, no decorative emoji.
+Default formatting (unless the author's voice, language conventions such as German punctuation, or the project's house style guide prefers otherwise—ask if instructions conflict): avoid em dashes and en dashes standing in for commas or periods; use colons to introduce lists or examples rather than joining two half-sentences; parentheses for units, references or short qualifiers are fine; sentence case headings, straight quotes, no decorative emoji.
 
 ## Example
 

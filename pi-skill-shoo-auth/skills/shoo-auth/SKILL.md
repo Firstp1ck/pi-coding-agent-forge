@@ -1,6 +1,7 @@
 ---
 name: shoo-auth
 description: Add, review or debug Shoo (shoo.dev) Google sign-in, including @shoojs/react, @shoojs/auth, hosted shoo.js, Convex custom JWT, callbacks, sessions, and server-side id_token verification. Not for other auth providers.
+license: MIT
 ---
 
 # Shoo Auth

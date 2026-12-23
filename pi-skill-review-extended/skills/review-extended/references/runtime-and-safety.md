@@ -47,15 +47,11 @@ runner or choose a different driver merely because this reference mentions it.
 
 - Browser work uses the current integrated or headless tools. Confirm the target
   answers before opening it. Use semantic locators when available and observe
-  after timeouts before retrying.
-- For web/browser reviews in T3, this invocation requests browser work: start
-  with `preview_status`, then
-  `preview_open` if needed, following the runtime's browser and fallback rules.
-  Do not navigate to an `about:` URL. Respect snapshot retry limits. If the
-  required driver is unavailable, report what cannot be checked.
-- Mobile work uses the runtime's device tools. In T3, use `device_list`,
-  `device_open` and its returned device command, then `device_screenshot` as
-  instructed. Do not bypass them with raw simulator/emulator input commands.
+  after timeouts before retrying. Do not navigate to an `about:` URL. Respect
+  snapshot retry limits. If the required driver is unavailable, report what
+  cannot be checked.
+- Mobile work uses the runtime's device tools; do not bypass them with raw
+  simulator/emulator input commands unless the user explicitly asks.
   Availability of a browser viewport does not establish mobile-device coverage.
 - Desktop/native apps require an authorized background, virtual display or
   integrated driver. Never bring the user's desktop windows to the foreground.
@@ -68,6 +64,13 @@ runner or choose a different driver merely because this reference mentions it.
   ownership and cleanup responsibility explicitly; do not add parallel reviewers.
   Missing delegation or GUI access blocks execution rather than authorizing a
   different execution model. See [workflow execution](workflows.md).
+
+### Harness adapters
+
+- **T3 Code:** when browser work is requested, start with `preview_status`, then
+  `preview_open` if needed, following the runtime's browser and fallback rules.
+  For mobile devices, use `device_list`, `device_open` and its returned device
+  command, then `device_screenshot`.
 
 ## Cleanup and evidence
 

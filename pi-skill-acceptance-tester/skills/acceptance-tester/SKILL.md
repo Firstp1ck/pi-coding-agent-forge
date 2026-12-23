@@ -1,6 +1,7 @@
 ---
 name: acceptance-tester
 description: Decide whether work is ready for release, handoff or completion. Checks the agreed gates against current evidence, separates failures from missing evidence, and gives a scoped go/no-go. Not for a line-by-line comparison with a specification, which spec-vs-impl-checker does.
+license: MIT
 ---
 
 # Acceptance tester

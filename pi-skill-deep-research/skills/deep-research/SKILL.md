@@ -1,11 +1,12 @@
 ---
 name: deep-research
 description: Find out what users or developers really complain about, praise or switch away from, across forums and social media, even when no sites are named. Also for checking scientific claims against studies, and for comparing user reports with verified facts. Not for choosing a library or looking up an API.
+license: MIT
 ---
 
 # Deep research
 
-Answer the question with evidence of the right kind: people for experiences, studies for effects, primary sources for behavior. Choose the method yourself from the question. `/deep-research`, `/deepresearch`, `/dpr`, `/dp` and `/dr` mean the same. Do not ask the user to pick a mode or list sites.
+Answer the question with evidence of the right kind: people for experiences, studies for effects, primary sources for behavior. Choose the method yourself from the question. Do not ask the user to pick a mode or list sites.
 
 | The user wants to know | Method |
 |---|---|

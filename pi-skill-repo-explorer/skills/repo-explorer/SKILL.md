@@ -1,6 +1,8 @@
 ---
 name: repo-explorer
 description: Map an unfamiliar repository or find where something is implemented, before you change, review or plan it. Returns the key files, symbols and dependencies for one question. Not needed when you already know the file or symbol.
+license: MIT
+compatibility: CLI fallback scripts require Python 3 (`python3`, or `py -3` on Windows).
 ---
 
 # Repo explorer
@@ -19,9 +21,10 @@ Skip it when one search would do: a known symbol, an exact error text or a handf
 
 If the call fails, report the error. Then use targeted searches, not a broad shell exploration.
 
-**Without that tool,** run the scripts from this skill's directory. Keep the index in a new private directory outside the repository, because it holds paths and source details:
+**Without that tool,** run the scripts from this skill's directory (`python3` on Linux/macOS, `py -3` on Windows). Keep the index in a new private directory outside the repository, because it holds paths and source details:
 
 ```bash
+# Linux / macOS (on Windows PowerShell: $WORK = New-Item -ItemType Directory (Join-Path $env:TEMP "repo-explorer-$(Get-Random)"))
 WORK=$(mktemp -d)
 python3 scripts/build_repo_index.py --repo "$REPO" --output "$WORK/index.json"
 python3 scripts/extract_explorer_handoff.py --index "$WORK/index.json" --goal "$GOAL" --budget compact --include-evidence false > "$WORK/handoff.json"
@@ -58,4 +61,4 @@ A person gets this prose. A calling agent gets the validated JSON handoff with a
 
 ## Reports
 
-The native tool saves a report for each call in this directory as `skills/repo-explorer/repo-explorer-effectiveness-<timestamp>-<repo-key>.md` and returns the path as `effectiveness_report`. Always name that path in your reply. The files contain repository paths and are never cleaned up automatically.
+The native tool writes a diagnostic report (`repo-explorer-effectiveness-<timestamp>-<repo-key>.md`) under the user state directory (outside the installed skill folder; override with `REPO_EXPLORER_REPORT_DIR`) and returns its path as `effectiveness_report`. Only mention that internal path in your reply when troubleshooting or when the user asks for diagnostics. The files contain repository paths and are not cleaned up automatically.

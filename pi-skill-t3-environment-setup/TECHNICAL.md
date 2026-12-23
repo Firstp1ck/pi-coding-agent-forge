@@ -4,7 +4,7 @@
 
 ## Registry location and commands
 
-The default registry is `.env` beside this document. It is local to this package installation. To share a registry across installations, pass `--env-file /path/to/private/.env` before the command. Copy the private file separately when moving machines; Git and npm intentionally do not carry it.
+The default registry lives in your user configuration directory (`~/.config/t3-environment-setup/environments.env` on Linux/macOS, `%APPDATA%\t3-environment-setup\environments.env` on Windows, or `T3_ENVIRONMENTS_FILE`). To share or select another registry, pass `--env-file /path/to/private/.env` before the command. Copy the private file separately when moving machines; Git and npm intentionally do not carry it.
 
 Run the following commands from the skill directory. On Windows, replace `python3` with `py -3`.
 
@@ -41,7 +41,7 @@ Use `--replace` only for an intentional update to an existing record. Saving nor
 | `ENDPOINT` | Root HTTPS address of the T3 environment | Required |
 | `T3_PORT` | Local backend port behind Tailscale Serve | `3773` |
 | `STATE_DIR` | Expected target data directory; checked against the running service | `~/.t3/userdata` |
-| `PROVIDERS` | Comma-separated provider names to check | `codex` |
+| `PROVIDERS` | Comma-separated provider names to check | Empty |
 | `PRESERVE_URLS` | Other root HTTPS services to keep available | Empty |
 
 Use bare single-line values or quote them. Double-quoted values use JSON escapes; single-quoted values are literal. There is no shell expansion, interpolation, `export`, multiline value or inline comment syntax. On Windows, a literal single-quoted path avoids backslash escaping, for example `'C:\Users\agent\.t3\userdata'`. `STATE_DIR` is metadata, not a path the helper accesses on the controller.

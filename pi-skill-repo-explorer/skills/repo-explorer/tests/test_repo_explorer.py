@@ -77,7 +77,8 @@ class RepoExplorerTests(unittest.TestCase):
 
         self.assertIn("repo_explorer_explore", source)
         self.assertIn("effectiveness_report", source)
-        self.assertIn("skills/repo-explorer/repo-explorer-effectiveness-<timestamp>-<repo-key>.md", source)
+        self.assertIn("repo-explorer-effectiveness-<timestamp>-<repo-key>.md", source)
+        self.assertNotIn("skills/repo-explorer/repo-explorer-effectiveness-", source)
         scripts = set(re.findall(r"scripts/([a-z_]+\.py)", source))
         self.assertEqual(
             scripts,

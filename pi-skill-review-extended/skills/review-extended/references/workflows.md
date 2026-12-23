@@ -255,14 +255,18 @@ rounds, including when a previous defect recurs.
    alternatives, changed files, tested revision and cleanup. Release the session
    and write ownership.
 3. **Return to the finder.** The main agent checks the handoff and resumes the
-   exact agent that reported this FAIL. The finder reviews the diff read-only,
+   exact agent that reported this FAIL. If the host harness spawns stateless
+   subagents and cannot resume a prior session, spawn a fresh independent
+   verifier (distinct from the fixer) with the recorded reproduction steps and
+   evidence, and label the recheck as a fresh independent verifier rather than
+   the original finder. The verifier reviews the diff read-only,
    confirms the patched build is loaded, repeats the original GUI steps under
    matching conditions and checks the nearby recovery path. Reopen saved state
    where relevant and inspect new screenshots. Complete the independent recount
    and usability assessment above before recording PASS, FAIL or BLOCKED
    with evidence. A fixer's checks cannot substitute for this review. If the
    same defect remains, send that evidence to another repair agent within the
-   limit and return to the same finder. Track new failures separately.
+   limit and return for recheck. Track new failures separately.
 4. **Start the next round.** After processing the findings, the main agent
    spawns a fresh GUI reviewer with new context on the latest candidate, even
    when all rechecks passed. Give it the workflow goals, requirements, scope,
@@ -272,7 +276,7 @@ rounds, including when a previous defect recurs.
    finds no failures or a limit or blocker prevents further work.
 
 If the user asks for review only, skip repairs and follow-up rounds. If a
-required role, original finder, editable target or safe verification path is
+required role, independent verifier, editable target or safe verification path is
 unavailable, report the affected step as BLOCKED. Keep the original FAIL visible,
-continue independent work where possible and never silently substitute another
-reviewer for the finder. A clean later round cannot close an unresolved FAIL.
+continue independent work where possible and never silently substitute the fixer
+or an unlabelled reviewer for the finder. A clean later round cannot close an unresolved FAIL.

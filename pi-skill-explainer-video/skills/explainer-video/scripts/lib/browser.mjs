@@ -1,26 +1,77 @@
 // Headless Chromium over the DevTools protocol, shared by render.mjs and assemble.mjs.
 // The browser always runs headless with a throwaway profile; nothing opens on screen.
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
+import { delimiter, isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export const COMMAND_TIMEOUT_MS = 30_000;
 const BROWSER_START_TIMEOUT_MS = 20_000;
 
-/** Absolute path of a program on PATH, or null. */
-export function which(name) {
-  const r = spawnSync('sh', ['-c', 'command -v "$1"', 'sh', name], { encoding: 'utf8', timeout: 5000 });
-  return r.status === 0 ? r.stdout.trim() : null;
+function isExecutableFile(candidate) {
+  try {
+    if (!statSync(candidate).isFile()) return false;
+    if (process.platform !== 'win32') accessSync(candidate, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-/** Browser binary: explicit path, then $CHROME_PATH, then common names on PATH. */
+/** Absolute path of a program on PATH, or null. Works on Linux, macOS, and Windows. */
+export function which(name) {
+  if (!name) return null;
+  const exts = process.platform === 'win32'
+    ? ['', ...(process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)]
+    : [''];
+  if (isAbsolute(name) || name.includes('/') || (process.platform === 'win32' && name.includes('\\'))) {
+    for (const ext of exts) {
+      const candidate = name.endsWith(ext) ? name : name + ext;
+      if (isExecutableFile(candidate)) return candidate;
+    }
+    return null;
+  }
+  const dirs = (process.env.PATH || '').split(delimiter).filter(Boolean);
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = join(dir, name.endsWith(ext) ? name : name + ext);
+      if (isExecutableFile(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+/** Browser binary: explicit path, then $CHROME_PATH, then common names on PATH and OS app dirs. */
 export function findChromium(explicit) {
   if (explicit) return explicit;
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
-  for (const name of ['chromium', 'chromium-browser', 'google-chrome-stable', 'google-chrome', 'brave-browser', 'microsoft-edge']) {
+  const pathNames = process.platform === 'win32'
+    ? ['chrome', 'msedge', 'brave', 'chromium']
+    : ['chromium', 'chromium-browser', 'google-chrome-stable', 'google-chrome', 'brave-browser', 'microsoft-edge'];
+  for (const name of pathNames) {
     const found = which(name);
     if (found) return found;
+  }
+  const osCandidates = process.platform === 'darwin'
+    ? [
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        '/Applications/Chromium.app/Contents/MacOS/Chromium',
+        '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+        '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      ]
+    : process.platform === 'win32'
+      ? [
+          process.env.PROGRAMFILES && join(process.env.PROGRAMFILES, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+          process.env['PROGRAMFILES(X86)'] && join(process.env['PROGRAMFILES(X86)'], 'Google', 'Chrome', 'Application', 'chrome.exe'),
+          process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+          process.env.PROGRAMFILES && join(process.env.PROGRAMFILES, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+          process.env['PROGRAMFILES(X86)'] && join(process.env['PROGRAMFILES(X86)'], 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+          process.env.PROGRAMFILES && join(process.env.PROGRAMFILES, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+          process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Chromium', 'Application', 'chrome.exe'),
+        ].filter(Boolean)
+      : [];
+  for (const candidate of osCandidates) {
+    if (isExecutableFile(candidate)) return candidate;
   }
   throw new Error('no Chromium-family browser found; install chromium or pass --chromium <path>');
 }

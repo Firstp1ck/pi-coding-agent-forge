@@ -2,7 +2,7 @@
 name: html-report
 description: Create a self-contained HTML report that explains a complex topic, such as an investigation, technical guide, decision, plan or research result. Use when the user asks for an HTML page or a report to read in the browser. Not for slides, dashboards or app interfaces.
 license: MIT
-compatibility: Reports need only a modern browser. The validator needs Python 3.10+.
+compatibility: Reports need only a modern browser. The validator needs Python 3.10+ (`python3`, or `py -3` on Windows).
 ---
 
 # HTML report
@@ -29,7 +29,7 @@ The overview table works the same way. A row says "Batch key is missing | 14 of 
 
 ## 2. Build it
 
-Copy `assets/starter-template.html` and replace every `{{placeholder}}`. Remove blocks you do not need. It brings the default look, a light engineering dossier, with navigation, print rules and labels for evidence, interpretation and uncertainty. Follow the user's or project's own design when there is one. Before you build, read the [design system](references/DESIGN-SYSTEM.md) and look at `examples/frontend-design-example.html`, a finished page. Its content is invented, so copy nothing from it. In Pi, track a report with several steps in the todo progress UI.
+Copy `assets/starter-template.html` and replace every `{{placeholder}}`. Remove blocks you do not need. It brings the default look, a light engineering dossier, with navigation, print rules and labels for evidence, interpretation and uncertainty. Follow the user's or project's own design when there is one. Before you build, read the [design system](references/DESIGN-SYSTEM.md) and look at `examples/frontend-design-example.html`, a finished page. Its content is invented, so copy nothing from it. Track a multi-step report in the host's task/progress UI if it has one.
 
 The validator looks for these, so keep them:
 
@@ -48,13 +48,13 @@ Save under a short descriptive name. Ask before you overwrite a report that you 
 
 ## 3. Check it
 
-From this skill's directory:
+From this skill's directory (`python3`, or `py -3` on Windows):
 
 ```bash
 python3 scripts/validate_report.py /absolute/path/report.html --strict
 ```
 
-Exit 0 with `"status": "PASS"` is required. Fix errors in the report, not by deleting the marker. If tabs still fail, replace them with ordinary sections. The validator checks structure only. It cannot see a wrong number, a clipped label or an unreadable chart, so also:
+When Python 3.10+ is available, exit 0 with `"status": "PASS"` is required. If Python 3.10+ is not available in this environment, report the validator as not run rather than fabricating a pass. Fix errors in the report, not by deleting the marker. If tabs still fail, replace them with ordinary sections. The validator checks structure only. It cannot see a wrong number, a clipped label or an unreadable chart, so also:
 
 1. Compare each number and quote in the page with its source.
 2. When a headless browser is available, take screenshots at about 1280 and 375 pixels and look at them. Watch for overlapping SVG text, sideways scrolling and wide tables. Do not open a window on the user's desktop.
@@ -64,7 +64,7 @@ If you could not do one of these, say which.
 
 ## 4. Hand it over
 
-Give the main conclusion in a sentence or two, what you did not check, validator warnings you left on purpose, and a clickable link on its own line with the absolute path:
+Give the main conclusion in a sentence or two, what you did not check, validator warnings you left on purpose, and a clickable link on its own line using the host's supported link format (for example `[report-name.html](/absolute/path/to/report-name.html)` or `file:///...`):
 
 ```markdown
 [report-name.html](/absolute/path/to/report-name.html)

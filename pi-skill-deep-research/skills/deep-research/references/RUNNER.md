@@ -1,8 +1,8 @@
 # Run the evidence classifier
 
-The classifier needs Python 3. It sorts claims and studies you already collected and applies fixed rules. It does not search and does not judge study quality.
+The classifier needs Python 3 (`python3`, or `py -3` on Windows). It sorts claims and studies you already collected and applies fixed rules. It does not search and does not judge study quality.
 
-Use one new directory per investigation, outside the installed skill. `mktemp -d` is for a one-off run, because the system may delete it. To continue later, use a directory in the project's approved location. Put `claims.json` and `evidence.json` there in the format of the [scientific workflow](SCIENTIFIC.md). Leave out sensitive data.
+Use one new directory per investigation, outside the installed skill. `mktemp -d` (POSIX) or `New-Item -ItemType Directory (Join-Path $env:TEMP "deep-research-$(Get-Random)")` (Windows PowerShell) is for a one-off run, because the system may delete it. To continue later, use a directory in the project's approved location. Put `claims.json` and `evidence.json` there in the format of the [scientific workflow](SCIENTIFIC.md). Leave out sensitive data.
 
 `SKILL` below is the directory that contains this skill's `SKILL.md`.
 

@@ -1,6 +1,8 @@
 ---
 name: server-audit
 description: Audit the security of a Linux server or host. Use for SSH hardening, firewall and open-port reviews, exposed services, user and sudo checks, or host hardening. Collects effective settings read-only, then reports ranked findings with fixes that do not lock anyone out.
+license: MIT
+compatibility: Targets Linux hosts. `scripts/server_facts.py` needs Python 3 on the target host (when Python 3 is absent on a minimal target, run the equivalent read-only `sshd -T`, `ss`, firewall, and user checks manually).
 ---
 
 # Server Audit
@@ -9,7 +11,7 @@ The result is a short list of real exposures on this host, each with the evidenc
 
 ## Collect the facts
 
-Run from this skill's directory:
+Run from this skill's directory (from Windows PowerShell to a remote Linux host, pipe with `Get-Content -Raw scripts\server_facts.py | ssh HOST python3 - --sudo`; if Python 3 is missing on a minimal target, inspect `sshd -T`, `ss -tulnp`, firewall rules, and `/etc/passwd` manually):
 
 ```bash
 python3 scripts/server_facts.py                       # this host
@@ -54,4 +56,4 @@ Name what a setting breaks. `AllowTcpForwarding no` stops tunnels, and remote ed
 
 ## Report
 
-Open with an overall health rating and the number of critical findings, then the most serious exposure and whether action is needed now. Deadlines: critical now with no grace period, high within 24 hours, medium within a week, low when convenient. A deadline counts from the first report, and an unverified or failed fix does not stop it. For each finding give the severity, the evidence (setting or socket), who can reach it, the fix and how to check it. Then a short **What's Good** section with what is already well configured, without a full inventory of ports and settings unless the user asked for one. End with what was not checked.
+Open with an overall health rating and the number of critical findings, then the most serious exposure and whether action is needed now. Suggested urgency (unless the user or organization defines its own SLA): critical immediately with no grace period, high within 24 hours, medium within a week, low when convenient. An unverified or failed fix does not resolve the exposure. For each finding give the severity, the evidence (setting or socket), who can reach it, the fix and how to check it. Then a short **What's Good** section with what is already well configured, without a full inventory of ports and settings unless the user asked for one. End with what was not checked.

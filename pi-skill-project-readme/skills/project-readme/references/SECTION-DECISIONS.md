@@ -21,7 +21,7 @@ Start with the [project outline and length guidance](PROJECT-README-TEMPLATE.md)
 - **Relocate:** link or move the detail to a more appropriate document, provided that destination exists and is within the authorized write scope. A missing `TECHNICAL.md` or `DEVELOPMENT.md` must receive separate explicit creation approval and be written and verified before original content is removed.
 - **Exclude:** omit unsupported, irrelevant, misleading, empty, secret, or prohibited content.
 
-A decision applies to content, not merely a heading. Existing projects may use different clear headings while preserving the same reader outcome, except that qualifying visual user products use the exact **Main Window** heading.
+A decision applies to content, not merely a heading. Existing projects may use different clear headings while preserving the same reader outcome (for desktop visual products, **Main Window** is the recommended default heading; web, mobile, or non-English READMEs may use a natural equivalent such as **Overview** or **Interface**).
 
 ## Section catalog
 
@@ -86,7 +86,7 @@ The root README helps a reader integrate or extend reusable code. Include instal
 
 ## Companion document decisions
 
-Use `PROJECT-TECHNICAL-TEMPLATE.md` for the advanced user reference and `PROJECT-DEVELOPMENT-TEMPLATE.md` for the contributor guide only after the consent step in `../SKILL.md`. These templates draw on this repository's package documentation, but repository-local rules and verified target-project evidence determine the actual content.
+Use `PROJECT-TECHNICAL-TEMPLATE.md` for the advanced user reference and `PROJECT-DEVELOPMENT-TEMPLATE.md` for the contributor guide only after the consent step in `../SKILL.md`. These templates are generic defaults, and repository-local rules and verified target-project evidence determine the actual content.
 
 For each missing companion, explain the proposed content and ask for its exact-path creation decision. Each answer is independent; allow both, either, or neither. A prior explicit same-file approval may be recorded without repeating the question. Do not infer approval from README scope, local policy, silence, or a link. Declined or unanswered means no creation. An existing document may be linked without edit authority, but edits still require scope. Review-only work recommends rather than creates.
 

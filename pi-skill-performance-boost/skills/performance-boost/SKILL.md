@@ -2,6 +2,7 @@
 name: performance-boost
 description: Diagnose and fix slow code, high CPU/memory, latency or poor scaling; profile first, weigh trade-offs, and on explicit request pursue multi-x measured speedups.
 argument-hint: "[workflow, files, or context] [optional speedup target]"
+license: MIT
 ---
 
 # Performance boost
@@ -32,12 +33,12 @@ Example of a finding:
 ## Ambitious speedup
 
 1. **Baseline.** Trace the complete workflow, its callers and supported behavior. Ask if neither the request nor the active task says what should become faster. Establish a reproducible baseline, with cold and warm runs separate, and write down which outputs must stay identical. Then write a short plan with the performance and behavior checks before editing.
-2. **Model.** Use Gemini Neon for investigation and implementation unless the user selects another model, with the version and effort the host's model guidance sets. If you are that model, do the work directly. Otherwise use the host's delegation tools and rules. Report unavailable model access; do not substitute another model silently.
+2. **Model.** Use Gemini Neon or the latest Claude Opus for investigation and implementation unless the user selects another model, with the version and effort the host's model guidance sets. If you are one of those models, do the work directly. Otherwise use the host's delegation tools and rules. Report unavailable model access and ask the user which available model to use if neither is available (or the host cannot delegate); do not substitute another model silently.
 3. **Target.** Take the supplied target or derive one from the measurements. Treat it as a hypothesis, not a promised result. The part you do not touch sets the limit: if 30% of the time is a remote call, removing everything else gives at most 3.3x.
 4. **Change structure first:** work that is repeated, unneeded, done per item instead of in a batch, or done in sequence without a dependency. Small local tweaks come last. Measure after each change and drop the ones that do not pay.
 5. **Keep the behavior.** Never obtain speed by skipping required checks, shrinking the workload, returning incomplete or stale data, weakening durability, authorization, cancellation or recovery, or raising resource limits. A cache needs an invalidation rule you can state. Ask before a material change of behavior.
 6. **Prove it.** Repeat runs on the same workload, environment and resource budget, and give the spread. Report the complete workflow separately from single steps; an operation-count reduction is not proof of elapsed-time improvement. If the target is out of reach, name the measured limit and stop.
-7. **Review.** Request one independent review from the environment's default reviewer, read-only, with the diff, the outputs that must not change, the benchmark method and the numbers. Fix material findings and measure again. If no reviewer is available, report the review as blocked and the work as incomplete.
+7. **Review.** Request one independent review from the environment's default reviewer, read-only, with the diff, the outputs that must not change, the benchmark method and the numbers. Fix material findings and measure again. If no separate reviewer is available, ask the user whether to run a structured self-review pass instead (or report the independent review as unrun rather than claiming it passed).
 
 ## Report
 

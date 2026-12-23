@@ -37,7 +37,6 @@
   "files": [
     "extensions",
     "skills/repo-explorer/SKILL.md",
-    "skills/repo-explorer/improve.md",
     "skills/repo-explorer/scripts",
     "skills/repo-explorer/tests/*.py",
     "skills/repo-explorer/tests/fixtures",

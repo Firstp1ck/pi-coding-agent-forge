@@ -1,6 +1,7 @@
 ---
 name: spec-vs-impl-checker
 description: Compare a specification, plan, issue or README promise with the code. Traces each requirement to the implementation and to checks that ran, and finds missing, deviating and unrequested behavior. Not for a release go/no-go decision, which acceptance-tester gives.
+license: MIT
 ---
 
 # Specification versus implementation

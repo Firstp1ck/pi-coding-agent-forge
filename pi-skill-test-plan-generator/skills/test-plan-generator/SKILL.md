@@ -1,6 +1,7 @@
 ---
 name: test-plan-generator
 description: Plan which tests a specification, change, bug fix, migration or release needs, and which existing tests already cover it. Use when asked for a test plan, test cases or coverage gaps. Writing or running the tests is separate work.
+license: MIT
 ---
 
 # Test plan generator

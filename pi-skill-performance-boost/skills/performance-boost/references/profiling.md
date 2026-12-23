@@ -10,10 +10,12 @@ Reference for the `performance-boost` skill. The tools and commands are suggesti
 |---|---|---|
 | `cargo bench` | Micro-benchmarks (criterion) | `cargo bench` |
 | `cargo flamegraph` | CPU flamegraph visualization | `cargo flamegraph --bin <name>` |
-| `perf` | Linux perf events | `perf record --call-graph dwarf ./target/release/<bin>` |
-| `valgrind --tool=callgrind` | Instruction-level profiling | `valgrind --tool=callgrind ./target/release/<bin>` |
+| `perf` (Linux) | Linux perf events | `perf record --call-graph dwarf ./target/release/<bin>` |
+| `valgrind --tool=callgrind` (Linux) | Instruction-level profiling | `valgrind --tool=callgrind ./target/release/<bin>` |
+| `samply` (Linux / macOS / Windows) | Cross-platform sampling profiler | `samply record ./target/release/<bin>` |
+| Instruments / Visual Studio Profiler | macOS / Windows native CPU & memory profiling | Time Profiler (macOS) or VS Performance Profiler (Windows) |
 | `cargo bloat` | Binary size analysis | `cargo bloat --release` |
-| DHAT (via valgrind) | Heap allocation profiling | `valgrind --tool=dhat ./target/release/<bin>` |
+| DHAT (via valgrind on Linux, or `dhat` crate) | Heap allocation profiling | `valgrind --tool=dhat ./target/release/<bin>` |
 
 **Quick benchmark setup with criterion:**
 
@@ -40,7 +42,7 @@ criterion_main!(benches);
 | React DevTools Profiler | Component render timing | Browser extension, Profiler tab |
 | Lighthouse | Overall web performance | Chrome DevTools > Lighthouse |
 | `console.time()` / `console.timeEnd()` | Quick timing | Wrap suspicious code |
-| webpack-bundle-analyzer | Bundle size analysis | `bun run build --analyze` |
+| Bundle analyzer (`webpack-bundle-analyzer`, `rollup-plugin-visualizer`, etc.) | Bundle size analysis | Enable the project's bundler analyzer plugin via its package manager (`npm`, `pnpm`, `yarn`, or `bun`) |
 | `performance.mark()` / `performance.measure()` | Web Performance API | Precise timing of code sections |
 | React `<Profiler>` component | Programmatic render profiling | Wrap components in `<Profiler>` |
 

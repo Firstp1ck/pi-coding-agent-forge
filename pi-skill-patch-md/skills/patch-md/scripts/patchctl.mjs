@@ -10,13 +10,26 @@ import { parsePatchFile } from "./patch_md_extract.mjs";
 
 const ACTIONS = new Set(["status", "status-all", "plan", "apply", "verify", "rollback"]);
 
+function defaultStateDir() {
+  if (process.env.PATCH_MD_STATE_DIR) return process.env.PATCH_MD_STATE_DIR;
+  if (process.env.PI_PATCH_STATE_DIR) return process.env.PI_PATCH_STATE_DIR;
+  if (process.env.PI_AGENT_DIR) return path.join(process.env.PI_AGENT_DIR, "patch-state");
+  if (process.platform === "win32") {
+    return path.join(process.env.LOCALAPPDATA || os.homedir(), "patch-md");
+  }
+  if (process.platform === "darwin") {
+    return path.join(os.homedir(), "Library", "Application Support", "patch-md");
+  }
+  return path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "patch-md");
+}
+
 function parseArgs(argv) {
   const options = {
     action: "",
     patchPath: "",
     dir: "",
     workspaceRoot: "",
-    stateDir: process.env.PI_PATCH_STATE_DIR || path.join(process.env.PI_AGENT_DIR || path.join(os.homedir(), ".pi", "agent"), "patch-state"),
+    stateDir: defaultStateDir(),
     planHash: "",
     confirm: false,
     handlerArgs: [],

@@ -84,20 +84,38 @@ def resolvers():
                  for link in links if link.get("servers")]
         if found:
             return found
+    if sys.platform == "darwin":
+        code, out, _ = run("scutil", "--dns")
+        if code == 0:
+            servers = unique(re.findall(r"nameserver\[\d+\]\s*:\s*(\S+)", out))
+            if servers:
+                return [{"interface": "scutil", "servers": servers}]
     try:
         servers = re.findall(r"^nameserver\s+(\S+)", open("/etc/resolv.conf").read(), re.M)
     except OSError:
         servers = []
-    return [{"interface": "resolv.conf", "servers": servers}]
+    if servers:
+        return [{"interface": "resolv.conf", "servers": servers}]
+    return [{"interface": "system", "servers": []}]
 
 
 def names(host, extra):
     if is_ip(host):
         return {"status": "skipped", "reason": "the target is an address"}, [host]
     code, out, error = run("getent", "ahosts", host)
-    system = unique(line.split()[0] for line in out.splitlines() if line.strip())
+    if code is not None:
+        system = unique(line.split()[0] for line in out.splitlines() if line.strip())
+    else:
+        # Cross-platform fallback (macOS, Windows, minimal Linux without getent).
+        try:
+            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+            system = unique(info[4][0].split("%")[0] for info in infos)
+            error = None
+        except OSError as e:
+            system = []
+            error = str(e)
     result = {"status": "ok" if system else "failed", "system": system, "resolvers": resolvers()}
-    if code is None:
+    if error and not system:
         result["system_error"] = error
     code, out, error = run("resolvectl", "query", "--cache=no", "--legend=no", host)
     if code is not None:

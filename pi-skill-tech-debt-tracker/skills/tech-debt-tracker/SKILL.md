@@ -1,6 +1,7 @@
 ---
 name: tech-debt-tracker
 description: Find, assess and prioritize technical debt, or update a project's existing debt backlog. Use when asked what to clean up first, whether something is worth fixing, or which deferred work still matters. Not for fixing the code itself.
+license: MIT
 ---
 
 # Technical debt tracker
@@ -13,7 +14,7 @@ Debt is a cost somebody keeps paying, or a trade-off somebody chose. Old, long, 
 
 Start with what the project already records: its tracker, a debt file, decision records, `TODO` and `FIXME` comments, skipped tests. Keep existing identifiers. Never start a second list next to an existing one.
 
-Then let history show where work is expensive:
+Then let history show where work is expensive (POSIX shell; on Windows PowerShell use `git log --since='12 months ago' --no-merges --format= --name-only | Where-Object { $_ } | Group-Object | Sort-Object Count -Descending | Select-Object -First 20 Count,Name`):
 
 ```bash
 git log --since='12 months ago' --no-merges --format= --name-only | sed '/^$/d' | sort | uniq -c | sort -rn | head -20

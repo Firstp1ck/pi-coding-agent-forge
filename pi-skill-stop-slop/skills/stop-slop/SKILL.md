@@ -1,6 +1,6 @@
 ---
 name: stop-slop
-description: Measure formulaic style in an English draft with a local, repeatable linter. Reports exact spans and compares a revision with its original. Use after an Unslop edit or for any style check with evidence. Not an AI detector and not for German or other languages.
+description: Measure formulaic style in an English draft with a local, repeatable linter. Reports exact spans and compares a revision with its original. Use after an Unslop edit or for any style check with evidence. Not an AI detector and English-only (not for other languages).
 license: MIT
 compatibility: Requires Node.js 20+ and a command runner. No third-party dependencies, network access, API keys, or Unslop installation required.
 metadata:
@@ -11,7 +11,7 @@ metadata:
 
 Find the passages that sound formulaic, judge each one, and show with the same measurement that a revision helped. The score is a means. An accurate sentence that the linter dislikes stays.
 
-The rules know English only. On German or mixed text the score means nothing, so say that it does not apply. Fiction, academic and legal prose use rhythm, hedging or repetition on purpose. Report findings there as hints.
+The rules know English only. On non-English or mixed-language text the score means nothing, so say that it does not apply. Fiction, academic and legal prose use rhythm, hedging or repetition on purpose. Report findings there as hints.
 
 ## Portable workflow
 
