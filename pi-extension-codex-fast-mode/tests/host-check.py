@@ -296,8 +296,11 @@ try:
         fixture('persist')
         submit('/fast-mode status', 'Fast mode: on')
         frame('03-branch-session-restoration')
-        settings['models'] = {'gpt-6-astra': 'fast'}
-        prefs.write_text(json.dumps(settings))
+        submit('/fast-mode-default normal', 'Settings saved')
+        submit('/fast-mode-model gpt-6-astra fast', 'Settings saved')
+        assert json.loads(prefs.read_text())['models'] == {'gpt-6-astra': 'fast'}
+        submit('/fast-mode-settings', 'Per-model preferences')
+        submit('/fast-mode-models', 'Supported speeds')
         fixture('new')
         fixture('assert on')
         request('PER_MODEL_DEFAULT')

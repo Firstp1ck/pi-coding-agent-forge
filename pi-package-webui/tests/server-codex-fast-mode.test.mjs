@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+import { codexSpeedSettingsCommands } from "../public/codex-speed-mode.mjs";
 import { stripVTControlCharacters } from "node:util";
 import * as adapter from "../lib/server/codex-fast-mode.mjs";
 
 const packageName = "@fixture/codex-fast-mode";
 const eligibleModel = { provider: "openai-codex", api: "openai-codex-responses", id: "gpt-6-astra" };
 const serviceFunctions = [
-  "codexFastModeCommandBaseName", "codexFastModeStatusState", "codexFastModeSnapshot",
+  "handleCodexSpeedSetting", "codexFastModeCommandBaseName", "codexFastModeStatusState", "codexFastModeSnapshot",
   "resetCodexFastMode", "codexFastModePackageStatus", "codexFastModeCommandState",
   "codexFastModeFeatureData", "waitForCodexFastModeStatus", "setCodexFastMode",
 ];
@@ -360,4 +363,46 @@ test("extension model scope distinguishes supported Ultrafast choices from a sav
   f.state.model.provider = "openai-codex";
   f.tab.extensionStatuses.set("codex-fast-mode-scope", "malformed");
   assert.equal((await f.service.codexFastModeFeatureData(f.tab)).ultrafastModelEligible, false);
+});
+
+test("speed settings use the registered extension command and refuse busy writes before queueing", async (t) => {
+  const f = fixture(t);
+  const run = message => f.service.handleCodexSpeedSetting(f.tab, { type: "prompt", message }, 9000);
+  for (const text of ["hello", "/fast-mode fast", "/fast-mode-other"]) assert.equal(await run(text), undefined);
+  assert.equal(f.calls.commands.length, 0);
+  f.commandData.commands = [
+    { name: "fast-mode-default", source: "prompt" },
+    { name: "fast-mode-default:2", source: "extension" },
+    { name: "fast-mode-settings" },
+    { name: "fast-mode-models", source: "extension" },
+  ];
+  await assert.rejects(run("/fast-mode-default fast"), httpError(400, /unavailable/));
+  await assert.rejects(run("/fast-mode-reset"), httpError(400, /unavailable/));
+  f.tab.busy = true;
+  await assert.rejects(run("/fast-mode-default:2 fast"), httpError(409, /finish/));
+  assert.equal(f.calls.prompts.length, 0);
+  await run("/fast-mode-settings");
+  await run("/fast-mode-models");
+  f.tab.busy = false;
+  await run("/fast-mode-default:2 fast");
+  assert.deepEqual(f.calls.prompts.map(p => p.command.message),
+    ["/fast-mode-settings", "/fast-mode-models", "/fast-mode-default:2 fast"]);
+  assert.equal(f.calls.prompts[2].timeoutMs, 9000);
+});
+
+test("a fresh Pi draft suggests speed settings only with a compatible, enabled companion", async () => {
+  const source = await readFile(new URL("../bin/pi-webui.mjs", import.meta.url), "utf8");
+  const feature = { featureId: "codexFastMode", ready: true };
+  const context = vm.createContext({
+    options: { agent: "pi" }, piCodingAgentSdk: {}, NATIVE_SLASH_COMMANDS: [], WEBUI_HELPER_COMMAND: "",
+    codexSpeedSettingsCommands, optionalFeaturePackageStatuses: async () => ({ features: [feature] }),
+  });
+  vm.runInContext(source.slice(source.indexOf("const DRAFT_OPTIONAL_FEATURE_COMMANDS"), source.indexOf("async function draftModelCacheSignature")), context);
+  vm.runInContext(source.slice(source.indexOf("async function getDraftCommandData"), source.indexOf("async function getCommandData(")), context);
+  const names = async cwd => Array.from((await context.getDraftCommandData(cwd)).commands, cmd => cmd.name);
+  assert.deepEqual(await names("old"), ["fast-mode"]);
+  feature.speedSettings = true;
+  assert.deepEqual(await names("current"), ["fast-mode", ...Object.keys(codexSpeedSettingsCommands)]);
+  feature.disabled = true;
+  assert.deepEqual(await names("disabled"), []);
 });

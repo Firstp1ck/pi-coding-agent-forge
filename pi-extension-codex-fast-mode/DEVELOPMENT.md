@@ -22,6 +22,12 @@ No credentials, plan information, network calls, authentication changes, model r
 
 `settings.ts` owns the model list, settings validation and native selection dialogs. Check the [subscription speed table](https://learn.chatgpt.com/docs/pricing#speed-multipliers) when adding a model. The registry alone does not identify supported speeds. A model entry allows a Fast preference and the boolean controls Ultrafast.
 
+Register each `fast-mode-*` setting as its own command so hosts can suggest it before the first space. The keys in `choices` are command arguments and the values are the stored menu choices. `modelOptions` supplies the menu, argument suggestions and command validation. A completion for the second argument must include the model ID because Pi replaces the whole argument string.
+
+The manifest flag `piWebUi.speedSettings` enables suggestions in a fresh Pi Web UI draft before RPC starts. Keep the browser command list in sync when adding settings. The terminal menu stays out of browser suggestions.
+
+Both the menu and direct writes use `changeSettings` for the idle check, user file, confirmation policy and status update. Direct writes require a terminal or RPC UI. `fast-mode-settings` and `fast-mode-models` read the latest saved preferences without changing the branch. The host fixture sets a model exception through the native slash command before checking a new session's serialized tier.
+
 The user file stores the fixed default, optional last manual choice, model exceptions, activation scope, confirmation policy, warning history, footer and startup settings. The menu edits a copy. Each writer reserves the private pending file exclusively before reading the latest settings. Save checks for intervening changes and renames the pending file into place. Invalid settings prevent saving and disable automatic activation. Manual changes can still succeed if writing warning history or remembering a choice fails.
 
 The session entry type remains `codex-fast-mode`. The payload includes `mode`, the legacy boolean `enabled`, and an optional `modelId` for automatic selections and new Ultrafast models. Unbound Ultrafast entries refer to GPT-6 Astra. Valid explicit modes take precedence over legacy booleans. Invalid explicit modes never fall back to a conflicting boolean.

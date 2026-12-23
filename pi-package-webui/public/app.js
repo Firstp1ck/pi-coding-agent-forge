@@ -77,7 +77,7 @@ import { aurReviewSafePath as parsedAurReviewSafePath, parseAurReviewPayload as 
 import { GUIDED_GIT_START_STATUS_KEY, createGuidedGitActivationController, createGuidedGitLaunchPermitController, guidedGitLaunchBlockedReason, guidedGitLaunchModeForTabCatalog, guidedGitReviewAvailableForTabCatalog, guidedGitWorkflowCommandForTabCatalog, resolveCommandForTabCatalog, resolveRpcSlashCommandForTabCatalog } from "./guided-git-command-state.mjs";
 import { guidedGitReviewCanRequestStagedContent, guidedGitReviewHasApprovedBinding, guidedGitReviewProcessNavigationAllowed, guidedGitReviewProcessSelectionPatch, guidedGitReviewTransition, guidedGitReviewWidgetRemovalTransition } from "./guided-git-review-state.mjs";
 import { createFastOutputLiveState, createSustainedFlushScheduler, fastOutputLiveTextAndThinking, reduceFastOutputLiveEvent, seedFastOutputLiveState, shouldConsumeFastOutputLiveEvent } from "./fast-output-live.mjs";
-import { codexSpeedModeFromData, codexSpeedModeFromStatus, codexSpeedModeLabel, isCodexSpeedMode } from "./codex-speed-mode.mjs";
+import { codexSpeedModeFromData, codexSpeedModeFromStatus, codexSpeedModeLabel, codexSpeedSettingsCommands, isCodexSpeedMode } from "./codex-speed-mode.mjs";
 import { addLaunchSlot, cloneLaunchSlotRoles, launchSlotRolesEqual, removeLaunchSlot, subagentLaunchSlotSaveState, updateLaunchSlot } from "./subagent-launch-slot-state.mjs";
 import { pruneDismissedSubagentGateKeys, subagentGateIsTerminal, subagentGateKey, ungatedSubagentRuns, visibleSubagentGates } from "./subagent-gate-visibility.mjs";
 import { groupConsecutiveWorkflowStatusItems, isCompletedWorkflowStatusExecution, workflowStatusSnapshot } from "./workflow-status-stack.mjs";
@@ -47270,6 +47270,7 @@ function initializeOptionsSubmenus() {
 function optionalFeatureIdForCommand(name) {
   const baseName = commandBaseName(name);
   if (OPTIONAL_COMMAND_FEATURES.has(baseName)) return OPTIONAL_COMMAND_FEATURES.get(baseName);
+  if (Object.hasOwn(codexSpeedSettingsCommands, baseName)) return "codexFastMode";
   if (baseName === "release-toggle" || baseName === "release-abort" || baseName === "release-npm-logs") return "releaseNpm";
   if (baseName === "release-aur" || baseName.startsWith("release-aur-")) return "releaseAur";
   if (baseName === "stats" || baseName.startsWith("stats-") || baseName === "calibrate") return "statsCommand";
@@ -47277,7 +47278,7 @@ function optionalFeatureIdForCommand(name) {
 }
 
 function isCommandVisible(command) {
-  if (HIDDEN_COMMAND_NAMES.has(command.name)) return false;
+  if (HIDDEN_COMMAND_NAMES.has(command.name) || commandBaseName(command.name) === "fast-mode-setup") return false;
   if (command.enabled === false) return false;
   const featureId = optionalFeatureIdForCommand(command.name);
   return !featureId || isOptionalFeatureEnabled(featureId);

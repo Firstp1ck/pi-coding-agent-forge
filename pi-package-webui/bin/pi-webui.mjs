@@ -41,6 +41,7 @@ import { INTERCOM_CONVERSATION_LIMITS, projectIntercomConversations } from "../l
 import { filterIntercomTranscriptMessages } from "../lib/intercom-transcript-filter.mjs";
 import { sessionTreeEventTargets } from "../lib/session-tree-event-targets.mjs";
 import { isCompletedAssistantReply } from "../public/assistant-replies.mjs";
+import { codexSpeedSettingsCommands } from "../public/codex-speed-mode.mjs";
 import {
   readSessionSummaryPreferences,
   supportedSessionSummaryThinkingLevels,
@@ -1821,6 +1822,7 @@ async function optionalFeaturePackageStatus(featureId, cwd = options.cwd, topLev
   const updateAvailable = !!(installedVersion && packageVersionBelowSpec(installedVersion, expectedSpec));
   return {
     featureId,
+    ...(featureId === "codexFastMode" && manifest?.piWebUi?.speedSettings === true ? { speedSettings: true } : {}),
     packageName,
     expectedSpec,
     declaredSpec: expectedSpec,
@@ -5304,7 +5306,7 @@ const {
 });
 
 const {
-  codexFastModeCommandBaseName,
+  handleCodexSpeedSetting,
   codexFastModeStatusState,
   codexFastModeSnapshot,
   resetCodexFastMode,
@@ -10693,6 +10695,11 @@ async function getDraftCommandData(cwd = "") {
         for (const cmd of DRAFT_OPTIONAL_FEATURE_COMMANDS[feature.featureId] || []) {
           extensionCommands.push({ ...cmd, source: "extension" });
         }
+        if (feature.featureId === "codexFastMode" && feature.speedSettings) {
+          for (const [name, description] of Object.entries(codexSpeedSettingsCommands)) {
+            extensionCommands.push({ name, description, source: "extension" });
+          }
+        }
       }
     } catch {
       // Optional feature probe is best-effort for draft slash suggestions.
@@ -13656,6 +13663,11 @@ async function handlePromptRequest(tab, body, req) {
     }
     const command = commandFromPost("/api/prompt", body);
     enforceNaturalConversationCommandAllowed(tab, command);
+    // Settings must never be queued for later or used as the conversation title.
+    const settingResponse = await handleCodexSpeedSetting(tab, command, PROMPT_REQUEST_TIMEOUT_MS);
+    if (settingResponse) {
+      return { status: settingResponse.success === false ? 400 : 200, payload: responseWithTab(settingResponse, tab) };
+    }
     const queuedForCompaction = guidedGitLaunch ? null : maybeQueueCommandDuringCompaction(tab, command);
     if (queuedForCompaction) return { status: 202, payload: responseWithTab(queuedForCompaction, tab) };
     const naturalConversationSafetyResponse = await ensureNaturalConversationPromptSafety(tab, command);

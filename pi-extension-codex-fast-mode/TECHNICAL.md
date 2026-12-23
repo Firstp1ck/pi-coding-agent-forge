@@ -28,7 +28,7 @@ Local verification exercised native commands and the serialized provider request
 
 | Command | Result |
 | --- | --- |
-| `/fast-mode setup` | Open settings in an interactive Pi or OMP terminal |
+| `/fast-mode-setup` or `/fast-mode setup` | Open settings in an interactive Pi or OMP terminal |
 | `/fast-mode` | Select Fast from Normal, or turn Fast/Ultrafast off |
 | `/fast-mode on` | Select Fast, including when leaving Ultrafast |
 | `/fast-mode fast` | Select Fast |
@@ -39,9 +39,31 @@ Local verification exercised native commands and the serialized provider request
 
 Arguments are case-insensitive. Mode changes are refused while the host is working or has queued messages; `status` remains available.
 
+### Change one setting from chat
+
+Type `/fast-mode-` for command suggestions. Put a space before each argument. Where the host supports argument completion, `/fast-mode-model` suggests model IDs first, then speeds supported by that model.
+
+| Command | Accepted values or effect |
+| --- | --- |
+| `/fast-mode-default <speed>` | `normal`, `fast`, `ultrafast` |
+| `/fast-mode-remember <value>` | `on`, `off` |
+| `/fast-mode-model <id> <speed>` | `normal`, `fast`, `ultrafast` where supported, or `inherit` to remove the override |
+| `/fast-mode-models` | List supported speeds and saved choices for all models |
+| `/fast-mode-activation <scope>` | `interactive`, `all` |
+| `/fast-mode-confirmation <frequency>` | `always`, `once` per session, `never` |
+| `/fast-mode-warnings <frequency>` | `always`, `first`, `never` |
+| `/fast-mode-footer <visibility>` | `always`, `enabled` only, `hidden` |
+| `/fast-mode-startup <value>` | `on`, `off` |
+| `/fast-mode-settings` | Show saved settings and model overrides |
+| `/fast-mode-reset` | Restore all defaults after confirmation |
+
+Changes save immediately in terminal chat and the Pi Web UI. Resetting preferences and switching Ultrafast confirmation to `never` require approval. Print and JSON runs cannot save preferences with these commands. You can still inspect settings and models while the session is busy.
+
+For example, `/fast-mode-model gpt-6-astra ultrafast` sets a preference for new sessions. Use `/fast-mode ultrafast` to change the current branch. Changing the default keeps your **Remember last used mode** setting. Run `/fast-mode-remember off` to use the fixed default.
+
 ## Settings
 
-Run `/fast-mode setup`. Select a row to edit it. **Save and close** writes your changes. Escape goes back from a submenu and discards the draft from the main menu.
+Run `/fast-mode-setup`. Select a row to edit it. **Save and close** writes your changes. Escape goes back from a submenu and discards the draft from the main menu.
 
 | Setting | Choices and behavior |
 | --- | --- |

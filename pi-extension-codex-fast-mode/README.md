@@ -4,7 +4,7 @@ Choose Normal, Fast, or Ultrafast processing for subscription-backed Codex sessi
 
 ## What you can do
 
-- Set a starting speed for new sessions or remember your last choice.
+- Set a starting speed or remember your last choice from chat or the settings menu.
 - Choose a different speed for each supported model in a separate model list.
 - Switch between Normal, Fast and Ultrafast on the current branch.
 - Check your selected mode with `/fast-mode status`.
@@ -28,9 +28,19 @@ This creates a user-level link. Keep that directory available and start a fresh 
 
 ## How to use it
 
-Run `/fast-mode setup` in a Pi or OMP terminal. Choose **Default mode**, select **Fast**, then choose **Save and close**. New interactive sessions will start in Fast on supported models. The current session keeps its speed.
+Type `/fast-mode-` in chat to see the settings commands. For example, run these one at a time to start new sessions in Fast, keep GPT-6 Luna in Normal and check what you saved.
 
-To make an exception, open **Per-model preferences**, choose a model such as `gpt-6-luna` and select **Normal**. Choose **Back** and **Save and close**. Select **Inherit** to remove that exception later.
+```text
+/fast-mode-default fast
+/fast-mode-model gpt-6-luna normal
+/fast-mode-settings
+```
+
+Use `/fast-mode-models` to list supported speeds and exceptions. Run `/fast-mode-model gpt-6-luna inherit` to remove the exception.
+
+If you prefer a menu, run `/fast-mode-setup` or `/fast-mode setup` in a Pi or OMP terminal. Choose **Default mode**, select **Fast**, then choose **Save and close**. New interactive sessions will start in Fast on supported models. The current session keeps its speed.
+
+Open **Per-model preferences** to edit exceptions, then choose **Back** and **Save and close**.
 
 To change only the current branch, select a subscription-backed Codex model and run `/fast-mode on` to request Fast processing. Run `/fast-mode status` to inspect the preference, or `/fast-mode off` to stop overriding the request tier.
 

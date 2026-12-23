@@ -95,6 +95,7 @@ function createHarness(options: { path?: string; surface?: string; settings?: Pa
     path, dialogs, confirmations, answers, approvals,
     start: (reason = "startup") => handlers.get("session_start")!({ reason }, context),
     run: (args: string) => commands.get("fast-mode").handler(args, context),
+    direct: (name: string, args = "") => commands.get("fast-mode-" + name).handler(args, context),
     request: (model = context.model?.id) => handlers.get("before_provider_request")!({ payload: { model } }, context) as any,
     appendCalls,
     commands,
@@ -583,4 +584,109 @@ test("changing the model during a turn defers approval until idle and checks the
   };
   await h.run("ultrafast");
   assert.equal(h.request(), undefined);
+});
+
+test("settings are separate slash commands with complete, model-aware argument suggestions", () => {
+  const h = createHarness();
+  const complete = (name: string, prefix = "") => h.commands.get("fast-mode-" + name)
+    .getArgumentCompletions(prefix).map((item: { value: string }) => item.value);
+  const options = {
+    default: ["normal", "fast", "ultrafast"], remember: ["off", "on"], activation: ["interactive", "all"],
+    confirmation: ["always", "once", "never"], warnings: ["always", "first", "never"],
+    footer: ["always", "enabled", "hidden"], startup: ["off", "on"],
+  };
+  for (const [name, values] of Object.entries(options)) assert.deepEqual(complete(name), values);
+  for (const name of ["model", "models", "settings", "setup", "reset"]) {
+    assert.ok(h.commands.get("fast-mode-" + name).description);
+  }
+  assert.deepEqual(complete("default", "F"), ["fast"]);
+  assert.deepEqual(complete("model", "gpt-6.2"), ["gpt-6.2-astra", "gpt-6.2-sol"]);
+  assert.deepEqual(complete("model", "gpt-6.2-sol u"), ["gpt-6.2-sol ultrafast"]);
+  assert.deepEqual(complete("model", "gpt-6-luna "), ["gpt-6-luna inherit", "gpt-6-luna normal", "gpt-6-luna fast"]);
+  assert.deepEqual(complete("model", "unknown "), []);
+  assert.deepEqual(complete("model", "gpt-6-luna fast extra"), []);
+});
+
+test("direct settings persist in chat, preserve other choices and leave the current branch alone", async () => {
+  for (const surface of ["tui", "rpc"]) {
+    const h = createHarness({ surface });
+    await h.start();
+    await h.direct("default", " FAST ");
+    await h.direct("remember", "on");
+    await h.direct("activation", "all");
+    await h.direct("confirmation", "once");
+    await h.direct("warnings", "first");
+    await h.direct("footer", "always");
+    await h.direct("startup", "on");
+    await h.direct("model", "gpt-6-astra ultrafast");
+    assert.deepEqual(loadSettings(h.path), {
+      ...defaults(), defaultMode: "fast", remember: "Yes", last: "normal", activation: "All sessions",
+      confirmation: "Once per session", warnings: "First time", footer: "Always", startup: "On",
+      models: { "gpt-6-astra": "ultrafast" },
+    });
+    assert.equal(h.statusUpdates.at(-1)?.value, "off");
+    assert.equal(h.request(), undefined);
+    assert.equal(h.appendCalls.length, 0);
+    await h.direct("model", "gpt-6-astra inherit");
+    await h.direct("remember", "off");
+    assert.deepEqual(loadSettings(h.path).models, {});
+    await h.start("new");
+    assert.equal(h.request().service_tier, "priority");
+  }
+});
+
+test("settings and models inspect saved preferences while busy, without modifying state", async () => {
+  const h = createHarness({ busy: true, settings: { defaultMode: "fast", models: { "gpt-6-luna": "normal" } } });
+  const before = readFileSync(h.path, "utf8");
+  await h.direct("settings");
+  assert.match(h.notifications.at(-1)!.message, /Default mode: Fast[\s\S]+gpt-6-luna = normal/);
+  await h.direct("models");
+  assert.match(h.notifications.at(-1)!.message, /gpt-6-astra +Fast \/ Ultrafast +Inherit/);
+  assert.match(h.notifications.at(-1)!.message, /gpt-6-luna +Fast +Normal/);
+  await h.direct("default", "normal");
+  await h.direct("reset");
+  assert.equal(h.confirmations.length, 0);
+  assert.equal(readFileSync(h.path, "utf8"), before);
+  assert.equal(h.appendCalls.length, 0);
+});
+
+test("invalid settings, unsupported tiers and headless writes do not touch the user file", async () => {
+  const h = createHarness({ surface: "tui" });
+  for (const [name, args] of [["model", "unknown fast"], ["model", "gpt-6-astra"], ["model", "gpt-6-luna ultrafast"],
+    ["model", "gpt-6-astra fast extra"], ["default", ""], ["default", "fast extra"], ["startup", "constructor"],
+    ["remember", "sometimes"], ["settings", "extra"], ["models", "extra"], ["reset", "yes"], ["setup", "yes"]]) {
+    await h.direct(name, args);
+    assert.match(h.notifications.at(-1)!.message, /^Usage: \/fast-mode-/);
+  }
+  assert.equal(existsSync(h.path), false);
+  assert.equal(h.confirmations.length, 0);
+  const print = createHarness({ surface: "print" });
+  await print.direct("default", "ultrafast");
+  assert.equal(existsSync(print.path), false);
+});
+
+test("direct commands confirm reset and disabling prompts, and recheck busy state before saving", async () => {
+  const h = createHarness({ surface: "rpc", settings: { defaultMode: "fast" } });
+  h.approvals.push(false, true, false, true);
+  await h.direct("confirmation", "never");
+  assert.equal(loadSettings(h.path).confirmation, "Always");
+  await h.direct("confirmation", "never");
+  assert.equal(loadSettings(h.path).confirmation, "Never");
+  await h.direct("reset");
+  assert.equal(loadSettings(h.path).defaultMode, "fast");
+  await h.direct("reset");
+  assert.deepEqual(loadSettings(h.path), defaults());
+  assert.equal(h.confirmations.length, 4);
+  h.context.ui.confirm = async () => { h.setPending(true); return true; };
+  await h.direct("confirmation", "never");
+  assert.deepEqual(loadSettings(h.path), defaults());
+});
+
+test("setup alias opens the same menu and direct changes survive a later menu edit", async () => {
+  const h = createHarness({ surface: "tui" });
+  await h.direct("footer", "enabled");
+  await h.direct("warnings", "never");
+  h.answers.push("Startup", "On", "Save");
+  await h.direct("setup");
+  assert.deepEqual(loadSettings(h.path), { ...defaults(), warnings: "Never", startup: "On" });
 });

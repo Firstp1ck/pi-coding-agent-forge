@@ -1,8 +1,8 @@
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 import {
-  defaults, editSettings, isFastMode, loadSettings, updateSettings, settingsPath, speedModels, startingMode,
-  type FastMode, type Settings,
+  defaults, editSettings, isFastMode, loadSettings, registerSettingsCommands, settingsPath, updateSettings, speedModels, startingMode,
+  type FastMode, type Settings, type SettingsEdit,
 } from "./settings.ts";
 export { isFastMode, type FastMode };
 
@@ -259,20 +259,24 @@ export function registerFastMode(pi: ExtensionAPI, path: string): void {
     return transformFastModeRequest(state.mode, ctx.model, event.payload);
   });
 
-  async function setup(ctx: ExtensionCommandContext): Promise<void> {
-    if (!interactive(ctx)) {
-      ctx.ui.notify("Open /fast-mode setup in a Pi or OMP terminal.", "warning");
+  async function changeSettings(ctx: ExtensionCommandContext, edit: SettingsEdit): Promise<void> {
+    if (!ctx.hasUI || (ctx.mode !== "tui" && ctx.mode !== "rpc")) {
+      ctx.ui.notify("Change speed preferences in a Pi or OMP chat.", "warning");
+      return;
+    }
+    if (isBusy(ctx)) {
+      ctx.ui.notify("Fast mode cannot be changed while the session is busy.", "warning");
       return;
     }
     try {
       const saved = loadSettings(path);
-      const draft = await editSettings(ctx.ui, saved);
+      const draft = await edit(structuredClone(saved));
       if (!draft) return;
       if (draft.remember === "Yes" && saved.remember === "No") draft.last = state.mode;
       if (draft.confirmation === "Never" && saved.confirmation !== "Never"
         && !await ctx.ui.confirm("Allow Ultrafast without confirmation?", ULTRAFAST_MODE_NOTICE)) return;
       if (isBusy(ctx)) {
-        ctx.ui.notify("Session busy. Reopen setup to try again.", "warning");
+        ctx.ui.notify("Session busy. Try again when idle.", "warning");
         return;
       }
       settings = updateSettings(path, current => {
@@ -285,6 +289,23 @@ export function registerFastMode(pi: ExtensionAPI, path: string): void {
       ctx.ui.notify(`Could not load or save ${path}. Check permissions, concurrent edits and pending writes.`, "error");
     }
   }
+
+  function setup(ctx: ExtensionCommandContext) {
+    if (!interactive(ctx)) {
+      ctx.ui.notify("Open /fast-mode-setup in a Pi or OMP terminal.", "warning");
+      return;
+    }
+    return changeSettings(ctx, draft => editSettings(ctx.ui, draft));
+  }
+
+  registerSettingsCommands(pi, read, changeSettings);
+  pi.registerCommand("fast-mode-setup", {
+    description: "Open the Codex speed settings menu in the terminal",
+    handler: async (args, ctx) => {
+      if (args.trim()) return ctx.ui.notify("Usage: /fast-mode-setup", "warning");
+      return setup(ctx);
+    },
+  });
 
   const usage = "/fast-mode [on|off|normal|fast|ultrafast|status|setup]";
   pi.registerCommand("fast-mode", {

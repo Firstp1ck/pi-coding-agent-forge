@@ -1,4 +1,4 @@
-import { codexSpeedModeFromIntent, codexSpeedModeFromStatus } from "../../public/codex-speed-mode.mjs";
+import { codexSpeedModeFromIntent, codexSpeedModeFromStatus, codexSpeedSettingsCommands } from "../../public/codex-speed-mode.mjs";
 
 // Codex subscription Fast mode is owned by the optional @firstpick/pi-extension-codex-fast-mode
 // package. The Web UI never inspects ChatGPT credentials or request payloads; it only mirrors the
@@ -26,6 +26,21 @@ export function createCodexFastModeService({
 }) {
   function codexFastModeCommandBaseName(name) {
     return String(name || "").trim().toLowerCase().replace(/:\d+$/, "");
+  }
+
+  async function handleCodexSpeedSetting(tab, command, timeoutMs) {
+    const name = command.message.match(/^\/(fast-mode-[\w-]+(?::\d+)?)(?: |$)/u)?.[1];
+    if (!name) return;
+    const base = codexFastModeCommandBaseName(name);
+    if (!Object.hasOwn(codexSpeedSettingsCommands, base)) return;
+    const { commands } = await getCommandData(tab, { annotateSkills: false });
+    if (!commands.some(entry => entry.name === name && (!entry.source || entry.source === "extension"))) {
+      throw makeHttpError(400, `/${name} is unavailable. Check the Codex Fast Mode extension.`);
+    }
+    if (base !== "fast-mode-models" && base !== "fast-mode-settings" && tabHasActiveOutput(tab)) {
+      throw makeHttpError(409, "Wait for the session to finish before changing speed settings.");
+    }
+    return tab.rpc.send(command, timeoutMs);
   }
 
   // Only exact extension-published preferences are authoritative, not RPC command success.
@@ -166,6 +181,7 @@ export function createCodexFastModeService({
 
   return {
     codexFastModeCommandBaseName,
+    handleCodexSpeedSetting,
     codexFastModeStatusState,
     codexFastModeSnapshot,
     resetCodexFastMode,

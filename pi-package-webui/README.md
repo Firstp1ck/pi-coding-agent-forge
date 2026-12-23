@@ -162,7 +162,7 @@ These screenshots show an earlier Compact layout. The steps below use the curren
 
 Open **Overview** to check the folder and branch before sending a prompt. Under **Provider limits**, the bar shows usage and the line shows elapsed time. If you’ve used 70% halfway through the week, you’re ahead of pace.
 
-For [Codex usage](TECHNICAL.md#codex-subscription-usage), check the account shown. The Codex CLI and Pi can use different accounts. The optional [Ultrafast mode](TECHNICAL.md#codex-subscription-fast-mode) costs more.
+For [Codex usage](TECHNICAL.md#codex-subscription-usage), check the account shown. The Codex CLI and Pi can use different accounts. The optional [Ultrafast mode](TECHNICAL.md#codex-subscription-fast-mode) costs more. With Codex Fast Mode installed, type `/fast-mode-` in chat to find speed settings.
 
 ### Steer a run or queue the next task
 
