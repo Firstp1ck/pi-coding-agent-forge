@@ -1,0 +1,81 @@
+{
+  "name": "@firstpick/pi-extension-loop-guard",
+  "version": "0.1.0",
+  "description": "Stops local models that repeat themselves and continues the task from their notes in Pi.",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-loop-guard#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+    "directory": "pi-extension-loop-guard"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "extension",
+    "local-models",
+    "loop-detection"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:host": "node tests/host-check.mjs",
+    "check": "node --experimental-strip-types --check index.ts",
+    "smoke": "node --experimental-strip-types --input-type=module -e \"import('./index.ts')\""
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "files": [
+    "index.ts",
+    "detector.ts",
+    "scope.ts",
+    "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache",
+    "!**/.mypy_cache",
+    "!**/.ruff_cache",
+    "!**/.cache",
+    "!**/.eslintcache",
+    "!**/*.tsbuildinfo",
+    "!**/.nyc_output",
+    "!**/.coverage",
+    "!**/.coverage.*",
+    "!**/coverage",
+    "!**/coverage.xml",
+    "!**/test-results",
+    "!**/playwright-report",
+    "!**/*.bak",
+    "!**/*.tmp",
+    "!**/*~",
+    "!**/.*.swo",
+    "!**/*.rej",
+    "!**/*.log",
+    "!**/Thumbs.db",
+    "!**/desktop.ini",
+    "!**/.idea",
+    "!**/.vscode",
+    "!**/.venv",
+    "!**/.tox",
+    "!**/.env",
+    "!**/.env.local",
+    "!**/.env.*.local",
+    "!**/handoffs",
+    "!**/plans/archive"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}
