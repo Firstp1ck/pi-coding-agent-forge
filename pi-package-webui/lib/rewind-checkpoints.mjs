@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmod, copyFile, lstat, mkdir, readFile, readdir, readlink, realpath, rename, rm, rmdir, symlink, unlink, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathInside } from "./git-worktrees.mjs";
-import { applyMetadata, decodeSnapshotState, encodeSnapshotState, ownerCanChange, parentFolders, readMetadata, unsupportedMetadata } from "./rewind-file-metadata.mjs";
+import { applyMetadata, decodeSnapshotState, encodeSnapshotState, parentFolders, readMetadata, supportsRewindFileMetadata, unsupportedMetadata } from "./rewind-file-metadata.mjs";
 import { acquireWorktreeLock, currentProcess, processIsRunning } from "./worktree-lock.mjs";
 
 export const REWIND_CHECKPOINT_ENTRY_TYPE = "webui-rewind-checkpoint";
@@ -108,18 +108,40 @@ const lstatOrNull = (target) => lstat(target).catch((error) => {
   throw error;
 });
 
-/**
- * Resolve the linked worktree that contains `cwd` and refuse every state a
- * byte-exact snapshot cannot represent.
- */
-async function inspectWorktree(cwd, signal) {
-  if (process.platform === "win32") throw unavailable("File checkpoints are not available on Windows.");
+async function locateWorktree(cwd, signal) {
+  if (!supportsRewindFileMetadata()) throw unavailable("File checkpoints require Linux with GNU ls so that access control lists can be detected safely.");
   const located = await runGit(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"], { cwd, signal, allowFailure: true });
   if (located.exitCode !== 0) throw unavailable("This folder is not inside a Git worktree.", "REWIND_NOT_WORKTREE");
   const [topLevel, gitDirPath, commonDirPath] = located.stdout.toString("utf8").split("\n");
   const [root, gitDir, commonDir] = await Promise.all([realpath(topLevel), realpath(gitDirPath), realpath(commonDirPath)]);
   if (gitDir === commonDir) throw unavailable("Files can only be reverted in a separate Git worktree, not in the project's main folder.", "REWIND_MAIN_WORKTREE");
+  return { root, gitDir, commonDir, stateDir: path.join(gitDir, "pi-webui-rewind"), signal };
+}
 
+/** Captured working files can contain bytes that are private even within the repository. */
+async function assertPrivateObjectStore(commonDir, signal) {
+  const objects = await realpath(path.join(commonDir, "objects"));
+  const code = "REWIND_SHARED_OBJECT_STORE";
+  for (let folder = objects; folder !== path.dirname(folder); folder = path.dirname(folder)) {
+    const info = await lstat(folder);
+    if (info.uid !== process.geteuid() || (info.mode & 0o077) !== 0 || (info.mode & 0o700) !== 0o700) continue;
+    const name = path.basename(folder);
+    const metadata = await readMetadata(path.dirname(folder), [name], signal);
+    if (unsupportedMetadata(metadata.get(name), { folder: true })) continue;
+    const entries = await readdir(objects, { withFileTypes: true });
+    if (entries.some((entry) => entry.isSymbolicLink())) {
+      throw unavailable("Git stores some objects outside its private object directory. File checkpoints are unavailable.", code);
+    }
+    return;
+  }
+  throw unavailable("Git's object store is accessible to other users. File checkpoints require a private repository directory.", code);
+}
+
+/** Refuse worktree states an exact snapshot cannot represent. */
+async function inspectWorktree(cwd, signal) {
+  const worktree = await locateWorktree(cwd, signal);
+  const { root, gitDir, commonDir } = worktree;
+  await assertPrivateObjectStore(commonDir, signal);
   const version = textOf(await runGit(["version"], { cwd: root, signal })).match(/(\d+)\.(\d+)/);
   if (!version || Number(version[1]) < 2 || (Number(version[1]) === 2 && Number(version[2]) < 41)) throw unavailable("File checkpoints need Git 2.41 or newer.");
 
@@ -149,7 +171,7 @@ async function inspectWorktree(cwd, signal) {
   // clean/smudge filters and repository hooks are all switched off.
   const raw = [`--attr-source=${emptyTree}`];
   for (const setting of ["core.autocrlf=false", "core.safecrlf=false", "core.attributesFile=/dev/null", "core.fileMode=true", "core.symlinks=true", "core.fsmonitor=false", "core.untrackedCache=false", "core.splitIndex=false", "core.hooksPath=/dev/null", "advice.addEmbeddedRepo=false"]) raw.push("-c", setting);
-  return { root, gitDir, commonDir, head, branch: branch || null, raw, stateDir: path.join(gitDir, "pi-webui-rewind"), signal };
+  return { ...worktree, head, branch: branch || null, raw };
 }
 
 const rawGit = (worktree, args, options = {}) => runGit([...worktree.raw, ...args], { cwd: worktree.root, signal: worktree.signal, ...options });
@@ -254,7 +276,15 @@ async function snapshotStagedTree(worktree) {
   const copy = path.join(worktree.stateDir, `staged-${randomUUID()}`);
   try {
     await copyFile(path.join(worktree.gitDir, "index"), copy);
-    return textOf(await rawGit(worktree, ["write-tree"], { env: { GIT_INDEX_FILE: copy } }));
+    const env = { GIT_INDEX_FILE: copy };
+    const index = await rawGit(worktree, ["ls-files", "--cached", "-z"], { env });
+    const tree = textOf(await rawGit(worktree, ["write-tree"], { env }));
+    const indexed = new Set(pathList(index.stdout));
+    const saved = await readTree(worktree, tree);
+    if (saved.size !== indexed.size || [...indexed].some((file) => !saved.has(file))) {
+      throw unavailable("Git has intent-to-add entries that cannot be restored. Finish staging them or remove them from the index first.", "REWIND_UNSUPPORTED_INDEX");
+    }
+    return tree;
   } finally {
     await rm(copy, { force: true });
   }
@@ -366,7 +396,7 @@ async function listIgnored(worktree) {
  * @throws {RewindUnavailableError} when this worktree cannot be checkpointed.
  */
 export async function captureRewindCheckpoint({ cwd, sessionId, timeoutMs = 15_000, lockWaitMs = CAPTURE_LOCK_WAIT_MS }) {
-  const located = await inspectWorktree(cwd, AbortSignal.timeout(timeoutMs));
+  const located = await locateWorktree(cwd, AbortSignal.timeout(timeoutMs));
   // Waiting for a restore in another process also keeps this session's prompt
   // from changing files while that restore writes them.
   const release = await lockWorktree(located, lockWaitMs);
@@ -408,18 +438,19 @@ function ignoredMatcher(paths) {
   };
 }
 
-async function listFilesBelow(root, relative) {
+async function listFilesBelow(root, relative, folders) {
   const found = [];
+  folders.push(relative);
   for (const entry of await readdir(path.join(root, relative), { withFileTypes: true })) {
     const child = `${relative}/${entry.name}`;
-    if (entry.isDirectory()) found.push(...await listFilesBelow(root, child));
+    if (entry.isDirectory()) found.push(...await listFilesBelow(root, child, folders));
     else found.push(child);
   }
   return found;
 }
 
 /** Refuse a restore that would have to replace something the snapshot does not hold. */
-async function assertRestorable(worktree, writes, removes) {
+async function assertRestorable(worktree, writes, removes, currentFolders) {
   const removed = new Set(removes);
   const checkedParents = new Set();
   for (const target of writes) {
@@ -433,8 +464,13 @@ async function assertRestorable(worktree, writes, removes) {
     }
     const info = await lstatOrNull(path.join(worktree.root, target));
     if (!info?.isDirectory()) continue;
-    const kept = (await listFilesBelow(worktree.root, target)).find((item) => !removed.has(item));
+    const replacedFolders = [];
+    const kept = (await listFilesBelow(worktree.root, target, replacedFolders)).find((item) => !removed.has(item));
     if (kept) throw unavailable(`An ignored file is in the way of ${target}. Move ${kept} and try again.`);
+    for (const folder of replacedFolders) {
+      const reason = unsupportedMetadata(currentFolders.get(folder), { folder: true });
+      if (reason) throw unavailable(`${folder} has ${reason}, which a file restore cannot keep. Files cannot be reverted.`, "REWIND_UNSUPPORTED_PERMISSIONS");
+    }
   }
 }
 
@@ -531,7 +567,7 @@ async function planRestore(worktree, { root, source }) {
   const keptSet = new Set(kept);
   const removes = added.filter((file) => !keptSet.has(file));
   const folders = await changedFolders(worktree, target.folders);
-  await assertRestorable(worktree, writes, removes);
+  await assertRestorable(worktree, writes, removes, current.folders);
   await assertPermissionsRestorable(worktree, { target, current, writes, removes, folders });
   const staged = pathList((await rawGit(worktree, ["diff-tree", "-r", "--no-renames", "--name-only", "-z", stagedTree, target.stagedTree])).stdout);
   const token = createHash("sha256").update(JSON.stringify([source, worktree.head, worktree.branch, current.tree, current.state, folders, stagedTree])).digest("hex");
@@ -610,8 +646,8 @@ async function writeFiles(worktree, { tree, writes, permissions }) {
 async function applyFiles(worktree, { snapshot, writes, removes, stagedTree, folders, foldersNow }) {
   const at = (relative) => path.join(worktree.root, relative);
   const setFolder = (folder) => applyMetadata(at(folder), snapshot.folders.get(folder));
-  // A folder that its owner may not change has to get its permissions last.
-  for (const { folder } of folders) if (ownerCanChange(snapshot.folders.get(folder))) await setFolder(folder);
+  // Keep current contents private until removals and replacements finish.
+  for (const { folder } of folders) await chmod(at(folder), 0o700);
   for (const relative of removes) {
     await assertRealParents(worktree, relative);
     if (!await lstatOrNull(at(relative))) continue;
@@ -629,8 +665,9 @@ async function applyFiles(worktree, { snapshot, writes, removes, stagedTree, fol
     created.push(folder);
   }
   if (writes.length) await writeFiles(worktree, { tree: snapshot.tree, writes, permissions: snapshot.permissions });
-  for (const folder of created.reverse()) if (snapshot.folders.has(folder)) await setFolder(folder);
-  for (const { folder } of folders) if (!ownerCanChange(snapshot.folders.get(folder)) && await lstatOrNull(at(folder))) await setFolder(folder);
+  const finalFolders = [...created, ...folders.map(({ folder }) => folder)];
+  finalFolders.sort((left, right) => right.split("/").length - left.split("/").length);
+  for (const folder of finalFolders) if (snapshot.folders.has(folder) && (await lstatOrNull(at(folder)))?.isDirectory()) await setFolder(folder);
 
   if (await snapshotStagedTree(worktree) !== stagedTree) await rawGit(worktree, ["read-tree", stagedTree]);
   // Uses the user's own Git settings on purpose: this only refreshes file times.
@@ -716,7 +753,7 @@ async function restoreSnapshot(worktree, { root, source, token, timeoutMs, asser
  */
 export async function restoreRewindFiles({ cwd, checkpoint, sessionId, token, timeoutMs = 120_000 }) {
   const signal = AbortSignal.timeout(timeoutMs);
-  const release = await lockWorktree(await inspectWorktree(cwd, signal), RESTORE_LOCK_WAIT_MS);
+  const release = await lockWorktree(await locateWorktree(cwd, signal), RESTORE_LOCK_WAIT_MS);
   try {
     const worktree = await inspectWorktree(cwd, signal);
     const root = await resolveCheckpoint(worktree, { checkpoint, sessionId });
@@ -753,7 +790,7 @@ export async function previewRewindBackup({ cwd, name, timeoutMs = 30_000 }) {
 /** Put a saved state back. Saves the current one first, exactly like a rewind does. */
 export async function restoreRewindBackup({ cwd, name, token, timeoutMs = 120_000 }) {
   const signal = AbortSignal.timeout(timeoutMs);
-  const release = await lockWorktree(await inspectWorktree(cwd, signal), RESTORE_LOCK_WAIT_MS);
+  const release = await lockWorktree(await locateWorktree(cwd, signal), RESTORE_LOCK_WAIT_MS);
   try {
     const worktree = await inspectWorktree(cwd, signal);
     const assertExclusive = () => assertNoOpenSession(worktree);

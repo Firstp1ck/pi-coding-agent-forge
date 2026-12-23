@@ -591,7 +591,7 @@ Reverting restores the content, permissions and group of tracked and untracked f
 
 A database file follows the same rules as any other file. An SQLite file that Git does not ignore is restored to its old content, and a program that has it open can lose data or damage it. Ignore such files, or stop the program before you send prompts and before you revert.
 
-While files are being reverted, Web UI refuses prompts, app runners, file changes and new threads that would use the same worktree. Threads in other folders keep working. A prompt from another Pi session in the same worktree waits until the revert ends, if that session has the Web UI extension. Web UI cannot hold back editors, terminals or other programs, so stop them first. If one of them changes a file during the revert, Web UI may notice and stop with an error, but it cannot guarantee that.
+While files are being reverted, Web UI refuses its own prompts, app runners, file changes and new threads that would use the same worktree. Threads in other folders keep working. Stop any editors, terminals, other Web UI servers or programs that might write to this worktree before reverting files.
 
 **Revert files too** stays disabled, with the reason shown, when:
 
@@ -600,13 +600,14 @@ While files are being reverted, Web UI refuses prompts, app runners, file change
 - the branch or its commits changed since the message;
 - an app runner or subagent in the thread is still working, or another thread's app runner uses the worktree;
 - the message was sent before this feature was available, or was steered or queued into a running turn;
-- the worktree uses submodules, nested repositories or sparse checkout, or a merge or rebase is in progress;
-- an affected file belongs to another user or to a group you are not in, or has an access control list, special permission bits (setuid, setgid or sticky) or another hard link;
-- you use OMP, Windows, Git older than 2.41, or a remote browser. Files can only be reverted from the computer that runs Web UI.
+- the worktree uses submodules, nested repositories or sparse checkout, a merge or rebase is in progress, or the index contains intent-to-add entries created with `git add -N`;
+- an affected path has ownership, an access control list, permission bits or hard links that Web UI cannot restore safely, or replacing a folder would remove entries missing from the checkpoint;
+- the Git object store is accessible to other users or redirects object storage through symbolic links;
+- you use OMP, Git older than 2.41, a system other than Linux with GNU `ls`, or a remote browser. Files can only be reverted from the computer that runs Web UI.
 
 Each worktree keeps its latest 100 checkpoints. Web UI skips a checkpoint when more than 50,000 files or 512 MiB changed, or when saving takes longer than 15 seconds. After such a timeout, it saves no more checkpoints until the thread is reopened. Checkpoints and backups are stored in the repository's Git data, not on a branch, and are not pushed by a normal `git push`. They contain untracked files that Git does not ignore, so keep secrets in ignored files.
 
-Extended attributes and empty folders are not saved. Access control lists are detected with `ls`. BusyBox does not show them, and macOS hides them on files that also have extended attributes, so there a restored file can lose its list.
+Checkpoints do not cover extended attributes or empty folders.
 
 If a message says that another process is saving or reverting files, wait for it to finish. A lock left by a process that has ended is normally removed automatically. If the message stays and no Pi or Web UI process uses the worktree, delete the lock file it names.
 
@@ -616,7 +617,7 @@ Before changing files, Web UI saves their current content, permissions and stagi
 
 To go back to a backup:
 
-1. Close every Pi thread and terminal session that uses the worktree, and stop other programs that change its files.
+1. Stop Web UI, close every Pi thread and terminal session that uses the worktree, and stop other programs that change its files.
 2. Open a terminal in the worktree and list the backups:
 
    ```bash

@@ -1,4 +1,5 @@
 import { REWIND_CHECKPOINT_ENTRY_TYPE, REWIND_CHECKPOINT_VERSION, captureRewindCheckpoint, recordSessionPresence } from "../rewind-checkpoints.mjs";
+import { supportsRewindFileMetadata } from "../rewind-file-metadata.mjs";
 
 const REWIND_MARKER_ENTRY_TYPE = "webui-rewind";
 
@@ -13,7 +14,7 @@ function sameLeaf(left, right) {
  * checkpoint before each prompt sent from a linked Git worktree.
  */
 export function createSessionRewind(pi, runtime = {}) {
-  const checkpointsSupported = runtime.host !== "omp";
+  const checkpointsSupported = runtime.host !== "omp" && supportsRewindFileMetadata();
   let checkpointsDisabledReason = "";
   let lastRequest = null;
 

@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { chmod, link, lstat, mkdir, mkdtemp, readFile, readlink, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { chmod, link, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { runRewindBackupCli } from "../lib/rewind-backup-cli.mjs";
 import { captureRewindCheckpoint, foldersOverlap, previewRewindFiles, recordSessionPresence, requireRewindableWorktree, restoreRewindFiles } from "../lib/rewind-checkpoints.mjs";
 import { acquireWorktreeLock } from "../lib/worktree-lock.mjs";
+import { supportsRewindFileMetadata } from "../lib/rewind-file-metadata.mjs";
 
-const skip = process.platform === "win32" ? "file checkpoints are unavailable on Windows" : false;
+const skip = !supportsRewindFileMetadata() && "file checkpoint metadata requires Linux and GNU ls";
 const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "Fixture", GIT_AUTHOR_EMAIL: "fixture@example.invalid", GIT_COMMITTER_NAME: "Fixture", GIT_COMMITTER_EMAIL: "fixture@example.invalid" };
 Object.assign(process.env, gitEnv);
 
@@ -151,6 +152,52 @@ test("swaps between files and folders, and refuses when an ignored file is in th
   await repo.restore(checkpoint);
   assert.equal(await repo.read("thing"), "a file\n");
   assert.equal(await repo.read("folder/inner.txt"), "inner\n");
+});
+
+test("refuses to replace a directory with a file when the directory has an ACL", {
+  skip: skip || spawnSync("setfacl", ["--version"], { encoding: "utf8" }).status !== 0 && "setfacl is unavailable",
+}, async (t) => {
+  const repo = await fixture(t, { swap: "checkpoint\n" });
+  const checkpoint = await repo.capture();
+  await unlink(repo.at("swap"));
+  await repo.write("swap/recent.txt", "keep me\n");
+  const acl = spawnSync("setfacl", ["-m", "u:65534:r-x", repo.at("swap")], { encoding: "utf8" });
+  if (acl.status !== 0) return t.skip("test filesystem does not support ACLs");
+  await assert.rejects(repo.preview(checkpoint), { code: "REWIND_UNSUPPORTED_PERMISSIONS" });
+  assert.equal(await repo.read("swap/recent.txt"), "keep me\n");
+});
+
+test("refuses to capture or restore a staged state that would lose intent-to-add entries", { skip }, async (t) => {
+  const repo = await fixture(t);
+  const checkpoint = await repo.capture();
+  await repo.write("intent.txt", "working copy\n");
+  git(repo.tree, "add", "-N", "intent.txt");
+  const indexBefore = git(repo.tree, "ls-files", "--stage", "intent.txt");
+  await assert.rejects(repo.capture(), { code: "REWIND_UNSUPPORTED_INDEX" });
+  await assert.rejects(repo.preview(checkpoint), { code: "REWIND_UNSUPPORTED_INDEX" });
+  assert.equal(git(repo.tree, "ls-files", "--stage", "intent.txt"), indexBefore);
+});
+
+test("refuses to restore a checkpointed hard link that has since been replaced", { skip }, async (t) => {
+  const repo = await fixture(t);
+  await link(repo.at("a.txt"), repo.at("linked.txt"));
+  const checkpoint = await repo.capture();
+  await unlink(repo.at("a.txt"));
+  await repo.write("a.txt", "independent replacement\n");
+  await assert.rejects(repo.preview(checkpoint), { code: "REWIND_UNSUPPORTED_PERMISSIONS" });
+  assert.equal(await repo.read("a.txt"), "independent replacement\n");
+});
+
+test("refuses snapshot writes when Git can put loose objects outside its private directory", { skip }, async (t) => {
+  const repo = await fixture(t);
+  const destination = path.join(repo.base, "other-objects");
+  await mkdir(destination);
+  const objects = git(repo.main, "rev-parse", "--path-format=absolute", "--git-path", "objects");
+  const existing = new Set(await readdir(objects));
+  const prefix = Array.from({ length: 256 }, (_, index) => index.toString(16).padStart(2, "0")).find((name) => !existing.has(name));
+  assert.ok(prefix);
+  await symlink(destination, path.join(objects, prefix), "dir");
+  await assert.rejects(repo.capture(), { code: "REWIND_SHARED_OBJECT_STORE" });
 });
 
 test("refuses stale previews and changed history without touching files", { skip }, async (t) => {

@@ -1,19 +1,30 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmod, chown, lstat } from "node:fs/promises";
 import path from "node:path";
 
 const LSTAT_BATCH = 128;
 const LS_BATCH = 500;
-const FORMAT = 1;
+const FORMAT = 2;
 
 // Git stores only whether a file is executable. These values hold the rest of
-// what decides who can read a file: "<octal mode>:<uid>:<gid>", plus "+" when
-// the file also has an access control list.
-const describe = (info, hasAcl) => `${(info.mode & 0o7777).toString(8)}:${info.uid}:${info.gid}${hasAcl ? "+" : ""}`;
+// what decides who can read a file, plus markers for metadata we cannot restore.
+const describe = (info, hasAcl) => `${(info.mode & 0o7777).toString(8)}:${info.uid}:${info.gid}${hasAcl ? "+" : ""}${info.isFile() && info.nlink > 1 ? "!" : ""}`;
 
 function parse(value) {
-  const match = /^([0-7]+):(\d+):(\d+)(\+?)$/.exec(value || "");
-  return match && { mode: Number.parseInt(match[1], 8), uid: Number(match[2]), gid: Number(match[3]), acl: match[4] === "+" };
+  const match = /^([0-7]+):(\d+):(\d+)(\+?)(!?)$/.exec(value || "");
+  return match && { mode: Number.parseInt(match[1], 8), uid: Number(match[2]), gid: Number(match[3]), acl: match[4] === "+", hardlink: match[5] === "!" };
+}
+
+let aclInspectionSupported;
+export function supportsRewindFileMetadata() {
+  if (aclInspectionSupported === undefined) {
+    // A tool that silently omits ACLs cannot tell us which changes are safe.
+    const version = process.platform === "linux" && spawnSync("ls", ["--version"], {
+      encoding: "utf8", timeout: 1_000, env: { ...process.env, LC_ALL: "C" },
+    });
+    aclInspectionSupported = version?.status === 0 && /^ls \(GNU coreutils\)/.test(version.stdout);
+  }
+  return aclInspectionSupported;
 }
 
 function listLong(root, paths, signal) {
@@ -92,13 +103,12 @@ export function unsupportedMetadata(value, { folder = false } = {}) {
   const parsed = parse(value);
   if (!parsed) return "unknown permissions";
   if (parsed.acl) return "an access control list";
+  if (parsed.hardlink) return "another hard link";
   if (parsed.uid !== process.geteuid()) return "another owner";
   if (parsed.gid !== process.getegid() && !process.getgroups().includes(parsed.gid)) return "a group you do not belong to";
   if (!folder && parsed.mode & 0o7000) return "special permission bits";
   return "";
 }
-
-export const ownerCanChange = (value) => (parse(value).mode & 0o300) === 0o300;
 
 /** Set group, then mode: changing the group last could expose the file to the wrong group. */
 export async function applyMetadata(target, value) {

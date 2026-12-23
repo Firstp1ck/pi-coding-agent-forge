@@ -10,11 +10,13 @@ import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { supportsRewindFileMetadata } from "../lib/rewind-file-metadata.mjs";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const agent = process.env.PI_WEBUI_REWIND_AGENT === "omp" ? "omp" : "pi";
 const piCli = path.join(packageRoot, "node_modules/@earendil-works/pi-coding-agent/dist/cli.js");
 const skip = process.platform === "win32" ? "file checkpoints need POSIX" : agent === "pi" && !existsSync(piCli) ? "Pi is not installed" : false;
+const skipFiles = skip || (agent === "omp" ? "OMP has no file checkpoints" : !supportsRewindFileMetadata() && "file checkpoints require Linux and GNU ls");
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 const textOf = (content) => typeof content === "string" ? content : (content || []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
@@ -217,7 +219,7 @@ test(`rewinds the open ${agent} session and keeps files`, { skip, timeout: 110_0
   assert.deepEqual(await thread.prompts(), ["one edited", "hold on"]);
 });
 
-test("reverts files to the checkpoint saved before the message", { skip: skip || agent === "omp" && "OMP has no file checkpoints", timeout: 110_000 }, async (t) => {
+test("reverts files to the checkpoint saved before the message", { skip: skipFiles, timeout: 110_000 }, async (t) => {
   const fixture = await startFixture(t);
   const thread = await openThread(fixture, fixture.tree);
   await thread.prompt("one");
@@ -283,7 +285,7 @@ test("reverts files to the checkpoint saved before the message", { skip: skip ||
   assert.deepEqual(await thread.prompt("four edited"), ["one", "two", "three", "four edited"]);
 });
 
-test("does not offer file restore for the main checkout", { skip: skip || agent === "omp" && "OMP has no file checkpoints", timeout: 60_000 }, async (t) => {
+test("does not offer file restore for the main checkout", { skip: skipFiles, timeout: 60_000 }, async (t) => {
   const fixture = await startFixture(t);
   const thread = await openThread(fixture, fixture.main);
   await thread.prompt("one");
@@ -304,7 +306,7 @@ async function pauseRestore(fixture) {
   return { reached: () => existsSync(paused), resume: () => writeFile(resume, "") };
 }
 
-test("keeps other work out of the folder while files are being reverted", { skip: skip || agent === "omp" && "OMP has no file checkpoints", timeout: 110_000 }, async (t) => {
+test("keeps other work out of the folder while files are being reverted", { skip: skipFiles, timeout: 110_000 }, async (t) => {
   const fixture = await startFixture(t);
   await fixture.write("package.json", JSON.stringify({ scripts: { start: "node -e \"setInterval(() => {}, 1000)\"" } }));
   const thread = await openThread(fixture, fixture.tree);
