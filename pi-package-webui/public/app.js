@@ -77,7 +77,7 @@ import { aurReviewSafePath as parsedAurReviewSafePath, parseAurReviewPayload as 
 import { GUIDED_GIT_START_STATUS_KEY, createGuidedGitActivationController, createGuidedGitLaunchPermitController, guidedGitLaunchBlockedReason, guidedGitLaunchModeForTabCatalog, guidedGitReviewAvailableForTabCatalog, guidedGitWorkflowCommandForTabCatalog, resolveCommandForTabCatalog, resolveRpcSlashCommandForTabCatalog } from "./guided-git-command-state.mjs";
 import { guidedGitReviewCanRequestStagedContent, guidedGitReviewHasApprovedBinding, guidedGitReviewProcessNavigationAllowed, guidedGitReviewProcessSelectionPatch, guidedGitReviewTransition, guidedGitReviewWidgetRemovalTransition } from "./guided-git-review-state.mjs";
 import { createFastOutputLiveState, createSustainedFlushScheduler, fastOutputLiveTextAndThinking, reduceFastOutputLiveEvent, seedFastOutputLiveState, shouldConsumeFastOutputLiveEvent } from "./fast-output-live.mjs";
-import { codexSpeedModeFromData, codexSpeedModeFromStatus, codexSpeedModeLabel, isCodexSpeedMode } from "./codex-speed-mode.mjs";
+import { codexSpeedModeFromData, codexSpeedModeFromStatus, codexSpeedModeLabel, codexSpeedSettingsCommands, isCodexSpeedMode } from "./codex-speed-mode.mjs";
 import { addLaunchSlot, cloneLaunchSlotRoles, launchSlotRolesEqual, removeLaunchSlot, subagentLaunchSlotSaveState, updateLaunchSlot } from "./subagent-launch-slot-state.mjs";
 import { pruneDismissedSubagentGateKeys, subagentGateIsTerminal, subagentGateKey, ungatedSubagentRuns, visibleSubagentGates } from "./subagent-gate-visibility.mjs";
 import { groupConsecutiveWorkflowStatusItems, isCompletedWorkflowStatusExecution, workflowStatusSnapshot } from "./workflow-status-stack.mjs";
@@ -32470,7 +32470,8 @@ function codexFastModeStatusText() {
   const label = codexSpeedModeLabel(codexFastModeState.mode);
   if (codexFastModeState.busy) return `${label} · Busy`;
   const eligible = codexFastModeState.mode === "ultrafast" ? codexFastModeState.ultrafastModelEligible : codexFastModeState.modelEligible;
-  if (codexFastModeState.enabled && codexFastModeState.model && !eligible) {
+  const boundElsewhere = codexFastModeState.boundModel && codexFastModeState.boundModel !== codexFastModeState.model?.id;
+  if (codexFastModeState.enabled && codexFastModeState.model && (!eligible || boundElsewhere)) {
     return `${label} · Inactive for current model`;
   }
   return `${label} · This thread`;
@@ -32509,6 +32510,7 @@ function applyCodexFastModeData(data) {
     model: data?.model || null,
     modelEligible: data?.modelEligible === true,
     ultrafastModelEligible: data?.ultrafastModelEligible === true,
+    boundModel: data?.boundModel,
     unavailableReason: data?.unavailableReason || "",
     creditNotice: data?.creditNotice || "",
   };
@@ -32597,7 +32599,7 @@ async function applyCodexFastMode() {
     if (mode === "ultrafast") {
       const confirmed = await appConfirm({
         title: "Use Codex Ultrafast?",
-        summary: "Ultrafast uses 8x Standard included usage or 6x purchased-credit/pay-as-you-go usage. It requires GPT-6 Astra and Pro $500 or eligible Enterprise/Edu access; workspace terms may differ.",
+        summary: "Ultrafast can use up to 8x Standard included usage or 6x purchased-credit/pay-as-you-go usage. Rates and eligibility depend on your model, plan and workspace.",
         affected: "This thread's session branch. Future requests may cost more.",
         undoable: true,
         confirmLabel: "Use Ultrafast",
@@ -47495,6 +47497,7 @@ function initializeOptionsSubmenus() {
 function optionalFeatureIdForCommand(name) {
   const baseName = commandBaseName(name);
   if (OPTIONAL_COMMAND_FEATURES.has(baseName)) return OPTIONAL_COMMAND_FEATURES.get(baseName);
+  if (Object.hasOwn(codexSpeedSettingsCommands, baseName)) return "codexFastMode";
   if (baseName === "release-toggle" || baseName === "release-abort" || baseName === "release-npm-logs") return "releaseNpm";
   if (baseName === "release-aur" || baseName.startsWith("release-aur-")) return "releaseAur";
   if (baseName === "stats" || baseName.startsWith("stats-") || baseName === "calibrate") return "statsCommand";
@@ -47502,7 +47505,7 @@ function optionalFeatureIdForCommand(name) {
 }
 
 function isCommandVisible(command) {
-  if (HIDDEN_COMMAND_NAMES.has(command.name)) return false;
+  if (HIDDEN_COMMAND_NAMES.has(command.name) || commandBaseName(command.name) === "fast-mode-setup") return false;
   if (command.enabled === false) return false;
   const featureId = optionalFeatureIdForCommand(command.name);
   return !featureId || isOptionalFeatureEnabled(featureId);

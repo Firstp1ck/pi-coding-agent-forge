@@ -149,4 +149,27 @@ for (const options of [{ enabledFeature: false }, {}]) {
   assert.equal(h.ultrafastOption.disabled, false, "selecting Astra should refresh Ultrafast eligibility without reloading the tab");
   assert.equal(h.calls.at(-1).path, "/api/codex-fast-mode");
 }
+
+for (const mode of ["fast", "ultrafast"]) {
+  const h = harness();
+  h.context.applyCodexFastModeData({ ...h.data(mode), boundModel: "gpt-6.2-sol" });
+  assert.match(h.context.codexFastModeStatusText(), /Inactive for current model/);
+  h.context.applyCodexFastModeData({ ...h.data(mode), boundModel: "gpt-6-astra" });
+  assert.match(h.context.codexFastModeStatusText(), /This thread/);
+}
+
+{
+  const commands = [...Object.keys(modes.codexSpeedSettingsCommands), "fast-mode-model:2", "fast-mode-setup", "fast-mode-other", "other"];
+  let enabled = true;
+  const context = vm.createContext({
+    ...modes,
+    availableCommands: commands.map(name => ({ name })),
+    isOptionalFeatureEnabled: feature => enabled && feature === "codexFastMode",
+  });
+  vm.runInContext(source.slice(source.indexOf("const OPTIONAL_COMMAND_FEATURES ="), source.indexOf("const SESSION_SUMMARY_PROTOCOL_VERSION =")), context);
+  vm.runInContext(source.slice(source.indexOf("function optionalFeatureIdForCommand("), source.indexOf("function commandNameMatches(")), context);
+  assert.deepEqual(context.visibleCommands().map(command => command.name), commands.filter(name => name !== "fast-mode-setup"));
+  enabled = false;
+  assert.deepEqual(context.visibleCommands().map(command => command.name), ["fast-mode-other", "other"]);
+}
 console.log("codex-speed-mode-browser-state.test.mjs passed");

@@ -23,6 +23,9 @@
       "./index.ts"
     ]
   },
+  "piWebUi": {
+    "speedSettings": true
+  },
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "check": "node --experimental-strip-types --check index.ts",
@@ -34,6 +37,7 @@
   },
   "files": [
     "index.ts",
+    "settings.ts",
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",

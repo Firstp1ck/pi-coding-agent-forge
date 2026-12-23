@@ -74,7 +74,7 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 - **[Brave Search for Pi](pi-extension-brave-search/README.md)** — Search the web from Pi through the Brave Search API.
 - **[BTW for Pi](pi-extension-btw/README.md)** — Ask a quick side question without interrupting the main conversation.
 - **[cd for Pi](pi-extension-cd/README.md)** — Change directories in Pi using path suggestions, history and saved aliases.
-- **[Codex Fast Mode for Pi](pi-extension-codex-fast-mode/README.md)** — Pick Normal, Fast or GPT-6 Astra Ultrafast for subscription-backed Codex sessions.
+- **[Codex Fast Mode for Pi](pi-extension-codex-fast-mode/README.md)** — Set a starting speed and per-model preferences for subscription-backed Codex sessions in Pi and OMP.
 - **[Conditional System Prompts for Pi](pi-extension-conditional-system-prompts/README.md)** — Load extra system guidance only when it matches your OS, model provider and enabled tools.
 - **[Cursor Composer for Pi](pi-extension-cursor-composer/README.md)** — Use Cursor Composer 2.5 in Pi as a model provider or send it a coding task when you ask explicitly.
 - **[DOCX for Pi](pi-extension-docx/README.md)** — Inspect and edit Word documents with layout checks, validation and rollback.

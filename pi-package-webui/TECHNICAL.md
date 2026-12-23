@@ -467,7 +467,9 @@ The optional `@firstpick/pi-extension-codex-fast-mode` companion adds a **Normal
 
 Fast increases usage. Current Codex documentation lists 2.5× Standard included subscription usage and 2× purchased-credit or Enterprise pay-as-you-go usage for supported models.
 
-Ultrafast is offered only for subscription-backed GPT-6 Astra. Click Apply and confirm the cost warning to select it. It requires Pro $500 or eligible Enterprise/Edu access and uses 8× Standard included usage or 6× purchased-credit/pay-as-you-go usage. Workspace terms, permissions, spend controls, and inference residency can limit access. Other self-serve plans do not qualify at launch, even with purchased credits.
+Type `/fast-mode-` in chat to see [settings commands](../pi-extension-codex-fast-mode/TECHNICAL.md#change-one-setting-from-chat). Use `/fast-mode-settings` to inspect your preferences or `/fast-mode-default fast` to save Fast as the default. Run `/fast-mode-activation all` to include new Web UI tabs and unattended sessions. The `/fast-mode-setup` menu is available in a Pi or OMP terminal. Only terminal choices update the remembered speed. The browser always asks before you select Ultrafast manually. Automatic Ultrafast requires **Never** for confirmation and can increase usage in unattended jobs too.
+
+The extension lists supported subscription models. Older versions offer Ultrafast only for GPT-6 Astra. Access depends on model and plan, including Pro $500 or eligible Enterprise/Edu workspaces. Check [current speed costs and requirements](https://learn.chatgpt.com/docs/agent-configuration/speed) before selecting it. Workspace permissions, spend controls and inference residency can limit access.
 
 Update both the extension and Web UI for the third mode. If you switch models, a restored Ultrafast preference can remain selected but inactive. Choose Normal to remove either override. Turning off the optional integration disarms both enabled modes before hiding the control. See the [extension technical reference](../pi-extension-codex-fast-mode/TECHNICAL.md) for commands, migration, rollback, and eligibility details.
 
