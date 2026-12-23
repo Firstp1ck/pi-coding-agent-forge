@@ -86,6 +86,7 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 - **[GUI Testing for Pi](pi-extension-gui-testing/README.md)** — Planned support for testing desktop apps in a private container, on an SSH host or in a cloud sandbox. The extension is still in development.
 - **[Hyprland Wiki Local for Pi and OMP](pi-extension-hyprland-wiki-local/README.md)** — Search a local copy of the Hyprland Wiki before reaching for the web.
 - **[Image generation for Pi](pi-extension-image-generation/README.md)** — Send an approved prompt to OpenRouter and save the generated image locally. Check the model, cost and preview settings first.
+- **[Loop Guard for Pi](pi-extension-loop-guard/README.md)** — Stop a local model that repeats itself and continue the task from its notes.
 - **[Model Research for Pi](pi-extension-model-research/README.md)** — Compare any two model names with configured workers, cross-check their evidence and save an uninstalled model-selection skill draft in Pi TUI or T3 Code.
 - **[NixOS Wiki Local for Pi and OMP](pi-extension-nixos-wiki-local/README.md)** — Search local NixOS and Nix docs before falling back to the web.
 - **[Notes for Pi](pi-extension-notes/README.md)** — Keep short local notes inside Pi and turn selected notes into operating rules when you want.
