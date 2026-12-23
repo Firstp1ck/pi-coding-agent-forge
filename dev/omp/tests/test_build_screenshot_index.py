@@ -18,7 +18,7 @@ class ScreenshotIndexTests(unittest.TestCase):
         self.addCleanup(self.scratch.cleanup)
         self.root = Path(self.scratch.name)
         (self.root / 'dev/omp').mkdir(parents=True)
-        (self.root / 'plans/planned').mkdir(parents=True)
+        (self.root / 'dev/omp/readiness').mkdir(parents=True)
         shutil.copy2(GENERATOR, self.root / 'dev/omp/build-screenshot-index.py')
         self.ledger = {'ompVersion': '19.2.1', 'packages': [
             {'path': 'pi-first', 'applicable': True, 'status': 'verified-local'},
@@ -29,7 +29,7 @@ class ScreenshotIndexTests(unittest.TestCase):
                                     'reviewStatus': 'verified-local', 'screenshots': ['screen.png']}]}
 
     def generate(self):
-        ledger = self.root / 'plans/planned/omp-package-readiness.json'
+        ledger = self.root / 'dev/omp/readiness/omp-package-readiness.json'
         ledger.write_text(json.dumps(self.ledger))
         audit = self.root / 'audit.json'
         audit.write_text(json.dumps(self.audit))

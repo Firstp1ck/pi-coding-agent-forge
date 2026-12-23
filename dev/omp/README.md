@@ -2,6 +2,12 @@
 
 Contributor tooling for [pi-utils](../../pi-utils/DEVELOPMENT.md). These checks cover its Pi helpers and native OMP selectors using a disposable copy of the real Tools extension.
 
+## Package readiness records
+
+The [readiness ledger](readiness/omp-package-readiness.json) is the inventory used by the evidence audit and screenshot gallery. The [completion record](readiness/omp-readiness-completion.json) documents the November 30, 2026 merge and the final package counts.
+
+The JSON records preserve the paths captured during verification. Look for their JSON files in [readiness/](readiness/) and for the original Markdown contracts in the [pre-archive Git snapshot](https://github.com/Firstp1ck/pi-coding-agent-forge/tree/b9e7a74b20652652c248ee4d33d2a3a96f24c5db/plans/planned).
+
 ## Requirements
 
 - Run from the repository root on Linux with Bash, Python 3, Node.js and npm on PATH. The capture uses Unix PTYs and process groups; other platforms are unverified.

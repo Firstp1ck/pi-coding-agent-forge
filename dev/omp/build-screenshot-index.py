@@ -14,7 +14,7 @@ parser.add_argument('--output', type=Path, default=ROOT / 'reports/omp-readiness
 args = parser.parse_args()
 args.output = args.output.resolve()
 audit = json.loads(args.audit.read_text())
-ledger = json.loads((ROOT / 'plans/planned/omp-package-readiness.json').read_text())
+ledger = json.loads((ROOT / 'dev/omp/readiness/omp-package-readiness.json').read_text())
 packages = {row['path']: row for row in ledger['packages'] if row['applicable']}
 rows = sorted(audit['packages'], key=lambda row: row['package'])
 covered = {row['package'] for row in rows}

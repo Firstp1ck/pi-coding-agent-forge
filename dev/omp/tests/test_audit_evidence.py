@@ -27,7 +27,7 @@ class EvidenceAuditTests(unittest.TestCase):
         (self.root / 'dev/omp').mkdir(parents=True)
         shutil.copy2(AUDITOR, self.root / 'dev/omp/audit-evidence.py')
         (self.root / '.gitignore').write_text('reports/\n')
-        (self.root / 'plans/planned').mkdir(parents=True)
+        (self.root / 'dev/omp/readiness').mkdir(parents=True)
         self.write_ledger()
         for name in self.packages:
             (self.root / name).mkdir()
@@ -43,7 +43,7 @@ class EvidenceAuditTests(unittest.TestCase):
                                        text=True, stderr=subprocess.PIPE, timeout=15).strip()
 
     def write_ledger(self):
-        (self.root / 'plans/planned/omp-package-readiness.json').write_text(json.dumps(self.ledger))
+        (self.root / 'dev/omp/readiness/omp-package-readiness.json').write_text(json.dumps(self.ledger))
 
     def evidence(self, name):
         folder = self.root / 'reports/omp-readiness/screenshots' / name

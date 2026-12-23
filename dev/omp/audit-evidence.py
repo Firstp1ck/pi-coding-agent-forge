@@ -32,7 +32,7 @@ def check_hash(directory, name, expected):
         raise ValueError(f'SHA256 mismatch: {directory / name}')
 
 
-ledger = json.loads((ROOT / 'plans/planned/omp-package-readiness.json').read_text())
+ledger = json.loads((ROOT / 'dev/omp/readiness/omp-package-readiness.json').read_text())
 entries = {entry['path']: entry for entry in ledger['packages']}
 if len(entries) != len(ledger['packages']):
     raise ValueError('Duplicate package paths in readiness inventory')
