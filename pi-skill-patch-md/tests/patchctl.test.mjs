@@ -141,7 +141,9 @@ test("patchctl binds apply to a plan hash, preserves idempotency, verifies, and 
   assert.equal(applied.status, 0, JSON.stringify(applied.payload));
   assert.equal(applied.payload.ok, true);
   assert.equal(fs.readFileSync(fixture.target, "utf8"), "after\n");
-  assert.equal(fs.statSync(applied.payload.receiptPath).mode & 0o777, 0o600);
+  if (process.platform !== "win32") {
+    assert.equal(fs.statSync(applied.payload.receiptPath).mode & 0o777, 0o600);
+  }
 
   const verify = run(["verify", ...common], fixture.dir);
   assert.equal(verify.status, 0, JSON.stringify(verify.payload));

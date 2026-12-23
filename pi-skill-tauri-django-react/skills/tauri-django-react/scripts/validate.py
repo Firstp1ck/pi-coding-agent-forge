@@ -781,7 +781,7 @@ def check_static_tauri_imports(root: Path) -> list[Result]:
     for f in ts_files:
         if wrong_opener.search(read_text(f)):
             results.append(Result(
-                Result.FAIL, f"{f.relative_to(root)} uses 'open', which plugin-opener does not export",
+                Result.FAIL, f"{f.relative_to(root).as_posix()} uses 'open', which plugin-opener does not export",
                 fix="Use openUrl for URLs and openPath for files",
                 layer=layer,
             ))
@@ -791,8 +791,8 @@ def check_static_tauri_imports(root: Path) -> list[Result]:
         content = read_text(f)
         matches = static_import_pattern.findall(content)
         if matches:
-            rel = f.relative_to(root) if f.is_relative_to(root) else f
-            bad_files.append(str(rel))
+            rel = f.relative_to(root).as_posix() if f.is_relative_to(root) else f.as_posix()
+            bad_files.append(rel)
 
     if bad_files:
         file_list = ", ".join(bad_files[:5])
