@@ -21,12 +21,13 @@ function isExecutableFile(candidate) {
 /** Absolute path of a program on PATH, or null. Works on Linux, macOS, and Windows. */
 export function which(name) {
   if (!name) return null;
-  const exts = process.platform === 'win32'
-    ? ['', ...(process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)]
-    : [''];
-  if (isAbsolute(name) || name.includes('/') || (process.platform === 'win32' && name.includes('\\'))) {
+  // Only directly spawnable binaries on Windows (shell-free spawn cannot execute .cmd/.bat/POSIX shims).
+  const isWin = process.platform === 'win32';
+  const hasWinExt = isWin && /\.(exe|com)$/i.test(name);
+  const exts = isWin ? (hasWinExt ? [''] : ['.exe', '.com']) : [''];
+  if (isAbsolute(name) || name.includes('/') || (isWin && name.includes('\\'))) {
     for (const ext of exts) {
-      const candidate = name.endsWith(ext) ? name : name + ext;
+      const candidate = ext ? name + ext : name;
       if (isExecutableFile(candidate)) return candidate;
     }
     return null;
@@ -34,7 +35,7 @@ export function which(name) {
   const dirs = (process.env.PATH || '').split(delimiter).filter(Boolean);
   for (const dir of dirs) {
     for (const ext of exts) {
-      const candidate = join(dir, name.endsWith(ext) ? name : name + ext);
+      const candidate = join(dir, ext ? name + ext : name);
       if (isExecutableFile(candidate)) return candidate;
     }
   }

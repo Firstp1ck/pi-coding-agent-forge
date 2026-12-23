@@ -109,7 +109,18 @@ def names(host, extra):
         # Cross-platform fallback (macOS, Windows, minimal Linux without getent).
         try:
             infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-            system = unique(info[4][0].split("%")[0] for info in infos)
+            resolved = []
+            for info in infos:
+                addr = info[4][0]
+                if info[0] == socket.AF_INET6 and len(info[4]) >= 4 and info[4][3] and "%" not in addr:
+                    scope = info[4][3]
+                    try:
+                        scope = socket.if_indextoname(scope)
+                    except (AttributeError, OSError):
+                        pass
+                    addr = f"{addr}%{scope}"
+                resolved.append(addr)
+            system = unique(resolved)
             error = None
         except OSError as e:
             system = []

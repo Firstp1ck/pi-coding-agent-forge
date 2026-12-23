@@ -1592,11 +1592,16 @@ def _tmpl_start_sh(ctx: dict) -> str:
         echo "Press Ctrl+C to stop both processes."
 
         # Bash 3.2-compatible wait loop (macOS ships Bash 3.2 where `wait -n` is unavailable).
+        exit_code=0
         while kill -0 "$backend_pid" 2>/dev/null && kill -0 "$frontend_pid" 2>/dev/null; do
-          sleep 1
+          sleep 0.2 2>/dev/null || sleep 1
         done
-        wait "$backend_pid" 2>/dev/null || true
-        wait "$frontend_pid" 2>/dev/null || true
+        if ! kill -0 "$backend_pid" 2>/dev/null; then
+          wait "$backend_pid" || exit_code=$?
+        elif ! kill -0 "$frontend_pid" 2>/dev/null; then
+          wait "$frontend_pid" || exit_code=$?
+        fi
+        exit "$exit_code"
     """).replace("__PORT_START__", str(ctx["port_start"]))
 
 
@@ -1926,17 +1931,22 @@ def _tmpl_release_sh(ctx: dict) -> str:
           exit 1
         fi
         REMOTE_URL="$(git remote get-url origin)"
+        # Strip embedded userinfo (user:token@) before any logging.
+        SAFE_REMOTE_URL="$(printf '%s' "$REMOTE_URL" | sed -E 's#(https?://)[^/@]+@#\1#; s#(ssh://)[^/@]+@#\1#')"
         REPO_NAME=""
         FORGE="generic"
-        if [[ "$REMOTE_URL" =~ github\.com[:/]([^/]+/[^/]+) ]]; then
+        if [[ "$SAFE_REMOTE_URL" =~ github\.com[:/]([^/]+/[^/]+) ]]; then
           REPO_NAME="${BASH_REMATCH[1]}"
           REPO_NAME="${REPO_NAME%.git}"
           FORGE="github"
-        elif [[ "$REMOTE_URL" =~ [:\/]([^:/]+/[^/]+?)(\.git)?$ ]]; then
-          REPO_NAME="${BASH_REMATCH[1]}"
-          print_warning "Origin is not GitHub ($REMOTE_URL); continuing with repository $REPO_NAME."
+        elif [[ "$SAFE_REMOTE_URL" =~ ^https?://[^/]+/(.+)$ ]]; then
+          REPO_NAME="${BASH_REMATCH[1]%.git}"
+          print_warning "Origin is not GitHub ($SAFE_REMOTE_URL); continuing with repository $REPO_NAME."
+        elif [[ "$SAFE_REMOTE_URL" =~ ^[^/]+:(.+)$ ]]; then
+          REPO_NAME="${BASH_REMATCH[1]%.git}"
+          print_warning "Origin is not GitHub ($SAFE_REMOTE_URL); continuing with repository $REPO_NAME."
         else
-          print_warning "Could not parse repository slug from origin ($REMOTE_URL); continuing without forge URL links."
+          print_warning "Could not parse repository slug from origin ($SAFE_REMOTE_URL); continuing without forge URL links."
         fi
 
         TRACKED_CHANGES="$(git status --porcelain | grep -v '^??' || true)"
@@ -1963,7 +1973,7 @@ def _tmpl_release_sh(ctx: dict) -> str:
         fi
 
         RELEASE_EXISTS=false
-        if [ "$GH_AVAILABLE" = true ] && gh release view "$VERSION" --repo "$REPO_NAME" >/dev/null 2>&1; then
+        if [ "$FORGE" = "github" ] && [ "$GH_AVAILABLE" = true ] && [ -n "$REPO_NAME" ] && gh release view "$VERSION" --repo "$REPO_NAME" >/dev/null 2>&1; then
           RELEASE_EXISTS=true
         fi
         TAG_EXISTS_LOCAL=false
@@ -1995,7 +2005,11 @@ def _tmpl_release_sh(ctx: dict) -> str:
         done
 
         print_warning "This commits the version bump on $CURRENT_BRANCH, then pushes the branch and tag $VERSION."
-        print_info "The tag starts .github/workflows/release.yml, which publishes the release."
+        if [ "$FORGE" = "github" ]; then
+          print_info "The tag starts .github/workflows/release.yml, which publishes the release."
+        else
+          print_info "The tag triggers your forge's configured release workflow."
+        fi
         if ! confirm "Continue?"; then
           print_info "Release cancelled."
           exit 0
@@ -2060,8 +2074,12 @@ def _tmpl_release_sh(ctx: dict) -> str:
         git push origin "$VERSION"
 
         print_success "Release $VERSION triggered successfully."
-        print_info "Actions:  https://github.com/$REPO_NAME/actions"
-        print_info "Release:  https://github.com/$REPO_NAME/releases/tag/$VERSION"
+        if [ "$FORGE" = "github" ] && [ -n "$REPO_NAME" ]; then
+          print_info "Actions:  https://github.com/$REPO_NAME/actions"
+          print_info "Release:  https://github.com/$REPO_NAME/releases/tag/$VERSION"
+        else
+          print_info "Tag $VERSION pushed to origin ($SAFE_REMOTE_URL)."
+        fi
     """).lstrip("\n")
 
 

@@ -25,6 +25,7 @@ def default_registry_file():
 
 
 DEFAULT_FILE = default_registry_file()
+LEGACY_FILE = Path(__file__).resolve().parents[3] / '.env'
 FIELDS = {'SSH_HOST', 'SSH_USER', 'SSH_PORT', 'OS', 'ENDPOINT', 'T3_PORT',
           'STATE_DIR', 'PROVIDERS', 'PRESERVE_URLS'}
 ID = re.compile(r'[a-z][a-z0-9_]{0,31}\Z')
@@ -204,7 +205,12 @@ def main():
     a = p.parse_args()
     try:
         if not a.env_file.exists() and a.command != 'save':
-            raise ValueError('Registry missing; copy .env.example to .env or use save')
+            if a.env_file == DEFAULT_FILE and LEGACY_FILE.exists():
+                raise ValueError(
+                    f'Registry missing at {a.env_file}; a legacy registry exists at {LEGACY_FILE}. '
+                    f'Pass --env-file "{LEGACY_FILE}" or move it to "{a.env_file}".'
+                )
+            raise ValueError(f'Registry missing at {a.env_file}; create it with save or pass --env-file PATH')
         records = read_registry(a.env_file) if a.env_file.exists() else {}
         if a.command == 'save':
             if not ID.fullmatch(a.name):

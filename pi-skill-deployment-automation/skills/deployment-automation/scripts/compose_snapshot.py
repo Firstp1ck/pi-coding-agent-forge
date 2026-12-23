@@ -67,7 +67,11 @@ def default_state_dir():
 
 
 def format_command(command):
-    return subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
+    if os.name == "nt":
+        # PowerShell single-quoted call operator prevents $var and backtick expansion.
+        quoted = ["'" + arg.replace("'", "''") + "'" for arg in command]
+        return "& " + " ".join(quoted)
+    return shlex.join(command)
 
 
 def main():
@@ -127,7 +131,7 @@ def main():
         command += ["-f", f]
     command += ["up", "-d", "--no-build", "--wait", "--wait-timeout", "120", *sorted(running or services)]
     print(json.dumps({"ok": not warnings, "project": project, "services": services, "override": str(override),
-                      "rollback": format_command(command), "warnings": warnings,
+                      "rollback": format_command(command), "rollback_argv": command, "warnings": warnings,
                       "not_covered": ["data in volumes and databases", "compose and env file changes"]}, indent=1))
     return 1 if warnings else 0
 

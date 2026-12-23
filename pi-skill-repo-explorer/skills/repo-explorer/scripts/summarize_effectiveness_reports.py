@@ -8,15 +8,18 @@ improvement-oriented rollup.
 
 Usage:
     python3 summarize_effectiveness_reports.py \
-        --reports-dir skills/repo-explorer \
-        --output skills/repo-explorer/repo-explorer-effectiveness-summary.md
+        --output /tmp/repo-explorer-effectiveness-summary.md
 
+If --reports-dir is omitted, the helper uses the same default state directory
+as repo_explorer_explore (REPO_EXPLORER_REPORT_DIR, REPO_EXPLORER_STATE_DIR/reports,
+$PI_AGENT_DIR/state/repo-explorer/reports, or the OS user state directory).
 If --output is omitted, the Markdown summary is written to stdout.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from collections import Counter
@@ -268,10 +271,25 @@ def render_summary(records: list[dict], reports_dir: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+def default_reports_dir() -> Path:
+    if os.environ.get("REPO_EXPLORER_REPORT_DIR"):
+        return Path(os.environ["REPO_EXPLORER_REPORT_DIR"]).expanduser()
+    if os.environ.get("REPO_EXPLORER_STATE_DIR"):
+        return Path(os.environ["REPO_EXPLORER_STATE_DIR"]).expanduser() / "reports"
+    if os.environ.get("PI_AGENT_DIR"):
+        return Path(os.environ["PI_AGENT_DIR"]).expanduser() / "state" / "repo-explorer" / "reports"
+    if os.name == "nt":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+        return base / "pi-repo-explorer" / "reports"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "pi-repo-explorer" / "reports"
+    base = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state"))
+    return base / "pi-repo-explorer" / "reports"
+
+
 def main() -> int:
-    default_reports_dir = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description="Summarize repo-explorer effectiveness reports")
-    parser.add_argument("--reports-dir", default=str(default_reports_dir), help="Directory containing repo-explorer-effectiveness-*.md files")
+    parser.add_argument("--reports-dir", default=str(default_reports_dir()), help="Directory containing repo-explorer-effectiveness-*.md files")
     parser.add_argument("--output", help="Optional Markdown output path. Writes to stdout when omitted.")
     args = parser.parse_args()
 

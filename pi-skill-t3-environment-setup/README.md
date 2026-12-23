@@ -16,7 +16,7 @@ Give the saved environment name, or the SSH address and desired Tailscale HTTPS 
 
 > Use t3-environment-setup to load my saved environment, check T3 and Tailscale, install anything missing, and give me the Remote link URL. Test the current versions before updating. Preserve the other HTTPS services.
 
-Use `/skill:t3-environment-setup` in Pi or `$t3-environment-setup` in Codex. To save a new host, ask the agent to add its non-secret connection details to the package's `.env` file.
+Use `/skill:t3-environment-setup` in Pi or `$t3-environment-setup` in Codex. To save a new host, ask the agent to add its non-secret connection details to your private registry file.
 
 ## What you'll get
 
@@ -26,7 +26,7 @@ Use `/skill:t3-environment-setup` in Pi or `$t3-environment-setup` in Codex. To 
 
 ## Keep in mind
 
-The `.env` is private local data and is ignored by Git. It contains no passwords or pairing credentials. macOS setup uses SSH and links you complete yourself; the agent does not operate the Mac GUI. Windows instructions are included but have not been tested on a Windows target. Package upgrades and reboots require their own requested scope.
+The registry file is private local data stored outside the package and never committed to Git. It contains no passwords or pairing credentials. macOS setup uses SSH and links you complete yourself; the agent does not operate the Mac GUI. Windows instructions are included but have not been tested on a Windows target. Package upgrades and reboots require their own requested scope.
 
 ## Install
 
@@ -36,7 +36,7 @@ pi install npm:@firstpick/pi-skill-t3-environment-setup
 
 If you already have a local checkout, you can use `pi install /absolute/path/to/pi-skill-t3-environment-setup` instead.
 
-For a new installation, copy `.env.example` to `.env` or ask the agent to save your first host. Start a new agent session after installing the skill. The helpers need Python 3.10+; the setup workflow also needs SSH administration or user-completed prerequisite steps.
+For a new installation, ask the agent to save your first host (stored by default at `~/.config/t3-environment-setup/environments.env` on Linux/macOS or `%APPDATA%\t3-environment-setup\environments.env` on Windows; pass `--env-file` for a custom or legacy package-root `.env`). Start a new agent session after installing the skill. The helpers need Python 3.10+; the setup workflow also needs SSH administration or user-completed prerequisite steps.
 
 ## Technical details
 

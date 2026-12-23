@@ -120,10 +120,23 @@ function assertCompatibility(value) {
   return canonicalize(value);
 }
 
+function normalizeInactiveAdapters(before, after) {
+  const b = structuredClone(before);
+  const a = structuredClone(after);
+  for (const name of ["astGrep", "jscpd"]) {
+    const ba = b.adapters?.[name];
+    const aa = a.adapters?.[name];
+    if (ba?.requested === false && aa?.requested === false) {
+      delete ba.executable;
+      delete aa.executable;
+    }
+  }
+  return [b, a];
+}
+
 /** Exact compatibility equality over canonical JSON; output is bounded and source-free. */
 export function compareCompatibility(before, after) {
-  const canonicalBefore = assertCompatibility(before);
-  const canonicalAfter = assertCompatibility(after);
+  const [canonicalBefore, canonicalAfter] = normalizeInactiveAdapters(assertCompatibility(before), assertCompatibility(after));
   const beforeJson = JSON.stringify(canonicalBefore);
   const afterJson = JSON.stringify(canonicalAfter);
   if (beforeJson === afterJson) return Object.freeze({ status: "available", differences: [], truncated: false });

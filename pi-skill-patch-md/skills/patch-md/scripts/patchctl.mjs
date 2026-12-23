@@ -10,17 +10,28 @@ import { parsePatchFile } from "./patch_md_extract.mjs";
 
 const ACTIONS = new Set(["status", "status-all", "plan", "apply", "verify", "rollback"]);
 
+function legacyPiStateDir() {
+  return path.join(os.homedir(), ".pi", "agent", "patch-state");
+}
+
 function defaultStateDir() {
   if (process.env.PATCH_MD_STATE_DIR) return process.env.PATCH_MD_STATE_DIR;
   if (process.env.PI_PATCH_STATE_DIR) return process.env.PI_PATCH_STATE_DIR;
   if (process.env.PI_AGENT_DIR) return path.join(process.env.PI_AGENT_DIR, "patch-state");
+  let osDefault;
   if (process.platform === "win32") {
-    return path.join(process.env.LOCALAPPDATA || os.homedir(), "patch-md");
+    osDefault = path.join(process.env.LOCALAPPDATA || os.homedir(), "patch-md");
+  } else if (process.platform === "darwin") {
+    osDefault = path.join(os.homedir(), "Library", "Application Support", "patch-md");
+  } else {
+    osDefault = path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "patch-md");
   }
-  if (process.platform === "darwin") {
-    return path.join(os.homedir(), "Library", "Application Support", "patch-md");
+  // Keep continuity for existing Pi installs that already stored receipts in ~/.pi/agent/patch-state.
+  const legacyDir = legacyPiStateDir();
+  if (!fs.existsSync(osDefault) && fs.existsSync(legacyDir)) {
+    return legacyDir;
   }
-  return path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "patch-md");
+  return osDefault;
 }
 
 function parseArgs(argv) {
@@ -30,6 +41,7 @@ function parseArgs(argv) {
     dir: "",
     workspaceRoot: "",
     stateDir: defaultStateDir(),
+    explicitStateDir: false,
     planHash: "",
     confirm: false,
     handlerArgs: [],
@@ -40,7 +52,10 @@ function parseArgs(argv) {
     else if (arg === "--patch") options.patchPath = argv[++i] ?? "";
     else if (arg === "--dir") options.dir = argv[++i] ?? "";
     else if (arg === "--workspace") options.workspaceRoot = argv[++i] ?? "";
-    else if (arg === "--state-dir") options.stateDir = argv[++i] ?? "";
+    else if (arg === "--state-dir") {
+      options.stateDir = argv[++i] ?? "";
+      options.explicitStateDir = true;
+    }
     else if (arg === "--plan-hash") options.planHash = argv[++i] ?? "";
     else if (arg === "--confirm") options.confirm = true;
     else if (arg === "--handler-arg") options.handlerArgs.push(argv[++i] ?? "");
@@ -260,7 +275,14 @@ function execute(options) {
 
   if (options.action === "rollback") {
     if (!options.confirm) throw new Error("rollback requires --confirm");
-    if (!fs.existsSync(context.receiptPath)) throw new Error(`No apply receipt found: ${context.receiptPath}`);
+    if (!fs.existsSync(context.receiptPath)) {
+      const legacyDir = legacyPiStateDir();
+      const legacyReceiptPath = path.join(legacyDir, path.basename(context.receiptPath));
+      if (!options.explicitStateDir && path.resolve(context.stateDir) !== path.resolve(legacyDir) && fs.existsSync(legacyReceiptPath)) {
+        throw new Error(`No apply receipt found at ${context.receiptPath}; a legacy receipt exists at ${legacyReceiptPath}. Re-run with --state-dir "${legacyDir}".`);
+      }
+      throw new Error(`No apply receipt found: ${context.receiptPath}`);
+    }
     return withLock(context.lockPath, () => {
       const rolledBack = runHandler(context.handlerPath, "rollback", context, { receiptFile: context.receiptPath });
       if (rolledBack.ok !== true) throw new Error("Lifecycle handler did not report ok=true after rollback");

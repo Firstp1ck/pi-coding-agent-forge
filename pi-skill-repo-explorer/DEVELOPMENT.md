@@ -20,13 +20,14 @@ Read `reduction.baseline_bash_calls` and `improved_bash_calls` as those modeled 
 
 ## Effectiveness tracking
 
-Each native tool invocation writes `skills/repo-explorer/repo-explorer-effectiveness-<timestamp>-<repo-key>.md`. Reports include tracking metadata, improvement signals, candidates, omitted counts, and manual downstream-feedback placeholders. To create a rollup improvement file from all reports:
+Each native tool invocation writes `repo-explorer-effectiveness-<timestamp>-<repo-key>.md` under the user state directory (`$XDG_STATE_HOME/pi-repo-explorer/reports` on Linux, `~/Library/Application Support/pi-repo-explorer/reports` on macOS, `%LOCALAPPDATA%\pi-repo-explorer\reports` on Windows, or `REPO_EXPLORER_REPORT_DIR` / `$PI_AGENT_DIR/state/repo-explorer/reports`). Reports include tracking metadata, improvement signals, candidates, omitted counts, and manual downstream-feedback placeholders. To create a rollup improvement file from all reports:
 
 ```bash
 python3 skills/repo-explorer/scripts/summarize_effectiveness_reports.py \
-  --reports-dir skills/repo-explorer \
-  --output skills/repo-explorer/repo-explorer-effectiveness-summary.md
+  --output /tmp/repo-explorer-effectiveness-summary.md
 ```
+
+Pass `--reports-dir <dir>` to summarize reports from a custom or legacy directory.
 
 ## Additional implementation details
 
