@@ -8,7 +8,7 @@ const CODEX_FAST_MODE_STATUS_KEY = "codex-fast-mode";
 const CODEX_FAST_MODE_COMMAND_NAME = "fast-mode";
 const CODEX_FAST_MODE_PROVIDER = "openai-codex";
 const CODEX_FAST_MODE_STATUS_TIMEOUT_MS = 1000;
-const CODEX_FAST_MODE_CREDIT_NOTICE = "Fast mode increases Codex usage; current rates depend on the model and billing plan. Ultrafast requires GPT-6 Astra and Pro $500 or eligible Enterprise/Edu access, using 8x Standard included usage or 6x purchased-credit/pay-as-you-go usage. Workspace terms may differ. Only subscription-backed openai-codex requests are changed; upstream eligibility stays authoritative.";
+const CODEX_FAST_MODE_CREDIT_NOTICE = "Fast mode increases Codex usage; current rates depend on the model and billing plan. Ultrafast requires eligible model and plan access and can use up to 8x Standard included usage or 6x purchased-credit/pay-as-you-go usage. Workspace terms may differ. Only subscription-backed openai-codex requests are changed; upstream eligibility stays authoritative.";
 
 /** Create the Codex speed adapter; the caller owns tab state, routes and lifecycle resets. */
 export function createCodexFastModeService({
@@ -75,6 +75,20 @@ export function createCodexFastModeService({
     }
   }
 
+  function speedScope(tab) {
+    const value = extensionStatusMap(tab).get("codex-fast-mode-scope");
+    if (!value) return null;
+    try {
+      const scope = JSON.parse(value);
+      if (Array.isArray(scope?.ultrafast) && scope.ultrafast.every(id => typeof id === "string")
+          && (scope.bound === undefined || typeof scope.bound === "string")) return scope;
+    } catch {
+      // Legacy extensions only support Ultrafast on Astra.
+      return null;
+    }
+    return null;
+  }
+
   async function codexFastModeFeatureData(tab, { refreshCommands = true } = {}) {
     const packageStatus = await codexFastModePackageStatus();
     const command = await codexFastModeCommandState(tab, { refreshCommands });
@@ -85,6 +99,8 @@ export function createCodexFastModeService({
     const mode = codexFastModeSnapshot(tab);
     tab.codexFastMode = mode;
     const available = !!command.commandName;
+    const scope = speedScope(tab);
+    const ultrafast = scope?.ultrafast ?? ["gpt-6-astra"];
     return {
       featureId: CODEX_FAST_MODE_FEATURE_ID,
       packageName,
@@ -98,7 +114,8 @@ export function createCodexFastModeService({
       busy: tabHasActiveOutput(tab),
       model,
       modelEligible: model?.provider === CODEX_FAST_MODE_PROVIDER,
-      ultrafastModelEligible: model?.provider === CODEX_FAST_MODE_PROVIDER && model.api === "openai-codex-responses" && model.id === "gpt-6-astra",
+      ultrafastModelEligible: model?.provider === CODEX_FAST_MODE_PROVIDER && model.api === "openai-codex-responses" && ultrafast.includes(model.id),
+      ...(scope?.bound && { boundModel: scope.bound }),
       creditNotice: CODEX_FAST_MODE_CREDIT_NOTICE,
       rpcRunning: command.rpcRunning,
       unavailableReason: available
@@ -137,7 +154,7 @@ export function createCodexFastModeService({
     // A mid-turn tier change would produce a mixed-tier tool loop, so mutations are rejected while
     // the tab is working. Reading status stays available.
     if (feature.busy) throw makeHttpError(409, "This tab is busy; Codex Fast mode cannot change during a running turn. Wait for the turn to finish, then retry.");
-    if (desired === "ultrafast" && !feature.ultrafastModelEligible) throw makeHttpError(400, "Select GPT-6 Astra through the subscription-backed openai-codex provider before enabling Ultrafast.");
+    if (desired === "ultrafast" && !feature.ultrafastModelEligible) throw makeHttpError(400, "Select GPT-6 Astra or another supported subscription-backed Codex model before enabling Ultrafast.");
     const argument = desired === "normal" ? "off" : desired === "fast" ? "on" : "ultrafast";
     const response = await tab.rpc.send({ type: "prompt", message: `/${feature.commandName} ${argument}` }, requestTimeoutMs);
     if (response.success === false) throw makeHttpError(400, response.error || `Failed to select Codex speed ${desired}`);

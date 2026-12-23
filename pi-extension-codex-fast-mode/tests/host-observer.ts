@@ -66,7 +66,7 @@ export default function observer(pi) {
   });
   for (const name of ["session_start", "session_switch", "session_branch", "session_tree"]) {
     pi.on(name, (event, ctx) => {
-      records.lifecycle.push({ event, status, entries: snapshot(ctx), session: ctx.sessionManager.getSessionFile() });
+      records.lifecycle.push({ event, mode: ctx.mode, hasUI: ctx.hasUI, types: ctx.sessionManager.getEntries().map(e => e.type), status, entries: snapshot(ctx), session: ctx.sessionManager.getSessionFile() });
       save();
       if (name === "session_start") ctx.ui.notify("FAST_FIXTURE_READY", "info");
     });

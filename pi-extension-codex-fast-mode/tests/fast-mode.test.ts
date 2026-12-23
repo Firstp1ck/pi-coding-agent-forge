@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defaults, updateSettings, loadSettings, type Settings } from "../settings.ts";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import codexFastModeExtension, {
+import {
+  registerFastMode,
   FAST_MODE_SERVICE_TIER,
   FAST_MODE_STATE_ENTRY_TYPE,
   FAST_MODE_STATUS_KEY,
@@ -21,7 +26,20 @@ type StatusUpdate = { key: string; value: string | undefined };
 type Notification = { message: string; level: string };
 type Handler = (event: any, ctx: any) => unknown;
 
-function createHarness(options: { entries?: unknown[]; busy?: boolean; pending?: boolean } = {}) {
+function saveSettings(path: string, settings: Settings) {
+  updateSettings(path, () => settings);
+}
+
+const scratch = mkdtempSync(join(tmpdir(), "speed-settings-"));
+after(() => rmSync(scratch, { recursive: true, force: true }));
+
+function createHarness(options: { path?: string; surface?: string; settings?: Partial<Settings>; entries?: unknown[]; busy?: boolean; pending?: boolean } = {}) {
+  const path = options.path ?? join(mkdtempSync(join(scratch, "user-")), "settings.json");
+  if (options.settings) saveSettings(path, { ...defaults(), ...options.settings });
+  const dialogs: string[][] = [];
+  const confirmations: string[] = [];
+  const answers: (string | undefined)[] = [];
+  const approvals: boolean[] = [];
   const handlers = new Map<string, Handler>();
   const commands = new Map<string, any>();
   const entries = options.entries ?? [];
@@ -32,11 +50,25 @@ function createHarness(options: { entries?: unknown[]; busy?: boolean; pending?:
   let pending = options.pending ?? false;
 
   const context = {
+    mode: options.surface ?? "rpc", hasUI: options.surface !== "print",
     model: { provider: "openai-codex", api: "openai-codex-responses", id: ULTRAFAST_MODE_MODEL_ID },
     sessionManager: { getBranch: () => entries },
     isIdle: () => !busy,
     hasPendingMessages: () => pending,
     ui: {
+      async select(_title: string, rows: string[]) {
+        dialogs.push(rows);
+        assert.ok(answers.length, "unexpected dialog");
+        const choice = answers.shift();
+        if (!choice) return;
+        const row = rows.find(row => row.startsWith(choice));
+        assert.ok(row, JSON.stringify({ choice, rows }));
+        return row;
+      },
+      async confirm(title: string) {
+        confirmations.push(title);
+        return approvals.shift() ?? false;
+      },
       setStatus(key: string, value: string | undefined) {
         statusUpdates.push({ key, value });
       },
@@ -46,7 +78,7 @@ function createHarness(options: { entries?: unknown[]; busy?: boolean; pending?:
     },
   } as unknown as ExtensionCommandContext;
 
-  codexFastModeExtension({
+  registerFastMode({
     on(event: string, handler: Handler) {
       handlers.set(event, handler);
     },
@@ -57,9 +89,13 @@ function createHarness(options: { entries?: unknown[]; busy?: boolean; pending?:
       appendCalls.push({ customType, data });
       entries.push({ type: "custom", customType, data });
     },
-  } as unknown as ExtensionAPI);
+  } as unknown as ExtensionAPI, path);
 
   return {
+    path, dialogs, confirmations, answers, approvals,
+    start: (reason = "startup") => handlers.get("session_start")!({ reason }, context),
+    run: (args: string) => commands.get("fast-mode").handler(args, context),
+    request: (model = context.model?.id) => handlers.get("before_provider_request")!({ payload: { model } }, context) as any,
     appendCalls,
     commands,
     context,
@@ -242,7 +278,7 @@ test("explicit modes parse and complete without accepting extra arguments", () =
   assert.equal(parseFastModeCommand("ultrafast on"), "invalid");
   assert.equal(parseFastModeCommand("ultra-fast"), "invalid");
   assert.deepEqual(fastModeArgumentCompletions("u"), [{ value: "ultrafast", label: "ultrafast" }]);
-  assert.deepEqual(fastModeArgumentCompletions("").map((item) => item.value), ["on", "off", "status", "normal", "fast", "ultrafast"]);
+  assert.deepEqual(fastModeArgumentCompletions("").map((item) => item.value), ["on", "off", "status", "normal", "fast", "ultrafast", "setup"]);
 });
 
 test("Ultrafast selection publishes its tier, persists compatibility state, and warns about costs", async () => {
@@ -317,3 +353,234 @@ for (const lifecycle of ["session_switch", "session_branch"]) {
     assert.equal(harness.appendCalls.length, 1, "restoration must not write a new snapshot");
   });
 }
+
+test("setup edits a draft, offers supported speeds by model and saves for the next session", async () => {
+  const h = createHarness({ surface: "tui" });
+  await h.start();
+  assert.equal(h.statusUpdates.at(-1)?.value, undefined);
+  h.answers.push("Default mode", "Fast", "Per-model", "gpt-6.2-sol", "Ultrafast",
+    "gpt-6-luna", "Normal", "Back", "Footer", "Always", "Startup", "On", "Save");
+  await h.run("setup");
+  assert.equal(h.answers.length, 0);
+  assert.equal(h.dialogs[3].length, 9);
+  assert.deepEqual(h.dialogs[4], ["Inherit", "Normal", "Fast", "Ultrafast"]);
+  assert.deepEqual(h.dialogs[6], ["Inherit", "Normal", "Fast"]);
+  assert.deepEqual(loadSettings(h.path), { ...defaults(), defaultMode: "fast", footer: "Always", startup: "On",
+    models: { "gpt-6.2-sol": "ultrafast", "gpt-6-luna": "normal" } });
+  assert.equal(h.statusUpdates.at(-1)?.value, "off");
+  assert.equal(h.request(), undefined);
+  const next = createHarness({ surface: "tui", path: h.path });
+  await next.start();
+  assert.equal(next.request().service_tier, "priority");
+  assert.match(next.notifications.at(-1)!.message, /Fast mode: on.*Default: fast/);
+  next.answers.push("Per-model", "gpt-6-luna", "Inherit", "Back", "Save");
+  await next.run("setup");
+  assert.deepEqual(loadSettings(h.path).models, { "gpt-6.2-sol": "ultrafast" });
+  next.answers.push("Reset", "Save");
+  next.approvals.push(true);
+  await next.run("setup");
+  assert.deepEqual(loadSettings(h.path), defaults());
+  assert.equal(next.request().service_tier, "priority");
+});
+
+test("setup cancellation, busy refusal and invalid files preserve user data", async () => {
+  const h = createHarness({ surface: "tui" });
+  h.answers.push("Default mode", "Fast", undefined);
+  await h.run("setup");
+  assert.equal(existsSync(h.path), false);
+  h.answers.push("Ultrafast confirmation", "Never", "Save");
+  await h.run("setup");
+  assert.equal(existsSync(h.path), false);
+  h.setPending(true);
+  await h.run("setup");
+  assert.match(h.notifications.at(-1)!.message, /busy/);
+  h.setPending(false);
+  const raw = JSON.stringify({ ...defaults(), defaultMode: "fast", models: { "gpt-6-luna": "ultrafast" } });
+  writeFileSync(h.path, raw);
+  await h.start();
+  assert.equal(h.request(), undefined);
+  await h.run("setup");
+  assert.equal(h.notifications.at(-1)?.level, "error");
+  assert.equal(readFileSync(h.path, "utf8"), raw);
+});
+
+test("manual overrides win across model changes, resume, tree navigation and old sessions", async () => {
+  const h = createHarness({ surface: "tui", settings: { defaultMode: "fast", models: { "gpt-6-sol": "normal" } } });
+  await h.start("new");
+  assert.equal(h.request().service_tier, "priority");
+  const change = async (id: string) => {
+    Object.assign(h.context.model!, { id });
+    await h.handlers.get("model_select")!({ model: h.context.model }, h.context);
+  };
+  await change("gpt-6-sol");
+  assert.equal(h.request(), undefined);
+  await h.run("off");
+  await change("gpt-6-astra");
+  assert.equal(h.request(), undefined);
+  await h.start("resume");
+  assert.equal(h.request(), undefined);
+  h.entries.length = 0;
+  for (const reason of ["resume", "fork", "reload"]) {
+    await h.start(reason);
+    assert.equal(h.request(), undefined);
+  }
+  h.entries.push({ type: "message" });
+  await h.start();
+  assert.equal(h.request(), undefined);
+  h.handlers.get("session_tree")!({}, h.context);
+  assert.equal(h.request(), undefined);
+});
+
+test("remembered choices include manual off and yield to model preferences", async () => {
+  const h = createHarness({ surface: "tui", settings: { defaultMode: "fast", remember: "Yes" } });
+  await h.start();
+  await h.run("off");
+  assert.equal(loadSettings(h.path).last, "normal");
+  h.entries.length = 0;
+  await h.start("new");
+  assert.equal(h.request(), undefined);
+  await h.run("on");
+  assert.equal(loadSettings(h.path).last, "fast");
+  saveSettings(h.path, { ...loadSettings(h.path), models: { "gpt-6-astra": "normal" } });
+  h.entries.length = 0;
+  await h.handlers.get("session_switch")!({ reason: "new" }, h.context);
+  assert.equal(h.request(), undefined);
+  assert.equal(loadSettings(h.path).last, "fast");
+});
+
+test("interactive defaults exclude automation, preserve RPC status and never prompt without a terminal", async () => {
+  for (const surface of ["print", "rpc"]) {
+    const h = createHarness({ surface, settings: { defaultMode: "fast", footer: "Hidden" } });
+    await h.start();
+    assert.equal(h.request(), undefined);
+    await h.run("setup");
+    assert.equal(h.dialogs.length, 0);
+    saveSettings(h.path, { ...loadSettings(h.path), activation: "All sessions" });
+    await h.start("new");
+    assert.equal(h.request().service_tier, "priority");
+    if (surface === "rpc") assert.equal(h.statusUpdates.at(-1)?.value, "on");
+    h.entries.length = 0;
+    saveSettings(h.path, { ...loadSettings(h.path), defaultMode: "ultrafast" });
+    await h.start("new");
+    assert.equal(h.request(), undefined);
+    assert.equal(h.confirmations.length, 0);
+    h.entries.length = 0;
+    saveSettings(h.path, { ...loadSettings(h.path), confirmation: "Never" });
+    await h.start("new");
+    assert.equal(h.request().service_tier, "ultrafast");
+  }
+});
+
+test("Ultrafast confirmation counts activations, honours cancellation and resets each session", async () => {
+  for (const confirmation of ["Always", "Once per session", "Never"] as const) {
+    const h = createHarness({ surface: "tui", settings: { confirmation, defaultMode: "ultrafast", warnings: "Never" } });
+    h.approvals.push(true, false);
+    await h.start();
+    assert.equal(h.request().service_tier, "ultrafast");
+    await h.run("off");
+    await h.run("ultrafast");
+    assert.equal(h.confirmations.length, confirmation === "Always" ? 2 : confirmation === "Never" ? 0 : 1);
+    assert.equal(h.request()?.service_tier, confirmation === "Always" ? undefined : "ultrafast");
+    h.entries.length = 0;
+    await h.start("new");
+    assert.equal(h.request()?.service_tier, confirmation === "Never" ? "ultrafast" : undefined);
+    assert.equal(h.notifications.filter(n => n.level === "warning").length, 0);
+  }
+});
+
+test("usage warnings are independent of the hidden terminal indicator", async () => {
+  for (const warnings of ["Always", "First time", "Never"] as const) {
+    const h = createHarness({ surface: "tui", settings: { warnings, footer: "Hidden" } });
+    await h.start();
+    await h.run("on");
+    await h.run("off");
+    await h.run("on");
+    assert.equal(h.notifications.filter(n => n.level === "warning").length, warnings === "Always" ? 2 : warnings === "Never" ? 0 : 1);
+    assert.ok(h.statusUpdates.every(u => u.value === undefined));
+    assert.equal(h.request().service_tier, "priority");
+    const next = createHarness({ surface: "tui", path: h.path });
+    await next.start();
+    await next.run("on");
+    assert.equal(next.notifications.filter(n => n.level === "warning").length, warnings === "Always" ? 1 : 0);
+  }
+});
+
+test("subscription model and serialized model must agree for automatic speeds and expanded Ultrafast", async () => {
+  for (const id of ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6-astra", "gpt-6.3-astra", "unknown"]) {
+    const h = createHarness({ surface: "tui", settings: { defaultMode: "ultrafast", confirmation: "Never" } });
+    Object.assign(h.context.model!, { id });
+    await h.start();
+    assert.equal(h.request()?.service_tier, ["gpt-6.3-astra", "unknown"].includes(id) ? undefined : "ultrafast");
+    assert.equal(h.request("gpt-6-luna"), undefined);
+    Object.assign(h.context.model!, { provider: "anthropic" });
+    assert.equal(h.request(), undefined);
+  }
+  const legacy = createHarness({ entries: [{ type: "custom", customType: FAST_MODE_STATE_ENTRY_TYPE, data: { mode: "ultrafast" } }] });
+  Object.assign(legacy.context.model!, { id: "gpt-6.2-sol" });
+  await legacy.start("resume");
+  assert.equal(legacy.request(), undefined);
+});
+
+test("editing the fixed default preserves remembering and only visible first warnings count", async () => {
+  const h = createHarness({ surface: "tui", settings: { remember: "Yes", warnings: "Always" } });
+  await h.start();
+  h.answers.push("Default mode", "Fast", "Save");
+  await h.run("setup");
+  assert.equal(loadSettings(h.path).remember, "Yes");
+  await h.run("on");
+  assert.deepEqual(loadSettings(h.path).warned, []);
+  h.answers.push("Usage warnings", "First time", "Save");
+  await h.run("setup");
+  const print = createHarness({ surface: "print", path: h.path });
+  await print.start();
+  await print.run("on");
+  assert.deepEqual(loadSettings(h.path).warned, []);
+  await h.run("off");
+  await h.run("on");
+  assert.deepEqual(loadSettings(h.path).warned, ["fast"]);
+});
+
+test("concurrent edits refuse a stale write and release the pending file on failure", () => {
+  const h = createHarness({ settings: { confirmation: "Always" } });
+  assert.throws(() => updateSettings(h.path, () => {
+    saveSettings(h.path, { ...defaults(), confirmation: "Never" });
+    return defaults();
+  }), { code: "EEXIST" });
+  assert.equal(loadSettings(h.path).confirmation, "Always");
+  assert.equal(existsSync(h.path + ".pending"), false);
+});
+
+test("RPC exposes supported models, keeps status exact and never remembers automated disarm", async () => {
+  const h = createHarness({ surface: "rpc", settings: { activation: "All sessions", remember: "Yes", last: "fast" } });
+  await h.start();
+  const scope = JSON.parse(h.statusUpdates.find(u => u.key === "codex-fast-mode-scope")!.value!);
+  assert.equal(scope.bound, "gpt-6-astra");
+  assert.ok(scope.ultrafast.includes("gpt-6.2-sol"));
+  assert.equal(h.statusUpdates.at(-1)?.value, "on");
+  await h.run("off");
+  assert.equal(h.statusUpdates.at(-1)?.value, "off");
+  assert.equal(loadSettings(h.path).last, "fast");
+});
+
+test("changing the model during a turn defers approval until idle and checks the model again", async () => {
+  const h = createHarness({ surface: "tui", settings: { models: { "gpt-6.2-sol": "ultrafast" } } });
+  await h.start();
+  h.setBusy(true);
+  Object.assign(h.context.model!, { id: "gpt-6.2-sol" });
+  await h.handlers.get("model_select")!({ model: h.context.model }, h.context);
+  await h.handlers.get("agent_end")!({}, h.context);
+  assert.equal(h.confirmations.length, 0);
+  assert.equal(h.appendCalls.length, 0);
+  h.setBusy(false);
+  h.approvals.push(true);
+  await h.handlers.get("agent_settled")!({}, h.context);
+  assert.equal(h.confirmations.length, 1);
+  assert.equal(h.request().service_tier, "ultrafast");
+  await h.run("off");
+  h.context.ui.confirm = async () => {
+    Object.assign(h.context.model!, { id: "gpt-6-astra" });
+    return true;
+  };
+  await h.run("ultrafast");
+  assert.equal(h.request(), undefined);
+});

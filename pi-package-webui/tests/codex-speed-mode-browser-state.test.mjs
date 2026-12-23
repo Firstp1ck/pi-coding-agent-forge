@@ -150,3 +150,11 @@ for (const options of [{ enabledFeature: false }, {}]) {
   assert.equal(h.calls.at(-1).path, "/api/codex-fast-mode");
 }
 console.log("codex-speed-mode-browser-state.test.mjs passed");
+
+for (const mode of ["fast", "ultrafast"]) {
+  const h = harness();
+  h.context.applyCodexFastModeData({ ...h.data(mode), boundModel: "gpt-6.2-sol" });
+  assert.match(h.context.codexFastModeStatusText(), /Inactive for current model/);
+  h.context.applyCodexFastModeData({ ...h.data(mode), boundModel: "gpt-6-astra" });
+  assert.match(h.context.codexFastModeStatusText(), /This thread/);
+}

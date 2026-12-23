@@ -4,9 +4,10 @@ Choose Normal, Fast, or Ultrafast processing for subscription-backed Codex sessi
 
 ## What you can do
 
-- Select Fast mode or GPT-6 Astra Ultrafast for the current session branch.
+- Set a starting speed for new sessions or remember your last choice.
+- Choose a different speed for each supported model in a separate model list.
+- Switch between Normal, Fast and Ultrafast on the current branch.
 - Check your selected mode with `/fast-mode status`.
-- Keep your preference when resuming or navigating that branch.
 - Leave other providers and API-key billing unchanged.
 
 ## Install
@@ -27,9 +28,13 @@ This creates a user-level link. Keep that directory available and start a fresh 
 
 ## How to use it
 
-Select a subscription-backed Codex model, then run `/fast-mode on` to request Fast processing. Run `/fast-mode status` to inspect the preference, or `/fast-mode off` to stop overriding the request tier.
+Run `/fast-mode setup` in a Pi or OMP terminal. Choose **Default mode**, select **Fast**, then choose **Save and close**. New interactive sessions will start in Fast on supported models. The current session keeps its speed.
 
-For Ultrafast, select **GPT-6 Astra** through the `openai-codex` provider, check the requirements below, then run:
+To make an exception, open **Per-model preferences**, choose a model such as `gpt-6-luna` and select **Normal**. Choose **Back** and **Save and close**. Select **Inherit** to remove that exception later.
+
+To change only the current branch, select a subscription-backed Codex model and run `/fast-mode on` to request Fast processing. Run `/fast-mode status` to inspect the preference, or `/fast-mode off` to stop overriding the request tier.
+
+For Ultrafast, select a supported model such as **GPT-6 Astra** through the `openai-codex` provider, check the requirements below, then run:
 
 ```text
 /fast-mode ultrafast
@@ -38,17 +43,17 @@ For Ultrafast, select **GPT-6 Astra** through the `openai-codex` provider, check
 
 - `/fast-mode` switches Normal to Fast, or turns either enabled mode off.
 - `/fast-mode on` or `/fast-mode fast` selects Fast.
-- `/fast-mode ultrafast` selects Ultrafast for GPT-6 Astra.
+- `/fast-mode ultrafast` requests Ultrafast for the selected model.
 - `/fast-mode off` or `/fast-mode normal` removes the override.
-- `/fast-mode status` reports the current session-branch preference.
+- `/fast-mode status` reports the branch preference and starting speed.
 
 The updated Pi Web UI companion also offers Normal, Fast, and Ultrafast under Codex Usage. It asks you to confirm the higher cost before selecting Ultrafast.
 
 ## Before you start
 
-**Ultrafast uses substantially more allowance or credits.** It currently requires Pro $500 or eligible Enterprise/Edu access and uses **8× Standard included usage** or **6× purchased-credit/pay-as-you-go usage**. Workspace terms and permissions may differ. Other self-serve plans do not have subscription Ultrafast access at launch, even with purchased credits.
+**Fast and Ultrafast can use more of your allowance or credits.** Ultrafast can use up to 8× the included usage of Normal. Check [plan eligibility and rates](https://learn.chatgpt.com/docs/pricing#speed-multipliers) before enabling it. Choosing **All sessions** and **Never** for confirmation can apply Ultrafast to unattended jobs.
 
-Fast also increases usage. Selecting a mode requests that tier; it does not prove OpenAI accepted it. The extension does not inspect your plan or credentials, choose a model, or add missing models. Changes are blocked while the host is busy.
+The extension starts in Normal unless you change the settings. It cannot verify plan access or whether OpenAI honored a request. Wait until the session is idle before changing speed.
 
 ## Technical details
 

@@ -34,6 +34,7 @@
   },
   "files": [
     "index.ts",
+    "settings.ts",
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",

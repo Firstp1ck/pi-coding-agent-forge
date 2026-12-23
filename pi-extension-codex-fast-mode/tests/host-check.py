@@ -92,6 +92,11 @@ server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Provider)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 agent = home / ('.omp/agent' if args.host == 'omp' else '.pi/agent')
 agent.mkdir(parents=True)
+prefs = home / 'config/codex-fast-mode/settings.json'
+prefs.parent.mkdir(parents=True)
+settings = dict(defaultMode='normal', remember='No', models={}, activation='Interactive only',
+                confirmation='Never', warnings='First time', footer='Always', startup='Off', warned=[])
+prefs.write_text(json.dumps(settings))
 jwt = 'fixture.' + base64.urlsafe_b64encode(json.dumps({'https://api.openai.com/auth': {'chatgpt_account_id': 'synthetic-account'}}).encode()).decode().rstrip('=') + '.fixture'
 models = [{'id': id, 'name': id, 'contextWindow': 32768, 'maxTokens': 1024, 'reasoning': False, 'input': ['text']} for id in ['gpt-6-astra', 'fixture-other']]
 providers = {provider: {'baseUrl': f'http://127.0.0.1:{server.server_port}', 'api': api, 'apiKey': jwt, 'models': models}
@@ -198,6 +203,29 @@ def request(name):
     submit(name)
     wait_result(lambda r: len(r['requests']) == count + 1 and r.get('agentEnds', 0) > ends, name)
 
+def stop_fixture_workers():
+    # OMP can detach its worker from the PTY process group.
+    def owned():
+        for proc in Path('/proc').glob('[0-9]*'):
+            try:
+                if (proc / 'cmdline').read_bytes().split(b'\0')[:2] != [os.fsencode(OMP_BIN), b'__omp_worker_daemon']:
+                    continue
+                if os.fsencode('HOME=' + str(home)) in (proc / 'environ').read_bytes().split(b'\0'):
+                    yield int(proc.name)
+            except OSError:
+                continue
+
+    for sig in [signal.SIGTERM, signal.SIGKILL]:
+        for pid in owned():
+            try:
+                os.kill(pid, sig)
+            except ProcessLookupError:
+                pass
+        deadline = time.monotonic() + 2
+        while list(owned()) and time.monotonic() < deadline:
+            time.sleep(.05)
+    assert not list(owned()), 'OMP fixture worker failed to stop'
+
 error = None
 try:
     until('FAST_FIXTURE_READY')
@@ -268,10 +296,15 @@ try:
         fixture('persist')
         submit('/fast-mode status', 'Fast mode: on')
         frame('03-branch-session-restoration')
+        settings['models'] = {'gpt-6-astra': 'fast'}
+        prefs.write_text(json.dumps(settings))
+        fixture('new')
+        fixture('assert on')
+        request('PER_MODEL_DEFAULT')
         snapshot_result = json.loads((out / 'result.json').read_text())
-        assert len(snapshot_result['requests']) == 7, len(snapshot_result['requests'])
+        assert len(snapshot_result['requests']) == 8, len(snapshot_result['requests'])
         assert all(r.get('hostReplacementObserved') for r in snapshot_result['requests'])
-        assert len(requests) == 7, len(requests)
+        assert len(requests) == 8, len(requests)
         for hook, request_record in zip(snapshot_result['requests'], requests):
             assert hook['after'] == request_record['body'], 'wire body differs from observed hook output'
         refused = [c for c in snapshot_result['commands'] if not c['idle'] or c['args'] == 'invalid']
@@ -295,6 +328,8 @@ finally:
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait(timeout=5)
+    if args.host == 'omp':
+        stop_fixture_workers()
     server.shutdown()
     drain(.1)
     os.close(master)

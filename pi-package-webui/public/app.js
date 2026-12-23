@@ -32243,7 +32243,8 @@ function codexFastModeStatusText() {
   const label = codexSpeedModeLabel(codexFastModeState.mode);
   if (codexFastModeState.busy) return `${label} · Busy`;
   const eligible = codexFastModeState.mode === "ultrafast" ? codexFastModeState.ultrafastModelEligible : codexFastModeState.modelEligible;
-  if (codexFastModeState.enabled && codexFastModeState.model && !eligible) {
+  const boundElsewhere = codexFastModeState.boundModel && codexFastModeState.boundModel !== codexFastModeState.model?.id;
+  if (codexFastModeState.enabled && codexFastModeState.model && (!eligible || boundElsewhere)) {
     return `${label} · Inactive for current model`;
   }
   return `${label} · This thread`;
@@ -32282,6 +32283,7 @@ function applyCodexFastModeData(data) {
     model: data?.model || null,
     modelEligible: data?.modelEligible === true,
     ultrafastModelEligible: data?.ultrafastModelEligible === true,
+    boundModel: data?.boundModel,
     unavailableReason: data?.unavailableReason || "",
     creditNotice: data?.creditNotice || "",
   };
@@ -32370,7 +32372,7 @@ async function applyCodexFastMode() {
     if (mode === "ultrafast") {
       const confirmed = await appConfirm({
         title: "Use Codex Ultrafast?",
-        summary: "Ultrafast uses 8x Standard included usage or 6x purchased-credit/pay-as-you-go usage. It requires GPT-6 Astra and Pro $500 or eligible Enterprise/Edu access; workspace terms may differ.",
+        summary: "Ultrafast can use up to 8x Standard included usage or 6x purchased-credit/pay-as-you-go usage. Rates and eligibility depend on your model, plan and workspace.",
         affected: "This thread's session branch. Future requests may cost more.",
         undoable: true,
         confirmLabel: "Use Ultrafast",
