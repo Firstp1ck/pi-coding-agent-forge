@@ -568,7 +568,7 @@ Qt WebUI and Pi WebUI consume public contracts from a small headless package. Th
 
 ## Decision history
 
-This step supersedes the earlier decision in [Qt WebUI shared tool and skill state](qt-webui-shared-tool-skill-state.md) that kept Pi WebUI as the implementation owner and deferred a third package. The evidence for reconsideration is now concrete: Qt imports private `lib/` paths, pulls in a much larger package to use a few functions, and needs a stable contract before further architectural work. The audit must still prove that a new package is better than adding a focused public module to `@firstpick/pi-utils`; package naming is not predetermined.
+This step supersedes the earlier decision in [Qt WebUI shared tool and skill state](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-qt-webui/plans/planned/qt-webui-shared-tool-skill-state.md) that kept Pi WebUI as the implementation owner and deferred a third package. The evidence for reconsideration is now concrete: Qt imports private `lib/` paths, pulls in a much larger package to use a few functions, and needs a stable contract before further architectural work. The audit must still prove that a new package is better than adding a focused public module to `@firstpick/pi-utils`; package naming is not predetermined.
 
 If the core is approved, the dependency rule is:
 

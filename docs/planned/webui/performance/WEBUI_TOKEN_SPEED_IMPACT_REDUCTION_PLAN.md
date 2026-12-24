@@ -2,7 +2,7 @@
 
 Date: 2026-06-16  
 Scope: reduce Web UI / extension overhead that can depress the footer `Speed tok/s` value or actual streaming throughput.  
-Related analysis: `docs/webui/performance/WEBUI_OUTPUT_STREAM_LATENCY_ANALYSIS.md`  
+Related analysis: [WEBUI_OUTPUT_STREAM_LATENCY_ANALYSIS.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/docs/webui/performance/WEBUI_OUTPUT_STREAM_LATENCY_ANALYSIS.md)  
 Status: plan only.
 
 ---

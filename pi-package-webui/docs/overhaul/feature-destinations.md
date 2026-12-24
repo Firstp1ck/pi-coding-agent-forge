@@ -1,8 +1,8 @@
 # Web UI feature destinations
 
-This is the maintained capability contract for the compact Web UI. Existing features retain the destinations, scopes and preservation rules below. The [capability ledger](capability-ledger.md) maps each family to its implementation and tests; [DEVELOPMENT.md](../../DEVELOPMENT.md) describes module ownership and contributor checks.
+This is the maintained capability contract for the compact Web UI. Existing features retain the destinations, scopes and preservation rules below. [DEVELOPMENT.md](../../DEVELOPMENT.md) describes module ownership and contributor checks.
 
-This contract was established by the approved overhaul plan. It lives with the contributor documentation so inventory checks remain reproducible after the completed execution plan is archived.
+This contract was established by the approved overhaul plan. The execution plan is archived.
 
 The conversation header’s Overview card summarizes existing workspace, Git, runner, agents, queue and usage owners. Its links open the primary destinations below; closing the card never stops work.
 
