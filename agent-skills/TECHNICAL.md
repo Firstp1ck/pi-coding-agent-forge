@@ -14,6 +14,18 @@ The project needs npm and Node.js 22.20 or newer for the examples. Use a trusted
 
 In Linux checks, Codex CLI and Claude Code listed all 123 skills in the initial bundle. Antigravity CLI listed all 123 skills from the published package through dedicated links in `.agent/skills/`. In separate checks, it found `frontend-design` through the dedicated folder and through the shared `.agents/skills/` folder. The installer populated the shared folder for Cursor and OpenCode, but discovery in those clients remains unverified. These checks did not run any workflows.
 
+## User installation
+
+Run the [Forge installer](https://paf.firstpick.dev/#bundle-install-heading) from any directory with `curl`, a POSIX shell, Node.js and npm. It installs the bundle and CLI in `${XDG_DATA_HOME:-$HOME/.local/share}/firstpick-agent-skills`.
+
+List the review skills from this installation.
+
+```sh
+"${XDG_DATA_HOME:-$HOME/.local/share}/firstpick-agent-skills/node_modules/.bin/firstpick-skills" review
+```
+
+To use a skill in a project, review it in `node_modules/@firstpick/agent-skills/dist/skills/` under the installation directory. Copy the full skill folder to the [project folder your agent reads](#agent-specific-links), then restart the agent. For links managed through your project's npm dependencies, use the [project-local install](README.md#install).
+
 ## Agent-specific links
 
 The [single-agent commands](README.md#link-in-one-agents-folder) link one workflow directly from this project’s `node_modules/@firstpick/agent-skills/dist/skills/`. Run them from the project root. They stop if the local skill is missing or either destination directory is a symbolic link. If a workspace installed the dependency in a parent directory, use the ZIP instead. These commands need a POSIX shell and symbolic link support.

@@ -10,13 +10,13 @@ Select a screenshot or illustrated example to enlarge it. Each illustration pair
 
 ## Install the portable skills bundle
 
-Run this in a trusted project with a `package.json`, npm and [a supported, patched Node.js version](TECHNICAL.md#compatibility).
+Review [the installer](install.sh), then run this from any directory with `curl`, `sh`, npm and [a supported, patched Node.js version](TECHNICAL.md#compatibility).
 
-```bash
-npm install -D --ignore-scripts skills @firstpick/agent-skills
+```sh
+curl -fsSL https://paf.firstpick.dev/install.sh | sh
 ```
 
-The command downloads the skills without enabling them. [Choose a skill and set it up for your agent](#use-portable-skills-in-other-agents).
+The installer stores the bundle in your user data directory without enabling any skills. [Find and use the installed skills](agent-skills/TECHNICAL.md#user-installation).
 
 ## What would you like to do?
 
@@ -196,11 +196,12 @@ Start with [Codex](https://paf.firstpick.dev/agents/codex/), [Claude Code](https
 
 For manual installation, check the [skills download](https://paf.firstpick.dev/packages/agent-skills/#download) and [verify the ZIP](agent-skills/TECHNICAL.md#manual-installation) before copying a skill. [GitHub Releases](https://github.com/Firstp1ck/pi-coding-agent-forge/releases) lists package updates and downloads.
 
-Skip this setup if you already use the same skill through Pi or OMP.
+For a project-local install, start in a trusted project with a `package.json`, npm and [a supported, patched Node.js version](TECHNICAL.md#compatibility). Skip this setup if you already use the same skill through Pi or OMP.
 
-After [installing the bundle](#install-the-portable-skills-bundle), inspect Architecture Review before enabling it.
+Install the bundle in the project and inspect Architecture Review before enabling it.
 
 ```bash
+npm install -D --ignore-scripts skills @firstpick/agent-skills
 npx --offline firstpick-skills --show architecture-review
 ```
 

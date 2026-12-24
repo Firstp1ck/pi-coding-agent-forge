@@ -13,6 +13,7 @@ import { portableArguments, portableExamples } from './portable-examples.mjs';
 
 const repo = 'https://github.com/Firstp1ck/pi-coding-agent-forge';
 const origin = 'https://paf.firstpick.dev/';
+const installer = 'install.sh';
 const bundle = 'agent-skills';
 const webUI = 'pi-package-webui';
 const previewAlt = 'Pi Web UI showing project threads, a conversation and changed files in the Inspector';
@@ -86,8 +87,8 @@ function hero(entries, ranking, assets) {
         </div>
         <section class="hero-install" aria-labelledby="bundle-install-heading">
           <h2 id="bundle-install-heading">Install the portable skills bundle</h2>
-          <p>Run this in a trusted project with a <code>package.json</code>. The command downloads the skills without enabling them.</p>
-          ${command(installBundle)}
+          <p>Run from any directory with <code>curl</code>, <code>sh</code>, Node.js and npm. The installer downloads the skills for your user without enabling them.</p>
+          ${command(`curl -fsSL ${origin}${installer} | sh`)}
           <a href="packages/${bundle}/index.html#install">Setup and ZIP download <span aria-hidden="true">→</span></a>
         </section>
         <div class="hero-inventory">${inventory.join('')}<span>${guides.length} guides</span></div>
@@ -543,6 +544,7 @@ export async function build(verification = '', fetcher, releaseFetcher) {
   const entries = catalog();
   const ranking = fetcher ? await downloadRanking(entries, fetcher) : undefined;
   const out = mkdtempSync(join(tmpdir(), 'forge-pages-'));
+  writeFileSync(join(out, installer), readFileSync(join(import.meta.dirname, '..', installer)));
   function versionedAsset(file, bytes = readFileSync(join(import.meta.dirname, file))) {
     writeFileSync(join(out, file), bytes);
     const version = createHash('sha256').update(bytes).digest('hex').slice(0, 12);

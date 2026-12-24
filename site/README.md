@@ -19,7 +19,7 @@ Open a screenshot or illustrated example from a filtered or expanded section. Ch
 
 Reload the catalog with `#q=stats`, then clear the search. Open the Pi Web UI screenshot and copy its install command to verify that cards outside the initial results still work.
 
-Copy the npm command from **Install the portable skills bundle** on the homepage. Follow **Setup and ZIP download** to check the project requirements and find the ZIP.
+Copy the installer command from **Install the portable skills bundle** on the homepage. Follow **Setup and ZIP download** to check the project requirements and find the ZIP.
 
 Select OMP and check that the setup link replaces the Pi command on each card. Open a skill and check that the link and read commands use its actual package directory and skill name.
 
@@ -52,7 +52,9 @@ The page flags partial coverage. Missing or invalid totals appear last as unavai
 
 Select **GitHub Actions** in the repository's Pages settings and allow deployments from `main` in the `github-pages` environment. The [Pages workflow](../.github/workflows/pages.yml) runs daily at 12:23 UTC, on pushes to `main` and on manual dispatch from that branch. Only the deployment job can publish. A failed build leaves the last deployment in place. To roll back, revert the affected site change through the normal review process and publish that revision.
 
-The canonical URL is `https://paf.firstpick.dev/`. Keep the `paf` DNS CNAME pointed to `firstp1ck.github.io`. Set `paf.firstpick.dev` as the custom domain in [the repository's Pages settings](https://github.com/Firstp1ck/pi-coding-agent-forge/settings/pages). Once GitHub finishes its DNS check and provisions the certificate, enable **Enforce HTTPS**. Then verify the homepage, the bundle install link and `sitemap.xml` over HTTPS. See [GitHub's custom domain setup guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
+The canonical URL is `https://paf.firstpick.dev/`. Keep the `paf` DNS CNAME pointed to `firstp1ck.github.io`. Set `paf.firstpick.dev` as the custom domain in [the repository's Pages settings](https://github.com/Firstp1ck/pi-coding-agent-forge/settings/pages). Once GitHub finishes its DNS check and provisions the certificate, enable **Enforce HTTPS**. Then verify the homepage, `install.sh` and `sitemap.xml` over HTTPS. See [GitHub's custom domain setup guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
+
+The site build copies [the installer](../install.sh) to the root of the Pages artifact. To verify the deployed script, run the homepage command from an empty directory with `XDG_DATA_HOME` set to a separate temporary directory for the shell that runs the script.
 
 For Google Search Console, add a URL-prefix property for `https://paf.firstpick.dev/`. Put only the public HTML tag's `content` value in the Actions repository variable `GOOGLE_SITE_VERIFICATION`. Deploy, verify the property and submit `sitemap.xml`. The site does not include traffic data, cookies or analytics scripts.
 

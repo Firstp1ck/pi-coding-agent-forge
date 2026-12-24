@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { installBundle } from './agents.mjs';
 import { build } from './build.mjs';
 import { catalog } from './catalog.mjs';
 import { catalogSections, setupLink } from './client.js';
@@ -139,7 +139,8 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       assert.ok(extra.startsWith(' hidden>'));
     }
   }
-  assert.deepEqual(readdirSync(out).sort(), ['agents', 'client.js', 'forge.svg', 'guides', 'images', 'index.html', 'layers.svg', 'packages', 'sitemap.xml', 'style.css', 'web-ui.png']);
+  assert.deepEqual(readdirSync(out).sort(), ['agents', 'client.js', 'forge.svg', 'guides', 'images', 'index.html', 'install.sh', 'layers.svg', 'packages', 'sitemap.xml', 'style.css', 'web-ui.png']);
+  assert.equal(read('install.sh'), readFileSync(join(import.meta.dirname, '..', 'install.sh'), 'utf8'));
   assert.ok(!/#find-what-you-need|\/home\/\w|\/Users\/\w|\/mnt\/\w/.test(home), 'Unexpected catalog footer or local path');
 
   const byId = id => entries.find(e => e.id === id);
@@ -217,6 +218,34 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   }
 });
 
+test('install the published bundle from a directory without a package.json', { skip: process.platform === 'win32' }, async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const cwd = mkdtempSync(join(out, 'unrelated-'));
+  const dataHome = join(out, 'user data');
+  const installDir = join(dataHome, 'firstpick-agent-skills');
+  const installer = readFileSync(join(out, 'install.sh'), 'utf8');
+  writeFileSync(join(out, 'npm'), '#!/bin/sh\nprintf "%s\\n" "$@"\nexit "${TEST_NPM_STATUS:-0}"\n', {mode: 0o755});
+  const env = {...process.env, PATH: out + delimiter + process.env.PATH, XDG_DATA_HOME: dataHome};
+  const run = (input, testEnv = env) => spawnSync('/bin/sh', [], {cwd, input, env: testEnv, encoding: 'utf8', timeout: 5000});
+
+  const interrupted = run(installer.slice(0, installer.lastIndexOf('\ninstall_forge_skills')));
+  assert.equal(interrupted.status, 0, interrupted.stderr);
+  assert.ok(!existsSync(dataHome));
+
+  const installed = run(installer);
+  assert.equal(installed.status, 0, installed.stderr);
+  assert.deepEqual(installed.stdout.split('\n').slice(0, 7), [
+    'install', '--global=false', '--prefix', installDir, '--ignore-scripts', 'skills', '@firstpick/agent-skills',
+  ]);
+  assert.ok(installed.stdout.includes(`Installed Firstpick Agent Skills in ${installDir}`));
+  assert.deepEqual(readdirSync(cwd), []);
+
+  const failed = run(installer, {...env, TEST_NPM_STATUS: '7'});
+  assert.equal(failed.status, 7, failed.stderr);
+  assert.doesNotMatch(failed.stdout, /Installed Firstpick Agent Skills/);
+});
+
 test('keep Pi first and link every portable skill to a single-agent setup and example', async t => {
   const out = await build();
   t.after(() => rmSync(out, {recursive: true, force: true}));
@@ -228,7 +257,7 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
   const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '../agent-skills/package.json'), 'utf8'));
   assert.equal(manifest.homepage, 'https://paf.firstpick.dev/packages/agent-skills/');
   const heroInstall = home.split('id="bundle-install-heading">')[1].split('</section>')[0];
-  assert.ok(heroInstall.includes(`<code>${installBundle}</code>`));
+  assert.ok(heroInstall.includes('<code>curl -fsSL https://paf.firstpick.dev/install.sh | sh</code>'));
   assert.match(heroInstall, /href="packages\/agent-skills\/index\.html#install">Setup and ZIP download/);
   const install = bundle.split('id="install">')[1].split('</section>')[0];
   assert.match(install, /without enabling them[\s\S]*npm install -D --ignore-scripts skills @firstpick\/agent-skills/);
