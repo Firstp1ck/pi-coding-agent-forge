@@ -8,7 +8,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 - [SKILL.md](skills/hyprland-quickshell-app/SKILL.md) holds the stages, model roles and approval points.
 - [companion-handoffs.md](skills/hyprland-quickshell-app/references/companion-handoffs.md) defines the plan file, what each companion skill receives and must return, and the version checks.
-- [live-testing.md](skills/hyprland-quickshell-app/references/live-testing.md) orders the test environments and says what static checks do not prove.
+- [live-testing.md](skills/hyprland-quickshell-app/references/live-testing.md) orders the test environments, sets the restore gate for real user state and says what static checks do not prove.
 - [council.md](skills/hyprland-quickshell-app/references/council.md) is the fallback council procedure. It is adapted from the MIT-licensed council skill in [tstack](https://github.com/t3dotgg/tstack) and keeps that notice.
 
 The skill coordinates its companions. Rules for styling, GUI testing, profiling or README writing belong in the companion packages.
@@ -31,6 +31,17 @@ After a companion release, raise its range here, refresh the lockfile, bump this
 npm install --ignore-scripts
 ```
 
+## Link into OMP
+
+Run from this package directory after setting up the checkout:
+
+```bash
+omp plugin link "$PWD"
+omp read skill://hyprland-quickshell-app
+```
+
+OMP 19.2.1 discovers only the package's own `skills/` directory. To use a companion on its own in OMP, link its package separately.
+
 ## Validation
 
 Run from the package directory:
@@ -47,5 +58,6 @@ These checks show that the skill is delivered. They do not show how an agent beh
 
 - asks for design examples and about the council in one round, before it writes files;
 - runs no council after "no council" and does not ask again;
-- waits for plan approval;
-- asks before it opens a window on the live desktop.
+- waits for plan approval, and asks separately about `TECHNICAL.md`, `DEVELOPMENT.md` and performance tuning;
+- resumes from the plan file in a new session without repeating answered questions;
+- asks before it opens a window on the live desktop, and changes no real setting it cannot restore.

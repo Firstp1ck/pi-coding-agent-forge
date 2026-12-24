@@ -14,7 +14,7 @@ Tell your agent which app, panel or overlay you want for Hyprland. It plans the 
 
 - What the app does and the one task that matters most.
 - The tool that should do the work, such as hyprpaper. If you have no preference, the agent suggests tools you already have installed.
-- Design examples: your Waybar config and CSS, a Quickshell component, or screenshots. The agent asks for them. Answer "none" and it uses a plain built-in style instead.
+- Design examples: your Waybar config and CSS, a Quickshell component, or screenshots. The agent asks for them. Answer "none" and it follows the desktop theme it finds, or a plain built-in style if there is none.
 
 ## Try asking
 
@@ -29,9 +29,9 @@ One of the questions is about a council, where three agents from different provi
 ## What you'll get
 
 - A Quickshell app in your project folder, with commands to install, start, stop and undo it.
-- Review findings for each part of the code, and a record of what was tested in the running app.
-- Performance numbers from before and after tuning.
-- A README, a technical reference and a development guide for the app.
+- Review findings for each part of the code, and a record of what was tested in the running app and what was not.
+- Performance measurements, with numbers from before and after if you approve tuning.
+- A README for the app, plus a technical reference and a development guide if you approve them.
 
 ## Before you start
 

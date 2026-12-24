@@ -11,12 +11,12 @@ Advanced user information for the `hyprland-quickshell-app` skill.
 | 1. Intake | Reads versions, running instances, existing styling and installed tools, then asks one round of questions | App, tool, design examples, council, project folder, models, full or light path |
 | 2. Plan | Writes a plan file in the project, for example `docs/plan.md` | |
 | 3. Design brief | Collects colors, spacing, states and keyboard behavior from your examples | |
-| 4. Plan approval | Runs a council on the plan if you chose one | Approve the plan before any code is written |
+| 4. Plan approval | Runs a council on the plan if you chose one | Approve the plan before any code is written. Decide separately on `TECHNICAL.md`, `DEVELOPMENT.md` and performance tuning |
 | 5. Implementation | A worker agent builds the app in slices | |
 | 6. Slice review | A different agent reviews each slice, at most two rounds | |
 | 7. Live review | Runs a council on the code if you chose one, then tests the running app | Where the app may run |
-| 8. Performance | Measures a baseline, improves it, measures again and repeats affected tests | |
-| 9. Documentation | Creates `README.md`, `TECHNICAL.md` and `DEVELOPMENT.md` for the app | Overwriting a file a person wrote, screenshots |
+| 8. Performance | Measures a baseline. If you approved tuning, improves it, measures again and repeats affected tests | |
+| 9. Documentation | Creates `README.md` and the other two files if you approved them | Changing a document that already exists, screenshots |
 | 10. Report | Lists evidence, untested items and lifecycle commands | |
 
 The light path is for a single popup or file without saved state. It uses one slice and one slice review. Live review, performance and documentation stay unless you drop them. The agent also keeps every step you named in your request.
@@ -29,7 +29,7 @@ The light path is for a single popup or file without saved state. It uses one sl
 | Plan only | Three agents review the plan before you approve it. |
 | Plan and integrated code | They also review the finished code before live testing, with a score out of 10 and at most three rounds. |
 
-The agent asks once, before work starts, and records the answer in the plan file. It never starts a council without a yes. A plain yes in your request means plan and integrated code. Each round starts three extra agents from three providers. If your agent cannot reach three providers, it says so in the question.
+The agent asks once, before work starts, and records the answer in the plan file. It never starts a council without a yes. A plain yes in your request means plan and integrated code. Each round starts three extra agents from three providers. If your agent cannot reach three providers, it says so in the question and offers a smaller panel. If a chosen reviewer becomes unavailable later, that council is reported as blocked.
 
 If you already have a skill named `council`, the agent uses that one. Otherwise it follows the procedure included in this package.
 
@@ -39,9 +39,9 @@ If you already have a skill named `council`, the agent uses that one. Otherwise 
 | --- | --- |
 | Writing code | Claude Opus or GPT Astra |
 | Reviewing a slice | GPT Sol or Gemini Neon |
-| Performance tuning | Gemini Neon or Claude Opus |
+| Performance tuning | Gemini Neon, or Claude Opus if you choose it |
 
-Name other models in your request or during intake. If a default is not reachable, the agent reports it or asks. If your agent cannot start other agents at all, it tells you during intake that independent slice reviews and live reviews will be missing or reduced, and asks whether to continue.
+Name other models in your request or during intake. If a default is not reachable, the agent reports it or asks. If your agent cannot start other agents at all, it tells you during intake and asks whether to continue. It then writes and tunes the code itself and reports the independent reviews as blocked. It tests the running app itself only if you explicitly approve that.
 
 ## Bundled skills
 
@@ -53,12 +53,7 @@ The `quickshell-local` and `hyprland-local` skills are optional. When they are i
 
 ## Use with other agents
 
-For OMP, link a local checkout. The bundled skills must be present in the checkout first, see [DEVELOPMENT.md](DEVELOPMENT.md#set-up-a-checkout). OMP 19.2.1 lists only `hyprland-quickshell-app` from this link. The agent is told to read the bundled skills from the checkout. To use them on their own in OMP, link their packages separately.
-
-```bash
-omp plugin link /path/to/pi-skill-hyprland-quickshell-app
-omp read skill://hyprland-quickshell-app
-```
+OMP can use the skill from a local checkout, see [Link into OMP](DEVELOPMENT.md#link-into-omp). OMP 19.2.1 lists only `hyprland-quickshell-app` from this link, not the bundled skills. The agent is told to read those from the checkout.
 
 Codex, Claude Code, Antigravity and similar agents can use the [portable skills bundle](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/agent-skills/README.md) once a bundle release includes this skill. Enable the five skills listed under [Bundled skills](#bundled-skills) together with it. If one is missing, the agent tells you during intake.
 
@@ -67,6 +62,8 @@ Codex, Claude Code, Antigravity and similar agents can use the [portable skills 
 1. **A test machine, a VM or a session you provide.** Your desktop is not affected.
 2. **A separate Quickshell instance on your running desktop, only with your consent.** It opens windows, can take keyboard focus and shares desktop services such as notifications and the system tray with your shell.
 3. **Neither.** The live tests are reported as blocked, and the app is not reported as tested live.
+
+Some apps change real settings, such as your wallpaper. On your running desktop the agent first records how to put them back. If it cannot, it asks you, and without your answer it reports those steps as blocked.
 
 A virtual output added to your running Hyprland session changes that session too, so it also needs your consent. The skill does not include a method for running a hidden second Hyprland session.
 
@@ -78,7 +75,7 @@ A virtual output added to your running Hyprland session changes that session too
 
 ## Resume an interrupted run
 
-Open the same project and ask the agent to continue with `hyprland-quickshell-app`. It reads the plan file and continues with the next incomplete stage. It does not ask about the council again.
+Open the same project and ask the agent to continue with `hyprland-quickshell-app`. It reads the plan file and continues with the next incomplete stage. It does not ask about the council again. If the plan changed after you approved it, the agent asks you to approve the change.
 
 ## Limitations
 

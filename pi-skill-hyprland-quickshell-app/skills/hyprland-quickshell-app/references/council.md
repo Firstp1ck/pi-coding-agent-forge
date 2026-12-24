@@ -12,7 +12,8 @@ Launch **three read-only delegates from three different inference providers in p
 
 - If the user named specific council members, use them.
 - Otherwise pick one strong model from each of three distinct providers (for example Claude Opus, GPT Astra or Sol, and Gemini Neon).
-- If three distinct providers or a named member are unreachable, report the gap to the user instead of quietly substituting. Only run a reduced or single-provider panel if the user agrees, and label the output as a degraded council review stating the actual provider count.
+- If intake found fewer than three reachable providers, run a reduced panel only if the user chose it then. Label the output as a degraded council review and state the actual provider count.
+- If an approved member becomes unreachable later, do not substitute it and do not ask again. Record that council as `BLOCKED` with the reason, continue with the next step and show the gap at the plan approval or in the final report.
 
 ## Running a round
 

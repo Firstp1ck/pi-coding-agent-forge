@@ -114,7 +114,7 @@ export const portableExamples = {
   'feature-development-workflow': 'Plan bulk project labels with the same editing rules as individual labels.',
   'frontend-design': 'Plan a cinema booking screen that keeps seats and prices visible on phones and desktops. Leave files unchanged.',
   'html-report': examples['pi-skill-html-report'][0],
-  'hyprland-quickshell-app': 'Plan a wallpaper app for Hyprland with hyprpaper and Quickshell in my Waybar design. Leave files unchanged.',
+  'hyprland-quickshell-app': 'Create a wallpaper app for Hyprland with hyprpaper and Quickshell in my Waybar design. No council.',
   'lab-qc-presentation-theme': examples['pi-skill-lab-qc-presentation-theme'][0],
   'network-diagnostics': examples['pi-skill-network-diagnostics'][0],
   'paper-summarizer': examples['pi-skill-paper-summarizer'][0],
