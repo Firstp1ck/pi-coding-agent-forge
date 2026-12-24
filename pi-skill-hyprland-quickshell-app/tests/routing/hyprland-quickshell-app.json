@@ -1,0 +1,15 @@
+{
+  "skill": "hyprland-quickshell-app",
+  "should_trigger": [
+    "Create a wallpaper app for Hyprland with hyprpaper and Quickshell in my current Waybar design.",
+    "I want a keybind overlay for Hyprland built in Quickshell that looks like my music and calendar popups.",
+    "Build a Quickshell clipboard manager on top of cliphist, with separate agents implementing and reviewing it."
+  ],
+  "should_not_trigger": [
+    "Restyle this Quickshell battery popup to match my desktop.",
+    "Which PwNodeAudio property changes the volume in Quickshell?",
+    "Why does my Hyprland window rule not apply to Firefox?",
+    "Build a landing page for my wallpaper app."
+  ],
+  "notes": "Styling one existing component belongs to desktop-visual-design; API and config lookups belong to the local documentation skills."
+}

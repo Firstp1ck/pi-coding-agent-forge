@@ -242,6 +242,10 @@ export const examples = {
     'Turn this incident timeline into a report for the team.',
     'Open a single HTML file with evidence, causes and next steps.',
   ],
+  'pi-skill-hyprland-quickshell-app': [
+    'Build a wallpaper app with hyprpaper in my Waybar design.',
+    'Review the plan, the code and the running app before handover.',
+  ],
   'pi-skill-lab-qc-presentation-theme': [
     'Turn these quality control results into slides for the lab.',
     'Present trends, limits and follow-up actions in a browser.',

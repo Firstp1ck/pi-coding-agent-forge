@@ -1,0 +1,90 @@
+{
+  "name": "@firstpick/pi-skill-hyprland-quickshell-app",
+  "version": "0.1.0",
+  "description": "Plan, build, review, tune and document a Quickshell app for Hyprland that matches your current desktop design, with separate worker and reviewer agents.",
+  "license": "MIT",
+  "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-hyprland-quickshell-app#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+    "directory": "pi-skill-hyprland-quickshell-app"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "skill",
+    "agent-skill",
+    "hyprland",
+    "quickshell",
+    "qml",
+    "desktop"
+  ],
+  "pi": {
+    "skills": [
+      "./skills",
+      "node_modules/@firstpick/pi-skill-desktop-visual-design/skills",
+      "node_modules/@firstpick/pi-skill-frontend-design/skills",
+      "node_modules/@firstpick/pi-skill-performance-boost/skills",
+      "node_modules/@firstpick/pi-skill-project-readme/skills",
+      "node_modules/@firstpick/pi-skill-review-extended/skills"
+    ]
+  },
+  "scripts": {
+    "test": "node --test tests/package.test.mjs"
+  },
+  "dependencies": {
+    "@firstpick/pi-skill-desktop-visual-design": "^0.1.5",
+    "@firstpick/pi-skill-frontend-design": "^0.1.6",
+    "@firstpick/pi-skill-performance-boost": "^0.1.2",
+    "@firstpick/pi-skill-project-readme": "^0.1.7",
+    "@firstpick/pi-skill-review-extended": "^0.1.3"
+  },
+  "bundledDependencies": [
+    "@firstpick/pi-skill-desktop-visual-design",
+    "@firstpick/pi-skill-frontend-design",
+    "@firstpick/pi-skill-performance-boost",
+    "@firstpick/pi-skill-project-readme",
+    "@firstpick/pi-skill-review-extended"
+  ],
+  "files": [
+    "skills",
+    "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache",
+    "!**/.mypy_cache",
+    "!**/.ruff_cache",
+    "!**/.cache",
+    "!**/.eslintcache",
+    "!**/*.tsbuildinfo",
+    "!**/.nyc_output",
+    "!**/.coverage",
+    "!**/.coverage.*",
+    "!**/coverage",
+    "!**/coverage.xml",
+    "!**/test-results",
+    "!**/playwright-report",
+    "!**/*.bak",
+    "!**/*.tmp",
+    "!**/*~",
+    "!**/.*.swo",
+    "!**/*.rej",
+    "!**/*.log",
+    "!**/Thumbs.db",
+    "!**/desktop.ini",
+    "!**/.idea",
+    "!**/.vscode",
+    "!**/.venv",
+    "!**/.tox",
+    "!**/.env",
+    "!**/.env.local",
+    "!**/.env.*.local",
+    "!**/handoffs",
+    "!**/plans/archive"
+  ]
+}
