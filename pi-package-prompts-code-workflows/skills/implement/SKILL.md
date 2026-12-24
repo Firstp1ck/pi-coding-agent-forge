@@ -1,20 +1,20 @@
 ---
 name: implement
 description: "Implement a complete plan document end to end with delegated workers, risk-based review, edge-case search, VM and GUI verification, and a merge-ready PR."
-argument-hint: "<plan-doc>"
+argument-hint: "<plan-doc or request>"
 disable-model-invocation: true
 license: MIT
 ---
 
 Implement the whole plan and deliver a pull request that is ready to merge. Do not merge it.
 
-The first argument after the command is the plan document (keep a quoted path together). The rest is context.
+If the first argument after the command is a path, it is the plan document (keep a quoted path together) and the rest is context. Otherwise everything after the command describes the work.
 
 You are the orchestrator: you plan waves, write briefs, verify, integrate and report. Workers write the code and every accepted fix. The host's agent policy and the repository's instructions decide delegation, models and fallbacks, review rounds and criteria, writer isolation and resource limits. Where they say nothing, use the defaults here.
 
 ## 1. Before any code
 
-1. Read the whole plan and the repository's rules. Stop if the plan is missing or unreadable.
+1. Read the whole plan and the repository's rules. If the user describes the work instead of naming a plan document, write that plan first, where the repository keeps active plans (by default `plans/planned/`), and continue with it. Stop only if a plan the user named is missing or unreadable.
 2. Turn every requirement, acceptance criterion and named workflow into a numbered checklist. It is the ledger for the run: item, owner, branch, evidence, state.
 3. Collect what is undecided. Ask the user now, in one batch through the host's native question tool, about everything that changes behavior, data or scope, with your recommendation first. Use plain chat only when there is no such tool. Record each answer in the checklist. Decide routine questions yourself and record them too.
 4. Resolve which models are available, once (for example with `orchestrator_capabilities` in T3 Code, or the host's model list).

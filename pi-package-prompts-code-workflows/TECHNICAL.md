@@ -17,7 +17,7 @@ Every skill is user-started only. Pi, OMP, Claude Code, and Antigravity honor th
 | Codex | `$<name> [input]` |
 | Antigravity | `/<name> [input]` |
 
-The skill reads its input from the text after the command, or from the request in the message that started it. `implement` reads whitespace-separated arguments in order and keeps quoted phrases together. The tables and examples below use the Pi form.
+The skill reads its input from the text after the command, or from the request in the message that started it. `implement` treats a leading path as the plan document and keeps a quoted path together; any other text is the request it writes a plan for. The tables and examples below use the Pi form.
 
 ## Skill reference
 
@@ -29,7 +29,7 @@ The skill reads its input from the text after the command, or from the request i
 | `test-audit [scope] [--fix]` | Optional | Review test quality and runtime; optionally correct confirmed test defects. |
 | `edge-case-review [scope]` | Optional | Discover edge cases with Gemini Neon or latest GPT Sol (or a user-chosen model) and verify each candidate. |
 | `work-on <outcome>` | Required | Start or update work; assess existing work with DROP or CONTINUE before proceeding. |
-| `implement <plan-doc>` | Required | Implement a complete plan and open a pull request ready to merge. |
+| `implement <plan-doc or request>` | Required | Implement a complete plan, written from the request when no plan is named, and open a pull request ready to merge. |
 | `incident [issue/context]` | Optional | Triage impact, mitigation, and investigation. |
 | `issue-fix <issue>` | Required | Analyze an issue and save a plan in the repository's folder for active plans, or `dev/ISSUES/` without one. Each issue gets its own file. |
 | `issue-new <request>` | Required | Draft an issue title and body in the reply, using the repository's issue template if there is one. It does not post the issue. |
@@ -80,7 +80,7 @@ Version 0.2.0 moved `performance-boost` into its own package, `@firstpick/pi-ski
 
 ## Plan implementation
 
-`/skill:implement <plan-doc>` reads the plan and the repository's rules, then works on a new branch in a separate worktree. Ambiguous parts of the plan are asked as questions before implementation starts, through the host's native questionnaire when it has one, and again if new ambiguity appears during the run. The orchestrating agent splits the plan into waves and hands each wave to an implementation worker. Independent waves may run in parallel, with at most four agents at once.
+`/skill:implement <plan-doc or request>` reads the plan and the repository's rules, then works on a new branch in a separate worktree. If you describe the work instead of naming a plan, it first writes one in the repository's folder for active plans, or `plans/planned/`. It stops when a plan you named is missing. Ambiguous parts of the plan are asked as questions before implementation starts, through the host's native questionnaire when it has one, and again if new ambiguity appears during the run. The orchestrating agent splits the plan into waves and hands each wave to an implementation worker. Independent waves may run in parallel, with at most four agents at once.
 
 | Role | Preferred model |
 | --- | --- |

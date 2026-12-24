@@ -47,7 +47,7 @@ Start a fresh session in the repository you want to work on and try `/skill:revi
 - `/skill:test-audit [scope]` — inspect test quality and runtime. Add `--fix` to correct confirmed test defects.
 - `/skill:edge-case-review [scope]` — ask Gemini Neon or latest GPT Sol (or a model you choose) to find edge cases, then independently verify its findings.
 - `/skill:work-on <outcome>` — start, update, or resume work. For example, `/skill:work-on Resume the storage migration from the active plan.` Existing work gets a DROP or CONTINUE assessment before implementation.
-- `/skill:implement <plan-doc>` — implement a whole plan with delegated workers, risk-based review, edge-case search, and VM or GUI verification, then open a pull request without merging it.
+- `/skill:implement <plan-doc or request>` — implement a whole plan, or write one from your request first, with delegated workers, risk-based review, edge-case search, and VM or GUI verification, then open a pull request without merging it.
 - `/skill:incident` — triage incidents with impact, severity, mitigation, and investigation plan.
 - `/skill:issue-fix` — turn an issue into root-cause analysis and implementation plan.
 - `/skill:issue-new` — draft a clean maintainer-friendly issue. It returns the text and does not post it.

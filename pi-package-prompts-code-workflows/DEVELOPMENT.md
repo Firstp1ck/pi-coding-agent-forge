@@ -13,7 +13,7 @@ Each skill lives in `skills/<name>/` with two files:
 
 `package.json` declares `"pi": {"skills": ["./skills"]}` and ships `skills` in `files`. There is no runtime extension or dependency. The npm name still contains `prompts` for continuity with the 0.1.x prompt-template releases, which shipped `commands/*.md`.
 
-Skills do not substitute placeholders. Each `SKILL.md` that takes input tells the agent to read the text after the command, or the request in the invoking message. `implement` takes the first argument as the plan path and keeps a quoted path together. Do not reintroduce `$ARGUMENTS`, `$@`, `$1`, or `${...}` placeholders.
+Skills do not substitute placeholders. Each `SKILL.md` that takes input tells the agent to read the text after the command, or the request in the invoking message. `implement` takes a leading path as the plan document, keeps a quoted path together, and treats any other text as the request to plan. Do not reintroduce `$ARGUMENTS`, `$@`, `$1`, or `${...}` placeholders.
 
 ## Skill contracts
 
@@ -21,7 +21,7 @@ Skills do not substitute placeholders. Each `SKILL.md` that takes input tells th
 - `test-audit` — audit test quality and runtime; `--fix` permits confirmed test and test-setup corrections only.
 - `edge-case-review` — request a read-only Neon edge-case search and independently verify candidates.
 - `work-on` — start or update work from an outcome; assess existing work with DROP or CONTINUE before proceeding.
-- `implement` — implement a complete plan document through delegated waves, review, edge-case search, and VM or GUI verification, ending in an unmerged pull request. Model fallbacks belong to host guidance, not to this skill. A blocking defect left after two review rounds blocks the pull request.
+- `implement` — implement a complete plan document, or one it writes from the request, through delegated waves, review, edge-case search, and VM or GUI verification, ending in an unmerged pull request. Model fallbacks belong to host guidance, not to this skill. A blocking defect left after two review rounds blocks the pull request.
 - `incident` — triage incidents with impact, severity, mitigation, and investigation plan.
 - `issue-fix` — turn an issue into root-cause analysis and implementation plan, one file per issue in the repository's plan folder.
 - `issue-new` — draft a clean maintainer-friendly issue in the reply; it never posts.
