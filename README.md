@@ -141,6 +141,7 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 - **[Extended GUI Review](pi-skill-review-extended/README.md)** — Test GUI workflows and recovery, send failures to a separate fixer, then recheck with the original finder and a fresh reviewer.
 - **[Feature Development Workflow](pi-skill-feature-development-workflow/README.md)** — Take a larger feature from scope and compatibility checks through planning, implementation and review.
 - **[Frontend Design](pi-skill-frontend-design/README.md)** — Design and fix web interfaces with accessible controls, complete user flows and clear failure recovery.
+- **[Hyprland Quickshell App](pi-skill-hyprland-quickshell-app/README.md)** — Plan, build, review, tune and document a Quickshell app for Hyprland that matches your existing bar and widgets.
 - **[HTML Report](pi-skill-html-report/README.md)** — Build a self-contained HTML report with tables, diagrams and section links for complex investigations or guides.
 - **[Lab QC Presentation Theme](pi-skill-lab-qc-presentation-theme/README.md)** — Build green slide decks for chemical production and quality-control teams.
 - **[Network Diagnostics](pi-skill-network-diagnostics/README.md)** — Diagnose DNS, routing, port, firewall, TLS and connectivity failures.
