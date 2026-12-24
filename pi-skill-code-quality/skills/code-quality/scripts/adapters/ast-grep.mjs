@@ -68,8 +68,8 @@ export async function astGrepCompatibility({ ruleRoot, requested = false, deadli
     requested: Boolean(requested),
     executable: {
       expectedVersion: AST_GREP_VERSION,
-      expectedSha256: AST_GREP_WINDOWS_SHA256,
-      supportedPlatform: "win32-x64",
+      expectedSha256: process.platform === "win32" && process.arch === "x64" ? AST_GREP_WINDOWS_SHA256 : null,
+      supportedPlatform: "cross-platform (sha256-pinned on win32-x64)",
       resolution: "explicit-trusted-absolute-executable-v1",
     },
     options: OPTIONS,
@@ -112,10 +112,11 @@ function validateResponse(value, mapping, definition) {
 }
 
 async function verifyExecutable(executablePath, { checkoutRoot, deadline, tracker, signal = null }) {
-  if (process.platform !== "win32" || process.arch !== "x64") throw new TypeError("ast-grep pinned adapter is only validated on win32-x64.");
   const executable = await resolveTrustedExecutable({ explicitPath: executablePath, checkoutRoot });
-  const actualHash = await sha256File(executable, { deadline, maxBytes: 64 * 1024 * 1024 });
-  if (actualHash !== AST_GREP_WINDOWS_SHA256) throw new TypeError("ast-grep executable hash does not match the pinned adapter.");
+  if (process.platform === "win32" && process.arch === "x64") {
+    const actualHash = await sha256File(executable, { deadline, maxBytes: 64 * 1024 * 1024 });
+    if (actualHash !== AST_GREP_WINDOWS_SHA256) throw new TypeError("ast-grep executable hash does not match the pinned adapter.");
+  }
   const response = await runBounded(executable, ["--version"], {
     cwd: path.dirname(executable),
     env: analyzerEnvironment(path.dirname(executable)),

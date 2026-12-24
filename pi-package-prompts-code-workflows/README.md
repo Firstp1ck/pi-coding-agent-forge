@@ -45,18 +45,18 @@ Start a fresh session in the repository you want to work on and try `/skill:revi
 
 - `/skill:fix` — fix a reported issue end-to-end with verification.
 - `/skill:test-audit [scope]` — inspect test quality and runtime. Add `--fix` to correct confirmed test defects.
-- `/skill:edge-case-review [scope]` — ask Gemini Neon to find edge cases, then independently verify its findings.
+- `/skill:edge-case-review [scope]` — ask Gemini Neon or latest GPT Sol (or a model you choose) to find edge cases, then independently verify its findings.
 - `/skill:work-on <outcome>` — start, update, or resume work. For example, `/skill:work-on Resume the storage migration from the active plan.` Existing work gets a DROP or CONTINUE assessment before implementation.
 - `/skill:implement <plan-doc>` — implement a whole plan with delegated workers, risk-based review, edge-case search, and VM or GUI verification, then open a pull request without merging it.
 - `/skill:incident` — triage incidents with impact, severity, mitigation, and investigation plan.
 - `/skill:issue-fix` — turn an issue into root-cause analysis and implementation plan.
 - `/skill:issue-new` — draft a clean maintainer-friendly issue. It returns the text and does not post it.
-- `/skill:land-page` — build five landing-page concepts for a second-brain note-taking app at `/1` through `/5`, with a switcher between them.
-- `/skill:recomended` — implement the agent's latest recommendations. Add recommendation numbers, labels, or short descriptions to exclude them.
+- `/skill:land-page` — build distinct landing-page concepts (default five at `/1` through `/5`) for your product or project, with a switcher between them.
+- `/skill:recommended` — implement the agent's latest recommendations. Add recommendation numbers, labels, or short descriptions to exclude them. (`recomended` is kept as a deprecated alias.)
 - `/skill:review` — review code for correctness, security, performance, and maintainability. `code-review-prompt` is a deprecated alias of the same skill. It still works, but prefer `review`; use the alias only when your host's own `/review` command takes that name first.
 - `/skill:sum-issue` — get a read-only DROP or CONTINUE recommendation, verified status, and one next action for the current feature or fix.
 
-For example, `/skill:recomended 2 "documentation changes"` implements the other recommendations but skips recommendation 2 and any documentation changes. Run `/skill:recomended` without input to implement every actionable recommendation.
+For example, `/skill:recommended 2 "documentation changes"` implements the other recommendations but skips recommendation 2 and any documentation changes. Run `/skill:recommended` without input to implement every actionable recommendation.
 
 `/skill:land-page` accepts optional brand, stack, or style context, such as `/skill:land-page Use the existing Next.js app and the warm neutral colors in our brand guide.` The agent inspects the project first and follows the routing conventions it finds.
 
@@ -72,7 +72,7 @@ Upgrading from 0.1.x? The commands were prompt templates such as `/fix`. In Pi a
 
 `fix` scales investigation to the failure: a focused reproduction for simple repairs, and evidence-driven diagnosis for ambiguous bugs. Before completion, it reviews the change against the issue's requirements and reports any unmet or unverified items.
 
-`test-audit` reports findings without editing files unless you add `--fix`. `edge-case-review` is read-only and needs access to Gemini Neon through the host's delegation tools. It reports missing access instead of silently choosing another model.
+`test-audit` reports findings without editing files unless you add `--fix`. `edge-case-review` is read-only and prefers Gemini Neon or latest GPT Sol through the host's delegation tools; if neither is available, it asks you which available model or approach to use instead of substituting silently.
 
 `performance-boost` moved to its own package in 0.2.0. Install [`@firstpick/pi-skill-performance-boost`](../pi-skill-performance-boost/README.md) to keep using `/skill:performance-boost`.
 

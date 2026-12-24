@@ -2,6 +2,7 @@
 name: explainer-video
 description: Create captioned MP4 walkthroughs, short release clips and YouTube feature demos for software projects, including thumbnail, chapters and soundtrack. Renders locally with headless Chromium and FFmpeg from an editable storyboard.
 license: MIT
+compatibility: Needs Node.js 22+, headless Chromium (or Chrome/Edge/Brave), and FFmpeg with libx264.
 ---
 
 # Explainer video
@@ -33,7 +34,7 @@ Say what something does, not what it is called: "**Check what will change** befo
 
 ## Render and look
 
-You need Node.js 22+, headless Chromium and FFmpeg with libx264. From this skill's directory:
+You need Node.js 22+, headless Chromium and FFmpeg with libx264 (check that `node`, a Chromium-family browser, and `ffmpeg` are available before rendering). From this skill's directory:
 
 ```bash
 node scripts/validate.mjs path/to/storyboard.json

@@ -42,10 +42,8 @@ class SyncTests(unittest.TestCase):
                     self.assertEqual(data.count(b'`references/SKILL-LIFECYCLE-POLICY.md`'), 1)
                     data = data.replace(b'`references/SKILL-LIFECYCLE-POLICY.md`', b'`../../../../references/SKILL-LIFECYCLE-POLICY.md`')
                     if source.name == 'skill-bank-manager':
-                        self.assertIn(b'(cd ../../vendor/pi-skill-skill-bank-manager && npm test)', data)
                         self.assertIn(b'bun ../../vendor/pi-skill-skill-bank-manager/scripts/skillbank-audit.ts ', data)
                         data = data.replace(b'../../vendor/pi-skill-skill-bank-manager/scripts/skillbank-audit.ts', b'../../scripts/skillbank-audit.ts')
-                        data = data.replace(b'(cd ../../vendor/pi-skill-skill-bank-manager && npm test)', b'(cd ../.. && npm test)')
                 self.assertEqual(data, file.read_bytes(), str(relative))
             policy = Path(source.name) / 'references/SKILL-LIFECYCLE-POLICY.md'
             expected.add(policy)

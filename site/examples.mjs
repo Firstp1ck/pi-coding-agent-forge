@@ -105,6 +105,10 @@ export const examples = {
     'Generate a watercolor of a paper boat. Let me pick the model.',
     'Choose a model and review the prompt before spending credits.',
   ],
+  'pi-extension-loop-guard': [
+    'Find out why the nightly backup fails.',
+    'A local model that repeats itself continues from its notes.',
+  ],
   'pi-extension-model-research': [
     '/model-research',
     'Compare two models by task and check the evidence behind each.',

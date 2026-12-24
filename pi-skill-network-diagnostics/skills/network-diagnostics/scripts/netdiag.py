@@ -84,20 +84,49 @@ def resolvers():
                  for link in links if link.get("servers")]
         if found:
             return found
+    if sys.platform == "darwin":
+        code, out, _ = run("scutil", "--dns")
+        if code == 0:
+            servers = unique(re.findall(r"nameserver\[\d+\]\s*:\s*(\S+)", out))
+            if servers:
+                return [{"interface": "scutil", "servers": servers}]
     try:
         servers = re.findall(r"^nameserver\s+(\S+)", open("/etc/resolv.conf").read(), re.M)
     except OSError:
         servers = []
-    return [{"interface": "resolv.conf", "servers": servers}]
+    if servers:
+        return [{"interface": "resolv.conf", "servers": servers}]
+    return [{"interface": "system", "servers": []}]
 
 
 def names(host, extra):
     if is_ip(host):
         return {"status": "skipped", "reason": "the target is an address"}, [host]
     code, out, error = run("getent", "ahosts", host)
-    system = unique(line.split()[0] for line in out.splitlines() if line.strip())
+    if code is not None:
+        system = unique(line.split()[0] for line in out.splitlines() if line.strip())
+    else:
+        # Cross-platform fallback (macOS, Windows, minimal Linux without getent).
+        try:
+            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+            resolved = []
+            for info in infos:
+                addr = info[4][0]
+                if info[0] == socket.AF_INET6 and len(info[4]) >= 4 and info[4][3] and "%" not in addr:
+                    scope = info[4][3]
+                    try:
+                        scope = socket.if_indextoname(scope)
+                    except (AttributeError, OSError):
+                        pass
+                    addr = f"{addr}%{scope}"
+                resolved.append(addr)
+            system = unique(resolved)
+            error = None
+        except OSError as e:
+            system = []
+            error = str(e)
     result = {"status": "ok" if system else "failed", "system": system, "resolvers": resolvers()}
-    if code is None:
+    if error and not system:
         result["system_error"] = error
     code, out, error = run("resolvectl", "query", "--cache=no", "--legend=no", host)
     if code is not None:
@@ -116,9 +145,25 @@ def neighbour(address, interface):
     return "/".join(rows[0].get("state", [])) or "none"
 
 
+def split_scoped_address(address):
+    if "%" not in address:
+        return address, None
+    bare, zone = address.split("%", 1)
+    if zone.isdigit():
+        try:
+            zone = socket.if_indextoname(int(zone))
+        except OSError:
+            zone = None
+    return bare, zone or None
+
+
 def path(address):
     """Route, link and next hop. The neighbour entry is fresh because the TCP check ran first."""
-    code, out, error = run("ip", "-j", "route", "get", address)
+    bare, zone = split_scoped_address(address)
+    route_cmd = ["ip", "-j", "route", "get", bare]
+    if zone:
+        route_cmd.extend(["oif", zone])
+    code, out, error = run(*route_cmd)
     rows = load(out)
     if code is None:
         return {"status": "not-run", "reason": error}
@@ -133,7 +178,7 @@ def path(address):
     link = (load(out) or [{}])[0]
     result["link"] = link.get("operstate", "?")
     if link.get("link_type") == "ether":
-        result["next_hop_neighbour"] = neighbour(route.get("gateway") or address, interface)
+        result["next_hop_neighbour"] = neighbour(route.get("gateway") or bare, interface)
     if result["link"] == "DOWN" or "FAILED" in result.get("next_hop_neighbour", ""):
         result["status"] = "failed"
     return result

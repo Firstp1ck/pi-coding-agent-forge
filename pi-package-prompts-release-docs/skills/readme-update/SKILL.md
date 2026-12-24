@@ -2,6 +2,7 @@
 name: readme-update
 description: "Update README with meaningful branch changes while preserving structure and tone."
 disable-model-invocation: true
+license: MIT
 ---
 
 Bring `README.md` in line with what the current branch changes for its readers.

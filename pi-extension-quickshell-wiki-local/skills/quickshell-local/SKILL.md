@@ -1,6 +1,7 @@
 ---
 name: quickshell-local
 description: Build and debug Quickshell desktop shells in QML - shell.qml, panels, widgets, PipeWire volume, MPRIS, system tray, notifications, battery, IPC and the Qt Quick controls they use - from the local Quickshell and Qt reference. Not for shell scripts, visual design choices or Hyprland's own config.
+license: MIT
 ---
 
 # Quickshell local documentation
@@ -19,7 +20,7 @@ If `mode` is `legacy-guides`, only the guides are present and the type reference
 
 ## Look up the member
 
-With the wiki tools: `quickshell_wiki_search` with about five results (optional `source`: `quickshell-guide`, `quickshell-api`, `qt`), `quickshell_wiki_sections` with 40 headings or more if the member is missing, then `quickshell_wiki_extract` for the exact member, with up to 3 sections and 6000 characters. An empty `matchedSections` means no match. Text ends at 12000 characters, so read a large type member by member. `quickshell_wiki_related` follows links between Quickshell and Qt. For compositor or system questions, use the local Hyprland wiki or ArchWiki before online sources. Without them, the snapshot is Markdown with numbered file names, so find a type by its source line:
+With the wiki tools: `quickshell_wiki_search` with about five results (optional `source`: `quickshell-guide`, `quickshell-api`, `qt`), `quickshell_wiki_sections` with 40 headings or more if the member is missing, then `quickshell_wiki_extract` for the exact member, with up to 3 sections and 6000 characters. An empty `matchedSections` means no match. Text ends at 12000 characters, so read a large type member by member. `quickshell_wiki_related` follows links between Quickshell and Qt. For compositor, desktop environment, or OS-level questions, detect the active environment and consult the matching local or official documentation (for example Hyprland, Sway, Niri, KDE, ArchWiki, or NixOS docs) before generic web searches. Without them, the snapshot is Markdown with numbered file names, so find a type by its source line:
 
 ```bash
 S=~/.quickshell-docs.offline
@@ -61,6 +62,4 @@ Identify the distribution before you give a package command.
 
 Cite the local file with the type and member, for example `0903.md - PwNodeAudio, volume (Quickshell v0.3.1)`. File numbers change with each snapshot, so always include the type name. When the Quickshell and Qt versions differ, add `sourceUrl` and the source version.
 
-Setup, pinning a version and rollback are in [TECHNICAL.md](../../TECHNICAL.md).
-
-Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../TECHNICAL.md"`.
+Setup, pinning a version and rollback are in [TECHNICAL.md](../../TECHNICAL.md) (when installed as a symlinked package, resolve the real skill directory first if needed).

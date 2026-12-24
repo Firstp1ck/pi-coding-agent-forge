@@ -11,7 +11,7 @@ Judgment calls for Rust, TypeScript/React and Django. It assumes you know the pa
 | Typestate | A wrong order is dangerous and the state is known at compile time | A state that comes from a database or a user is known only at runtime. Use an enum there |
 | Enum or `dyn Trait` | Enum when you own all variants; `dyn` when others add types or the set is open | `dyn` for two variants you own loses the exhaustive `match` |
 | Generics or `dyn Trait` | Generics by default for one type per call site; `dyn` for mixed collections or to keep type parameters out of every caller | A type parameter that spreads through ten structs for one test double |
-| Errors | An enum when callers react differently to each case; an opaque error with context at the application edge | A public enum without `#[non_exhaustive]` makes each new variant a breaking change |
+| Errors | An enum when callers react differently to each case (`thiserror` in libraries); an opaque error with context at the application edge (`anyhow` in binaries) | A public enum without `#[non_exhaustive]` makes each new variant a breaking change |
 
 ## TypeScript and React
 
@@ -23,7 +23,7 @@ Judgment calls for Rust, TypeScript/React and Django. It assumes you know the pa
 | Context | Rarely changing values that many levels need, such as theme or session | A new object as value on each render, which re-renders every consumer |
 | Server data | A query cache that handles loading, staleness and invalidation | Copying it into a global store creates a second truth |
 
-Keep state at the lowest component that needs it. Derive values during render instead of syncing them in an effect. Put filters, tabs and pages in the URL when a user would share or reload them.
+Keep state at the lowest component that needs it. For a new React project that needs global client state, prefer lightweight stores such as Zustand or Jotai over Redux unless the team already standardizes on Redux. Derive values during render instead of syncing them in an effect. Put filters, tabs and pages in the URL when a user would share or reload them.
 
 ## Django
 

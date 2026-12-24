@@ -51,8 +51,8 @@ export function jscpdCompatibility({ requested = false } = {}) {
     requested: Boolean(requested),
     executable: {
       expectedVersion: JSCPD_VERSION,
-      expectedSha256: JSCPD_WINDOWS_SHA256,
-      supportedPlatform: "win32-x64",
+      expectedSha256: process.platform === "win32" && process.arch === "x64" ? JSCPD_WINDOWS_SHA256 : null,
+      supportedPlatform: "cross-platform (sha256-pinned on win32-x64)",
       resolution: "explicit-trusted-absolute-executable-v1",
     },
     options: OPTIONS,
@@ -64,10 +64,11 @@ export function jscpdCompatibility({ requested = false } = {}) {
 }
 
 async function verifyExecutable(executablePath, { checkoutRoot, deadline, tracker, signal = null }) {
-  if (process.platform !== "win32" || process.arch !== "x64") throw new TypeError("jscpd pinned adapter is only validated on win32-x64.");
   const executable = await resolveTrustedExecutable({ explicitPath: executablePath, checkoutRoot });
-  const actualHash = await sha256File(executable, { deadline, maxBytes: 64 * 1024 * 1024 });
-  if (actualHash !== JSCPD_WINDOWS_SHA256) throw new TypeError("jscpd executable hash does not match the pinned adapter.");
+  if (process.platform === "win32" && process.arch === "x64") {
+    const actualHash = await sha256File(executable, { deadline, maxBytes: 64 * 1024 * 1024 });
+    if (actualHash !== JSCPD_WINDOWS_SHA256) throw new TypeError("jscpd executable hash does not match the pinned adapter.");
+  }
   const response = await runBounded(executable, ["--version"], {
     cwd: path.dirname(executable),
     env: analyzerEnvironment(path.dirname(executable)),

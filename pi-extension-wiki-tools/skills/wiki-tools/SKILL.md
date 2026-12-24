@@ -1,6 +1,7 @@
 ---
 name: wiki-tools
 description: Create, update, tune and validate Pi and OMP packages that search a local documentation copy, using create_wiki, update_wiki, list_wiki_templates and validate_wiki. Use it to turn a documentation repository into a local wiki, or to repair one after its documentation moved.
+license: MIT
 ---
 
 # Wiki Tools
@@ -14,7 +15,7 @@ Before generating, find out where the documents are, their format (`markdown`, `
 ## 2. Generate
 
 - `/wiki-create <repo-url-or-topic>` or `create_wiki`. In a terminal the command shows its inferred names and asks before it writes. Use `--dry-run` for a preview and `--yes --no-agent-review` for unattended scaffolding.
-- For a topic `Example` the defaults are package `@firstpick/pi-extension-example-wiki-local`, skill `example-local`, tools `example_wiki_*` and setup command `/example-wiki-local-setup`. If the repository is called `docs` or `wiki`, use the project name as topic.
+- For a topic `Example` the defaults are package `pi-extension-example-wiki-local` (pass `--package-name` to add an npm scope such as `@scope/pi-extension-example-wiki-local`), skill `example-local`, tools `example_wiki_*` and setup command `/example-wiki-local-setup`. If the repository is called `docs` or `wiki`, use the project name as topic.
 - `/wiki-update` or `update_wiki` previews by default. `--apply` adds missing files; `--overwrite --apply` replaces tuned files, so only use it when the user asked for that and has seen the preview.
 
 Creating a package does not download the documentation. Running the setup command, installing or publishing the package is a separate request.

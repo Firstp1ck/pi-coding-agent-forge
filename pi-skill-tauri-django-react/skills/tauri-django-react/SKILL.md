@@ -1,6 +1,8 @@
 ---
 name: tauri-django-react
 description: Build, fix and package desktop apps that combine a Tauri v2 shell, a bundled Django backend and a React frontend. Use for backend startup and shutdown, sign-in that works in the browser but not on desktop, CORS and CSP, PyInstaller and NSIS packaging, installer-based updates, and shared desktop/web deployment.
+license: MIT
+compatibility: Helper scripts (`scripts/validate.py`, `scripts/scaffold.py`) require Python 3 (`python3`, or `py -3` on Windows).
 ---
 
 # Tauri + Django + React
@@ -13,26 +15,26 @@ Tauri starts Django on a free local port, waits for `/api/health/`, tells React 
 
 ## Scripts
 
-Run from this skill's directory. The project must already exist.
+Run from this skill's directory (`python3`, or `py -3` on Windows). The project must already exist.
 
 ```bash
 python3 scripts/validate.py --project-root DIR --fix-suggestions   # read-only; --format json
 python3 scripts/scaffold.py --project-root DIR --app-name "My App" --app-id com.example.myapp --dry-run
 ```
 
-`validate.py` compares source text; it runs nothing. Exit 1 means failures. It knows the scaffold's file names, so in another project "not found" often means "named differently". Port, CSP, bundle and opener failures are worth checking in any project.
+`validate.py` compares source text; it runs nothing. Exit 1 means core cross-layer failures (CSP, ports, bundle, opener, auth). Template-specific conventions (such as `start.sh`, `release.sh`, `dev/RELEASES/`, or custom folder updates) report `WARN` rather than `FAIL` so you can confirm with the user whether the project uses them or its own tooling.
 
-`scaffold.py` skips existing files unless `--force`, and prints the remaining steps. It writes the Rust lifecycle, PyInstaller entry and spec, session-header auth, update service, loading screen, `scripts/start.sh`, `scripts/release.sh` and the release workflow. Read those files instead of writing them again. It does not create Django settings, a login view, themes or translations. Never run `release.sh` to test it: it commits, pushes and publishes. That needs approval for the version.
+`scaffold.py` skips existing files unless `--force`, and prints the remaining steps. It writes the Rust lifecycle, PyInstaller entry and spec, session-header auth, optional folder-based update service, loading screen, `scripts/start.sh`, `scripts/release.sh` and the release workflow. Read those files instead of writing them again. It does not create Django settings, a login view, themes or translations. Never run `release.sh` to test it: it commits, pushes and publishes. That needs approval for the version.
 
-## Defaults for a new or substantially updated project
+## Optional template defaults (confirm with user for new projects)
 
-Keep these unless the user declines one:
+Ask the user or follow the existing project's conventions before adopting these defaults:
 
-- German and English for every visible string, including errors, ARIA labels and the title. The scaffold's components have English text; move it into the dictionaries.
-- Light and dark theme, stored, starting from the system preference. Ask once for a background image per theme. Without images use gradients and say so.
-- `scripts/start.sh` starts Django (`uv`) and React (`bun`) together and stops both.
-- `scripts/release.sh X.Y.Z` and `.github/workflows/release.yml`, with notes in `dev/RELEASES/RELEASE_vX.Y.Z.md`.
-- Updates from a folder set in `settings.update_source_path` (`APP_UPDATE_SOURCE_PATH` or `TAURI_UPDATE_SOURCE_PATH` overrides it). `APP_CONFIG_PATH` names another config file, `APP_UPDATE_INSTALLER_PATTERNS` the allowed installer names. Use Tauri's updater instead only when the user chooses it.
+- **Localization:** use the language(s) the project requires (for bilingual apps such as German + English, move scaffold English strings into dictionaries covering every visible string, errors, ARIA labels, and titles).
+- **Theme:** light and dark theme, stored, starting from the system preference. Ask once for a background image per theme; without images use gradients and say so.
+- **Dev runner:** use the project's existing package managers (the scaffold's `scripts/start.sh` pairs `uv` + `bun` on POSIX/macOS; on Windows or with `npm`/`pnpm`/`venv`, adapt to the project's tooling).
+- **Release workflow:** GitHub (`scripts/release.sh X.Y.Z`, `.github/workflows/release.yml`, and optional `dev/RELEASES/RELEASE_vX.Y.Z.md`) is the primary template; for GitLab, Forgejo, or Gitea, adapt the CI workflow and release-notes path to that forge.
+- **Updates:** choose between Tauri's built-in `tauri-plugin-updater` or (for air-gapped/LAN deployments) folder-based installer checks via `settings.update_source_path` (`APP_UPDATE_SOURCE_PATH` / `TAURI_UPDATE_SOURCE_PATH`, `APP_CONFIG_PATH`, `APP_UPDATE_INSTALLER_PATTERNS`).
 
 ## Settings to add in Django
 

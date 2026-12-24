@@ -47,7 +47,7 @@ function discover() {
     const match = /^([^/]+)\/skills\/([^/]+)\/SKILL\.md$/.exec(file);
     if (!match) continue;
     const [, pkg, name] = match;
-    if (!publicPackage(pkg) || nativeOnly.has(name) || name === 'summary-prompt') continue;
+    if (!publicPackage(pkg) || nativeOnly.has(name)) continue;
     const header = source(file).toString().split('\n---\n', 1)[0];
     if (/^description:[ \t]*["']?Deprecated\b/m.test(header)) continue;
     if (owners.has(name)) throw new Error('Duplicate skill ' + name + ' in ' + owners.get(name) + ' and ' + pkg);

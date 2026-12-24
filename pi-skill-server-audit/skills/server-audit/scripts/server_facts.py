@@ -13,6 +13,7 @@ Exit codes: 0 all sections ok, 1 at least one section partial or not run, 2 wron
 import argparse
 import ipaddress
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -26,22 +27,38 @@ TIMEOUT = 15
 PATH_DIRS = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 
-def run(args, sudo=False):
-    """Return (stdout, None) or (stdout, reason)."""
+def run(args, sudo=False, return_code=False):
+    """Return (stdout, None) or (stdout, reason); when return_code=True return (rc, stdout, reason)."""
     binary = shutil.which(args[0], path=PATH_DIRS)
     if not binary:
-        return "", f"{args[0]} is not installed"
-    command = (["sudo", "-n"] if sudo else []) + [binary, *args[1:]]
+        err = f"{args[0]} is not installed"
+        return (None, "", err) if return_code else ("", err)
+    need_elevate = sudo and not (hasattr(os, "geteuid") and os.geteuid() == 0)
+    prefix = []
+    if need_elevate:
+        sudo_bin = shutil.which("sudo", path=PATH_DIRS)
+        doas_bin = shutil.which("doas", path=PATH_DIRS) if not sudo_bin else None
+        if sudo_bin:
+            prefix = [sudo_bin, "-n"]
+        elif doas_bin:
+            prefix = [doas_bin, "-n"]
+        else:
+            err = "sudo/doas is not installed"
+            return (None, "", err) if return_code else ("", err)
+    command = prefix + [binary, *args[1:]]
     try:
         r = subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
-        return "", f"{args[0]} took longer than {TIMEOUT} s"
+        err = f"{args[0]} took longer than {TIMEOUT} s"
+        return (None, "", err) if return_code else ("", err)
     except OSError as e:
-        return "", str(e)
+        err = str(e)
+        return (None, "", err) if return_code else ("", err)
     if r.returncode:
         lines = (r.stderr or r.stdout).strip().splitlines()
-        return r.stdout, lines[-1] if lines else f"{args[0]} exited {r.returncode}"
-    return r.stdout, None
+        err = lines[-1] if lines else f"{args[0]} exited {r.returncode}"
+        return (r.returncode, r.stdout, err) if return_code else (r.stdout, err)
+    return (0, r.stdout, None) if return_code else (r.stdout, None)
 
 
 def section(status, reason=None, **data):
@@ -162,9 +179,13 @@ def users(sudo):
     data = {"uid0": [e[0] for e in entries if e[2] == "0"],
             "login_shell": [e[0] for e in entries if not re.search(r"(nologin|false|sync|shutdown|halt)$", e[6])],
             "admin_groups": admins}
-    out, error = run(["grep", "-rhE", "^[^#]*NOPASSWD", "/etc/sudoers", "/etc/sudoers.d"], sudo)
-    if error and ("ermission" in error or "password" in error or "sudo" in error):
-        return section("partial", "sudoers not readable, NOPASSWD rules unknown", **data)
+    sudoers_paths = [p for p in ("/etc/sudoers", "/etc/sudoers.d") if os.path.exists(p)]
+    if not sudoers_paths:
+        return section("ok", nopasswd=[], note="no /etc/sudoers or /etc/sudoers.d on this host", **data)
+    rc, out, error = run(["grep", "-rhE", "^[^#]*NOPASSWD", *sudoers_paths], sudo, return_code=True)
+    # grep exits 0 on match, 1 on no match, >=2 (or None) on error/permission failure.
+    if rc not in (0, 1):
+        return section("partial", f"sudoers not readable ({error}), NOPASSWD rules unknown", **data)
     return section("ok", nopasswd=out.strip().splitlines(), **data)
 
 

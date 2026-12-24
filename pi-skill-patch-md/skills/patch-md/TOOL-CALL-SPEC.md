@@ -2,7 +2,7 @@
 
 ## Package location
 
-App-specific packages belong under the app's verified configuration/home directory, normally `<app-config>/patches/<patch-id>/`. Resolve documented overrides before defaults. For T3 Code, use the resolved T3 home and a `patches/` child outside live `userdata`.
+App-specific packages belong under the app's verified configuration/home directory, normally `<app-config>/patches/<patch-id>/`. Resolve documented overrides before defaults (for example, for T3 Code, use its resolved home and a `patches/` child outside live `userdata`).
 
 Save all reconstruction files, including local handlers, profiles/assets, docs and required fixtures/tests. Repository directories may be development mirrors, but must not be the only deliverable. Keep executable dependencies package-relative, verify the copied canonical package, and report its location. Do not silently relocate existing receipt/backups; the runner's explicit `--state-dir` remains the state source of truth. Storage never grants application or restart approval.
 
@@ -78,7 +78,7 @@ Handlers must print exactly one JSON object to stdout and send diagnostics to st
 - `verify`: offline by default and test the actual discovered runtime entrypoints.
 - `rollback`: verify after-hashes against the receipt before restoring backups, then verify that the restored files match the before-hashes. `patchctl` archives the receipt.
 
-`patchctl` binds apply to a SHA-256 plan hash, serializes apply/rollback with a lock, and stores a mode-0600 receipt under the patch state directory.
+`patchctl` binds apply to a SHA-256 plan hash, serializes apply/rollback with a lock, and stores a receipt (mode 0600 on POSIX; verify directory ACLs on Windows) under the patch state directory.
 
 ## Manifest minimum contract
 

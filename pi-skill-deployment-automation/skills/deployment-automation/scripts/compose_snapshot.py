@@ -16,6 +16,7 @@ import os
 import pathlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -25,8 +26,11 @@ LABEL = "com.docker.compose."
 
 
 def docker(*args):
+    exe = shutil.which("docker")
+    if not exe:
+        stop("docker is not installed")
     try:
-        r = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+        r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
     except FileNotFoundError:
         stop("docker is not installed")
     except subprocess.TimeoutExpired:
@@ -50,11 +54,32 @@ def containers(project, directory):
 
 
 def same_path(a, b):
-    return bool(a) and os.path.realpath(a) == os.path.realpath(b)
+    return bool(a) and os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
 def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "x"
+
+
+def default_state_dir():
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "compose-snapshots")
+    if sys.platform == "darwin":
+        return os.path.join(os.path.expanduser("~/Library/Application Support"), "compose-snapshots")
+    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "compose-snapshots")
+
+
+_PS_SINGLE_QUOTES = re.compile(r"['\u2018\u2019\u201a\u201b]")
+
+
+def format_command(command):
+    if os.name == "nt":
+        # PowerShell single-quoted call operator prevents $var and backtick expansion;
+        # PowerShell also treats Unicode single-quote variants as delimiters, so double each.
+        quoted = ["'" + _PS_SINGLE_QUOTES.sub(lambda m: m.group(0) * 2, arg) + "'" for arg in command]
+        return "& " + " ".join(quoted)
+    return shlex.join(command)
 
 
 def main():
@@ -62,8 +87,7 @@ def main():
     where = p.add_mutually_exclusive_group(required=True)
     where.add_argument("--project-directory", help="directory the project was started from")
     where.add_argument("-p", "--project-name")
-    p.add_argument("--state-dir", default=os.path.join(
-        os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "compose-snapshots"))
+    p.add_argument("--state-dir", default=default_state_dir())
     a = p.parse_args()
 
     found = containers(a.project_name, a.project_directory)
@@ -115,7 +139,7 @@ def main():
         command += ["-f", f]
     command += ["up", "-d", "--no-build", "--wait", "--wait-timeout", "120", *sorted(running or services)]
     print(json.dumps({"ok": not warnings, "project": project, "services": services, "override": str(override),
-                      "rollback": shlex.join(command), "warnings": warnings,
+                      "rollback": format_command(command), "rollback_argv": command, "warnings": warnings,
                       "not_covered": ["data in volumes and databases", "compose and env file changes"]}, indent=1))
     return 1 if warnings else 0
 

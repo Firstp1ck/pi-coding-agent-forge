@@ -52,6 +52,7 @@ def get_templates(ctx: dict) -> list[tuple[str, str]]:
         (".github/workflows/release.yml", _tmpl_release_workflow_yml(ctx)),
         ("dev/RELEASES/.gitkeep", _tmpl_release_gitkeep(ctx)),
         ("scripts/start.sh", _tmpl_start_sh(ctx)),
+        ("scripts/start.ps1", _tmpl_start_ps1(ctx)),
         (".env.example", _tmpl_env_example(ctx)),
     ]
 
@@ -1591,7 +1592,115 @@ def _tmpl_start_sh(ctx: dict) -> str:
         echo
         echo "Press Ctrl+C to stop both processes."
 
-        wait -n "$backend_pid" "$frontend_pid"
+        exit_code=0
+        if (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 3) )); then
+          wait -n || exit_code=$?
+        else
+          # Bash 3.2 fallback (stock macOS lacks `wait -n`).
+          while kill -0 "$backend_pid" 2>/dev/null && kill -0 "$frontend_pid" 2>/dev/null; do
+            sleep 0.2 2>/dev/null || sleep 1
+          done
+          if ! kill -0 "$backend_pid" 2>/dev/null; then
+            wait "$backend_pid" || exit_code=$?
+          elif ! kill -0 "$frontend_pid" 2>/dev/null; then
+            wait "$frontend_pid" || exit_code=$?
+          fi
+        fi
+        exit "$exit_code"
+    """).replace("__PORT_START__", str(ctx["port_start"]))
+
+
+def _tmpl_start_ps1(ctx: dict) -> str:
+    return dedent("""\
+        $ErrorActionPreference = "Stop"
+
+        $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+        $RootDir = Split-Path -Parent $ScriptDir
+        $BackendDir = Join-Path $RootDir "backend"
+        $FrontendDir = Join-Path $RootDir "frontend"
+
+        $BackendHost = if ($env:BACKEND_HOST) { $env:BACKEND_HOST } else { "127.0.0.1" }
+        $BackendPort = if ($env:BACKEND_PORT) { $env:BACKEND_PORT } else { "__PORT_START__" }
+        $FrontendUrl = "http://localhost:5173"
+        $BackendUrl = "http://${BackendHost}:${BackendPort}"
+
+        function Stop-ProcessTree([System.Diagnostics.Process]$Proc) {
+            if ($null -eq $Proc) { return }
+            try {
+                if (-not $Proc.HasExited) {
+                    & taskkill.exe /PID $Proc.Id /T /F 2>$null | Out-Null
+                }
+            } catch {
+                try { Stop-Process -Id $Proc.Id -Force -ErrorAction SilentlyContinue } catch {}
+            }
+        }
+
+        Write-Host "Preparing backend..."
+        Push-Location $BackendDir
+        try {
+            & uv sync --all-groups
+            if ($LASTEXITCODE -ne 0) { throw "uv sync failed" }
+            & uv run python manage.py migrate
+            if ($LASTEXITCODE -ne 0) { throw "manage.py migrate failed" }
+            & uv run python manage.py help seed_demo 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+                & uv run python manage.py seed_demo
+                if ($LASTEXITCODE -ne 0) { throw "manage.py seed_demo failed" }
+            }
+        } finally {
+            Pop-Location
+        }
+
+        Write-Host "Preparing frontend..."
+        Push-Location $FrontendDir
+        try {
+            & bun install
+            if ($LASTEXITCODE -ne 0) { throw "bun install failed" }
+        } finally {
+            Pop-Location
+        }
+
+        $backendProc = $null
+        $frontendProc = $null
+        $exitCode = 0
+        $previousViteBase = $env:VITE_API_BASE_URL
+        try {
+            Write-Host "Starting backend at $BackendUrl"
+            $backendProc = Start-Process -FilePath "uv" -ArgumentList @("run", "python", "manage.py", "runserver", "${BackendHost}:${BackendPort}") -WorkingDirectory $BackendDir -NoNewWindow -PassThru
+
+            Write-Host "Starting frontend at $FrontendUrl"
+            if (-not $env:VITE_API_BASE_URL) {
+                $env:VITE_API_BASE_URL = "${BackendUrl}/api"
+            }
+            $frontendProc = Start-Process -FilePath "bun" -ArgumentList @("run", "dev") -WorkingDirectory $FrontendDir -NoNewWindow -PassThru
+
+            Write-Host ""
+            Write-Host "Application is starting:"
+            Write-Host "  Frontend: $FrontendUrl"
+            Write-Host "  Backend:  $BackendUrl/api"
+            Write-Host ""
+            Write-Host "Press Ctrl+C to stop both processes."
+
+            while (-not $backendProc.HasExited -and -not $frontendProc.HasExited) {
+                Start-Sleep -Milliseconds 200
+            }
+            if ($backendProc.HasExited) {
+                $exitCode = $backendProc.ExitCode
+            } elseif ($frontendProc.HasExited) {
+                $exitCode = $frontendProc.ExitCode
+            }
+        } finally {
+            Write-Host ""
+            Write-Host "Stopping application..."
+            Stop-ProcessTree $frontendProc
+            Stop-ProcessTree $backendProc
+            if ($null -eq $previousViteBase) {
+                Remove-Item Env:VITE_API_BASE_URL -ErrorAction SilentlyContinue
+            } else {
+                $env:VITE_API_BASE_URL = $previousViteBase
+            }
+        }
+        exit $exitCode
     """).replace("__PORT_START__", str(ctx["port_start"]))
 
 
@@ -1921,14 +2030,26 @@ def _tmpl_release_sh(ctx: dict) -> str:
           exit 1
         fi
         REMOTE_URL="$(git remote get-url origin)"
+        # Strip embedded userinfo (user[:pass]@) for any URL scheme or SCP-style remote before logging.
+        SAFE_REMOTE_URL="$(printf '%s' "$REMOTE_URL" | sed -E 's#^([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@]*@#\1#; s#^[^/@:]+:[^/@]*@##')"
+        REMOTE_HOST=""
         REPO_NAME=""
-        if [[ "$REMOTE_URL" =~ github\.com[:/]([^/]+/[^/]+) ]]; then
-          REPO_NAME="${BASH_REMATCH[1]}"
-          REPO_NAME="${REPO_NAME%.git}"
+        FORGE="generic"
+        if [[ "$SAFE_REMOTE_URL" =~ ^[a-zA-Z][a-zA-Z0-9+.-]*://([^/]+)/(.+)$ ]]; then
+          REMOTE_HOST="${BASH_REMATCH[1]}"
+          REMOTE_HOST="${REMOTE_HOST%%:*}"
+          REPO_NAME="${BASH_REMATCH[2]%.git}"
+        elif [[ "$SAFE_REMOTE_URL" =~ ^([^/@]+@)?([^/:]+):(.+)$ ]]; then
+          REMOTE_HOST="${BASH_REMATCH[2]}"
+          REPO_NAME="${BASH_REMATCH[3]%.git}"
         fi
-        if [ -z "$REPO_NAME" ]; then
-          print_error "Could not determine GitHub repository from origin: $REMOTE_URL"
-          exit 1
+        REMOTE_HOST_LOWER="$(printf '%s' "$REMOTE_HOST" | tr '[:upper:]' '[:lower:]')"
+        if [ "$REMOTE_HOST_LOWER" = "github.com" ] && [ -n "$REPO_NAME" ]; then
+          FORGE="github"
+        elif [ -n "$REPO_NAME" ]; then
+          print_warning "Origin is not GitHub ($SAFE_REMOTE_URL); continuing with repository $REPO_NAME."
+        else
+          print_warning "Could not parse repository slug from origin ($SAFE_REMOTE_URL); continuing without forge URL links."
         fi
 
         TRACKED_CHANGES="$(git status --porcelain | grep -v '^??' || true)"
@@ -1955,7 +2076,7 @@ def _tmpl_release_sh(ctx: dict) -> str:
         fi
 
         RELEASE_EXISTS=false
-        if [ "$GH_AVAILABLE" = true ] && gh release view "$VERSION" --repo "$REPO_NAME" >/dev/null 2>&1; then
+        if [ "$FORGE" = "github" ] && [ "$GH_AVAILABLE" = true ] && [ -n "$REPO_NAME" ] && gh release view "$VERSION" --repo "$REPO_NAME" >/dev/null 2>&1; then
           RELEASE_EXISTS=true
         fi
         TAG_EXISTS_LOCAL=false
@@ -1987,7 +2108,11 @@ def _tmpl_release_sh(ctx: dict) -> str:
         done
 
         print_warning "This commits the version bump on $CURRENT_BRANCH, then pushes the branch and tag $VERSION."
-        print_info "The tag starts .github/workflows/release.yml, which publishes the release."
+        if [ "$FORGE" = "github" ]; then
+          print_info "The tag starts .github/workflows/release.yml, which publishes the release."
+        else
+          print_info "The tag triggers your forge's configured release workflow."
+        fi
         if ! confirm "Continue?"; then
           print_info "Release cancelled."
           exit 0
@@ -2052,8 +2177,12 @@ def _tmpl_release_sh(ctx: dict) -> str:
         git push origin "$VERSION"
 
         print_success "Release $VERSION triggered successfully."
-        print_info "Actions:  https://github.com/$REPO_NAME/actions"
-        print_info "Release:  https://github.com/$REPO_NAME/releases/tag/$VERSION"
+        if [ "$FORGE" = "github" ] && [ -n "$REPO_NAME" ]; then
+          print_info "Actions:  https://github.com/$REPO_NAME/actions"
+          print_info "Release:  https://github.com/$REPO_NAME/releases/tag/$VERSION"
+        else
+          print_info "Tag $VERSION pushed to origin ($SAFE_REMOTE_URL)."
+        fi
     """).lstrip("\n")
 
 
@@ -2200,7 +2329,7 @@ def main() -> int:
     print("6. Make the login response return the session key, and store it only in the desktop app")
     print("7. Render LoadingScreen until it calls onReady, and place UpdateButton in the menu")
     print("8. Check the result: python3 validate.py --project-root . --fix-suggestions")
-    print("scripts/start.sh runs Django and React. scripts/release.sh X.Y.Z publishes a release.")
+    print("scripts/start.sh (macOS/Linux) or scripts/start.ps1 (Windows) runs Django and React. scripts/release.sh X.Y.Z publishes a release.")
     print()
 
     return 0

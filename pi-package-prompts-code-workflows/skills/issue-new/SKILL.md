@@ -1,15 +1,16 @@
 ---
 name: issue-new
-description: "Draft a clean GitHub issue from a user perspective with strict title/body structure."
+description: "Draft a clean issue (GitHub primary; GitLab/Forgejo/Gitea supported) from a user perspective with clear title/body structure."
 argument-hint: "<problem-or-feature-request>"
 disable-model-invocation: true
+license: MIT
 ---
 
-Write an issue draft and return it in the reply. Do not create it on GitHub. Posting needs a separate request.
+Write an issue draft and return it in the reply. Do not create it on the issue tracker (GitHub, GitLab, Forgejo/Gitea, etc.). Posting needs a separate request.
 
 Input is the text after the command, or the request in the invoking message.
 
-If the repository has issue templates or forms (`.github/ISSUE_TEMPLATE/`), use their fields, title style and labels. Otherwise:
+If the repository has issue templates or forms (`.github/ISSUE_TEMPLATE/` on GitHub, or `.gitlab/issue_templates/`, `.forgejo/ISSUE_TEMPLATE/`, `.gitea/ISSUE_TEMPLATE/`), use their fields, title style and labels. Otherwise:
 
 ```markdown
 Title: <Feature|Bug|Improvement|Doc|Question>: <what happens or what is wanted>

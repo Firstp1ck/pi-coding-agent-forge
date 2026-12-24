@@ -6,13 +6,36 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
 
 
-DEFAULT_FILE = Path(__file__).resolve().parents[3] / '.env'
+def default_registry_file():
+    override = os.environ.get('T3_ENVIRONMENTS_FILE')
+    if override:
+        return Path(override).expanduser()
+    if os.name == 'nt':
+        base = Path(os.environ.get('APPDATA') or Path.home())
+        return base / 't3-environment-setup' / 'environments.env'
+    base = Path(os.environ.get('XDG_CONFIG_HOME') or (Path.home() / '.config'))
+    return base / 't3-environment-setup' / 'environments.env'
+
+
+def legacy_package_file():
+    here = Path(__file__).resolve()
+    if len(here.parents) <= 3:
+        return None
+    pkg_root = here.parents[3]
+    if here.parents[2].name != 'skills' or not (pkg_root / 'package.json').is_file():
+        return None
+    return pkg_root / '.env'
+
+
+DEFAULT_FILE = default_registry_file()
+LEGACY_FILE = legacy_package_file()
 FIELDS = {'SSH_HOST', 'SSH_USER', 'SSH_PORT', 'OS', 'ENDPOINT', 'T3_PORT',
           'STATE_DIR', 'PROVIDERS', 'PRESERVE_URLS'}
 ID = re.compile(r'[a-z][a-z0-9_]{0,31}\Z')
@@ -53,9 +76,9 @@ def validate_record(record):
             raise ValueError('Invalid port in ' + field)
     record['ENDPOINT'] = endpoint(record['ENDPOINT'])
     record.setdefault('STATE_DIR', '~/.t3/userdata')
-    record.setdefault('PROVIDERS', 'codex')
+    record.setdefault('PROVIDERS', '')
     record.setdefault('PRESERVE_URLS', '')
-    for provider in record['PROVIDERS'].split(','):
+    for provider in (p for p in record['PROVIDERS'].split(',') if p):
         if not re.fullmatch(r'[a-z][a-z0-9-]*', provider):
             raise ValueError('Invalid provider name')
     if record['PRESERVE_URLS']:
@@ -116,7 +139,8 @@ def write_registry(path, records):
                                          prefix='.registry-', delete=False) as f:
             temporary = Path(f.name)
             f.write('\n'.join(lines) + '\n')
-        os.chmod(temporary, 0o600)
+        if os.name != 'nt':
+            os.chmod(temporary, 0o600)
         os.replace(temporary, path)
     finally:
         if temporary is not None and temporary.exists():
@@ -185,13 +209,18 @@ def main():
             q.add_argument('--ssh-port', default='22')
             q.add_argument('--t3-port', default='3773')
             q.add_argument('--state-dir', default='~/.t3/userdata')
-            q.add_argument('--providers', default='codex')
+            q.add_argument('--providers', default='')
             q.add_argument('--preserve-urls', default='')
             q.add_argument('--replace', action='store_true')
     a = p.parse_args()
     try:
         if not a.env_file.exists() and a.command != 'save':
-            raise ValueError('Registry missing; copy .env.example to .env or use save')
+            if a.env_file == DEFAULT_FILE and LEGACY_FILE is not None and LEGACY_FILE.exists():
+                raise ValueError(
+                    f'Registry missing at {a.env_file}; a legacy registry exists at {LEGACY_FILE}. '
+                    f'Pass --env-file "{LEGACY_FILE}" or move it to "{a.env_file}".'
+                )
+            raise ValueError(f'Registry missing at {a.env_file}; create it with save or pass --env-file PATH')
         records = read_registry(a.env_file) if a.env_file.exists() else {}
         if a.command == 'save':
             if not ID.fullmatch(a.name):

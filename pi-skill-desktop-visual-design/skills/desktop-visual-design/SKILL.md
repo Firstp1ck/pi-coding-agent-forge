@@ -1,6 +1,7 @@
 ---
 name: desktop-visual-design
 description: Build, style or review desktop UI that should fit an existing system theme, such as Quickshell/QML bars, panels, popups, launchers, notifications and widgets, or Qt, GTK, Tauri and Electron apps. Takes palette, states, spacing, type, geometry and motion from the target instead of guessing. Not for public websites.
+license: MIT
 ---
 
 # Desktop Visual Design
@@ -50,8 +51,8 @@ A screenshot shows relationships: contrast between surfaces, hierarchy, density,
 
 ## Verify
 
-- Search the changed files for literals outside the theme owner: `rg -n '#[0-9a-fA-F]{3,8}\b|(rgb|hsl)a?\(|Qt\.(rgba|hsla)\(' FILES`. Ids and derived alphas are false hits.
-- Look at the rendered result next to a first-party surface, in light and in dark. Then remove the override and check automatic mode, including one live change, a source that returns no preference, garbage or nothing, and a toolkit value that contradicts the portal.
+- Search the changed files for literals outside the theme owner (for example with `rg -n`, `grep -En`, or your workspace search tool): `#[0-9a-fA-F]{3,8}\b|(rgb|hsl)a?\(|Qt\.(rgba|hsla)\(`. Ids and derived alphas are false hits.
+- Look at the rendered result next to a first-party surface, in light and in dark. Then remove the override and check automatic mode, including one live change, a source that returns no preference, garbage or nothing, and (on Linux) a toolkit value that contradicts the XDG portal.
 - Go through the states by keyboard and by pointer. Check at a fractional scale and, for a bar or panel, at each supported edge.
 - Run the project's own checks.
 

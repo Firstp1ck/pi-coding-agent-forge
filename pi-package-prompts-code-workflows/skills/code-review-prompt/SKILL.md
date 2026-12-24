@@ -3,6 +3,7 @@ name: code-review-prompt
 description: "Deprecated alias of review; use review. Review selected code or files for correctness, security, performance, and maintainability."
 argument-hint: "[files/context]"
 disable-model-invocation: true
+license: MIT
 ---
 
 Review the files, selection or diff the user names after the command. Without a target, review the uncommitted changes, or ask if there are none. Do not edit anything.

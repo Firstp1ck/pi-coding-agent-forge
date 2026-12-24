@@ -1,6 +1,8 @@
 ---
 name: code-security
 description: Review code or a repository for security problems, including authorization, input handling, injection, leaked secrets and risky dependencies. Use for security reviews, audits and secret checks. Not for looking up CVEs of installed software, images or packages.
+license: MIT
+compatibility: Guidance works in any host. Optional secret scanning (`scripts/scan_secrets.py`) requires Python 3 (`python3`, or `py -3` on Windows) and `gitleaks` on PATH.
 ---
 
 # Code Security
@@ -18,7 +20,7 @@ For a change, report what the change introduces or makes reachable. List older p
 
 ## Secrets
 
-Run from this skill's directory:
+Run from this skill's directory (`python3`, or `py -3` on Windows; if Python or `gitleaks` is missing, report secret scanning as not run rather than claiming a clean result):
 
 ```bash
 python3 scripts/scan_secrets.py /path/to/repo
@@ -41,7 +43,7 @@ Use the scanners that are installed, in report mode, for example `shellcheck`, `
 
 For a new dependency, check that the name is the intended project, and read its install scripts. Flag a package that is younger than a month, has had no release for two years, or has a single maintainer.
 
-Deadlines for Rust advisories: critical or unmaintained now, high within 24 hours, medium with the next release, low when convenient.
+Suggested advisory urgency (unless the project or organization defines its own SLA): for Rust advisories (`cargo audit`), treat critical or unmaintained crates immediately, high within 24 hours, medium with the next release, low when convenient; for other ecosystems without Rust, prioritize by real exploitability, exposure, and whether the vulnerable code path is reachable.
 
 ## Report
 

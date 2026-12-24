@@ -30,10 +30,9 @@ def expected_inventory(root):
                 replacements = [(b'../../../../references/SKILL-LIFECYCLE-POLICY.md', POLICY.encode())]
                 if name == 'skill-bank-manager':
                     replacements += [
-                        (b'(cd ../.. && npm test)', b'(cd ../../vendor/pi-skill-skill-bank-manager && npm test)'),
                         (b'../../scripts/skillbank-audit.ts', b'../../vendor/pi-skill-skill-bank-manager/scripts/skillbank-audit.ts'),
                     ]
-                # These are the six user-approved generated-only substitutions.
+                # These are the approved generated-only substitutions.
                 for old, new in replacements:
                     if data.count(old) != 1:
                         raise ValueError(f'Expected exactly one {old.decode()!r} in {file}')

@@ -226,7 +226,9 @@ test("non-Git capture retries once after a mid-capture ignore-input change", asy
     for (let index = 0; index < 300; index += 1) await writeFixture(root, `src/f${String(index).padStart(4, "0")}.js`, `export const f${index} = ${index};\n`);
     fs.open = async function patchedOpen(filename, ...argumentsAfterFilename) {
       const handle = await originalOpen.call(this, filename, ...argumentsAfterFilename);
-      if (!scheduled && path.resolve(String(filename)) === ignorePath) {
+      const resolvedName = path.resolve(String(filename));
+      const sameIgnore = process.platform === "win32" ? resolvedName.toLowerCase() === ignorePath.toLowerCase() : resolvedName === ignorePath;
+      if (!scheduled && sameIgnore) {
         const originalRead = handle.read.bind(handle);
         handle.read = async (...readArguments) => {
           const response = await originalRead(...readArguments);

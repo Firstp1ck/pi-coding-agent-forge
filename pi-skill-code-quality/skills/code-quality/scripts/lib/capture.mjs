@@ -129,8 +129,13 @@ class RetainedSourceBudget {
 }
 
 function sameFileIdentity(left, right) {
+  // On Windows, libuv's lstat() reports dev=0 while handle.stat() reports the NTFS volume serial.
+  // Require dev equality whenever both sides carry a non-zero device ID (always on POSIX and fstat-vs-fstat on Windows).
+  const sameDev = process.platform === "win32" && (left.dev === 0 || right.dev === 0)
+    ? true
+    : left.dev === right.dev;
   return left.isFile() && right.isFile()
-    && left.dev === right.dev
+    && sameDev
     && left.ino === right.ino
     && left.size === right.size
     && left.mtimeMs === right.mtimeMs

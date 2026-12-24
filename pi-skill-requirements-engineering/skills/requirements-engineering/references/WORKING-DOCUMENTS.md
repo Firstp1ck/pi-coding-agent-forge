@@ -29,7 +29,7 @@ Choose the smallest useful combination:
 | An interface or solution assumption needs early feedback | Prototype feedback | Participants may mistake a prototype for a promise or finished product |
 | A missing stakeholder cannot participate | Record the missing voice and plan direct follow-up | Role-play can suggest questions but cannot count as that stakeholder's evidence |
 
-Combine methods when their weaknesses differ. For example, observe a task, interview the worker about exceptions, then send the summary back for confirmation. See PDF pp. 30-33 and 38-52.
+Combine methods when their weaknesses differ. For example, observe a task, interview the worker about exceptions, then send the summary back for confirmation.
 
 ## Common document header
 
@@ -104,7 +104,7 @@ After an actual interview, create a separate result for confirmation:
 - Confirmation status and evidence: <pending or link>
 ```
 
-The source describes preparation, conduct, and participant confirmation of results on PDF pp. 46-48.
+Confirm preparation, conduct, and participant sign-off on the summary before treating interview notes as agreed facts.
 
 ## Stakeholder survey
 
@@ -138,7 +138,7 @@ A survey sent to stakeholders differs from a conversational questionnaire used t
 - Did a small pilot reveal ambiguous wording or missing choices?
 ```
 
-Do not claim responses, response rates, or consent before the survey is sent and completed. The source contrasts interviews and questionnaires on PDF pp. 46-48.
+Do not claim responses, response rates, or consent before the survey is sent and completed.
 
 ## Observation guide
 

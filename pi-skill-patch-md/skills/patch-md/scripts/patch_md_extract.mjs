@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { isMainModule } from "./main_module.mjs";
 
@@ -180,7 +181,9 @@ function expandVariables(input, pathVariables, stack = [], depth = 0) {
       cycles.push([...stack, name].join(" -> "));
       return whole;
     }
-    const raw = Object.prototype.hasOwnProperty.call(pathVariables, name) ? pathVariables[name] : process.env[name];
+    const raw = Object.prototype.hasOwnProperty.call(pathVariables, name)
+      ? pathVariables[name]
+      : (process.env[name] || (name === "HOME" ? os.homedir() : undefined));
     if (raw === undefined || raw === "") {
       unresolved.push(name);
       return whole;

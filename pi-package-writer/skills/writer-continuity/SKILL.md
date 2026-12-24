@@ -25,4 +25,4 @@ When you find nothing, say what you checked. After excerpts, do not say that the
 
 `/writer review --brief "Audit character knowledge and the missing-key timeline"`
 
-Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/project-workflow.md"`.
+Files under `../../` belong to this skill's package. If the skill is installed as a symlink, resolve its real directory before opening `../../references/project-workflow.md`.

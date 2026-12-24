@@ -272,6 +272,12 @@ Routes feature requests to the enabled `feature-development-workflow` skill.
 - distinguishes lightweight and complex features
 - injects a short fail-closed skill bridge while preserving bounded continuation context and safe classifier fallbacks
 
+### `@firstpick/pi-extension-loop-guard`
+Stops local models that repeat themselves and continues the task from their notes.
+
+- watches streamed reasoning and answer text of local providers (`PI_LOCAL_MODEL_PROVIDERS`, `PI_LOOP_GUARD`)
+- aborts a looping reply and starts a new turn with the deduplicated notes, at most three times in a row
+
 ### `@firstpick/pi-extension-subagent-minimum-fanout`
 Checks reviewer provider/model diversity for Pi subagent tool calls without restricting child fanout.
 

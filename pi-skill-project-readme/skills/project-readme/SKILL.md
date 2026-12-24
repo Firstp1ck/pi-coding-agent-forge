@@ -64,11 +64,11 @@ For an approved file, use `references/PROJECT-TECHNICAL-TEMPLATE.md` or `referen
 
 ## Screenshots
 
-Only for a product with a visual interface. Use existing repository images first: one under the exact heading `Main Window` and two to four common workflows. For missing views, ask once whether to use agent capture with demo data, take supplied images, or omit them. The answer can differ per view. Capture needs that approval. Until each view is supplied, captured or waived, the README is not final: list the open views in your reply and add no placeholder. Check every image for private data and give it alt text that says what it shows. Never present a mock-up or diagram as a screenshot.
+Only for a product with a visual interface. Use existing repository images first: one primary view (under `Main Window` for desktop apps, or an equivalent heading such as `Overview`, `Interface`, or a localized heading for web, mobile, or non-English READMEs) and two to four common workflows. For missing views, ask once whether to use agent capture with demo data, take supplied images, or omit them. The answer can differ per view. Capture needs that approval. Until each view is supplied, captured or waived, the README is not final: list the open views in your reply and add no placeholder. Check every image for private data and give it alt text that says what it shows. Never present a mock-up or diagram as a screenshot.
 
 ## Check
 
-Run from this skill's directory:
+Run from this skill's directory (`python3`, or `py -3` on Windows):
 
 ```bash
 python3 scripts/check_readme.py /path/to/repo/README.md

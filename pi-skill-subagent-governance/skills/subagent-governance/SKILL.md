@@ -2,7 +2,7 @@
 name: subagent-governance
 description: Delegation rules for a parent agent that is about to launch, replace, or accept delegated child runs. Use when writing a worker task, running concurrent writers, relaunching after a failed or partial run, integrating results, or judging reviewer findings. Not for work the parent does itself, and not for launch syntax.
 license: MIT
-compatibility: Portable Agent Skills-style skill for a parent orchestrator. The scope check needs Python 3 and Git. Launch mechanics stay with the harness.
+compatibility: Portable Agent Skills-style skill for a parent orchestrator. The optional scope check (`scripts/check_scope.py`) needs Python 3.9+ (`python3`, or `py -3` on Windows) and Git 2.24+. Launch mechanics stay with the harness.
 ---
 
 # Subagent Governance
@@ -31,7 +31,7 @@ For a review, give the target and its requirements, not your own conclusion. Rea
 
 ## Accept a result
 
-"Done, all tests pass" is a claim. Look at the diff, then check that the worker stayed in its paths. Run from this skill's directory:
+"Done, all tests pass" is a claim. Look at the diff, then check that the worker stayed in its paths. Run from this skill's directory (`python3` on POSIX, or `py -3` with double quotes on Windows; if Python is absent, check `git status --short` and `git diff --name-only BASE_REV` manually):
 
 ```bash
 python3 scripts/check_scope.py /path/to/worktree --base BASE_REV --allow 'src/billing/**' --allow 'tests/billing/**'
@@ -56,6 +56,6 @@ Two attempts per task are the default limit. After that, report what is missing 
 
 A finding is advice. Severity, confidence and two reviewers who agree are signals, not proof. Check each one against the code and the requirement, then record `accepted`, `rejected`, `deferred`, or `needs verification` with the reason. Only accepted findings go to a fix worker, and it does not decide about the others. After the fix, repeat the check that showed the problem.
 
-## Pi Adapter
+## Pi adapter
 
 In Pi, read [references/PI-EXECUTION-ADAPTER.md](references/PI-EXECUTION-ADAPTER.md) for roles, retry helpers and escalation.

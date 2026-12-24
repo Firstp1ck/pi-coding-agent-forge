@@ -2,7 +2,7 @@
 name: requirements-engineering
 description: Elicit, write, check, align and change requirements with users and stakeholders. Use for specifications, user stories, feature requests, acceptance criteria, scope, interview or survey preparation, meeting notes, conflicting wishes, or "customers want X". Keeps problem, requirement and solution apart, and never treats a draft as agreement.
 license: MIT
-compatibility: Portable Agent Skills-style guidance. Read access to the project is enough for core use; saving requires an authorized writable location. The optional register check needs Python 3.
+compatibility: Portable Agent Skills-style guidance. Read access to the project is enough for core use; saving requires an authorized writable location. The optional register check needs Python 3 (`python3`, or `py -3` on Windows).
 ---
 
 # Requirements engineering: find and agree on requirements
@@ -42,7 +42,7 @@ When the user already chose a saved plan or work state, honor that choice withou
 
 ## By situation
 
-**Preparing an interview, workshop or survey.** Deliver a usable guide, 10 to 20 questions for an interview, with a time plan. Order: daily work, problems, exceptions and frequency, only then solution ideas, then quality and constraints, and "who else should I ask?". Name affected groups that are missing, such as operations or data protection. A survey is a draft for stakeholders. A Pi questionnaire lets the user choose in the chat. If it is unclear which is meant, ask who should answer and which decision it supports. For method choice and templates read `references/WORKING-DOCUMENTS.md`.
+**Preparing an interview, workshop or survey.** Deliver a usable guide, 10 to 20 questions for an interview, with a time plan. Order: daily work, problems, exceptions and frequency, only then solution ideas, then quality and constraints, and "who else should I ask?". Name affected groups that are missing, such as operations or data protection. A survey is a draft for stakeholders; an interactive chat questionnaire (if the host provides one) lets the user choose in the chat. If it is unclear which is meant, ask who should answer and which decision it supports. For method choice and templates read `references/WORKING-DOCUMENTS.md`.
 
 **Eliciting in the chat.** Ask few related questions at a time and start with the problem. Ask for the last real case, frequency, quantity and what goes wrong. Stop asking "why" at a business or user goal. When the person is done, or after about 10 to 15 questions, write a summary in the format below with open questions and missing stakeholder groups, and ask if it is right. Offer choices only when the options are known. If the person cannot answer now, continue with a labeled draft.
 
@@ -80,7 +80,7 @@ One requirement per sentence. "Shall" is binding, "should" is desirable. In a us
 
 Before review, replace words that cannot be tested ("fast", "simple", "all", "etc.") with a value and the condition it applies to. If nobody named the value, keep the status at Draft and write the question. Do not suggest a number as if it were agreed.
 
-For a register in a file, run this from the skill's directory:
+For a register in a file, run this from the skill's directory (`python3`, or `py -3` on Windows):
 
 ```bash
 python3 scripts/check_requirements.py /path/to/requirements.md
@@ -94,7 +94,9 @@ Before the first save, settle the location and whether personal details may be s
 
 Start a summary with the problems, then the requirements, conflicts, and open questions grouped by the person who can answer them. End with the next step: who does what, and how to tell it is done.
 
-In a Pi questionnaire, resume after a clarification with the returned `questionnaireId` and `revision` instead of restarting. If the user cancels, stop that dialog and continue in the chat without guessing an answer.
+## Pi adapter
+
+When using Pi's `questionnaire` tool, resume after a clarification with the returned `questionnaireId` and `revision` instead of restarting. If the user cancels, stop that dialog and continue in the chat without guessing an answer.
 
 ## References
 

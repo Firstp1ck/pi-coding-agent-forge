@@ -60,7 +60,9 @@ function build(pkg, name) {
   }
 
   if (pkg === 'pi-package-prompts-agent-memory') {
-    text = text.replaceAll('Pi memory', 'agent memory').replaceAll('~/.pi/agent/', '<memory-root>/')
+    text = text.replaceAll('Pi memory', 'agent memory')
+      .replaceAll('(in Pi, `$PI_CODING_AGENT_DIR` or `~/.pi/agent/`; ask if unknown)', '(ask if unknown)')
+      .replaceAll('~/.pi/agent/', '<memory-root>/')
       .replace('\n---\n', '\n---\n\nUse only on explicit request. Resolve <memory-root> to the private directory the user selected for MEMORY.md and memory/. Ask if unknown. Never assume a Pi installation, access another agent’s store by default or activate a rule automatically.\n');
   }
   if (pkg === 'pi-package-learnings' && name !== 'ret-learnings') {
@@ -87,12 +89,21 @@ function build(pkg, name) {
     }
     if (name === 't3-environment-setup') {
       text = privateRegistry(text);
+      const regRef = 'references/registry.md';
+      put(regRef, privateRegistry(source(prefix + regRef).toString()));
       // The upstream default would resolve outside a copied skill and could
       // pick up an unrelated project's .env. Require an explicit file here.
       const helper = 'scripts/environments.py';
       const script = source(prefix + helper).toString();
-      if (!script.includes("type=Path, default=DEFAULT_FILE")) throw new Error('Check registry argument');
-      put(helper, script.replace('type=Path, default=DEFAULT_FILE', 'type=Path, required=True'));
+      if (!script.includes("type=Path, default=DEFAULT_FILE") || !script.includes("LEGACY_FILE = legacy_package_file()")) {
+        throw new Error('Check registry argument');
+      }
+      put(
+        helper,
+        script
+          .replace('type=Path, default=DEFAULT_FILE', 'type=Path, required=True')
+          .replace('LEGACY_FILE = legacy_package_file()', 'LEGACY_FILE = None')
+      );
     }
   }
   if (!text.startsWith('---\nname: ' + name + '\n') || !/^description: .+/m.test(text)) {
@@ -105,8 +116,12 @@ function build(pkg, name) {
 }
 
 function privateRegistry(text) {
-  return text.replace(/the default registry is .*?above this skill\./, 'always choose a private registry outside the project and package.')
-    .replace(/The default registry is .*?package installation\./, 'Use an explicit private registry outside the project and package.')
+  return text
+    .replace(/The default registry lives in the user's config directory \([^)]+\), or pass `--env-file PATH` before the subcommand/, 'Always pass `--env-file /path/to/private/.env` before the subcommand to select a private registry outside the project and package')
+    .replace(/The default registry lives in your user configuration directory \([^)]+\)\./, 'Always pass `--env-file /path/to/private/.env` before the subcommand to select a private registry outside the project and package.')
+    .replace(/Default location: [^\n]+\n/, 'Always pass `--env-file /path/to/private/.env` before the subcommand to select a private registry outside the project and package.\n')
+    .replace(/\(stored by default at [^\n)]+\)/, '(pass `--env-file /path/to/private/.env` to choose a private registry file outside the project and package)')
+    .replace(/By default the helper reads and writes the user configuration directory [^\n]+\. Start a new harness session/, 'In portable installs, always pass `--env-file /path/to/private/.env` before the subcommand. Start a new harness session')
     .replace('python3 scripts/environments.py --env-file /path/to/private/.env list\n', '')
     .replaceAll('scripts/environments.py ', 'scripts/environments.py --env-file /path/to/private/.env ');
 }

@@ -30,4 +30,4 @@ After a step, note in `learning.md` the current exercise, what the author really
 
 `/writer start` creates a guided project, `/writer coach` teaches one step in an existing project, and `/writer continue` resumes with the saved preference. `--guidance beginner` or `--guidance standard` changes it for one task. Never edit `writer.json` for this, and keep no learner profile outside the project.
 
-Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/beginner-guide.md"`.
+Files under `../../` belong to this skill's package. If the skill is installed as a symlink, resolve its real directory before opening `../../references/beginner-guide.md`.

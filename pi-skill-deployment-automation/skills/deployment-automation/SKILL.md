@@ -1,6 +1,8 @@
 ---
 name: deployment-automation
 description: Deploy, update and roll back Docker Compose stacks. Use for image upgrades, compose-file changes, health checks, failed deploys, restart loops or restart planning. Records the running images first, so a failed update has a way back.
+license: MIT
+compatibility: Requires Docker Compose v2. The optional snapshot script (`scripts/compose_snapshot.py`) requires Python 3 (`python3`, or `py -3` on Windows).
 ---
 
 # Deployment Automation
@@ -13,7 +15,7 @@ Work on the machine that runs Docker. Run the script from this skill's directory
 
 1. **Read the change.** Compare the versions in the release notes for migrations and removed settings. Check the result with `docker compose config --quiet`. The full output of `config` prints secrets.
 2. **Back up data** when the update can migrate it. An older image often cannot read a migrated database, so without a backup there is no rollback. Say this before the update.
-3. **Record the running images:**
+3. **Record the running images** (`python3`, or `py -3` on Windows):
 
    ```bash
    python3 scripts/compose_snapshot.py --project-directory DIR
@@ -30,7 +32,7 @@ Work on the machine that runs Docker. Run the script from this skill's directory
 5. **Verify** with a request that uses the changed part and its database. Then check that `RestartCount` stays at the same value and read the logs since the start.
 6. **On failure**, save the logs, run the `rollback` command and verify again. If data was migrated, restore the backup first.
 
-When you write a compose service, pin the image to a specific version tag instead of `latest`, use named volumes instead of bind mounts for its data, and set `TZ=Etc/UTC` and `restart: unless-stopped` or `always`. Limit log size with `max-size` and `max-file` on the `json-file` driver so logs do not fill the disk, and set memory and CPU limits for critical services. A version tag can still move when an image is rebuilt, so record the running images before an update anyway.
+When you write a compose service, pin the image to a specific version tag instead of `latest`, prefer named volumes over bind mounts unless the service or backup workflow requires bind mounts, set `TZ=Etc/UTC` unless the application expects a local timezone, and set `restart: unless-stopped` or `always`. Limit log size with `max-size` and `max-file` on the `json-file` driver so logs do not fill the disk, and set memory and CPU limits for critical services. A version tag can still move when an image is rebuilt, so record the running images before an update anyway.
 
 ## Traps
 
@@ -41,7 +43,7 @@ When you write a compose service, pin the image to a specific version tag instea
 - `docker compose restart` does not apply changes to the compose file or environment. Use `up -d`.
 - A healthcheck runs inside the container. `curl` is missing in many images, and then a healthy service is reported as unhealthy.
 - `depends_on` waits for a healthy service only with `condition: service_healthy`.
-- Ports published as `8080:80` listen on all interfaces and bypass ufw and firewalld input rules. Use `127.0.0.1:8080:80` behind a reverse proxy.
+- Ports published as `8080:80` listen on all interfaces (and on Linux hosts, bypass `ufw` and `firewalld` input rules). Use `127.0.0.1:8080:80` behind a reverse proxy.
 
 ## Deleting things
 

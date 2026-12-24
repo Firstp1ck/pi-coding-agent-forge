@@ -2,7 +2,7 @@
 name: code-quality
 description: Review code quality, clean up or refactor code without changing its behavior, remove duplication, or plan a code migration. Includes an optional scanner that measures a change before and after cleanup. For dedicated quality work; routine edits follow the project's normal rules.
 license: MIT
-compatibility: Guidance needs only access to the code. The optional scanner needs Node.js, and Git for comparisons. Its Git-only path has Linux evidence; its optional structural analyzers are Windows x64 only.
+compatibility: Guidance needs only access to the code. The optional scanner needs Node.js, and Git for comparisons (Linux, macOS, and Windows; optional structural analyzers verify an explicit trusted executable and exact version cross-platform, plus a pinned SHA-256 on Windows x64).
 ---
 
 # Code quality
@@ -49,11 +49,11 @@ Example of a useful close:
 
 The scanner helps when a change spans several modules and you need to separate the size of the feature from the effect of the cleanup. Skip it for a small edit.
 
-Run it from the target repository, with this skill's directory as `<skill-dir>`. `--out` must be a new file outside every scope:
+Run it from the target repository, with this skill's directory as `<skill-dir>`. `--out` must be a new file outside every scope (for example under a scratch directory `<temp-dir>`):
 
 ```bash
-node <skill-dir>/scripts/scan.mjs snapshot --scope src --include-untracked --format json --out /tmp/s0.json
-node <skill-dir>/scripts/scan.mjs compare --before /tmp/s0.json --after /tmp/s2.json
+node <skill-dir>/scripts/scan.mjs snapshot --scope src --include-untracked --format json --out <temp-dir>/s0.json
+node <skill-dir>/scripts/scan.mjs compare --before <temp-dir>/s0.json --after <temp-dir>/s2.json
 node <skill-dir>/scripts/scan.mjs scan --base HEAD --scope src --include-untracked
 ```
 
@@ -61,7 +61,7 @@ node <skill-dir>/scripts/scan.mjs scan --base HEAD --scope src --include-untrack
 - Scopes are relative to the repository root, even from a subdirectory. A wrong path gives `Capture coverage: complete` with 0 physical lines, so check that number first.
 - Without `--include-untracked`, new files are missing from the numbers.
 - Exit 0 means a report was written, not that the code is good. Exit 2 means there is no report.
-- `partial` and `unavailable` are never a clean result. Complexity, analyzer-defined SLOC and erosion are always unavailable, and line counts are not a substitute.
+- Expected metrics reported as `partial` or `unavailable` (because an analyzer failed, timed out, or was skipped) are never a clean result. Note separately that complexity, analyzer-defined SLOC, and erosion are not implemented by this scanner (always reported unavailable), and raw line counts are not a substitute for them.
 
 An increase is a place to look, not a defect.
 
@@ -71,6 +71,4 @@ An increase is a place to look, not a defect.
 - [Tests](references/testing.md): before you write or delete tests.
 - [Measurements](references/measurement-guide.md): when a scanner report is partial or snapshots do not match.
 - [Language examples](references/language-checks.md): only when the user wants a lint or compiler profile for Rust, TypeScript or Python.
-- [Scanner options and safety](../../TECHNICAL.md): before you use an optional analyzer or save output.
-
-Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../TECHNICAL.md"`.
+- [Scanner options and safety](references/scanner.md): before you use an optional analyzer or save output.

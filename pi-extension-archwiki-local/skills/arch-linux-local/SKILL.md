@@ -1,6 +1,7 @@
 ---
 name: arch-linux-local
 description: Diagnose Arch Linux and Arch-based systems (EndeavourOS, CachyOS, Manjaro and others) from system evidence and the offline ArchWiki - pacman, signatures, boot and initramfs, systemd, networking, audio, GPU, Bluetooth, filesystems. Not for Hyprland config or for hardening a server.
+license: MIT
 ---
 
 # Arch Linux Local Troubleshooting
@@ -9,7 +10,7 @@ Find the cause on the system first, then use the wiki to explain it and choose t
 
 ## 1. Collect evidence
 
-Identify the distribution (`/etc/os-release`). If it stays unclear, assume EndeavourOS first, then CachyOS. Run the first `archwiki_search` now too, before any web search. Then read the log for the failing unit or the failing boot. For something that worked before, ask what changed:
+Identify the distribution from `/etc/os-release` and host package/bootloader evidence. If you cannot inspect the machine or `/etc/os-release` is unclear, ask which Arch-based distribution is running (or state standard Arch Linux as an explicit assumption). Run the first `archwiki_search` now too, before any web search. Then read the log for the failing unit or the failing boot. For something that worked before, ask what changed:
 
 ```bash
 journalctl -b -1 -p warning..alert --no-pager     # previous boot, for a crash or hang

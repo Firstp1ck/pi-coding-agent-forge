@@ -1,6 +1,7 @@
 ---
 name: bug-reporter
 description: Write a bug report or issue that a maintainer can reproduce, or retest a reported bug. Use when the user wants a bug written up, filed or tracked. Not for ordinary debugging or test failures while you work.
+license: MIT
 ---
 
 # Bug reporter

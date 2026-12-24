@@ -26,4 +26,4 @@ Offer new lore as a proposal. Ask before you change an established rule. Save sh
 
 `/writer worldbuilding --brief "Design a memory-based magic system with costs that matter outside combat"`
 
-Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/project-workflow.md"`.
+Files under `../../` belong to this skill's package. If the skill is installed as a symlink, resolve its real directory before opening `../../references/project-workflow.md`.

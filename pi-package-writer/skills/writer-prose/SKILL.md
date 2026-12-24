@@ -27,7 +27,7 @@ These are defaults, not bans. The voice of the author wins.
 
 ## Finish
 
-Measure the length, for example with `wc -w`. If the scene is done but short, report the gap. Do not pad it. Say which facts you invented so the author can reject them. Do not alter finished text around the new part.
+Measure the length, for example with `wc -w` (or `(Get-Content <file> | Measure-Object -Word).Words` in PowerShell). If the scene is done but short, report the gap. Do not pad it. Say which facts you invented so the author can reject them. Do not alter finished text around the new part.
 
 Use [style choices](../../references/styles.md) when the tone is open, [format guidance](../../references/formats.md) for a medium, and the [project workflow](../../references/project-workflow.md) for saving.
 
@@ -35,4 +35,4 @@ Use [style choices](../../references/styles.md) when the tone is open, [format g
 
 `/writer new chapter --brief "Draft the trial scene in close third person"`, `/writer new scene`, or `/writer continue`
 
-Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../references/styles.md"`.
+Files under `../../` belong to this skill's package. If the skill is installed as a symlink, resolve its real directory before opening `../../references/styles.md`.

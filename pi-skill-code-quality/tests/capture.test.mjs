@@ -48,6 +48,12 @@ test("per-file truncation makes capture coverage partial rather than clean", asy
   }
 });
 
+function sameResolvedPath(left, right) {
+  const a = path.resolve(String(left));
+  const b = path.resolve(String(right));
+  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
 test("same-size mutation with restored mtime is retried rather than accepted", async () => {
   const original = "export const value = 1;\n";
   const replacement = "export const value = 2;\n";
@@ -60,7 +66,7 @@ test("same-size mutation with restored mtime is retried rather than accepted", a
   try {
     fs.open = async function patchedOpen(filename, ...argumentsAfterFilename) {
       const handle = await originalOpen.call(this, filename, ...argumentsAfterFilename);
-      if (!mutated && path.resolve(String(filename)) === target) {
+      if (!mutated && sameResolvedPath(filename, target)) {
         const originalRead = handle.read.bind(handle);
         handle.read = async (...readArguments) => {
           const result = await originalRead(...readArguments);
@@ -96,7 +102,7 @@ test("repeated input instability produces inconsistent evidence after one retry"
   try {
     fs.open = async function patchedOpen(filename, ...argumentsAfterFilename) {
       const handle = await originalOpen.call(this, filename, ...argumentsAfterFilename);
-      if (path.resolve(String(filename)) === target) {
+      if (sameResolvedPath(filename, target)) {
         const mutateThisOpen = targetOpens % 2 === 0;
         targetOpens += 1;
         if (mutateThisOpen) {

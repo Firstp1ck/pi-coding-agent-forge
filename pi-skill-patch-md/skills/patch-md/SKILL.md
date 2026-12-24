@@ -1,6 +1,8 @@
 ---
 name: patch-md
 description: Create, migrate, inspect, apply, verify or roll back a stored PATCH.md package that changes an installed app or library, with a manifest, plan hash, drift detection and receipts. Also to check stored patches after an app update. Not for ordinary source changes in a repository.
+license: MIT
+compatibility: Requires Node.js 18+ for `scripts/patch_md_extract.mjs` and `scripts/patchctl.mjs`. File permission bits (0600/0700) apply on POSIX; verify directory ACLs separately on Windows.
 ---
 
 # Patch MD Skill
@@ -26,8 +28,8 @@ For an app-specific patch, the app's verified configuration/home directory is th
 - Resolve that directory from documented runtime settings, launch options, or verified environment overrides before using a default. Ask when the location cannot be established safely.
 - Save the complete reconstructable package there: `PATCH.md`, manifest, lifecycle handlers, transformation profiles/assets, documentation, and the tests/fixtures it needs. A note that depends on a checkout or a temporary folder cannot be applied later.
 - A repository may retain a development mirror. Keep runtime assets package-relative and verify the copied package independently.
-- For T3 Code, use its resolved home (`T3CODE_HOME`, otherwise the verified `~/.t3`), for example `~/.t3/patches/<patch-id>/`, outside live `userdata`. Storing a patch never authorizes editing app settings or runtime state.
-- Do not silently move existing patches, receipts, or backups. Preserve their explicit state directory for rollback, using `--state-dir`.
+- For example, for T3 Code, use its resolved home (`T3CODE_HOME`, otherwise the verified `~/.t3`), such as `~/.t3/patches/<patch-id>/`, outside live `userdata`. Storing a patch never authorizes editing app settings or runtime state.
+- By default `patchctl.mjs` stores receipts, locks, and backups in `PATCH_MD_STATE_DIR` (or `PI_PATCH_STATE_DIR` / `$PI_AGENT_DIR/patch-state` if set; otherwise the OS user state directory `$XDG_STATE_HOME/patch-md` / `~/Library/Application Support/patch-md` / `%LOCALAPPDATA%\patch-md`, automatically preserving `~/.pi/agent/patch-state` if it already exists). Do not silently move existing patches, receipts, or backups. Preserve their explicit state directory for rollback, using `--state-dir`.
 - Patch storage is not patch application. After an app update, run fresh read-only status/plan and get approval for that plan; never silently reapply.
 
 ## Lifecycle Commands
@@ -60,7 +62,7 @@ Read a legacy document with `--no-strict` only to collect facts for the migratio
 
 1. Run strict extraction, `status` and `plan`. Stop if a required target is unsupported or changed.
 2. Show the user the targets, versions, change, risk and plan hash. A request to create, check or plan a patch is not approval to apply it.
-3. Apply only with the exact fresh plan hash. If the hash changed, show the new plan. In Pi or OMP, `patch_apply_with_approval` asks the user and applies in one step.
+3. Apply only with the exact fresh plan hash. If the hash changed, show the new plan. If your host exposes a dedicated approval-apply tool (such as `patch_apply_with_approval` in Pi or OMP), use it to ask the user and apply in one step.
 4. Run `verify`, then a new `plan`, which should report no writes. Say whether the app must be restarted, and leave the restart to the user.
 
 Checks that use the network, credentials or billing need their own approval.

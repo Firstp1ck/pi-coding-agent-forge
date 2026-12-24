@@ -1,6 +1,7 @@
 ---
 name: skill-refinement-loop
 description: Turn a skill's failure into a reviewed fix proposal with evidence, root cause and regression check. Use when a user corrects how a skill behaved, a skill test fails, or a skill routed wrongly or gave unsafe or poor output. Not for ordinary application bugs.
+license: MIT
 ---
 
 # Skill Refinement Loop
@@ -48,7 +49,7 @@ In Pi, call `skill_refinement_plan` with `skill`, `failure`, `evidence`, `rootCa
 
 Use `outputPath` and `memoryUpdated` from the result, and read that file.
 
-**Without the tool, write both by hand.** The proposal goes where the user wants it, otherwise in the reply. Then append a short entry without secrets to `~/.pi/agent/memory/skills/<skill>.md`, also when the user named a file for the proposal. Skip the entry only if the user asked for an assessment or did not want one. Use the tool's format: a heading `## YYYY-MM-DDTHH:MM:SSZ`, then bullets for `Failure/correction`, `Root cause hypothesis`, `Proposed refinement`, `Regression check`, `Proposal` and `Evidence`.
+**Without the tool, write the proposal by hand.** Put the proposal where the user wants it, otherwise in the reply. Only append a short entry (without secrets) to a skill-memory file if the user requested memory logging or already uses a configured skill-memory directory (for example `~/.pi/agent/memory/skills/<skill>.md` in Pi); do not create Pi dotfiles on non-Pi hosts unasked. When logging, use the tool's format: a heading `## YYYY-MM-DDTHH:MM:SSZ`, then bullets for `Failure/correction`, `Root cause hypothesis`, `Proposed refinement`, `Regression check`, `Proposal` and `Evidence`.
 
 ## Finish
 

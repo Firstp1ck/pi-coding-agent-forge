@@ -1,6 +1,7 @@
 ---
 name: competitor-analysis
 description: Compare competing products, services, tools or vendors for a market or buying decision, with positioning, dated prices, feature gaps and what buyers say. Use for product strategy, pricing or differentiation. Not for choosing a library or database for your own code.
+license: MIT
 ---
 
 # Competitor analysis

@@ -2,7 +2,7 @@
 name: review-extended
 description: Exploratory testing of a GUI or website. Finds user workflows, records them in a shared project file, and tests normal use, mistakes, recovery and save/resume. A different agent verifies and fixes each failure, the finder rechecks it, and a fresh reviewer looks for more. Not for ordinary code reviews.
 license: MIT
-compatibility: Live checks need an authorized browser, GUI or device tool. Repair rounds need a harness that can delegate to separate agents.
+compatibility: Live checks need an authorized browser, GUI or device tool. Repair rounds need a harness that can delegate to separate agents (persistent resumable sessions are preferred for finder rechecks, with a fresh independent verifier fallback when sessions are stateless).
 ---
 
 # Extended GUI and website review
@@ -44,7 +44,7 @@ Include keyboard-only use, another viewport or zoom, and a returning user where 
 Follow the [repair and review loop](references/workflows.md#repair-and-review-loop):
 
 1. A **different agent** reproduces each FAIL before it edits, counts the user's actions, and makes the smallest fix that fits the existing design.
-2. The **original finder** repeats the same steps on the patched build, tries the recovery path again and compares the effort.
+2. The **original finder** (or a fresh independent verifier distinct from the fixer when the harness cannot resume prior sessions, labeled as such) repeats the same steps on the patched build, tries the recovery path again and compares the effort.
 3. A **fresh reviewer** starts a new round, even if every fix passed. Give it goals and expected results, not earlier verdicts.
 
 Stop after a complete fresh round without a FAIL, at a limit, or at a blocker. A clean later round does not close an open FAIL. If repairs were made and no fresh round finished, the outcome is INCOMPLETE.

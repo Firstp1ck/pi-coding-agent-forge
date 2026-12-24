@@ -3,6 +3,7 @@ name: implement
 description: "Implement a complete plan document end to end with delegated workers, risk-based review, edge-case search, VM and GUI verification, and a merge-ready PR."
 argument-hint: "<plan-doc>"
 disable-model-invocation: true
+license: MIT
 ---
 
 Implement the whole plan and deliver a pull request that is ready to merge. Do not merge it.
@@ -16,19 +17,19 @@ You are the orchestrator: you plan waves, write briefs, verify, integrate and re
 1. Read the whole plan and the repository's rules. Stop if the plan is missing or unreadable.
 2. Turn every requirement, acceptance criterion and named workflow into a numbered checklist. It is the ledger for the run: item, owner, branch, evidence, state.
 3. Collect what is undecided. Ask the user now, in one batch through the host's native question tool, about everything that changes behavior, data or scope, with your recommendation first. Use plain chat only when there is no such tool. Record each answer in the checklist. Decide routine questions yourself and record them too.
-4. Resolve which models are available, once. In T3 Code use `orchestrator_capabilities`.
+4. Resolve which models are available, once (for example with `orchestrator_capabilities` in T3 Code, or the host's model list).
 
    | Role | Preferred model | Fallback |
    | --- | --- | --- |
    | Implementation worker | Claude Opus, medium effort | Opus through another provider, then GPT Sol |
    | Review of a complex wave | GPT Astra or Claude Fable, high effort | The other one |
    | Review of a simple wave, check of GUI findings | GPT Sol, high effort | Claude Opus |
-   | Edge-case search | Gemini Neon | None |
-   | GUI breakers | GPT Terra, then Claude Sonnet | None |
+   | Edge-case search | Gemini Neon | Latest GPT Sol |
+   | GUI breakers | GPT Terra, then Claude Sonnet | Ask user or skip |
 
-   The host's own fallback rules win. Without one, skip a missing Neon or breaker slot, and report a missing worker or reviewer as a blocker. Record every substitution and skipped slot.
+   The host's own fallback rules win. If a preferred model and its fallback are unavailable, ask the user which available model or provider to use (or whether to skip an optional edge-case/breaker slot or run single-agent) instead of substituting silently or hard-blocking. Record every substitution and skipped slot.
 5. Create a branch from the latest default branch in its own worktree. If a rule forbids branches, worktrees or PRs, go to the furthest permitted step and name the rule. If the repository keeps active plans in a folder such as `plans/planned/`, put the plan there.
-6. Give Neon the plan and the relevant code, read-only. Ask for edge cases, failure modes, ordering and data risks and missing acceptance checks, each tied to a plan section or file. Verify each against the code, add the accepted ones to the checklist, and note why others were rejected.
+6. Give the edge-case reviewer (Gemini Neon, or the chosen fallback) the plan and the relevant code, read-only. Ask for edge cases, failure modes, ordering and data risks and missing acceptance checks, each tied to a plan section or file. Verify each against the code, add the accepted ones to the checklist, and note why others were rejected.
 
 ## 2. Waves
 
@@ -40,7 +41,7 @@ After each wave, integrate it into the task branch, run the affected checks on t
 
 ## 3. Review each wave
 
-A wave is **complex** when it touches stored data or migrations, permissions, security, concurrency, install, boot or recovery paths, external contracts or several modules. Otherwise it is **simple**. Give the reason in one line. Neon searches the same diff for edge cases in parallel.
+A wave is **complex** when it touches stored data or migrations, permissions, security, concurrency, install, boot or recovery paths, external contracts or several modules. Otherwise it is **simple**. Give the reason in one line. Run the edge-case search on the same diff in parallel when available.
 
 Reviewers are read-only and check the wave's own items and the regressions it could cause. Verify each finding yourself, then accept it, reject it with a reason, or defer it. Round 2 checks only the fixes. There is no round 3.
 
@@ -52,21 +53,21 @@ Every checklist item needs evidence that is valid for the final candidate. Run t
 
 **Use a VM** when the change cannot be tested safely or truthfully on the host: installers, partitioning, bootloaders, system services, package installation. Use the target system of the plan, and follow the project's VM recipe if it has one.
 
-- A fresh headless KVM machine with a serial console for each run, from an image whose checksum and signature you verified. The image may be cached, the VM is never reused. Keep disks and logs in a directory per run under the host's scratch location, not in a RAM-backed `/tmp`.
+- A fresh headless disposable VM with console logging for each run (for example KVM/QEMU on Linux, or the host's virtualization tool on macOS/Windows), from an image whose checksum and signature you verified. The image may be cached, the VM is never reused. Keep disks and logs in a directory per run under the host's scratch location, not in a RAM-backed temp directory.
 - Go through the workflow as a user would, including the reboot into the installed system. Save the serial log and output.
 - Afterwards, also after a failure, stop the VM, delete its disks, NVRAM, domain and scratch directory, and confirm that no process is left.
 
-**Verify a GUI** in the shared preview inside T3 Code, otherwise in headless Chromium, never in a foreground window.
+**Verify a GUI** in the host's shared preview when available (such as T3 Code's preview), otherwise in headless Chromium or Playwright, never in a foreground window.
 
 - Walk each workflow of the plan through its views, states and sizes, and show the screenshots. Do not answer dialogs that need the user's own decision, such as interviews or approvals. List them as manual checks.
-- Then the breakers, Terra before Sonnet, each from a reset state: invalid and boundary input, repeated clicks, navigation and reload during an operation, empty and large data, error paths. They do not edit code, and give steps and a screenshot for each finding. Sol reproduces each finding. Only reproduced findings reach a worker, and one second pass checks the fixes.
+- Then run the GUI breaker pass (using the chosen breaker models, or ask the user if unavailable), each from a reset state: invalid and boundary input, repeated clicks, navigation and reload during an operation, empty and large data, error paths. They do not edit code, and give steps and a screenshot for each finding. The reviewer reproduces each finding. Only reproduced findings reach a worker, and one second pass checks the fixes.
 
 ## 5. Pull request
 
 1. Update against the latest default branch and rerun what that affects.
 2. When every item is verified, move the plan to the repository's archive, if it has one.
 3. Push the task branch and open the PR, with the `file-pr` and `pr-writing` skills if available. The body is for the reviewer: problem, result, the checklist with evidence, findings with their disposition, model substitutions and skipped slots, known limitations.
-4. Get two fresh reviews of the whole PR diff, one from Claude Fable through the Claude provider and one from GPT Astra through the Codex provider, with the host's fallback, with the same verification, two-round and blocking rules.
+4. Get two fresh reviews of the whole PR diff from distinct providers when available (preferring Claude Fable and GPT Astra, with the host's fallback; if unavailable, ask the user which reviewer models to use), with the same verification, two-round and blocking rules.
 5. Leave it green and mergeable: required checks pass and every finding is fixed or dismissed with a written reason. If that is not possible, say "not ready" and what blocks it.
 
 ## 6. Finish

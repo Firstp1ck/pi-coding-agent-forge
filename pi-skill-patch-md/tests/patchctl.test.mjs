@@ -7,8 +7,8 @@ import test from "node:test";
 
 const patchctl = path.resolve("skills/patch-md/scripts/patchctl.mjs");
 
-function run(args, cwd, entrypoint = patchctl) {
-  const child = spawnSync(process.execPath, [entrypoint, ...args], { cwd, encoding: "utf8", timeout: 30_000 });
+function run(args, cwd, entrypoint = patchctl, env = process.env) {
+  const child = spawnSync(process.execPath, [entrypoint, ...args], { cwd, env, encoding: "utf8", timeout: 30_000 });
   let payload;
   try { payload = JSON.parse(child.stdout); } catch { payload = { stdout: child.stdout, stderr: child.stderr }; }
   return { status: child.status, payload, stderr: child.stderr };
@@ -141,7 +141,9 @@ test("patchctl binds apply to a plan hash, preserves idempotency, verifies, and 
   assert.equal(applied.status, 0, JSON.stringify(applied.payload));
   assert.equal(applied.payload.ok, true);
   assert.equal(fs.readFileSync(fixture.target, "utf8"), "after\n");
-  assert.equal(fs.statSync(applied.payload.receiptPath).mode & 0o777, 0o600);
+  if (process.platform !== "win32") {
+    assert.equal(fs.statSync(applied.payload.receiptPath).mode & 0o777, 0o600);
+  }
 
   const verify = run(["verify", ...common], fixture.dir);
   assert.equal(verify.status, 0, JSON.stringify(verify.payload));
@@ -229,4 +231,40 @@ test("the documented manifest example passes strict validation", () => {
   fs.writeFileSync(path.join(dir, "patch.manifest.json"), JSON.stringify(example));
   const child = spawnSync(process.execPath, [path.resolve("skills/patch-md/scripts/patch_md_extract.mjs"), "--patch", path.join(dir, "PATCH.md"), "--strict"], { encoding: "utf8" });
   assert.equal(child.status, 0, child.stdout);
+});
+
+test("default rollback discovers legacy ~/.pi/agent/patch-state receipts and guides when new state dir exists", () => {
+  const fixture = setup();
+  const fakeHome = fs.mkdtempSync(path.join(os.tmpdir(), "patchctl-home-"));
+  const legacyDir = path.join(fakeHome, ".pi", "agent", "patch-state");
+  const xdgState = path.join(fakeHome, "xdg-state");
+  const cleanEnv = { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, XDG_STATE_HOME: xdgState, LOCALAPPDATA: xdgState };
+  delete cleanEnv.PATCH_MD_STATE_DIR;
+  delete cleanEnv.PI_PATCH_STATE_DIR;
+  delete cleanEnv.PI_AGENT_DIR;
+
+  const patchPath = path.join(fixture.dir, "PATCH.md");
+  const plan = run(["plan", "--patch", patchPath, "--state-dir", legacyDir], fixture.dir, patchctl, cleanEnv);
+  assert.equal(plan.status, 0, JSON.stringify(plan.payload));
+  const applied = run(["apply", "--patch", patchPath, "--state-dir", legacyDir, "--plan-hash", plan.payload.planHash], fixture.dir, patchctl, cleanEnv);
+  assert.equal(applied.status, 0, JSON.stringify(applied.payload));
+  assert.equal(fs.readFileSync(fixture.target, "utf8"), "after\n");
+
+  // Case 1: OS default state dir does not exist yet -> default rollback reuses legacy dir seamlessly.
+  const rolledBack = run(["rollback", "--patch", patchPath, "--confirm"], fixture.dir, patchctl, cleanEnv);
+  assert.equal(rolledBack.status, 0, JSON.stringify(rolledBack.payload));
+  assert.equal(fs.readFileSync(fixture.target, "utf8"), "before\n");
+
+  // Case 2: Re-apply into legacy dir, then create OS default state dir -> default rollback points to legacy receipt & --state-dir.
+  const plan2 = run(["plan", "--patch", patchPath, "--state-dir", legacyDir], fixture.dir, patchctl, cleanEnv);
+  const applied2 = run(["apply", "--patch", patchPath, "--state-dir", legacyDir, "--plan-hash", plan2.payload.planHash], fixture.dir, patchctl, cleanEnv);
+  assert.equal(applied2.status, 0, JSON.stringify(applied2.payload));
+  const osDefault = process.platform === "darwin"
+    ? path.join(fakeHome, "Library", "Application Support", "patch-md")
+    : path.join(xdgState, "patch-md");
+  fs.mkdirSync(osDefault, { recursive: true });
+  const guided = run(["rollback", "--patch", patchPath, "--confirm"], fixture.dir, patchctl, cleanEnv);
+  assert.equal(guided.status, 1);
+  assert.match(guided.payload.error, /--state-dir/u);
+  assert.match(guided.payload.error, /patch-state/u);
 });

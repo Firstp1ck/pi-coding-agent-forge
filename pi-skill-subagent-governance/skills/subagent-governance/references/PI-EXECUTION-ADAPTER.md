@@ -11,7 +11,9 @@ Read this only in Pi. It maps the rules in `../SKILL.md` to Pi. Launch syntax, a
 - Prefer fresh context with paths over a forked context, which inherits the whole parent history.
 - Give concurrent children different output paths. While an async writer runs, do not edit its tree.
 
-| Outcome | Role |
+Common example role names (always confirm actual available roles via discovery first):
+
+| Outcome | Example role |
 | --- | --- |
 | Find code, configuration or conventions | `scout` |
 | Collect requirements and context for a task | `context-builder` |

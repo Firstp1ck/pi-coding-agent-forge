@@ -165,7 +165,9 @@ test("mid-capture ignore mutation triggers the one allowed recollection", async 
   try {
     fs.open = async function patchedOpen(filename, ...argumentsAfterFilename) {
       const handle = await originalOpen.call(this, filename, ...argumentsAfterFilename);
-      if (!scheduled && path.resolve(String(filename)) === ignorePath) {
+      const resolvedName = path.resolve(String(filename));
+      const sameIgnore = process.platform === "win32" ? resolvedName.toLowerCase() === ignorePath.toLowerCase() : resolvedName === ignorePath;
+      if (!scheduled && sameIgnore) {
         const originalRead = handle.read.bind(handle);
         handle.read = async (...readArguments) => {
           const result = await originalRead(...readArguments);

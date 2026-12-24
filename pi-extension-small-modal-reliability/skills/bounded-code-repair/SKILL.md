@@ -9,7 +9,7 @@ compatibility: Works in any Agent Skills host. A host with the reliability exten
 
 A small patch is only useful if it fixes the cause. A passing command, a diff or a statement alone does not show that.
 
-## Portable Workflow
+## Portable workflow
 
 1. **Reproduce.** Run the failing test or write the smallest input that shows the bug. Note the exact failure. If it cannot be reproduced, say so and do not patch a guess.
 2. **Find the cause.** Read the function, its callers and its tests. State the cause in one sentence that explains the observed failure. Check whether the test or the code is wrong before choosing which one to change.
@@ -33,7 +33,7 @@ After a failed check, go back to step 2 with the new output. Repair at most twic
 
 Give the cause, the change and the check with its result, before and after. Name checks that were not run and callers that could be affected. For how to judge validation evidence, read [references/CODE-SCOPE-AND-VALIDATION.md](references/CODE-SCOPE-AND-VALIDATION.md).
 
-## Pi Adapter
+## Pi adapter
 
 Only when the `reliability_*` tools are present:
 

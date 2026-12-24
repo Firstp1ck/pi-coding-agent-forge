@@ -19,6 +19,7 @@ Decide where the command runs: phone, SDK build target, emulator or your compute
 # On the phone
 /bin/sh <skill-directory>/scripts/inspect.sh
 # From a computer, for a host that is already set up in SSH; nothing is copied to the phone
+# (On Windows PowerShell: Get-Content -Raw <skill-directory>\scripts\inspect.sh | ssh -o BatchMode=yes HOST /bin/sh -s)
 ssh -o BatchMode=yes HOST /bin/sh -s < <skill-directory>/scripts/inspect.sh
 ```
 
@@ -29,7 +30,7 @@ Do not assume the user is `defaultuser` or `nemo`, or that a tool, repository or
 ## Shell and root
 
 - A file named `/bin/bash` may be BusyBox rather than GNU Bash. Write POSIX `sh`. Do not use arrays, `[[ ]]`, `shopt`, brace expansion, `grep -P`, `find -printf` or `date -d` without checking.
-- In Pi, each bash call can be a separate process. Put dependent `cd`, `export` and commands into one call, and do not expect root to persist.
+- Each shell tool call may run in a separate process. Put dependent `cd`, `export` and commands into one call, and do not expect root to persist.
 - Do not install Bash or coreutils only to make a snippet work, and never replace `/bin/sh` or root's shell.
 - For authorized root work, give `devel-su` the program directly: `devel-su /bin/sh /absolute/path/script ARG`. Do not treat `devel-su -c` as standard su syntax. For a shell expression, write `devel-su /bin/sh -c 'command'`.
 - `devel-su` asks for a password. If nobody can type it, stop after one failure and give the user the exact command. Do not ask for the password in chat or change PAM or Polkit.
@@ -40,6 +41,7 @@ More differences and paths: [shell and paths](references/shell-and-paths.md).
 
 ```sh
 /bin/sh <skill-directory>/scripts/package-available.sh PACKAGE [PACKAGE ...]
+# On Windows PowerShell: Get-Content -Raw <skill-directory>\scripts\package-available.sh | ssh -o BatchMode=yes HOST /bin/sh -s -- PACKAGE
 ssh -o BatchMode=yes HOST /bin/sh -s -- PACKAGE < <skill-directory>/scripts/package-available.sh
 ```
 

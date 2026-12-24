@@ -1,6 +1,8 @@
 ---
 name: t3-environment-setup
 description: Set up, update, reconnect or pair a T3 Code environment on a remote Linux, Sailfish OS, macOS or Windows host over SSH and Tailscale HTTPS, and save it as a Remote link in the user's T3 client. Windows deployment is untested.
+license: MIT
+compatibility: Helper scripts (`scripts/environments.py`, `scripts/backup.py`, `scripts/serve_route.py`) require Python 3.10+ (`python3`, or `py -3` on Windows).
 ---
 
 # T3 environment setup
@@ -21,7 +23,7 @@ python3 scripts/environments.py show example
 python3 scripts/environments.py probe example --client-url http://127.0.0.1:3773
 ```
 
-`probe` checks TLS, HTTP 200, the T3 descriptor and the protocol against the client. For a client without a local server, get its version from the app; do not invent a loopback URL. Use `save` for a new host and `--replace` only when an update is requested. The registry is `.env` at the package root, or `--env-file PATH` before the subcommand; its fields are in [the registry reference](../../TECHNICAL.md).
+`probe` checks TLS, HTTP 200, the T3 descriptor and the protocol against the client. For a client without a local server, get its version from the app; do not invent a loopback URL. Use `save` for a new host and `--replace` only when an update is requested. The default registry lives in the user's config directory (`~/.config/t3-environment-setup/environments.env` on Linux/macOS, `%APPDATA%\t3-environment-setup\environments.env` on Windows), or pass `--env-file PATH` before the subcommand; its fields are in [the registry reference](references/registry.md).
 
 The registry holds addresses, usernames, OS hints, provider names and ports. Never store passwords, keys, tokens or pairing URLs in it, and never `source` or `eval` it.
 
@@ -37,11 +39,11 @@ The controller (the user's T3 client) and the target are different machines. You
 
 ## Back up before a change
 
-Back up before changing T3, service files or Serve routes. Run the helper **on the target**:
+Back up before changing T3, service files or Serve routes. Copy or stream `scripts/backup.py` from this skill's directory onto the target (see [platform procedures](references/platforms.md)) and run it **on the target** (`python3`, or `py -3` on Windows):
 
 ```sh
-python3 backup.py inspect --state-dir <state-dir>
-python3 backup.py create --state-dir <state-dir> --backup-root <private-dir> \
+python3 /path/to/backup.py inspect --state-dir <state-dir>
+python3 /path/to/backup.py create --state-dir <state-dir> --backup-root <private-dir> \
   --preserve <launcher> --preserve <service-file>
 ```
 
@@ -51,10 +53,10 @@ Save the Serve JSON beside the backup. Never copy the live database or its WAL f
 
 ## Install or update
 
-Install missing parts with the platform procedure. For an existing T3, test the current versions first. Different nightly dates are no reason to update; an incompatible orchestration protocol is. Then use the version the controlling app shows:
+Install missing parts with the platform procedure. For an existing T3, test the current versions first. Different nightly dates are no reason to update; an incompatible orchestration protocol is. Then run the discovered launcher (`<t3-launcher>`, for example `~/.local/bin/t3`, `t3`, or `t3.exe`) with the version the controlling app shows:
 
 ```sh
-~/.local/bin/t3 update <client-version> --base-dir <t3-home> --yes
+<t3-launcher> update <client-version> --base-dir <t3-home> --yes
 ```
 
 An update can restart the service, so the restart rule applies. An older pin may need `--allow-downgrade`; check first that the older version can read the database. Never delete migrations or replace live data to force a downgrade. If you cannot establish compatibility, stop and explain which side is safer to update.
@@ -78,10 +80,10 @@ Do not run `tailscale serve reset`, use Funnel, replace port 443 blindly, or rem
 
 ## Pair the client
 
-Each client needs its own one-time link; an existing desktop pairing does not cover a phone. Create the link yourself, as the target's normal T3 user, when the user is ready to paste it:
+Each client needs its own one-time link; an existing desktop pairing does not cover a phone. Create the link yourself using the discovered `<t3-launcher>`, as the target's normal T3 user, when the user is ready to paste it:
 
 ```sh
-~/.local/bin/t3 auth pairing create --base-dir <t3-home> --base-url <https-endpoint> --ttl 10m --json
+<t3-launcher> auth pairing create --base-dir <t3-home> --base-url <https-endpoint> --ttl 10m --json
 ```
 
 `--base-dir` is the T3 home, not the saved `STATE_DIR`: for `/srv/t3-host/userdata` pass `/srv/t3-host`. A wrong path creates a valid-looking code in a store the server does not use. `--base-url` only formats the link.
@@ -95,7 +97,7 @@ Tell the user where to paste it, with Tailscale connected to the same tailnet:
 
 Opening the URL in a browser does not save the connection in the app. A web client, a server-to-server link and desktop-managed SSH are separate too.
 
-**On macOS, do not use computer use, GUI scripting, screenshots or browser automation to operate the app.** Use SSH and the CLI, and give the user links for interactive steps. On other controllers, use app controls only if your tools really reach that app.
+Prefer SSH and CLI operations on every controller, and hand links to the user for interactive sign-in or pairing steps rather than using GUI scripting, screenshots, or browser automation (especially on macOS, where TCC permissions and foreground focus-stealing apply).
 
 ## Verify and report
 
@@ -108,5 +110,3 @@ Setup is complete when all of this is observed, by you or confirmed by the user:
 Report what you reused and changed, the backup location, and every step that is untested or waits for the user. While pairing, sign-in or persistence is open, say that setup is not complete. Update the saved host only with values you verified.
 
 Run OS upgrades only when requested, with [the Debian and Raspberry Pi procedure](references/platforms.md#debian-and-raspberry-pi-maintenance).
-
-Files under `../../` belong to this skill's package. The skill is often installed as a link, so open them from its real folder: `cat "$(realpath <skill folder>)/../../TECHNICAL.md"`.

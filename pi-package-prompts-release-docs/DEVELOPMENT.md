@@ -23,7 +23,7 @@ Preserve the contracts when you edit a skill: the 800-character announcement lim
 
 The alias was added because WebUI registers `/summary` as an extension command and Pi dispatched extension commands before prompt templates. Skills are reached under `/skill:` in Pi and OMP, so that collision no longer applies there. The alias is kept so the existing name keeps working and as a fallback on hosts that start skills with a bare `/<name>`.
 
-`skills/summary-prompt/SKILL.md` is byte-identical to `skills/summary/SKILL.md` except for its `name:` line. `scripts/sync-skill-aliases.mjs` owns the map. Edit only `summary`, then run `npm --prefix pi-package-prompts-release-docs run sync:aliases`.
+`skills/summary-prompt/SKILL.md` is byte-identical to `skills/summary/SKILL.md` except for its `name:` line and its `Deprecated alias of summary; use summary.` description prefix. `scripts/sync-skill-aliases.mjs` owns the map. Edit only `summary`, then run `npm --prefix pi-package-prompts-release-docs run sync:aliases`.
 
 ## Contributor verification
 
@@ -37,7 +37,7 @@ git diff --check -- pi-package-prompts-release-docs
 
 `npm test` runs `node scripts/sync-skill-aliases.mjs --check`, and `prepack` runs `npm test`. The check fails when:
 
-- the alias is missing or differs from `summary` anywhere other than the `name:` line;
+- the alias is missing or differs from `summary` anywhere other than the `name:` line and the deprecation prefix of its `description:`;
 - a skill's frontmatter `name` does not match its folder, or `description` is missing;
 - `disable-model-invocation: true` is missing;
 - `agents/openai.yaml` differs from the exact Codex policy text;
