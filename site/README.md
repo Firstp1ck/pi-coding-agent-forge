@@ -19,7 +19,7 @@ Open a screenshot or illustrated example from a filtered or expanded section. Ch
 
 Reload the catalog with `#q=stats`, then clear the search. Open the Pi Web UI screenshot and copy its install command to verify that cards outside the initial results still work.
 
-Follow **Install the skills bundle** from the homepage. Check that it opens the npm command and links to the ZIP instructions.
+Copy the npm command from **Install the portable skills bundle** on the homepage. Follow **Setup and ZIP download** to check the project requirements and find the ZIP.
 
 Select OMP and check that the setup link replaces the Pi command on each card. Open a skill and check that the link and read commands use its actual package directory and skill name.
 

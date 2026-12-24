@@ -82,9 +82,14 @@ function hero(entries, ranking, assets) {
         <p class="lead">Find Pi extensions, skills and packages by task.<br>Check OMP or portable skill setup, then copy the install command.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="#catalog">Browse ${entries.length} tools <span aria-hidden="true">↓</span></a>
-          <a class="btn-secondary" href="packages/${bundle}/index.html#install">Install the skills bundle <span aria-hidden="true">→</span></a>
           ${guide ? `<a class="btn-secondary" href="guides/${guide.id}/index.html">${escape(guide.title)} <span aria-hidden="true">→</span></a>` : ''}
         </div>
+        <section class="hero-install" aria-labelledby="bundle-install-heading">
+          <h2 id="bundle-install-heading">Install the portable skills bundle</h2>
+          <p>Run this in a trusted project with a <code>package.json</code>. The command downloads the skills without enabling them.</p>
+          ${command(installBundle)}
+          <a href="packages/${bundle}/index.html#install">Setup and ZIP download <span aria-hidden="true">→</span></a>
+        </section>
         <div class="hero-inventory">${inventory.join('')}<span>${guides.length} guides</span></div>
         ${agentLinks('')}
       </div>

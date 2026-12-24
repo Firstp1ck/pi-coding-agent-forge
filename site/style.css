@@ -246,6 +246,11 @@ h1, h2, h3, h4, p { margin: 0 }
   color: var(--accent-bright);
 }
 
+.hero-install { margin-top: 1.5rem; max-width: 35rem }
+.hero-install h2 { font-size: 1.1rem }
+.hero-install p { margin-top: .25rem; color: var(--ink-soft); font-size: .9rem }
+.hero-install > a { display: inline-block; margin-top: .45rem; font-size: .9rem }
+
 .hero-inventory {
   margin-top: 1.45rem;
   display: flex;

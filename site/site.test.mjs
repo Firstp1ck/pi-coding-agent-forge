@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { installBundle } from './agents.mjs';
 import { build } from './build.mjs';
 import { catalog } from './catalog.mjs';
 import { catalogSections, setupLink } from './client.js';
@@ -226,7 +227,9 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
   assert.match(bundle, /Other agents in this project[\s\S]*npm install/);
   const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '../agent-skills/package.json'), 'utf8'));
   assert.equal(manifest.homepage, 'https://paf.firstpick.dev/packages/agent-skills/');
-  assert.match(home, /href="packages\/agent-skills\/index\.html#install">Install the skills bundle/);
+  const heroInstall = home.split('id="bundle-install-heading">')[1].split('</section>')[0];
+  assert.ok(heroInstall.includes(`<code>${installBundle}</code>`));
+  assert.match(heroInstall, /href="packages\/agent-skills\/index\.html#install">Setup and ZIP download/);
   const install = bundle.split('id="install">')[1].split('</section>')[0];
   assert.match(install, /without enabling them[\s\S]*npm install -D --ignore-scripts skills @firstpick\/agent-skills/);
   assert.match(install, /href="#download">Install from a ZIP without npm/);
