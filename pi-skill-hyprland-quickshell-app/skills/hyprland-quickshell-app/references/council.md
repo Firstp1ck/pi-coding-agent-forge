@@ -8,6 +8,8 @@ Before starting an audit, fix known issues and run the relevant local checks so 
 
 ## Panel setup
 
+These rules also apply when the host's installed `council` skill runs the review.
+
 Launch **three read-only delegates from three different inference providers in parallel**, using high reasoning effort where the host supports it.
 
 - If the user named specific council members, use them.

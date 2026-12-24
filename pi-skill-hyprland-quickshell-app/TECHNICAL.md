@@ -41,7 +41,7 @@ If you already have a skill named `council`, the agent uses that one. Otherwise 
 | Reviewing a slice | GPT Sol or Gemini Neon |
 | Performance tuning | Gemini Neon, or Claude Opus if you choose it |
 
-Name other models in your request or during intake. If a default is not reachable, the agent reports it or asks. If your agent cannot start other agents at all, it tells you during intake and asks whether to continue. It then writes and tunes the code itself and reports the independent reviews as blocked. It tests the running app itself only if you explicitly approve that.
+Name other models in your request or during intake. If a default is not reachable, the agent reports it or asks. If your agent cannot start other agents at all, it tells you during intake and asks whether to continue. It then writes the code itself and reports the independent reviews as blocked. It tunes performance only if you approve its model for that. It tests the running app itself only if you explicitly approve that.
 
 ## Bundled skills
 
@@ -59,11 +59,11 @@ Codex, Claude Code, Antigravity and similar agents can use the [portable skills 
 
 ## Where the app is tested
 
-1. **A test machine, a VM or a session you provide.** Your desktop is not affected.
+1. **A test machine, a VM or a session you provide.** The app does not open on your desktop.
 2. **A separate Quickshell instance on your running desktop, only with your consent.** It opens windows, can take keyboard focus and shares desktop services such as notifications and the system tray with your shell.
 3. **Neither.** The live tests are reported as blocked, and the app is not reported as tested live.
 
-Some apps change real settings, such as your wallpaper. On your running desktop the agent first records how to put them back. If it cannot, it asks you, and without your answer it reports those steps as blocked.
+Some apps change real settings, such as your wallpaper. A test session can share those settings with your desktop. Before changing them, the agent records how to put them back. If something is missing, it asks you. It continues only when you supply the missing part or explicitly accept that the setting may not be restored exactly. Otherwise it reports those steps as blocked.
 
 A virtual output added to your running Hyprland session changes that session too, so it also needs your consent. The skill does not include a method for running a hidden second Hyprland session.
 
@@ -75,7 +75,7 @@ A virtual output added to your running Hyprland session changes that session too
 
 ## Resume an interrupted run
 
-Open the same project and ask the agent to continue with `hyprland-quickshell-app`. It reads the plan file and continues with the next incomplete stage. It does not ask about the council again. If the plan changed after you approved it, the agent asks you to approve the change.
+Open the same project and ask the agent to continue with `hyprland-quickshell-app`. It reads the plan file and continues with the next incomplete stage. It does not ask about the council again. If the approved part of the plan changed, the agent asks you to approve the change.
 
 ## Limitations
 

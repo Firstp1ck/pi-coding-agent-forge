@@ -60,4 +60,4 @@ These checks show that the skill is delivered. They do not show how an agent beh
 - runs no council after "no council" and does not ask again;
 - waits for plan approval, and asks separately about `TECHNICAL.md`, `DEVELOPMENT.md` and performance tuning;
 - resumes from the plan file in a new session without repeating answered questions;
-- asks before it opens a window on the live desktop, and changes no real setting it cannot restore.
+- asks before it opens a window on the live desktop, and changes no real setting without a confirmed way to restore it or the user's explicit acceptance.

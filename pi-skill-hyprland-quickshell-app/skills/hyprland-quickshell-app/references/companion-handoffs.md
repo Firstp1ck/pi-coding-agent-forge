@@ -4,15 +4,15 @@ Open this file when writing the plan file, handing off to a companion skill, or 
 
 ## Plan and resume file
 
-Store the plan in the project (for example `docs/plan.md`) before writing code. Keep these sections current so an interrupted run can resume at the right stage:
+Store the plan in the project (for example `docs/plan.md`) before writing code. Keep these sections current so an interrupted run can resume at the right stage. Split the file into two parts. **Approved scope** holds the first six sections below, through the council choice, and changes only with the user's approval. **Run records** holds the rest and changes as work proceeds:
 
 - **Goal and workflows:** each main user workflow with start state, actions, visible success result and visible failure result.
 - **Ownership boundary:** what backend tool `Y` owns, what Quickshell owns, and the single source of truth for state.
 - **Config and lifecycle:** files that would be touched (none under `~/.config` without approval), install, start, stop and undo commands.
 - **Out of scope:** features and system edits explicitly excluded.
-- **Council choice:** `no council`, `plan only`, or `plan and integrated code` (recorded from intake; never inferred from silence, never re-asked mid-run, read directly on resume), plus the approved panel.
 - **Design:** the chosen design sources (paths or `none`) and the finished design brief, or the path of the file that holds it.
-- **Approvals:** the approved plan revision (date and commit or content hash), and one decision each (approved, declined, unanswered) for `TECHNICAL.md`, `DEVELOPMENT.md`, performance mode and model, live-testing environment, and one-agent fallback if the host cannot delegate.
+- **Council choice:** `no council`, `plan only`, or `plan and integrated code` (recorded from intake; never inferred from silence, never re-asked mid-run, read directly on resume), plus the approved panel.
+- **Approvals:** the approval date and a short revision label for the approved scope (such as `scope r1`, also written at the top of that part), and one decision each (approved, declined, unanswered) for `TECHNICAL.md`, `DEVELOPMENT.md`, performance mode and model, live-testing environment, and one-agent fallback if the host cannot delegate.
 - **Council records:** for each completed round, the delegates, scores for code reviews, accepted and rejected findings, or `BLOCKED` with the reason.
 - **Status ledger:** completed stages and the current stage (1 to 10), slices (name, worker, reviewer, review round, focused checks, status), and open findings.
 

@@ -35,7 +35,7 @@ One of the questions is about a council, where three agents from different provi
 
 ## Before you start
 
-- You need Hyprland, Quickshell and an agent that can start other agents. By default the skill uses Claude Opus or GPT Astra to write code and GPT Sol or Gemini Neon to review it. You can name other models.
+- You need Hyprland and Quickshell. An agent that can start other agents works best. Without that, a single agent can continue if you agree, but nothing is reviewed independently. By default the skill uses Claude Opus or GPT Astra to write code and GPT Sol or Gemini Neon to review it. You can name other models.
 - A full run uses several agents and can take a while. For a single popup, ask for the light path.
 - **Testing the running app opens windows on your desktop** unless you provide a test machine or VM. The agent asks first. If you decline, the report lists those tests as blocked.
 - The agent asks before it edits or reloads your live Hyprland, Waybar or Quickshell configuration, or installs anything.
