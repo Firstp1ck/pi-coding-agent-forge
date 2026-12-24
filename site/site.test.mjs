@@ -197,7 +197,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
     const root = file === 'index.html' ? './' : file === 'agents/index.html' ? '../' : '../../';
     assert.ok(html.includes(`href="${root}style.css?v=${css}"`), file);
     assert.ok(html.includes(`src="${root}client.js?v=${js}"`), file);
-    const url = 'https://firstp1ck.github.io/pi-coding-agent-forge/' + file.replaceAll('\\', '/').replace(/index.html$/, '');
+    const url = 'https://paf.firstpick.dev/' + file.replaceAll('\\', '/').replace(/index.html$/, '');
     assert.ok(sitemap.includes(`<loc>${url}</loc>`), file);
     assert.ok(html.includes(`rel="canonical" href="${url}"`), file);
     for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
@@ -225,7 +225,11 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
   assert.match(listing(home, 'agent-skills'), /Choose one agent[\s\S]*npm install/);
   assert.match(bundle, /Other agents in this project[\s\S]*npm install/);
   const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '../agent-skills/package.json'), 'utf8'));
-  assert.equal(manifest.homepage, 'https://firstp1ck.github.io/pi-coding-agent-forge/packages/agent-skills/');
+  assert.equal(manifest.homepage, 'https://paf.firstpick.dev/packages/agent-skills/');
+  assert.match(home, /href="packages\/agent-skills\/index\.html#install">Install the skills bundle/);
+  const install = bundle.split('id="install">')[1].split('</section>')[0];
+  assert.match(install, /without enabling them[\s\S]*npm install -D --ignore-scripts skills @firstpick\/agent-skills/);
+  assert.match(install, /href="#download">Install from a ZIP without npm/);
   assert.match(home, /<h1>[^]*?Pi coding agent[^]*?Browse \d+ tools[^]*?<h2>Portable skills<\/h2>/);
   const entries = catalog();
   assert.deepEqual(Object.keys(portableExamples).sort(), entries.flatMap(entry => entry.skills).sort());

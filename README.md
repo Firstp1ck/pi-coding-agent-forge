@@ -2,9 +2,9 @@
 
 Choose extensions, skills and themes for the [Pi coding agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent). Each package has its own install command and first steps.
 
-**[Search the live catalog](https://firstp1ck.github.io/pi-coding-agent-forge/)** by task, package name or command, then filter by agent. Open **Setup & safety** on a card to check requirements before copying the install command.
+**[Search the live catalog](https://paf.firstpick.dev/)** by task, package name or command, then filter by agent. Open **Setup & safety** on a card to check requirements before copying the install command.
 
-Select a screenshot or illustrated example to enlarge it. Each illustration pairs a command or request with the result you can expect. Press Escape or choose **×** to return to the same card. The [practical guides](https://firstp1ck.github.io/pi-coding-agent-forge/#guides) walk you through tasks such as connecting from a phone, reviewing a plan and changing Pi’s colors.
+Select a screenshot or illustrated example to enlarge it. Each illustration pairs a command or request with the result you can expect. Press Escape or choose **×** to return to the same card. The [practical guides](https://paf.firstpick.dev/#guides) walk you through tasks such as connecting from a phone, reviewing a plan and changing Pi’s colors.
 
 [Full catalog](#find-what-you-need) · [Oh My Pi (OMP)](#use-this-checkout-with-omp) · [Portable skills](#use-portable-skills-in-other-agents)
 
@@ -180,11 +180,11 @@ These are building blocks for package authors and are usually installed indirect
 
 ## Use portable skills in other agents
 
-Start with [Codex](https://firstp1ck.github.io/pi-coding-agent-forge/agents/codex/), [Claude Code](https://firstp1ck.github.io/pi-coding-agent-forge/agents/claude-code/), [Antigravity](https://firstp1ck.github.io/pi-coding-agent-forge/agents/antigravity/), [GitHub Copilot](https://firstp1ck.github.io/pi-coding-agent-forge/agents/github-copilot/) or [Cursor](https://firstp1ck.github.io/pi-coding-agent-forge/agents/cursor/). The [compatibility guide](https://firstp1ck.github.io/pi-coding-agent-forge/agents/) also covers OpenCode, Cline, Kiro CLI, Qwen Code and Grok Build CLI. Check which clients were tested, then search for a task and try one skill.
+Start with [Codex](https://paf.firstpick.dev/agents/codex/), [Claude Code](https://paf.firstpick.dev/agents/claude-code/), [Antigravity](https://paf.firstpick.dev/agents/antigravity/), [GitHub Copilot](https://paf.firstpick.dev/agents/github-copilot/) or [Cursor](https://paf.firstpick.dev/agents/cursor/). The [compatibility guide](https://paf.firstpick.dev/agents/) also covers OpenCode, Cline, Kiro CLI, Qwen Code and Grok Build CLI. Check which clients were tested, then search for a task and try one skill.
 
 [Firstpick Agent Skills](agent-skills/README.md) is [available on npm](https://www.npmjs.com/package/@firstpick/agent-skills). It includes portable workflows and selected helpers. Native extension tools, approvals and session controls still require their original host.
 
-For manual installation, check the [skills download](https://firstp1ck.github.io/pi-coding-agent-forge/packages/agent-skills/#download) and [verify the ZIP](agent-skills/TECHNICAL.md#manual-installation) before copying a skill. [GitHub Releases](https://github.com/Firstp1ck/pi-coding-agent-forge/releases) lists package updates and downloads.
+For manual installation, check the [skills download](https://paf.firstpick.dev/packages/agent-skills/#download) and [verify the ZIP](agent-skills/TECHNICAL.md#manual-installation) before copying a skill. [GitHub Releases](https://github.com/Firstp1ck/pi-coding-agent-forge/releases) lists package updates and downloads.
 
 For npm installation, start in a trusted project with a `package.json`, npm and [a supported, patched Node.js version](TECHNICAL.md#compatibility). Skip this setup if you already use the same skill through Pi or OMP.
 

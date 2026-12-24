@@ -12,7 +12,7 @@ import { agents, installBundle, invocation, linkSkill, syncSkill } from './agent
 import { portableArguments, portableExamples } from './portable-examples.mjs';
 
 const repo = 'https://github.com/Firstp1ck/pi-coding-agent-forge';
-const origin = 'https://firstp1ck.github.io/pi-coding-agent-forge/';
+const origin = 'https://paf.firstpick.dev/';
 const bundle = 'agent-skills';
 const webUI = 'pi-package-webui';
 const previewAlt = 'Pi Web UI showing project threads, a conversation and changed files in the Inspector';
@@ -82,6 +82,7 @@ function hero(entries, ranking, assets) {
         <p class="lead">Find Pi extensions, skills and packages by task.<br>Check OMP or portable skill setup, then copy the install command.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="#catalog">Browse ${entries.length} tools <span aria-hidden="true">↓</span></a>
+          <a class="btn-secondary" href="packages/${bundle}/index.html#install">Install the skills bundle <span aria-hidden="true">→</span></a>
           ${guide ? `<a class="btn-secondary" href="guides/${guide.id}/index.html">${escape(guide.title)} <span aria-hidden="true">→</span></a>` : ''}
         </div>
         <div class="hero-inventory">${inventory.join('')}<span>${guides.length} guides</span></div>
@@ -385,12 +386,14 @@ function agentPage(agent, entries) {
 function setup(entry) {
   const isBundle = entry.id === bundle;
   const url = `${repo}/blob/main/${entry.id}/README.md`;
-  return `<section class="rail-card">
+  return `<section class="rail-card" id="install">
     <h2>${isBundle ? 'Install in a project' : 'Install in Pi'}</h2>
     <p>Use a <a href="${repo}/blob/main/TECHNICAL.md#compatibility">supported, patched Node.js release</a>${isBundle ? ' and a project with a package.json' : ''}.
     Read the <a href="${url}">setup instructions and limitations ${arrow}</a> before running commands.
     ${!entry.commands.length ? 'The package guide describes npm installation after publication.' : ''}</p>
+    ${isBundle ? '<p>Installing the bundle downloads the skills without enabling them.</p>' : ''}
     ${entry.commands.map(command).join('')}
+    ${isBundle ? '<p><a href="#download">Install from a ZIP without npm</a></p>' : ''}
   </section>`;
 }
 

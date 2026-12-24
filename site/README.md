@@ -19,6 +19,8 @@ Open a screenshot or illustrated example from a filtered or expanded section. Ch
 
 Reload the catalog with `#q=stats`, then clear the search. Open the Pi Web UI screenshot and copy its install command to verify that cards outside the initial results still work.
 
+Follow **Install the skills bundle** from the homepage. Check that it opens the npm command and links to the ZIP instructions.
+
 Select OMP and check that the setup link replaces the Pi command on each card. Open a skill and check that the link and read commands use its actual package directory and skill name.
 
 Choose a portable agent in the catalog filter. Check the setup link, including Grok Build CLI, whose guide URL uses `grok`. A matching Pi package should now link to setup for that agent. Clear the filter to restore the Pi command. From each agent guide, filter the skill directory by task, clear it and follow a link to a skill in a multi-skill package. Check that the matching agent and skill open together. Without JavaScript, use the disclosure headings to reach the same instructions.
@@ -50,7 +52,9 @@ The page flags partial coverage. Missing or invalid totals appear last as unavai
 
 Select **GitHub Actions** in the repository's Pages settings and allow deployments from `main` in the `github-pages` environment. The [Pages workflow](../.github/workflows/pages.yml) runs daily at 12:23 UTC, on pushes to `main` and on manual dispatch from that branch. Only the deployment job can publish. A failed build leaves the last deployment in place. To roll back, revert the affected site change through the normal review process and publish that revision.
 
-The canonical URL is `https://firstp1ck.github.io/pi-coding-agent-forge/`. For Google Search Console, add a URL-prefix property for that URL. Put only the public HTML tag's `content` value in the Actions repository variable `GOOGLE_SITE_VERIFICATION`. Deploy, verify the property and submit `sitemap.xml`. The site does not include traffic data, cookies or analytics scripts.
+The canonical URL is `https://paf.firstpick.dev/`. Keep the `paf` DNS CNAME pointed to `firstp1ck.github.io`. Set `paf.firstpick.dev` as the custom domain in [the repository's Pages settings](https://github.com/Firstp1ck/pi-coding-agent-forge/settings/pages). Once GitHub finishes its DNS check and provisions the certificate, enable **Enforce HTTPS**. Then verify the homepage, the bundle install link and `sitemap.xml` over HTTPS. See [GitHub's custom domain setup guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
+
+For Google Search Console, add a URL-prefix property for `https://paf.firstpick.dev/`. Put only the public HTML tag's `content` value in the Actions repository variable `GOOGLE_SITE_VERIFICATION`. Deploy, verify the property and submit `sitemap.xml`. The site does not include traffic data, cookies or analytics scripts.
 
 ## Skills downloads
 
