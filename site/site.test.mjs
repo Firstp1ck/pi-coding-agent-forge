@@ -300,7 +300,7 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
         checkChoices(panel, folder, skill);
         assert.ok(panel.includes(`npx --offline firstpick-skills --show ${skill}</code>`), skill);
         assert.ok(panel.includes(`<code>${prefix}${skill} `), skill);
-        if (skill === 'recomended') assert.ok(panel.includes('2, 3</code>'), id);
+        if (skill === 'recommended') assert.ok(panel.includes('2, 3</code>'), id);
       }
     }
   }

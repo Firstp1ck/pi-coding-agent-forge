@@ -2,7 +2,7 @@ import { examples } from './examples.mjs';
 
 export const portableArguments = {
   'implement': 'plans/csv-export.md',
-  'recomended': '2, 3',
+  'recommended': '2, 3',
   'check-pr': 'fix/csv-quotes',
   'git-staged-msg': 'en auto',
   'pr': 'en',
@@ -53,7 +53,7 @@ export const portableExamples = {
   'issue-fix': 'Plan a fix for the date filter skipping the last day of the month.',
   'issue-new': 'Write the issue title and body in chat without posting it. The search box loses focus after every keystroke.',
   'land-page': 'Build five local landing page concepts for a note-taking app for field researchers.',
-  'recomended': 'First ask for three numbered recommendations. The arguments list which ones to skip. This example applies only the first recommendation.',
+  'recommended': 'First ask for three numbered recommendations. The arguments list which ones to skip. This example applies only the first recommendation.',
   'review': 'Check whether sorting the results preserves the selected row in this diff.',
   'sum-issue': 'Check whether the latest changes already solve the missing preview in issue 42.',
   'test-audit': 'Find coverage gaps and slow tests in the storage suite without editing tests.',
