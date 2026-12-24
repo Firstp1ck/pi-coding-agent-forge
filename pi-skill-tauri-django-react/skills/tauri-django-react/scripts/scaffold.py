@@ -52,6 +52,7 @@ def get_templates(ctx: dict) -> list[tuple[str, str]]:
         (".github/workflows/release.yml", _tmpl_release_workflow_yml(ctx)),
         ("dev/RELEASES/.gitkeep", _tmpl_release_gitkeep(ctx)),
         ("scripts/start.sh", _tmpl_start_sh(ctx)),
+        ("scripts/start.ps1", _tmpl_start_ps1(ctx)),
         (".env.example", _tmpl_env_example(ctx)),
     ]
 
@@ -1609,6 +1610,100 @@ def _tmpl_start_sh(ctx: dict) -> str:
     """).replace("__PORT_START__", str(ctx["port_start"]))
 
 
+def _tmpl_start_ps1(ctx: dict) -> str:
+    return dedent("""\
+        $ErrorActionPreference = "Stop"
+
+        $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+        $RootDir = Split-Path -Parent $ScriptDir
+        $BackendDir = Join-Path $RootDir "backend"
+        $FrontendDir = Join-Path $RootDir "frontend"
+
+        $BackendHost = if ($env:BACKEND_HOST) { $env:BACKEND_HOST } else { "127.0.0.1" }
+        $BackendPort = if ($env:BACKEND_PORT) { $env:BACKEND_PORT } else { "__PORT_START__" }
+        $FrontendUrl = "http://localhost:5173"
+        $BackendUrl = "http://${BackendHost}:${BackendPort}"
+
+        function Stop-ProcessTree([System.Diagnostics.Process]$Proc) {
+            if ($null -eq $Proc) { return }
+            try {
+                if (-not $Proc.HasExited) {
+                    & taskkill.exe /PID $Proc.Id /T /F 2>$null | Out-Null
+                }
+            } catch {
+                try { Stop-Process -Id $Proc.Id -Force -ErrorAction SilentlyContinue } catch {}
+            }
+        }
+
+        Write-Host "Preparing backend..."
+        Push-Location $BackendDir
+        try {
+            & uv sync --all-groups
+            if ($LASTEXITCODE -ne 0) { throw "uv sync failed" }
+            & uv run python manage.py migrate
+            if ($LASTEXITCODE -ne 0) { throw "manage.py migrate failed" }
+            & uv run python manage.py help seed_demo 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+                & uv run python manage.py seed_demo
+                if ($LASTEXITCODE -ne 0) { throw "manage.py seed_demo failed" }
+            }
+        } finally {
+            Pop-Location
+        }
+
+        Write-Host "Preparing frontend..."
+        Push-Location $FrontendDir
+        try {
+            & bun install
+            if ($LASTEXITCODE -ne 0) { throw "bun install failed" }
+        } finally {
+            Pop-Location
+        }
+
+        $backendProc = $null
+        $frontendProc = $null
+        $exitCode = 0
+        $previousViteBase = $env:VITE_API_BASE_URL
+        try {
+            Write-Host "Starting backend at $BackendUrl"
+            $backendProc = Start-Process -FilePath "uv" -ArgumentList @("run", "python", "manage.py", "runserver", "${BackendHost}:${BackendPort}") -WorkingDirectory $BackendDir -NoNewWindow -PassThru
+
+            Write-Host "Starting frontend at $FrontendUrl"
+            if (-not $env:VITE_API_BASE_URL) {
+                $env:VITE_API_BASE_URL = "${BackendUrl}/api"
+            }
+            $frontendProc = Start-Process -FilePath "bun" -ArgumentList @("run", "dev") -WorkingDirectory $FrontendDir -NoNewWindow -PassThru
+
+            Write-Host ""
+            Write-Host "Application is starting:"
+            Write-Host "  Frontend: $FrontendUrl"
+            Write-Host "  Backend:  $BackendUrl/api"
+            Write-Host ""
+            Write-Host "Press Ctrl+C to stop both processes."
+
+            while (-not $backendProc.HasExited -and -not $frontendProc.HasExited) {
+                Start-Sleep -Milliseconds 200
+            }
+            if ($backendProc.HasExited) {
+                $exitCode = $backendProc.ExitCode
+            } elseif ($frontendProc.HasExited) {
+                $exitCode = $frontendProc.ExitCode
+            }
+        } finally {
+            Write-Host ""
+            Write-Host "Stopping application..."
+            Stop-ProcessTree $frontendProc
+            Stop-ProcessTree $backendProc
+            if ($null -eq $previousViteBase) {
+                Remove-Item Env:VITE_API_BASE_URL -ErrorAction SilentlyContinue
+            } else {
+                $env:VITE_API_BASE_URL = $previousViteBase
+            }
+        }
+        exit $exitCode
+    """).replace("__PORT_START__", str(ctx["port_start"]))
+
+
 
 def _tmpl_env_example(ctx: dict) -> str:
     return dedent("""\
@@ -2234,7 +2329,7 @@ def main() -> int:
     print("6. Make the login response return the session key, and store it only in the desktop app")
     print("7. Render LoadingScreen until it calls onReady, and place UpdateButton in the menu")
     print("8. Check the result: python3 validate.py --project-root . --fix-suggestions")
-    print("scripts/start.sh runs Django and React. scripts/release.sh X.Y.Z publishes a release.")
+    print("scripts/start.sh (macOS/Linux) or scripts/start.ps1 (Windows) runs Django and React. scripts/release.sh X.Y.Z publishes a release.")
     print()
 
     return 0

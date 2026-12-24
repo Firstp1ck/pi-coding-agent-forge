@@ -39,6 +39,9 @@ class ScaffoldAndValidate(unittest.TestCase):
         for script in self.root.glob("scripts/*.sh"):
             self.assertTrue(script.read_text().startswith("#!/usr/bin/env bash\n"), script)
             subprocess.run(["bash", "-n", script], check=True, timeout=10)
+        start_ps1 = self.root / "scripts/start.ps1"
+        self.assertTrue(start_ps1.is_file(), "scripts/start.ps1 should be generated")
+        self.assertIn("9000", start_ps1.read_text())
         self.assertIn(r's/\"version\": \"[^\"]*\"/', (self.root / "scripts/release.sh").read_text())
         for source in self.root.glob("backend/**/*.py"):
             compile(source.read_text(), str(source), "exec")

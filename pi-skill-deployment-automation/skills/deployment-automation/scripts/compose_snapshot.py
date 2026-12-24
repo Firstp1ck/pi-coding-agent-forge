@@ -16,6 +16,7 @@ import os
 import pathlib
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -25,8 +26,11 @@ LABEL = "com.docker.compose."
 
 
 def docker(*args):
+    exe = shutil.which("docker")
+    if not exe:
+        stop("docker is not installed")
     try:
-        r = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
+        r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL)
     except FileNotFoundError:
         stop("docker is not installed")
     except subprocess.TimeoutExpired:
@@ -50,7 +54,7 @@ def containers(project, directory):
 
 
 def same_path(a, b):
-    return bool(a) and os.path.realpath(a) == os.path.realpath(b)
+    return bool(a) and os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 
 def slug(text):

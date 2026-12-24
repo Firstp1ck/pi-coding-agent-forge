@@ -1,6 +1,6 @@
 // Headless Chromium over the DevTools protocol, shared by render.mjs and assemble.mjs.
 // The browser always runs headless with a throwaway profile; nothing opens on screen.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -175,6 +175,16 @@ async function launchBrowser(binary, profileDir) {
 
 export function killGroup(proc, signal) {
   try {
+    if (process.platform === 'win32' && proc.pid) {
+      // Signal the full Chromium process tree on Windows so helper processes do not hold profile locks.
+      const args = ['/PID', String(proc.pid), '/T'];
+      if (signal === 'SIGKILL') args.push('/F');
+      const res = spawnSync('taskkill', args, { stdio: 'ignore', windowsHide: true, timeout: 5000 });
+      if (res.error || (signal === 'SIGKILL' && res.status !== 0)) {
+        proc.kill(signal);
+      }
+      return;
+    }
     if (process.platform !== 'win32' && proc.pid) process.kill(-proc.pid, signal);
     else proc.kill(signal);
   } catch {
