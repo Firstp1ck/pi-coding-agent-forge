@@ -68,7 +68,8 @@ let output = "";
 let openContexts = [];
 
 async function newReturningContext(browser, options) {
-  const context = await baseNewReturningContext(browser, options);
+  // Avoid Chromium crashing when tracing a closing service worker (Playwright #43374).
+  const context = await baseNewReturningContext(browser, { ...options, serviceWorkers: "block" });
   openContexts.push(context);
   context.once("close", () => {
     openContexts = openContexts.filter((entry) => entry !== context);
@@ -87,6 +88,7 @@ async function startServer() {
       PI_WEBUI_RPC_SUPERVISOR: "0",
       PI_CODING_AGENT_DIR: join(tempRoot, "agent"),
       PI_WEBUI_SETTINGS_FILE: settingsFile,
+      PI_WEBUI_WORKSPACES_FILE: join(tempRoot, "workspaces.json"),
     },
   });
   child = startedChild;
