@@ -85,8 +85,9 @@ Version 0.2.0 moved `performance-boost` into its own package, `@firstpick/pi-ski
 | Role | Preferred model |
 | --- | --- |
 | Implementation | Claude Opus |
-| Review of complex changes (data, security, concurrency, install or boot paths, several modules) | GPT Astra or Claude Fable |
-| Review of simple changes and verification of GUI findings | GPT Sol |
+| Implementation review of every wave and verification of GUI findings | GPT Sol |
+| Review of design and architecture questions only | GPT Astra |
+| Final review of the whole pull request | GPT Sol and Claude Fable |
 | Edge-case search on the plan and on each diff | Gemini Neon |
 | Trying to break a GUI | GPT Terra and Claude Sonnet |
 

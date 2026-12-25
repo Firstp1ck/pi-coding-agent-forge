@@ -22,8 +22,8 @@ You are the orchestrator: you plan waves, write briefs, verify, integrate and re
    | Role | Preferred model | Fallback |
    | --- | --- | --- |
    | Implementation worker | Claude Opus, medium effort | Opus through another provider, then GPT Sol |
-   | Review of a complex wave | GPT Astra or Claude Fable, high effort | The other one |
-   | Review of a simple wave, check of GUI findings | GPT Sol, high effort | Claude Opus |
+   | Implementation review of every wave, check of GUI findings | GPT Sol, high effort | Claude Fable |
+   | Design and architecture review only | GPT Astra, high effort | Claude Fable |
    | Edge-case search | Gemini Neon | Latest GPT Sol |
    | GUI breakers | GPT Terra, then Claude Sonnet | Ask user or skip |
 
@@ -41,7 +41,7 @@ After each wave, integrate it into the task branch, run the affected checks on t
 
 ## 3. Review each wave
 
-A wave is **complex** when it touches stored data or migrations, permissions, security, concurrency, install, boot or recovery paths, external contracts or several modules. Otherwise it is **simple**. Give the reason in one line. Run the edge-case search on the same diff in parallel when available.
+GPT Sol reviews the implementation of every wave, also when it touches stored data, permissions, security, concurrency or recovery paths. Use GPT Astra only for a question about design or architecture, such as module boundaries, the data model or a public contract that the wave sets or changes beyond the approved plan. Give the reason in one line, and limit that review to the design. Run the edge-case search on the same diff in parallel when available.
 
 Reviewers are read-only and check the wave's own items and the regressions it could cause. Verify each finding yourself, then accept it, reject it with a reason, or defer it. Round 2 checks only the fixes. There is no round 3.
 
@@ -67,7 +67,7 @@ Every checklist item needs evidence that is valid for the final candidate. Run t
 1. Update against the latest default branch and rerun what that affects.
 2. When every item is verified, move the plan to the repository's archive, if it has one.
 3. Push the task branch and open the PR, with the `file-pr` and `pr-writing` skills if available. The body is for the reviewer: problem, result, the checklist with evidence, findings with their disposition, model substitutions and skipped slots, known limitations.
-4. Get two fresh reviews of the whole PR diff from distinct providers when available (preferring Claude Fable and GPT Astra, with the host's fallback; if unavailable, ask the user which reviewer models to use), with the same verification, two-round and blocking rules.
+4. Get two fresh reviews of the whole PR diff from distinct providers when available (preferring GPT Sol and Claude Fable, with the host's fallback; if unavailable, ask the user which reviewer models to use), with the same verification, two-round and blocking rules.
 5. Leave it green and mergeable: required checks pass and every finding is fixed or dismissed with a written reason. If that is not possible, say "not ready" and what blocks it.
 
 ## 6. Finish
