@@ -5,7 +5,7 @@
   },
   "aur-review": {
     "source": "pi-extension-aur-review",
-    "sha256": "57701ff8f03669012fe2136658a9625601a0421683ea1fb0dbea02679f9a461d"
+    "sha256": "6ba0f268f88f4061b13f06938d03dbb018e3f5d1b4b81337fdb611591e96d646"
   },
   "brave-search": {
     "source": "pi-extension-brave-search",
@@ -69,7 +69,7 @@
   },
   "release-npm": {
     "source": "pi-extension-release-npm",
-    "sha256": "ba6c73875f25b298f10dbae90a8289c7d13ce8c3dafe7cd51189ce64dd36ea94"
+    "sha256": "03dc91213e0ff471534be218f7c7f3c7fac41a5d1b2728f103fcce081f0d75e6"
   },
   "repo-explorer": {
     "source": "pi-skill-repo-explorer/skills/repo-explorer/SKILL.md",
@@ -105,7 +105,7 @@
   },
   "tech-news": {
     "source": "pi-extension-tech-news",
-    "sha256": "4453ccefde55be47c19f0f4d72be36f0b6e5c347bd099f87f32cd335f6c6c42c"
+    "sha256": "db703205b7232e84513fdaa2e8972d0ec7f9af6c81866d39e4f8838fae7a144c"
   },
   "wiki-tools": {
     "source": "pi-extension-wiki-tools/skills/wiki-tools/SKILL.md",
