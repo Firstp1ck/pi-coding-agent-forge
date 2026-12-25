@@ -5,7 +5,7 @@
 **Integration owner:** Main Pi agent  
 **Target repository:** `Firstp1ck/pi-coding-agent-forge`  
 **Related plan:** [`open-issue-wizard.md`](./open-issue-wizard.md)  
-**Frozen Wave 0 contracts:** [`handoffs/issue-bot-contracts.md`](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/plans/handoffs/issue-bot-contracts.md)  
+**Frozen Wave 0 contracts:** [`handoffs/issue-bot-contracts.md`](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/plans/handoffs/issue-bot-contracts.md)<br>
 **Final report:** [`../reports/issue-bot.html`](../reports/issue-bot.html) (created at completion)  
 **Architecture revision:** v2 — Cloudflare-native queue pipeline replaces the earlier GitHub Actions design (see [Architecture decision record](#architecture-decision-record))
 
