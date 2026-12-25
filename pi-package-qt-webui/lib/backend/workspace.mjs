@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { LIMITS } from "./protocol.mjs";
 
@@ -20,34 +20,6 @@ export function resolveInsideWorkspace(root, candidate) {
   }
   const relative = path.relative(resolvedRoot, candidate);
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-}
-
-// Resolves a workspace-relative or absolute path to an absolute path inside the workspace, or
-// null when it escapes (through `..`, an absolute path elsewhere, or a symlink). The final
-// component may not exist yet (create operations), but every parent must resolve inside.
-export function confinePath(root, requested) {
-  const text = String(requested ?? "");
-  if (text.includes("\0") || text.length > LIMITS.maxPathCharacters) return null;
-  const absolute = path.resolve(root, text);
-  const parent = path.dirname(absolute);
-  let resolvedParent;
-  try {
-    resolvedParent = realpathSync(parent);
-  } catch {
-    return null;
-  }
-  if (!resolveInsideWorkspace(root, resolvedParent)) return null;
-  const target = path.join(resolvedParent, path.basename(absolute));
-  try {
-    const stats = lstatSync(target);
-    if (stats.isSymbolicLink()) {
-      const real = realpathSync(target);
-      if (!resolveInsideWorkspace(root, real)) return null;
-    }
-  } catch {
-    // Missing final component is allowed.
-  }
-  return target;
 }
 
 function runGitListing(root, { spawnImpl }) {

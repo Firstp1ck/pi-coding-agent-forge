@@ -8,7 +8,6 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const SUBMISSION_ID = /^[A-Za-z0-9_-]{22}$/u;
 const STATUS_TOKEN = /^[A-Za-z0-9_-]{43}$/u;
 
-export const ISSUE_BOT_PUBLIC_STATUSES = Object.freeze(["queued", "checking", "created", "rejected", "review", "unavailable", "unknown"]);
 export const ISSUE_BOT_SAFE_REASON_CODES = Object.freeze([
   "invalid_submission", "sensitive_content", "rate_limited", "not_accepted", "manual_review", "admission_disabled", "unavailable", "unknown",
 ]);

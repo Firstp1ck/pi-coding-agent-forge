@@ -5,7 +5,7 @@
 **Integration owner:** Main Pi agent  
 **Target repository:** `Firstp1ck/pi-coding-agent-forge`  
 **Related plan:** [`open-issue-wizard.md`](./open-issue-wizard.md)  
-**Frozen Wave 0 contracts:** [`handoffs/issue-bot-contracts.md`](./handoffs/issue-bot-contracts.md)  
+**Frozen Wave 0 contracts:** [`handoffs/issue-bot-contracts.md`](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/plans/handoffs/issue-bot-contracts.md)<br>
 **Final report:** [`../reports/issue-bot.html`](../reports/issue-bot.html) (created at completion)  
 **Architecture revision:** v2 — Cloudflare-native queue pipeline replaces the earlier GitHub Actions design (see [Architecture decision record](#architecture-decision-record))
 
@@ -72,7 +72,7 @@ The GitHub App needs only repository **Issues: write** permission for `POST /rep
 
 ### Implementation freeze (Wave 0)
 
-Repository reconnaissance confirms the preliminary **complex** classification: this feature has three meaningful implementation slices, crosses browser/Cloudflare/OpenAI/GitHub contracts, changes externally deployed security boundaries, and requires independent review. The canonical local contract is frozen in [`handoffs/issue-bot-contracts.md`](./handoffs/issue-bot-contracts.md).
+Repository reconnaissance confirms the preliminary **complex** classification: this feature has three meaningful implementation slices, crosses browser/Cloudflare/OpenAI/GitHub contracts, changes externally deployed security boundaries, and requires independent review. The canonical local contract is frozen in [`handoffs/issue-bot-contracts.md`](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/plans/handoffs/issue-bot-contracts.md).
 
 Local implementation may proceed against fake Turnstile/OpenAI/GitHub endpoints with both kill switches disabled. Account/resource values are deployment-only gates and must not be guessed. Two contract refinements are approved: queue messages carry normalized structured fields so the consumer can independently rebuild canonical content, and intake uses a dedicated `STATUS_TOKEN_KEY` plus a temporary D1 outbox for recoverable idempotency and enqueue crash recovery. Production launch still requires a strict-schema canary for the configured model; `gpt-5.6-terra` is retained as requested configuration but is not currently documented as a public direct Responses API model ID.
 
@@ -515,7 +515,7 @@ The implementation requires multiple bounded workers. Parallel writes are allowe
 - `services/issue-bot-gateway/intake/**`
 - `services/issue-bot-gateway/migrations/**`
 - intake-focused tests, `package.json`, `wrangler.toml.example`, README sections
-- `plans/handoffs/issue-bot-intake.md`
+- [issue-bot-intake.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/plans/handoffs/issue-bot-intake.md)
 
 **Forbidden/shared paths:** `services/issue-bot-gateway/consumer/**`, `pi-package-webui/**`, this plan, report files.  
 **Deliverables:** routes, schema validation, Turnstile verification, prefilters, quotas, D1 migration/store, queue producer, tests, deployment README.  
@@ -530,7 +530,7 @@ The implementation requires multiple bounded workers. Parallel writes are allowe
 
 - `services/issue-bot-gateway/consumer/**`
 - consumer-focused tests and README sections
-- `plans/handoffs/issue-bot-consumer.md`
+- [issue-bot-consumer.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/plans/handoffs/issue-bot-consumer.md)
 
 **Forbidden/shared paths:** `services/issue-bot-gateway/intake/**`, `shared/**` after freeze (escalate contract changes), `pi-package-webui/**`, this plan, report files.  
 **Deliverables:** queue handler with retry/DLQ policy, moderation call with strict structured output and fail-closed handling, GitHub App JWT/token minting, verdict gate, marker reconciliation, issue creation, D1 status transitions, fixtures/tests, operator setup notes.  
@@ -553,7 +553,7 @@ The implementation requires multiple bounded workers. Parallel writes are allowe
 - relevant issue-wizard sections of `pi-package-webui/public/app.js`
 - relevant issue-wizard markup/styles/service-worker files
 - focused WebUI tests and README sections
-- `plans/handoffs/issue-bot-webui.md`
+- [issue-bot-webui.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/plans/handoffs/issue-bot-webui.md)
 
 **Forbidden/shared paths:** `services/**`, this plan, unrelated `app.js` areas.  
 **Deliverables:** enabled bot button, admission request, bounded polling, result UI, created link, rejection/private-security guidance, preserved copy fallback, tests.  
@@ -741,7 +741,7 @@ Do not log raw title/body, model prompt/output, capability token, installation t
 | Plan validation pass (v1) | Complete | Verified against local repo state (`issue-wizard-state.mjs`, `app.js` seam, existing tests), `openai/codex-action` `action.yml` inputs, and documented `repository_dispatch` `client_payload` limits |
 | Architecture revision (v2, Cloudflare-native queue) | Complete | Researcher evidence (GitHub App IAT + Issues: write, official docs) and oracle assessment recommending intake → Queue → consumer; this document |
 | Deployment preflight | Partial / launch-gated | Official platform contracts checked; account resources, Turnstile, GitHub App, and exact OpenAI model entitlement remain operator inputs |
-| Wave 0 contract freeze | Complete | [`handoffs/issue-bot-contracts.md`](./handoffs/issue-bot-contracts.md); complex classification validated; queue structured-state, D1 outbox, and `STATUS_TOKEN_KEY` refinements approved |
+| Wave 0 contract freeze | Complete | [`handoffs/issue-bot-contracts.md`](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/plans/handoffs/issue-bot-contracts.md); complex classification validated; queue structured-state, D1 outbox, and `STATUS_TOKEN_KEY` refinements approved |
 | Intake Worker | Complete locally | `services/issue-bot-gateway/intake/**`; intake/shared tests and handoff pass |
 | Consumer Worker | Complete locally | `services/issue-bot-gateway/consumer/**`; fake-backed moderation/GitHub/redelivery/DLQ/E2E tests pass |
 | WebUI integration | Complete locally | `issue-bot-client.mjs`, wizard integration, static/client/state tests, and handoff |

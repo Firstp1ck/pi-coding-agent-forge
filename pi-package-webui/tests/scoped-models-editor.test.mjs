@@ -8,7 +8,6 @@ import {
   convertDraftToVisual,
   createScopedEditorDraft,
   defaultScopedTarget,
-  filterScopedCatalog,
   moveScopedKey,
   normalizeScopedModelsResponse,
   scopedLayerSummary,
@@ -225,15 +224,14 @@ assert.deepEqual(toggleScopedKeys(["b"], ["a", "b", "c"], true), ["b", "a", "c"]
 assert.deepEqual(toggleScopedKeys(["a", "b", "c"], ["b"], false), ["a", "c"]);
 
 // Search spans provider, id and name, grouped by provider; large catalogs stay fast.
-assert.deepEqual(filterScopedCatalog(catalog, "haiku").map((group) => group.provider), ["anthropic"]);
-assert.deepEqual(filterScopedCatalog(catalog, "OPENAI").flatMap((group) => group.models.map((model) => model.id)), ["gpt-5"]);
+assert.deepEqual(filterScopedGroups(groupScopedCatalog(catalog), "haiku").map((group) => group.provider), ["anthropic"]);
+assert.deepEqual(filterScopedGroups(groupScopedCatalog(catalog), "OPENAI").flatMap((group) => group.models.map((model) => model.id)), ["gpt-5"]);
 const large = Array.from({ length: 5000 }, (_, index) => ({ provider: `p${index % 40}`, id: `model-${index}`, name: `Model ${index}` }));
 const started = performance.now();
-for (const query of ["model-49", "p3", "Model 4999", ""]) filterScopedCatalog(large, query);
+for (const query of ["model-49", "p3", "Model 4999", ""]) filterScopedGroups(groupScopedCatalog(large), query);
 assert.ok(performance.now() - started < 1500, "searching a 5000-model catalog should stay interactive");
 const grouped = groupScopedCatalog(catalog);
 assert.equal(filterScopedGroups(grouped, ""), grouped, "an empty query reuses the grouped catalog");
-assert.deepEqual(filterScopedGroups(grouped, "haiku"), filterScopedCatalog(catalog, "haiku"));
 
 // Browser wiring: unscoped pickers open the catalog, drafts keep choices local,
 // the editor is reachable from every entry point and stale results are dropped.

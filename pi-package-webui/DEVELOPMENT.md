@@ -733,8 +733,8 @@ Control-visibility setup has no second registry or persistence path. Its five fi
 
 ### Control Deck validation map
 
-- `tests/control-deck-side-panels-static.test.mjs`: singleton DOM/ARIA, host reconciler, workspace/rail geometry, journal and field-aware cache contracts.
-- `tests/side-panel-section-reorder-static.test.mjs`, `tests/side-panel-resize-static.test.mjs`, and `tests/persistent-ui-layout-static.test.mjs`: movement, workspace-facing resize handles, independent left/right width and collapse, pending, and reconciliation behavior.
+- `tests/control-deck-side-panels-static.test.mjs`: unique DOM IDs, landmark, resize-handle and live-region ARIA, and the layout bounds shared with the server.
+- `tests/browser/side-panel-section-reorder.spec.mjs`: section movement by pointer and keyboard.
 - `tests/browser/control-deck-side-panels.spec.mjs`: placement matrix, right/left/both Control Deck resizing, Sidebar rail swapping and resizing, cross-side keyboard movement, independent collapse/width persistence, overlay, singleton ARIA, and reload.
 - `tests/browser/persistent-ui-layout.spec.mjs`: schema-v3 server ownership, stale reads, failed writes, conflicts, cache clearing, and restart.
 - `tests/control-visibility-static.test.mjs` and `tests/browser/control-visibility.spec.mjs`: stable visibility catalog, generated setup markup and grouping, both **Open setup** paths, immediate checkbox persistence and reload, dialog synchronization, Send exclusion, capability-gating composition, quick-action `[]`/`null` semantics, focus fallback, narrow-viewport scrolling, grouped/direct context menus, keyboard recovery, tag categories, and composer reflow.
@@ -1584,13 +1584,23 @@ Web UI settings are stored under `~/.pi/webui/` by default. Private runtime stat
 
 ### Session owners during the compact workspace migration
 
-The browser uses flat native modules for session identity, composer state, attention reconciliation, EventSource lifetime and extension request queuing. Their adapter contract is maintained in [the overhaul capability ledger](docs/overhaul/capability-ledger.md#accepted-session-ownership). HTTP/SSE shapes, supervisor ownership and settings storage are unchanged.
+The browser uses flat native modules for session identity, composer state, attention reconciliation, EventSource lifetime and extension request queuing. Their adapter contract is in [Accepted session ownership](#accepted-session-ownership) below. HTTP/SSE shapes, supervisor ownership and settings storage are unchanged.
 
 A captured tab context becomes stale when that tab replaces its session, as well as when the active tab changes. Replacement clears conversation projections, reconnects the single stream and schedules authoritative refresh. It preserves drafts, attachment objects and project editor buffers. Scoped GET deduplication cannot share a request across context generations. Extension responses continue to use the originating tab and request ID. Per-tab lifetime captures protect prompt preparation, completion and dialog responders across replacement without cancelling valid source-tab sends during navigation. Replacement retires old dialogs locally; successful sends release only their captured attachment objects.
 
 The attention owner reconciles multiple idle tabs every ten seconds to discover later blockers. It forwards an AbortSignal through metadata fetches, limits each scheduled request to ten seconds, defers open group menus and backs off failures. Ordinary bootstrap and explicit user refreshes remain separate; their result serial protects against older responses. Authoritative tab mutation responses advance that serial as well, so an old poll cannot restore a closed tab or erase a newly created one.
 
 Focused ownership checks are the `session-*.test.mjs`, `platform-event-stream.test.mjs` and `shell-action-adapter.test.mjs` tests. Browser adoption uses the opt-in `FAKE_PI_SESSION_OWNERSHIP=1` fixture; this is a test-only switch and makes no provider calls. The complete package check and separate Chromium tests remain integration gates.
+
+### Accepted session ownership
+
+| Owner | App contract |
+| --- | --- |
+| `session-context.mjs` | Activation and observed session identity invalidate captured asynchronous work. Same-tab replacement rebinds SSE and reconciles authoritative state; view navigation does neither. Legacy active-tab variables are read projections, assigned only from the owner. Scoped GET sharing includes activation generation. Per-tab lifetime captures separately guard sends and dialogs across replacement while allowing source-tab work to finish after ordinary navigation. |
+| `session-composer-store.mjs` | Draft strings, attachment references and pending compaction belong to their tab. Existing persistence, sending, URL revocation and editor cleanup remain in adapters. Closing a tab cleans resources before dropping owner state. |
+| `session-attention-scheduler.mjs` | One abortable scheduled metadata request: visible working 1.5s, multiple idle 10s, hidden 30s, open menus defer 600ms. Direct user/bootstrap refreshes retain their paths; request serials and authoritative mutation invalidation prevent older metadata from replacing newer results. |
+| `platform-event-stream.mjs` | One EventSource with source/context checks and detached old callbacks. Parent retains parsing, replay validation, output-mode negotiation, transcript barriers and reconnect policy. |
+| `session-extension-requests.mjs` | FIFO and deduplication use exact originating tab/request identity. Parent retains semantic dialog rendering, responses and explicit reset cancellation; moving views has no response side effects. Session replacement retires its old requests without sending cancellation into the replacement. |
 
 ## Compact control integration
 

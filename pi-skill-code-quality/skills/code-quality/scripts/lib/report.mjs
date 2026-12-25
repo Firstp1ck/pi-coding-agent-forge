@@ -508,10 +508,6 @@ export function renderHumanReport(report) {
     add("Token-clone contributors", current.clones.rows ?? [], (row) => `${row.first.path}:${row.first.startLine}-${row.first.endLine} and ${row.second.path}:${row.second.startLine}-${row.second.endLine} (${row.kind}, ${row.tokens} tokens)`);
     appendOmission(lines, "Token-clone contributors", current.clones);
   }
-  const callableRows = comparison.matchedFunctionDeltas?.rows ?? [];
-  add("Growing callable contributors", callableRows.filter((row) => row.delta.mass > 0), (row) => `${row.path} ${row.identity}: mass +${row.delta.mass.toFixed(2)}`);
-  add("Improving callable contributors", callableRows.filter((row) => row.delta.mass < 0), (row) => `${row.path} ${row.identity}: mass ${row.delta.mass.toFixed(2)}`);
-  appendOmission(lines, "Callable contributors", comparison.matchedFunctionDeltas);
   lines.push(`Capture coverage: ${report.coverage.status}`);
   lines.push(`Physical lines: ${current.physicalLines.total}`);
   if (["available", "partial"].includes(comparison.status)) lines.push(`Physical-line delta: ${comparison.physicalLineDelta.delta >= 0 ? "+" : ""}${comparison.physicalLineDelta.delta}`);

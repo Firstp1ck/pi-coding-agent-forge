@@ -300,17 +300,6 @@ Scope {
         return true
     }
 
-    function messageText(messageId) {
-        let text = ""
-        for (let index = 0; index < transcript.count; index++) {
-            const row = transcript.get(index)
-            if (row.messageId !== messageId) continue
-            if (row.kind !== "text" && row.kind !== "user") continue
-            text += (text.length > 0 ? "\n\n" : "") + row.text
-        }
-        return text
-    }
-
     function copyToClipboard(text) {
         if (typeof text !== "string" || text.length === 0) return false
         Quickshell.clipboardText = text

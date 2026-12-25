@@ -154,13 +154,3 @@ export function mobileNavigationTargetFromSearch(search = "") {
   };
   return normalizeMobileNavigationTarget(target);
 }
-
-export function mobileNavigationTargetSearch(target) {
-  const normalized = normalizeMobileNavigationTarget(target);
-  if (!normalized) return "";
-  const params = new URLSearchParams({ mobileRoute: normalized.route });
-  if (normalized.tabId) params.set("tab", normalized.tabId);
-  if (normalized.runId) params.set("run", normalized.runId);
-  if (normalized.blockerId) params.set("blocker", normalized.blockerId);
-  return params.toString();
-}

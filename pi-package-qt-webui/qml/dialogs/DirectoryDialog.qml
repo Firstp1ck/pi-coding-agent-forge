@@ -143,16 +143,6 @@ AppDialog {
         return true
     }
 
-    function chooseCurrentEntry() {
-        const entry = current
-        if (!entry) return choose()
-        if (answered) return false
-        answered = true
-        chosen(entry.path)
-        close()
-        return true
-    }
-
     onClosed: if (!answered) cancelled()
 
     RowLayout {

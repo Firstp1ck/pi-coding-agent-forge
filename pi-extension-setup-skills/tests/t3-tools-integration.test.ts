@@ -60,6 +60,7 @@ async function fixture(skillsFirst: boolean, enabledSkills: string[]) {
     getFlag() {},
     getAllTools: () => [...tools.values()],
     getActiveTools: () => [...active],
+    getPendingNamespaces: () => [],
     setActiveTools: (names: string[]) => { active = names.filter((name) => tools.has(name)); },
     registerTool: (definition: any) => {
       tools.set(definition.name, definition);

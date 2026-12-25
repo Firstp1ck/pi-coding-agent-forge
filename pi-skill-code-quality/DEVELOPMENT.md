@@ -23,7 +23,7 @@ The package remains dependency-free for Git-only operation. It has no version bu
 | F8-F12 output, report-validation, lifecycle, adapter-integrity, and contributor-summary safeguards | implemented and regression-tested | Retain the guards and source-free, bounded failure behavior. Independent review completed; future changes still require affected regression checks. |
 | ast-grep pattern candidates | optional and partial | Windows x64 pin only, explicit trusted executable, scanner-owned rule and frozen input. Empty output is still partial. The pin was not run in the current Linux validation. |
 | jscpd token-clone evidence | optional and coverage-dependent | Windows x64 pin only, explicit trusted executable, scanner-owned settings and frozen input. The pin was not run in the current Linux validation. |
-| Callable complexity, analyzer-defined SLOC, callable trend deltas, erosion, verbosity proxy | unavailable | Never infer, estimate, or report a clean zero state. Pure fixture algorithms do not enable live scanner measurement. |
+| Callable complexity, analyzer-defined SLOC, callable trend deltas, erosion, verbosity proxy | unavailable | Never infer, estimate, or report a clean zero state. |
 | Linux Git-only behavior | current verification evidence | Current Linux tests cover the Git-only path. They do not establish Linux structural-analyzer support. |
 | Windows Git and pinned-adapter behavior | historical verification evidence | Retained Windows results support the pinned contracts only. They were not rerun in the current Linux validation and are not a general Windows support claim. |
 | POSIX structural-analyzer behavior | deferred | Do not claim it from Git-only or process-lifecycle evidence. |
@@ -139,16 +139,7 @@ Reports retain report-safe capture identities, manifest digests, normalized rela
 
 Physical line count is raw-byte LF-delimited physical lines, including a nonempty final line without LF. It is not SLOC. Direct npm dependency comparison covers only direct `dependencies`, `devDependencies`, `optionalDependencies`, and `peerDependencies` in captured `package.json`; lockfile-only churn is not inferred.
 
-The pure callable formula, used only when a future approved adapter supplies complete callable rows, is:
-
-```text
-mass(f) = CC(f) * sqrt(SLOC(f))
-erosion = sum(mass(f) where CC(f) > 10) / sum(mass(f))
-```
-
-The cutoff is a measurement parameter, not a merge threshold. An empty denominator is not applicable. Any future output must include numerator, denominator, high-CC count, maximum CC, per-callable before/after CC, SLOC, mass, added/removed/unmatched callables, and deterministic row caps. It must not let simple additions dilute a growing hotspot or omit rows while claiming no regression.
-
-All metric and contributor rows have a 1,000-row JSON cap with total, reported, and omitted counts. Omission makes evidence partial and blocks a no-regression conclusion. Human output presents available actionable contributors before coverage and checks, and separates growing callable contributors when such rows are available. Its shared 20-item display cap emits a distinct per-category omission notice whenever it hides nonempty rows, even when an earlier category exhausts the display budget; both notice types direct readers to `--format json` and state that unlisted contributors are not evidence of no regression. The contributor-summary and display-cap corrections are implemented and regression-tested, while independent review and parent acceptance remain outstanding.
+All metric and contributor rows have a 1,000-row JSON cap with total, reported, and omitted counts. Omission makes evidence partial and blocks a no-regression conclusion. Human output presents available actionable contributors before coverage and checks. Its shared 20-item display cap emits a distinct per-category omission notice whenever it hides nonempty rows, even when an earlier category exhausts the display budget; both notice types direct readers to `--format json` and state that unlisted contributors are not evidence of no regression. The contributor-summary and display-cap corrections are implemented and regression-tested, while independent review and parent acceptance remain outstanding.
 
 No combined quality score exists. Pattern, clone, and callable measurements remain separate. A combined verbosity proxy is unavailable until a complete compatible AST/clone line universe exists.
 

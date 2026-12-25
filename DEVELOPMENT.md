@@ -10,13 +10,13 @@ This public JavaScript/TypeScript monorepo contains Firstpick's Pi ecosystem pac
 
 ## OMP port verification
 
-The [OMP verification tooling guide](dev/omp/README.md) explains the retained evidence, inventory audit and screenshot gallery. The [readiness completion record](dev/omp/readiness/omp-readiness-completion.json) links the verified inventory, final integration evidence and archived plans. The inventory retains each package's implementation, host prerequisites and independent reviews. A worker handoff is not acceptance.
+The [OMP verification tooling guide](dev/omp/README.md) explains how to check the shared utilities on OMP. The [compatibility report](omp.md) lists the status of every package. A worker handoff is not acceptance.
 
-Verify the package through its actual OMP link and a final unpacked archive, including meaningful tool or command behavior and Pi regression. Keep source, archive, provider/tool records and genuine terminal captures tied to the same package tree. Use the audit to check current source and artifact identity; its normal success status can still mean partial inventory coverage. Only its strict completion mode checks the full inventory and completed review statuses. Follow the tooling guide rather than inferring completion from a subset's passing output.
+Verify the package through its actual OMP link and a final unpacked archive, including meaningful tool or command behavior and Pi regression. Keep source, archive, provider/tool records and genuine terminal captures tied to the same package tree.
 
 ## Local app patch maintenance
 
-The Native Tasks for Pi in T3 package uses `patches/t3-pi-native-todo/` as a development mirror. The repository ignores `patches/`, so that mirror is not included in a fresh checkout and must not be a README link target. The [patch plan](plans/planned/t3-pi-native-todo-patch.md) records its implementation and delivery evidence.
+The Native Tasks for Pi in T3 package uses `patches/t3-pi-native-todo/` as a development mirror. The repository ignores `patches/`, so that mirror is not included in a fresh checkout and must not be a README link target.
 
 Keep the complete delivered package in the target app's verified configuration directory, outside live userdata. See the [PATCH.md storage reference](pi-skill-patch-md/TECHNICAL.md#where-app-patches-are-saved) for user-facing storage and update guidance.
 

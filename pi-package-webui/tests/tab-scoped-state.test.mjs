@@ -183,7 +183,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 }
 
 // 4. Audit public/app.js: verify previously leaked AND previously hand-deleted collections
-//    are registered with registerTabScoped / registerTabScopedTimers, while global/closing maps
+//    are registered with registerTabScoped, while global/closing maps
 //    are NOT mistakenly registered (negative controls).
 {
   const appSource = await readFile(path.join(root, "public", "app.js"), "utf8");
@@ -199,9 +199,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     "syncTabMetadata should retire missing tabs via tabScopedState.retireMissing(liveIds)",
   );
 
-  // Extract every actual registerTabScoped(...) / registerTabScopedTimers(...) call expression.
+  // Extract every actual registerTabScoped(...) call expression.
   const registrationCalls = [];
-  const callStartPattern = /\bregisterTabScoped(?:Timers)?\(/g;
+  const callStartPattern = /\bregisterTabScoped\(/g;
   for (const match of appSource.matchAll(callStartPattern)) {
     let depth = 0;
     let end = match.index + match[0].length - 1;

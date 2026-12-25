@@ -6,7 +6,6 @@ import {
   createMobileShellState,
   isMobileShellV2Enabled,
   mobileNavigationTargetFromSearch,
-  mobileNavigationTargetSearch,
   normalizeMobileNavigationTarget,
   reduceMobileShellState,
   resolveMobileShellFeatureMode,
@@ -61,9 +60,7 @@ const validTarget = normalizeMobileNavigationTarget({ v: 1, route: "activity", t
 assert.deepEqual(validTarget, { v: 1, route: "activity", tabId: "tab_12345678", runId: "run_12345678" });
 assert.equal(normalizeMobileNavigationTarget({ v: 2, route: "activity", tabId: "tab_12345678" }), null, "unknown target versions must fail closed");
 assert.equal(normalizeMobileNavigationTarget({ v: 1, route: "activity", tabId: "private title" }), null, "navigation targets accept opaque IDs only");
-const targetSearch = mobileNavigationTargetSearch(validTarget);
-assert.equal(targetSearch, "mobileRoute=activity&tab=tab_12345678&run=run_12345678");
-assert.deepEqual(mobileNavigationTargetFromSearch(`?${targetSearch}`), validTarget);
+assert.deepEqual(mobileNavigationTargetFromSearch("?mobileRoute=activity&tab=tab_12345678&run=run_12345678"), validTarget);
 assert.equal(mobileNavigationTargetFromSearch("?mobileRoute=activity&tab=unsafe%20title"), null);
 
 console.log("mobile-shell-state.test.mjs passed");

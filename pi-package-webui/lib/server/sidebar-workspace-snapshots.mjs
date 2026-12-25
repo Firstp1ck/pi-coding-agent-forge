@@ -9,7 +9,6 @@ import {
 import {
   assertNoDraftData,
   canonicalizePathForIdentity,
-  durableIdentityKey,
   normalizeSavedIdentity,
   transientIdentityKey,
 } from "./sidebar-identity.mjs";
@@ -604,8 +603,4 @@ export function countDistinctRecords(state) {
     total += countScopeRecords(state.automaticDraft.snapshot);
   }
   return total;
-}
-
-export function durableKeyFromParts(pathKey, sessionId) {
-  return durableIdentityKey(pathKey, sessionId);
 }

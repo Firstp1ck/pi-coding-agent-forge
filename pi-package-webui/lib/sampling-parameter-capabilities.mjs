@@ -154,7 +154,3 @@ export function applySupportedSamplingParameters(payload, model, values, { think
       return undefined;
   }
 }
-
-export function samplingApiSupportsAnyParameter(model, options) {
-  return Object.values(resolveSamplingParameterCapabilities(model, options)).some((capability) => capability.supported);
-}

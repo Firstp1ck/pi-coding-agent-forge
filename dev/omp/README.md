@@ -4,9 +4,7 @@ Contributor tooling for [pi-utils](../../pi-utils/DEVELOPMENT.md). These checks 
 
 ## Package readiness records
 
-The [readiness ledger](readiness/omp-package-readiness.json) is the inventory used by the evidence audit and screenshot gallery. The [completion record](readiness/omp-readiness-completion.json) documents the November 30, 2026 merge and the final package counts.
-
-The JSON records preserve the paths captured during verification. Look for their JSON files in [readiness/](readiness/) and for the original Markdown contracts in the [pre-archive Git snapshot](https://github.com/Firstp1ck/pi-coding-agent-forge/tree/b9e7a74b20652652c248ee4d33d2a3a96f24c5db/plans/planned).
+[readiness/](readiness/) keeps the records of the packages that stock OMP cannot support. The other records of the November 2026 migration are in the [Git history](https://github.com/Firstp1ck/pi-coding-agent-forge/tree/6408867f/dev/omp/readiness).
 
 ## Requirements
 

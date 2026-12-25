@@ -12,11 +12,11 @@ This plan intentionally prioritizes **broad user reach and repeated daily use** 
 ## Source docs reviewed
 
 - `docs/webui/roadmap/WEBUI_EXTENDED_USABILITY_IDEAS.md`
-- `docs/planned/webui/performance/WEBUI_PERFORMANCE_UX_IMPROVEMENT_PLAN.md`
+- [WEBUI_PERFORMANCE_UX_IMPROVEMENT_PLAN.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/docs/planned/webui/performance/WEBUI_PERFORMANCE_UX_IMPROVEMENT_PLAN.md)
 - `docs/planned/webui/native-parity/WEBUI_TUI_NATIVE_FEATURE_PLAN.md`
 - `lib/WEBUI_TUI_NATIVE_PARITY.json`
 - `docs/planned/webui/optional-features/OPTIONAL_FEATURE_MINIMAL_WEBUI_IMPLEMENTATION_PLAN.md`
-- `docs/webui/research/deep-research-report.md`
+- [deep-research-report.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/docs/webui/research/deep-research-report.md)
 - `docs/webui/native-parity/WEBUI_TUI_NATIVE_FEATURE_GRILL_RESULTS.md`
 
 ## Priority model

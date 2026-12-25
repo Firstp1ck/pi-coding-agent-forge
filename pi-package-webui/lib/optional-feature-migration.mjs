@@ -4,12 +4,6 @@ import path from "node:path";
 
 export const OPTIONAL_FEATURE_MIGRATION_SCHEMA_VERSION = 1;
 export const OPTIONAL_FEATURE_AUDIT_DEADLINE_MS = 10_000;
-export const OPTIONAL_FEATURE_AUDIT_PHASES = Object.freeze([
-  "checking", "ready", "action-required", "migrating", "partial", "complete", "degraded",
-]);
-export const OPTIONAL_FEATURE_AUDIT_STATES = Object.freeze([
-  "registered", "local-resource", "legacy-migratable", "missing", "update-available", "conflict", "disabled", "unknown",
-]);
 
 function plainObject(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};

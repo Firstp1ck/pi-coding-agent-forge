@@ -299,11 +299,6 @@ export function filterScopedGroups(groups, query = "") {
     .filter((group) => group.models.length);
 }
 
-/** Catalog models matching a free-text query, grouped by provider in catalog order. */
-export function filterScopedCatalog(catalog, query = "") {
-  return filterScopedGroups(groupScopedCatalog(catalog), query);
-}
-
 /**
  * Builds the PUT body for one editor action, or `{ error }` when the action would
  * save something the user did not ask for. `save` never turns an empty selection

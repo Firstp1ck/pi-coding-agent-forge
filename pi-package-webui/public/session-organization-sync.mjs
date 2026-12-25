@@ -2826,13 +2826,6 @@ export function createSessionOrganizationSync({
 
     dismissConflict,
 
-    clearConflicts() {
-      if (conflicts.size === 0) return;
-      conflicts.clear();
-      conflictIdByTargetKey.clear();
-      safeNotifyChange();
-    },
-
     dispose() {
       if (disposed) return;
       disposed = true;

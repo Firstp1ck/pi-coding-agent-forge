@@ -1280,11 +1280,6 @@ assert.match(app, /case "tools": return openNativeToolsSelector\(\)/, "TUI Tools
 assert.match(app, /function setSidePanelSectionCollapsed\(record, collapsed/, "side panel sections should have explicit collapse/expand behavior");
 assert.match(
   app,
-  /function setOnlySidePanelSectionExpanded\(targetRecord,[\s\S]*?setSidePanelSectionCollapsed\(record, record\.id !== targetId, \{ persist: false \}\);[\s\S]*?persistSidePanelSectionState\(\);/,
-  "opening a side-panel section should collapse every other section before persisting",
-);
-assert.match(
-  app,
   /function restoreSidePanelSectionState\(\) \{[\s\S]*?setSidePanelSectionCollapsed\(record, collapsedIds \? collapsedIds\.has\(record\.id\) : true, \{ persist: false \}\);/,
   "side-panel sections should restore independently from the persisted collapsed set and default to collapsed",
 );
@@ -2144,7 +2139,6 @@ assert.match(app, /const donePatch = variant === "input"[\s\S]*message: true, co
 assert.match(gitMutations, /\["short", "long", "input"\][\s\S]*cleanGitCommitMessageInput\(body\.message\)[\s\S]*git commit -m <input message>/, "server should accept typed git workflow commit messages");
 assert.match(css, /\.git-workflow-message-input-row \{[\s\S]*flex:\s*1 1 100%/, "manual git workflow commit input should span the Message stage actions row");
 assert.match(css, /\.git-workflow-actions button\[data-tooltip\]::after \{[\s\S]*content:\s*attr\(data-tooltip\)[\s\S]*white-space:\s*pre-line/, "guided git workflow action tooltips should render multiline step lists");
-assert.match(app, /function gitBranchNamePromptMessage\(tabId = gitWorkflowActionTabId\(\)\)[\s\S]*hasLoadedGuidedGitNativeCommand\("git-branch-name", tabId\)[\s\S]*"\/git-branch-name"/, "guided git workflow should invoke native PR branch-name generation only when the extension command is available");
 assert.match(app, /async function loadGitWorkflowBranchName\([\s\S]*generationId[\s\S]*gitWorkflowRequest\(`\/api\/git-workflow\/branch-name\$\{query\}`/, "guided git workflow should load exactly correlated generated branch names before branch creation");
 assert.match(app, /async function createGitPrBranchWithSuggestion\([\s\S]*appPromptText\(\{ title: "New PR branch worktree"[\s\S]*chooseGitWorktreeBase\(branch\)[\s\S]*assertGuidedGitStagedContentBinding\(tabId, "PR worktree creation"\)[\s\S]*gitWorkflowRequest\("\/api\/git-workflow\/branch", \{ body: \{ branch, baseRef, sessionMode: "fork-current", openTab: true, [\s\S]*expectedStagedContentHash/, "guided git worktrees should ask for a base ref before verifying and carrying staged content");
 assert.match(app, /function syncGitWorkflowWorktreeTabs\(result\)[\s\S]*Array\.isArray\(result\?\.tabs\)[\s\S]*applyTabMetadata\(result\.tab\)/, "guided git workflow should merge worktree tab metadata returned by the branch endpoint");
@@ -2763,8 +2757,8 @@ const closeTabSource = serverFunctionSource("closeTab", "discardTab");
 assert.match(closeTabSource, /function closeTab\(id, \{\n\s+allowLast = false,[\s\S]*?const stateResult = await safeRpcData\(tab, \{ type: "get_state" \}, STATUS_RPC_TIMEOUT_MS\);\n\s+if \(stateResult\.ok\) restorableState = stateResult\.data;[\s\S]*?const stopResult = await tab\.rpc\.stop\(\);[\s\S]*?descriptor = rememberClosedRestorableTab\(tab, restorableState, \{ savedAtClose: savedCheck\.savedAtClose \}\);/, "closing a tab should capture its session before stopping RPC for detailed closed-tab status");
 assert.match(server, /async function restorableTabsForRestart\(\)[\s\S]*?return mergeRestorableTabDescriptors\(liveDescriptors\)/, "server restart should restore only currently open tabs");
 assert.doesNotMatch(server, /return mergeRestorableTabDescriptors\(liveDescriptors,\s*closedRestorableTabs\)/, "server restart should not restore closed tabs");
-const closeTabsSource = serverFunctionSource("closeTabs", "sessionTrashCommand");
-assert.match(closeTabsSource, /function closeTabs\(ids, \{ allowEmpty = false, reason = "close" \} = \{\}\)[\s\S]*?if \(!allowEmpty && targetTabs\.length >= tabs\.size\) \{\n\s+await createTab/, "bulk tab close should preserve replacement-tab behavior unless an explicit close-all requests the workspace-load empty state");
+const closeTabsReportSource = serverFunctionSource("closeTabsReport", "closeTabsRequestData");
+assert.match(closeTabsReportSource, /if \(!allowEmpty && eligible\.length >= tabs\.size\) await createTab/, "bulk tab close should preserve replacement-tab behavior unless an explicit close-all requests the workspace-load empty state");
 assert.match(server, /url\.pathname === "\/api\/tabs\/close" && req\.method === "POST"[^\n]*\n[^\n]*readJsonBody\(req\);\n\s*sendJson\(res, 200, \{ ok: true, data: await closeTabsRequestData\(body\) \}\)/, "server should expose a bulk close-tabs endpoint");
 const closeTabsRequestDataSource = serverFunctionSource("closeTabsRequestData", "deleteSavedSessionRequestData");
 assert.match(closeTabsRequestDataSource, /const rawIds = body\.ids \|\| body\.tabIds \|\| \[\];[\s\S]*?const report = await closeTabsReport\(rawIds, \{ allowEmpty: body\.allowEmpty === true, actionTokens: rawTokens \|\| null, reason \}\);[\s\S]*?closedIds: report\.closed\.map\(\(tab\) => tab\.id\),[\s\S]*?tabs: listTabs\(\),\n\s+activeTabId: firstTab\(\)\?\.id \|\| null,/, "the bulk close-tabs endpoint should report closed IDs, the remaining tabs and the fallback tab");

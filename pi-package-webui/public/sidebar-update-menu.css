@@ -260,7 +260,6 @@
 .sidebar-update-menu .sidebar-update-menu-return:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sidebar-update-progress[data-details="true"] { width: 30rem; }
 .sidebar-update-progress .sidebar-update-results-title { margin: 0.6rem 0 0; font-size: inherit; }
-.sidebar-update-progress .sidebar-update-job-identity { color: var(--muted); font-size: var(--text-xs, 0.75rem); }
 .sidebar-update-progress .sidebar-update-receipts {
   padding: 0.4rem 0;
   color: var(--text);

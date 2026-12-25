@@ -74,8 +74,6 @@ const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
 const DEFAULT_DAILY_DEV_RANK: DailyDevRank = "upvoted";
 const DAILY_DEV_SUPPORTED_TYPES = ["article", "share", "freeform", "tweet", "video:youtube", "collection", "poll"] as const;
-const MAX_COMMENT_DEPTH = 3;
-const MAX_COMMENT_COUNT = 100;
 const NEWS_GENERAL_DIR = join(homedir(), ".pi", "NEWS", "GENERAL");
 const NEWS_SECURITY_DIR = join(homedir(), ".pi", "NEWS", "SECURITY");
 const shownNewsOutputs = new Set<string>();
@@ -345,13 +343,6 @@ const NEWS_FEED_PARAMS = Type.Object({
 const NEWS_SEC_PARAMS = Type.Object({
   limit: Type.Optional(Type.Number({ minimum: 1, maximum: MAX_LIMIT, description: "Number of security/CVE-relevant entries to return, max 50. Defaults to 20." })),
   redditSort: Type.Optional(redditSortSchema, { description: "Reddit sort for security subreddits: hot, new, top, or rising. Defaults to hot." }),
-});
-
-const ITEM_PARAMS = Type.Object({
-  id: Type.Number({ minimum: 1, description: "Hacker News item ID." }),
-  includeComments: Type.Optional(Type.Boolean({ description: "Whether to include a bounded comment tree for story items." })),
-  maxDepth: Type.Optional(Type.Number({ minimum: 0, maximum: MAX_COMMENT_DEPTH, description: "Maximum comment depth, max 3." })),
-  maxComments: Type.Optional(Type.Number({ minimum: 1, maximum: MAX_COMMENT_COUNT, description: "Maximum total comments to fetch, max 100." })),
 });
 
 function clampInteger(value: unknown, fallback: number, min: number, max: number): number {

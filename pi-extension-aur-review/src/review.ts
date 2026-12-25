@@ -1,5 +1,5 @@
 import type { GitSnapshot } from "./git.ts";
-import { captureGitSnapshot, resolveExplicitReportPaths, resolveGitRepoRoot } from "./git.ts";
+import { captureGitSnapshot, resolveGitRepoRoot } from "./git.ts";
 import { readReviewSnapshot, withReviewMutation, writeReviewSnapshot } from "./storage.ts";
 import {
   AUR_REVIEW_RPC_PAYLOAD_TYPE,
@@ -225,11 +225,6 @@ export async function closeReview(cwd: string): Promise<ReviewSnapshot> {
     await writeReviewSnapshot(closed);
     return closed;
   });
-}
-
-export async function validateReportPaths(cwd: string, reportPaths: string[]): Promise<void> {
-  const repoRoot = await resolveGitRepoRoot(cwd);
-  await resolveExplicitReportPaths(repoRoot, reportPaths);
 }
 
 function startCommand(snapshot: ReviewSnapshot): string {

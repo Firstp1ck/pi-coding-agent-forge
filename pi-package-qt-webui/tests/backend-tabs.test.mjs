@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { openLocalPath } from "../lib/backend/desktop.mjs";
 import { createDirectory, listDirectory } from "../lib/backend/directories.mjs";
-import { createWorktree, defaultWorktreePath, listWorktrees, removeWorktree, runGit, validateBranchName } from "../lib/backend/git.mjs";
+import { createWorktree, defaultWorktreePath, listWorktrees, runGit, validateBranchName } from "../lib/backend/git.mjs";
 import { LIMITS, validateRequest } from "../lib/backend/protocol.mjs";
 import { listSessions, sessionDirectoryFor } from "../lib/backend/sessions-index.mjs";
 import { createTranscriptMirror, rowsFromHistory } from "../lib/backend/transcript.mjs";
@@ -441,11 +441,6 @@ test("worktree creation validates names, handles spaces, detached HEAD, conflict
   await assert.rejects(createWorktree({ cwd: root, branch: "feature/failing", spawnImpl: failing }), /simulated failure\. The repository was left unchanged\./);
   assert(!existsSync(path.join(base, "my repo-feature-failing")));
   assert.equal(git(root, "branch", "--list", "feature/failing"), "");
-
-  const removed = await removeWorktree({ cwd: root, worktreePath: nested.path, force: true });
-  assert.equal(removed.path, nested.path);
-  assert(!existsSync(nested.path));
-  await assert.rejects(removeWorktree({ cwd: root, worktreePath: root }), /main worktree cannot be removed/);
 
   const timedOut = await runGit(["log"], { cwd: root, timeoutMs: 1, spawnImpl: (command, args, options) => spawnSyncLike(null, "", command, args, { ...options, delayMs: 200 }) });
   assert.equal(timedOut.timedOut, true);

@@ -11,7 +11,6 @@ const componentFiles = [
   "DropUpPicker.qml",
   "SelectableText.qml",
   "StatusBadge.qml",
-  "TabStrip.qml",
 ];
 const dialogFiles = [
   "AppDialog.qml",

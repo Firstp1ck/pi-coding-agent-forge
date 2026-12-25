@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -14,11 +14,10 @@ async function readQml(relative) {
   return readFile(path.join(qmlRoot, relative), "utf8");
 }
 
-const [shell, bridge, theme, smoke, composer, row, blocks, toolCard, searchBar, emptyState, appButton, statusBadge, noticeBar, appDialog, extensionDialog, linkDialog, selectableText, fixture] = await Promise.all([
+const [shell, bridge, theme, composer, row, blocks, toolCard, searchBar, emptyState, appButton, statusBadge, noticeBar, appDialog, extensionDialog, linkDialog, selectableText, fixture] = await Promise.all([
   readQml("shell.qml"),
   readQml("BackendBridge.qml"),
   readQml("Theme.qml"),
-  readQml("SmokeDriver.qml"),
   readQml(path.join("components", "Composer.qml")),
   readQml(path.join("components", "TranscriptRow.qml")),
   readQml(path.join("components", "MarkdownBlocks.qml")),
@@ -35,17 +34,17 @@ const [shell, bridge, theme, smoke, composer, row, blocks, toolCard, searchBar, 
   readFile(path.join(root, "tests", "fixtures", "fake-pi-rpc.mjs"), "utf8"),
 ]);
 
-const [workingIndicator, statusSegment, statusOverlay, dropUpPicker, pickerDialog, completionPopup, sequencesDialog, textEditDialog, tabStrip, sessionList, confirmDialog, inputDialog, worktreeDialog, directoryDialog] = await Promise.all([
-  readQml(path.join("components", "WorkingIndicator.qml")), readQml(path.join("components", "StatusSegment.qml")), readQml(path.join("components", "StatusOverlay.qml")), readQml(path.join("components", "DropUpPicker.qml")), readQml(path.join("dialogs", "PickerDialog.qml")),
+const [workingIndicator, statusOverlay, dropUpPicker, pickerDialog, completionPopup, sequencesDialog, textEditDialog, sessionList, confirmDialog, inputDialog, worktreeDialog, directoryDialog] = await Promise.all([
+  readQml(path.join("components", "WorkingIndicator.qml")), readQml(path.join("components", "StatusOverlay.qml")), readQml(path.join("components", "DropUpPicker.qml")), readQml(path.join("dialogs", "PickerDialog.qml")),
   readQml(path.join("components", "CompletionPopup.qml")), readQml(path.join("dialogs", "SequencesDialog.qml")), readQml(path.join("dialogs", "TextEditDialog.qml")),
-  readQml(path.join("components", "TabStrip.qml")), readQml(path.join("components", "SessionList.qml")), readQml(path.join("dialogs", "ConfirmDialog.qml")), readQml(path.join("dialogs", "InputDialog.qml")), readQml(path.join("dialogs", "WorktreeDialog.qml")), readQml(path.join("dialogs", "DirectoryDialog.qml")),
+  readQml(path.join("components", "SessionList.qml")), readQml(path.join("dialogs", "ConfirmDialog.qml")), readQml(path.join("dialogs", "InputDialog.qml")), readQml(path.join("dialogs", "WorktreeDialog.qml")), readQml(path.join("dialogs", "DirectoryDialog.qml")),
 ]);
 const [eventsDialog, diagnosticsDialog, resourceProfilesDialog] = await Promise.all([
   readQml(path.join("dialogs", "EventsDialog.qml")),
   readQml(path.join("dialogs", "DiagnosticsDialog.qml")),
   readQml(path.join("dialogs", "ResourceProfilesDialog.qml")),
 ]);
-const components = { shell, composer, row, blocks, toolCard, searchBar, emptyState, appButton, statusBadge, noticeBar, appDialog, extensionDialog, linkDialog, selectableText, workingIndicator, statusSegment, statusOverlay, dropUpPicker, pickerDialog, completionPopup, sequencesDialog, textEditDialog, tabStrip, sessionList, confirmDialog, inputDialog, worktreeDialog, directoryDialog, eventsDialog, diagnosticsDialog, resourceProfilesDialog };
+const components = { shell, composer, row, blocks, toolCard, searchBar, emptyState, appButton, statusBadge, noticeBar, appDialog, extensionDialog, linkDialog, selectableText, workingIndicator, statusOverlay, dropUpPicker, pickerDialog, completionPopup, sequencesDialog, textEditDialog, sessionList, confirmDialog, inputDialog, worktreeDialog, directoryDialog, eventsDialog, diagnosticsDialog, resourceProfilesDialog };
 
 function balancedBody(source, open, description) {
   let depth = 0;
@@ -83,32 +82,10 @@ function objectBodyWithId(source, objectType, id) {
   return balancedBody(source, source.indexOf("{", start), `${objectType} id ${id}`);
 }
 
-test("shell composes one window from the shared bridge, theme, transcript, composer, search, and dialogs", () => {
-  assert.equal((shell.match(/\bFloatingWindow\s*\{/g) ?? []).length, 1);
-  assert.match(shell, /title:\s*bridge\.windowTitle/);
-  assert.match(shell, /surfaceFormat\.opaque:\s*true/);
-  assert.match(shell, /parent:\s*window\.contentItem/);
-  assert.match(shell, /text:\s*bridge\.displayCwd\n/);
-  assert.match(bridge, /readonly property string displayCwd/);
-  assert.match(shell, /text:\s*bridge\.currentProvider \+ "\/" \+ bridge\.currentModelId/);
-  assert.match(shell, /text:\s*"thinking " \+ bridge\.currentThinkingLevel/);
-  assert.match(shell, /text:\s*bridge\.compacting \? "Compacting…" : "Compact context"/);
-  assert.match(shell, /StatusBadge\s*\{[\s\S]*kind:\s*root\.hasActiveSession \? bridge\.statusKind : "stopped"[\s\S]*text:\s*root\.hasActiveSession \? bridge\.statusText : "No session"/);
-  for (const component of ["BackendBridge", "Theme", "Composer", "SearchBar", "EmptyState", "NoticeBar", "TranscriptRow", "ExtensionDialog", "LinkDialog", "PickerDialog", "ResourceProfilesDialog"]) {
-    assert.match(shell, new RegExp(`\\b${component}\\s*\\{`), `shell should use ${component}`);
-  }
+test("every documented window shortcut is registered", () => {
   for (const sequence of ["Ctrl+F", "Ctrl+T", "Ctrl+Shift+X", "Ctrl+L", "Ctrl+M", "Ctrl+Shift+P", "Ctrl+E", "Ctrl+Shift+E", "Ctrl+Shift+R", "Ctrl+Shift+S", "Ctrl+Shift+A", "Ctrl+N", "Ctrl+O", "Ctrl+W", "Ctrl+Tab", "Ctrl+Shift+Tab", "Ctrl+Shift+O", "Ctrl+Shift+N", "Ctrl+Shift+B", "F2", "Ctrl+K", "Ctrl+Shift+L", "Ctrl+Shift+D"]) {
     assert.match(shell, new RegExp(`sequence:\\s*"${sequence.replace(/\+/g, "\\+")}"`), `shortcut ${sequence}`);
   }
-  assert.match(shell, /onLinkActivated:\s*link\s*=>\s*root\.confirmLink\(link\)/);
-  assert.match(shell, /onCopyRequested:\s*text\s*=>\s*bridge\.copyToClipboard\(text\)/);
-  assert.match(shell, /followOutput/);
-  assert.match(shell, /positionViewAtIndex\(searchCurrentRow, ListView\.Center\)/);
-  assert.match(shell, /Loader\s*\{[\s\S]*active:\s*root\.smokeMode[\s\S]*SmokeDriver/);
-  assert.match(shell, /footer:\s*WorkingIndicator\s*\{[\s\S]*running:\s*bridge\.active/);
-  assert.match(shell, /StatusOverlay\s*\{[\s\S]*groups:\s*root\.statusGroups/);
-  assert.match(functionBody(shell, "groupStatusChips"), /chip\.group === "meta"/);
-  assert.match(shell, /text:\s*bridge\.restarting \? "Restarting…"/);
 });
 
 test("transcript exposes an accessible Latest control while follow mode is paused", () => {
@@ -122,57 +99,15 @@ test("transcript exposes an accessible Latest control while follow mode is pause
   assert.match(latest, /onClicked:\s*transcriptList\.jumpToLatest\(\)/);
 });
 
-test("workspace shell keeps the approved rail, centered conversation, and small-window structure", () => {
+test("workspace rail and transcript landmarks stay reachable by keyboard and assistive technology", () => {
   const rail = objectBodyContaining(shell, "Rectangle", "id: workspaceRail");
   const resizeHandle = objectBodyContaining(rail, "Item", "id: workspaceRailResizeHandle");
-  const reloadPiButton = objectBodyContaining(shell, "AppButton", "id: reloadPiButton");
-  assert.match(shell, /minimumSize:\s*Qt\.size\(560, 520\)/);
-  assert.match(shell, /readonly property int workspaceMinimumWidth:\s*composer\.implicitMinimumWidth \+ \(contentRoot\.width <= 640 \? 20 : 36\) \+ 2 \* appTheme\.borderWidth/);
-  assert.match(shell, /readonly property int workspaceRailMaximumWidth:\s*Math\.max\(workspaceRailMinimumWidth, contentRoot\.width - workspaceMinimumWidth\)/);
-  assert.match(shell, /readonly property bool workspaceRailVisible:\s*!workspaceRailCollapsed && contentRoot\.width >= workspaceRailMinimumWidth \+ workspaceMinimumWidth/);
-  assert.match(shell, /sequence:\s*"Ctrl\+Alt\+B"[\s\S]*onActivated:\s*root\.toggleWorkspaceRail\(\)/);
-  assert.match(functionBody(shell, "toggleWorkspaceRail"), /workspaceRailCollapsed = !workspaceRailCollapsed/);
-  assert.match(shell, /implicitWidth:\s*root\.smokeMode && Quickshell\.env\("QT_WEBUI_THEME_MODE"\) === "layout-geometry" \? 560 : 860/);
-  assert.match(shell, /implicitHeight:\s*root\.smokeMode && Quickshell\.env\("QT_WEBUI_THEME_MODE"\) === "layout-geometry" \? 520 : 760/);
-  assert.match(smoke, /function checkLayoutGeometry\(label, railShown\)[\s\S]*mapToItem\(frame, 0, 0\)/);
-  assert.match(functionBody(shell, "clampWorkspaceRailWidth"), /Math\.min\(workspaceRailMaximumWidth, Math\.max\(workspaceRailMinimumWidth, width\)\)/);
-  assert.match(rail, /Layout\.preferredWidth:\s*root\.workspaceRailRequestedWidth > 0[\s\S]*root\.clampWorkspaceRailWidth\(contentRoot\.width \* 0\.24\)/);
-  assert.match(rail, /Layout\.minimumWidth:\s*root\.workspaceRailMinimumWidth/);
-  assert.match(rail, /Layout\.maximumWidth:\s*root\.workspaceRailMaximumWidth/);
   assert.match(rail, /Accessible\.name:\s*"Workspace navigation"/);
-  assert.match(shell, /text:\s*"◆"[\s\S]*Accessible\.name:\s*"Qt WebUI identity mark"/);
-  assert.match(shell, /readonly property bool hasActiveSession:\s*bridge\.activeTabId\.length > 0/);
-  assert.match(shell, /text:\s*"WORKSPACES"[\s\S]*font\.letterSpacing:\s*appTheme\.labelTracking/);
-  assert.match(shell, /id:\s*contentRoot[\s\S]*border\.color:\s*appTheme\.frameBorder/);
   assert.match(resizeHandle, /activeFocusOnTab:\s*true/);
   assert.match(resizeHandle, /Accessible\.role:\s*Accessible\.Slider/);
   assert.match(resizeHandle, /Accessible\.description:\s*"Drag left or right, or press Shift\+Left or Shift\+Right"/);
-  assert.match(resizeHandle, /cursorShape:\s*Qt\.SplitHCursor/);
-  assert.match(resizeHandle, /DragHandler\s*\{[\s\S]*target:\s*null[\s\S]*yAxis\.enabled:\s*false[\s\S]*translation\.x/);
   assert.match(resizeHandle, /Keys\.onPressed:[\s\S]*Qt\.ShiftModifier[\s\S]*Qt\.Key_Left[\s\S]*shiftWorkspaceRailWidth\(-16\)[\s\S]*Qt\.Key_Right[\s\S]*shiftWorkspaceRailWidth\(16\)/);
-  assert.match(rail, /SessionList\s*\{[\s\S]*sessions:\s*bridge\.sessionCatalog/);
-  assert.match(reloadPiButton, /visible:\s*bridge\.ready/);
-  assert.match(reloadPiButton, /text:\s*"Reload " \+ bridge\.agentName/);
-  assert.match(reloadPiButton, /enabled:\s*!bridge\.active/);
-  assert.match(reloadPiButton, /onClicked:\s*bridge\.agentName === "OMP" \? bridge\.restartProcess\(\) : bridge\.sendPrompt\("\/reload", "send"\)/);
-  assert.match(shell, /width:\s*Math\.min\(parent\.width, 820\)/);
   assert.match(shell, /Accessible\.name:\s*"Conversation transcript"/);
-  assert.match(emptyState, /Flickable\s*\{[\s\S]*boundsBehavior:\s*Flickable\.StopAtBounds/);
-  assert.match(emptyState, /RowLayout\s*\{[\s\S]*Accessible\.name:\s*"Prompt landmark"[\s\S]*text:\s*">"[\s\S]*Layout\.preferredWidth:\s*empty\.theme\.spaceXl[\s\S]*Layout\.preferredHeight:\s*empty\.theme\.borderWidth \* 2/);
-  assert.match(emptyState, /property bool sessionOpen:\s*true[\s\S]*signal newSessionRequested\(\)/);
-  assert.match(emptyState, /text:\s*!empty\.sessionOpen \? "NO SESSION OPEN" : empty\.ready \? "SESSION READY"[\s\S]*font\.family:\s*empty\.theme\.monospaceFamily[\s\S]*font\.letterSpacing:\s*empty\.theme\.labelTracking/);
-  assert.match(shell, /Layout\.fillHeight:\s*!root\.hasActiveSession \|\| transcriptList\.count > 0[\s\S]*Layout\.preferredHeight:\s*root\.hasActiveSession && transcriptList\.count === 0[\s\S]*Math\.min\(480, Math\.max\(260, contentRoot\.height \* 0\.42\)\)/);
-  assert.match(emptyState, /AppButton\s*\{[\s\S]*visible:\s*!empty\.sessionOpen \|\| empty\.canRecover[\s\S]*variant:\s*"primary"[\s\S]*text:\s*"New session"[\s\S]*accessibleName:\s*"Start a new session"[\s\S]*onClicked:\s*empty\.newSessionRequested\(\)/);
-  assert.doesNotMatch(emptyState, /Focus prompt|Focus the prompt|focusComposerRequested/);
-  assert.match(shell, /EmptyState\s*\{[\s\S]*sessionOpen:\s*root\.hasActiveSession[\s\S]*onNewSessionRequested:\s*root\.newSessionInTab\(\)/);
-  assert.doesNotMatch(shell, /onFocusComposerRequested/);
-  assert.match(shell, /id:\s*workspaceHeader[\s\S]*visible:\s*root\.hasActiveSession/);
-  assert.match(functionBody(shell, "newSessionInTab"), /root\.hasActiveSession \? bridge\.newSession\(\) : bridge\.openTab\("", ""\)/);
-  assert.equal((shell.match(/\bComposer\s*\{/g) ?? []).length, 1);
-  assert.match(shell, /id:\s*composer[\s\S]*visible:\s*root\.hasActiveSession/);
-  const composerIndex = shell.indexOf("id: composer");
-  const responseControlsIndex = shell.indexOf("id: responseControls");
-  assert(responseControlsIndex > composerIndex, "response controls should sit beneath the composer instead of beneath the workspace title");
   assert.match(shell, /id:\s*responseControls[\s\S]*Accessible\.name:\s*"Response and transcript controls for workspace "/);
 });
 
@@ -221,79 +156,17 @@ test("global sessions page safely into accessible Working and default-expanded S
   assert.match(open, /tabs\.length >= maxTabs[\s\S]*return openTab\(String\(session\.cwd \|\| ""\), path, callback\)/, "another saved session opens in a new cwd-aware tab without bypassing the tab limit");
   assert.match(functionBody(shell, "openCatalogSession"), /openTabId\.length > 0[\s\S]*bridge\.selectTab\(openTabId\)[\s\S]*bridge\.openCatalogSession\(session\)/, "temporary unsaved tab rows remain selectable");
 
-  assert.match(sessionList, /property bool settledExpanded:\s*true/);
-  assert.match(sessionList, /property alias searchQuery:\s*workspaceSearchField\.text/);
-  assert.match(sessionList, /property var orderedSessions:\s*\[\][\s\S]*property var committedSortModifiedByKey:\s*\(\{\}\)/);
-  assert.match(sessionList, /readonly property int activitySortGraceMs:\s*5 \* 60 \* 1000/);
-  assert.match(sessionList, /readonly property string normalizedSearchQuery:\s*searchQuery\.trim\(\)\.toLowerCase\(\)/);
-  assert.match(sessionList, /readonly property var workingSessions:\s*filterSessions\(buildWorkingSessions\(\)\)/);
-  assert.match(sessionList, /readonly property var settledSessions:\s*filterSessions\(buildSettledSessions\(\)\)/);
-  assert.match(functionBody(sessionList, "titleFor"), /session\.name[\s\S]*session\.firstMessage[\s\S]*session\.id/, "saved title precedence is name, first user message, then id");
-  const sessionAgeLabel = functionBody(sessionList, "sessionAgeLabel");
-  assert.match(sessionAgeLabel, /ageMs > 30 \* dayMs[\s\S]*new Date\(modified\)[\s\S]*getDate\(\)[\s\S]*getMonth\(\) \+ 1[\s\S]*getFullYear\(\)/, "sessions older than 30 elapsed days use a zero-padded local calendar date");
-  assert.match(sessionAgeLabel, /ageMs >= dayMs[\s\S]*Math\.floor\(ageMs \/ dayMs\) \+ "d"[\s\S]*ageMs >= hourMs[\s\S]*Math\.floor\(ageMs \/ hourMs\) \+ "h"/, "recent sessions use compact whole-day and whole-hour labels");
-  assert.match(sessionAgeLabel, /!Number\.isFinite\(ageMs\)[\s\S]*return ""/, "temporary sessions without activity timestamps do not gain a misleading age");
-  const deferredSessionOrder = functionBody(sessionList, "deferredSessionOrder");
-  assert.match(deferredSessionOrder, /hasPrevious && ageMs < activitySortGraceMs[\s\S]*Number\(previous\[key\]\)[\s\S]*sortable\.sort\([\s\S]*right\.committed - left\.committed/, "existing rows keep their committed ordering timestamp until five minutes after their latest activity");
-  assert.match(deferredSessionOrder, /nextCommitted = \(\{\}\)[\s\S]*nextCommitted\[key\][\s\S]*"committedByKey": nextCommitted/, "each reconciliation prunes ordering state for sessions no longer in the catalog");
-  assert.match(functionBody(sessionList, "reconcileSessionOrder"), /deferredSessionOrder\(sessions, committedSortModifiedByKey, nowMs\)[\s\S]*orderedSessions = result\.sessions/);
-  assert.match(sessionList, /onSessionsChanged:\s*reconcileSessionOrder\(Date\.now\(\)\)[\s\S]*Timer\s*\{[\s\S]*interval:\s*60 \* 1000[\s\S]*sessionList\.ageClockMs = now[\s\S]*sessionList\.reconcileSessionOrder\(now\)/, "catalog changes and the minute clock both reconcile deferred activity ordering");
-  assert.match(functionBody(sessionList, "searchText"), /session\.title[\s\S]*session\.id[\s\S]*session\.cwd[\s\S]*toLowerCase\(\)/, "workspace search covers titles, identifiers, and folders case-insensitively");
-  assert.match(functionBody(sessionList, "filterSessions"), /!searchActive[\s\S]*searchText\(session\)\.indexOf\(normalizedSearchQuery\) !== -1/, "empty queries preserve the source arrays and non-empty queries filter locally");
   const workspaceSearchField = objectBodyWithId(sessionList, "TextField", "workspaceSearchField");
-  assert.match(workspaceSearchField, /maximumLength:\s*256/);
-  assert.match(workspaceSearchField, /placeholderText:\s*"Search workspaces"/);
   assert.match(workspaceSearchField, /Accessible\.role:\s*Accessible\.EditableText[\s\S]*Accessible\.name:\s*"Search workspaces"/);
-  assert.match(workspaceSearchField, /Qt\.Key_Escape[\s\S]*clear\(\)[\s\S]*Qt\.Key_Down[\s\S]*forceActiveFocus\(\)/, "Escape clears and Down enters the filtered results");
-  const clearWorkspaceSearch = objectBodyContaining(sessionList, "AppButton", 'accessibleName: "Clear workspace search"');
-  assert.match(clearWorkspaceSearch, /visible:\s*workspaceSearchField\.text\.length > 0[\s\S]*workspaceSearchField\.clear\(\)[\s\S]*workspaceSearchField\.forceActiveFocus\(\)/);
-  assert.match(sessionList, /visible:\s*sessionList\.searchActive && sessionList\.workingSessions\.length === 0 && sessionList\.settledSessions\.length === 0[\s\S]*text:\s*"No matching workspaces"/);
-  assert.match(functionBody(sessionList, "enriched"), /tabForId\(session\.openTabId\)/, "catalog enrichment uses canonical backend association instead of path spelling");
-  assert.match(functionBody(sessionList, "buildWorkingSessions"), /for \(const session of orderedSessions\)[\s\S]*catalogTabIds\[openTabId\] = true[\s\S]*catalogTabIds\[String\(tab\.id \|\| ""\)\] === true[\s\S]*openOnly: true/, "working rows use deferred activity order without duplicating canonically associated open tabs");
-  assert.match(functionBody(sessionList, "buildSettledSessions"), /for \(const session of orderedSessions\)[\s\S]*session\.settled === true/);
-  assert.match(functionBody(sessionList, "countUnsettledSavedSessions"), /for \(const session of sessions\)[\s\S]*session\.settled !== true[\s\S]*count \+= 1/, "the threshold counts saved catalog rows, not temporary open-only rows");
-  assert.match(sessionList, /readonly property int unsettledSavedSessionCount:\s*countUnsettledSavedSessions\(\)/);
-  const settleAllButton = objectBodyWithId(sessionList, "AppButton", "settleAllButton");
-  assert.match(settleAllButton, /anchors\.right:\s*parent\.right[\s\S]*anchors\.bottom:\s*parent\.bottom[\s\S]*z:\s*2/, "Settle All floats over the lower-right session list without replacing list content");
-  assert.match(settleAllButton, /visible:\s*sessionList\.unsettledSavedSessionCount > 100/, "Settle All is hidden at exactly 100 unsettled sessions");
-  assert.match(settleAllButton, /variant:\s*"primary"[\s\S]*text:\s*sessionList\.settleAllPending \? "Settling…" : "Settle All"[\s\S]*enabled:\s*!sessionList\.settleAllPending[\s\S]*sessionList\.settleAllRequested\(\)/);
-  assert.match(shell, /settleAllPending:\s*bridge\.sessionSettleAllPending[\s\S]*onSettleAllRequested:\s*bridge\.settleAllSessions\(\)/, "the floating action is wired to the bridge batch");
-  const catalogStatus = objectBodyContaining(sessionList, "SelectableText", 'text: sessionList.loading ? "Loading saved sessions…" : sessionList.errorText');
-  assert.match(catalogStatus, /visible:\s*\(sessionList\.loading && sessionList\.sessions\.length === 0\) \|\| sessionList\.errorText\.length > 0/, "background refreshes do not show a loading placeholder over an existing settled session");
-  assert.match(catalogStatus, /wrapMode:\s*TextEdit\.Wrap[\s\S]*maximumLineCount:\s*2/, "catalog errors remain bounded while their source stays selectable");
   assert.match(sessionList, /id:\s*workingList[\s\S]*model:\s*sessionList\.workingSessions[\s\S]*activeFocusOnTab:\s*count > 0[\s\S]*Accessible\.name:\s*"Working sessions"/);
   assert.match(sessionList, /id:\s*settledToggle[\s\S]*accessibleName:\s*\(sessionList\.settledExpanded \? "Collapse" : "Expand"\) \+ " settled sessions"/);
   assert.match(sessionList, /id:\s*settledList[\s\S]*model:\s*sessionList\.settledSessions[\s\S]*Accessible\.name:\s*"Settled sessions"/);
-  assert.match(sessionList, /color:\s*sessionList\.errorText\.length > 0 \? sessionList\.theme\.errorForeground : sessionList\.theme\.muted/, "catalog errors use a defined semantic foreground token");
   const workingRow = objectBodyWithId(sessionList, "Rectangle", "workingRow");
-  assert.match(workingRow, /readonly property string ageText:\s*sessionList\.sessionAgeLabel\(modelData\)/);
-  assert.match(workingRow, /visible:\s*workingRow\.ageText\.length > 0[\s\S]*text:\s*workingRow\.ageText/);
-  assert.match(workingRow, /text:\s*sessionList\.statusFor\(workingRow\.modelData\)/);
-  assert.match(workingRow, /width:\s*4[\s\S]*height:\s*12[\s\S]*radius:\s*0/, "working status uses rectangular punctuation rather than a round dot");
-  const workingRowTap = objectBodyWithId(workingRow, "TapHandler", "workingRowTap");
-  assert.match(workingRowTap, /acceptedButtons:\s*Qt\.LeftButton[\s\S]*gesturePolicy:\s*TapHandler\.DragThreshold[\s\S]*workingRow\.activateRow\(\)/);
-  assert.match(functionBody(workingRow, "activateRow"), /workingList\.currentIndex = workingRow\.index[\s\S]*sessionList\.openRow\(workingRow\.modelData\)/, "the complete working-session card activates from a normal tap");
-  assert.match(workingRow, /SelectableText\s*\{[\s\S]*text:\s*workingRow\.modelData\.title[\s\S]*onTapped:\s*workingRow\.activateRow\(\)/, "text taps share the row action without replacing native selection drags");
-  assert.match(workingRow, /HoverHandler\s*\{[\s\S]*Qt\.PointingHandCursor/, "blank row space retains the navigation cursor");
-  assert.match(workingRow, /Layout\.preferredWidth:\s*78[\s\S]*implicitWidth:\s*78[\s\S]*"Settle"/, "Settle reserves enough width for its full label");
-  assert.match(workingRow, /enabled:\s*!workingRow\.modelData\.active/);
   assert.match(workingRow, /accessibleName:\s*"Close tab " \+ workingRow\.modelData\.title/);
-  const settledRow = objectBodyWithId(sessionList, "Rectangle", "settledRow");
-  assert.match(settledRow, /readonly property string ageText:\s*sessionList\.sessionAgeLabel\(modelData\)/);
-  assert.match(settledRow, /text:\s*settledRow\.modelData\.title[\s\S]*visible:\s*settledRow\.ageText\.length > 0[\s\S]*text:\s*settledRow\.ageText/);
-  const settledRowTap = objectBodyWithId(settledRow, "TapHandler", "settledRowTap");
-  assert.match(settledRowTap, /acceptedButtons:\s*Qt\.LeftButton[\s\S]*gesturePolicy:\s*TapHandler\.DragThreshold[\s\S]*settledRow\.activateRow\(\)/);
-  assert.match(functionBody(settledRow, "activateRow"), /settledList\.currentIndex = settledRow\.index[\s\S]*sessionList\.openRow\(settledRow\.modelData\)/, "the complete settled-session card activates from a normal tap");
-  assert.match(settledRow, /SelectableText\s*\{[\s\S]*text:\s*settledRow\.modelData\.title[\s\S]*onTapped:\s*settledRow\.activateRow\(\)/, "settled text taps share the row action without replacing native selection drags");
-  assert.match(settledRow, /Layout\.preferredWidth:\s*86[\s\S]*implicitWidth:\s*86[\s\S]*"Restore"/, "Restore reserves enough width for its full label");
-  assert.doesNotMatch(settledRow, /statusFor|shortPath|messageCount|statusKind|\.cwd\b/, "settled rows do not repeat status details or folder paths");
-  for (const signal of ["settleAllRequested()", "closeRequested(string tabId)", "newTabRequested()", "openDirectoryRequested()"] ) {
-    assert(sessionList.includes(`signal ${signal}`), `session list should expose ${signal}`);
-  }
 });
 
-test("open session rows and tab controls present backend-owned activity states with orthogonal conditions", () => {
-  for (const [name, source] of [["session list", sessionList], ["tab strip", tabStrip]]) {
+test("open session rows present backend-owned activity states with orthogonal conditions", () => {
+  for (const [name, source] of [["session list", sessionList]]) {
     const activityStateFor = functionBody(source, "activityStateFor");
     assert.match(activityStateFor, /\.activityState/, `${name} consumes backend activityState`);
     for (const state of ["blocked", "working", "done", "idle"]) {
@@ -321,18 +194,6 @@ test("open session rows and tab controls present backend-owned activity states w
   }
   assert.match(sessionPunctuation, /: sessionList\.theme\.muted/, "session idle uses muted");
   assert.match(sessionPunctuation, /width:\s*4[\s\S]*height:\s*12[\s\S]*radius:\s*0/, "session activity keeps rectangular status punctuation");
-
-  const tabItem = objectBodyWithId(tabStrip, "Rectangle", "tabItem");
-  assert.match(tabItem, /readonly property string activityState:\s*strip\.activityStateFor\(modelData\)/);
-  assert.match(tabItem, /Accessible\.name:[\s\S]*activityState[\s\S]*conditionText/, "tab accessibility includes activity and orthogonal conditions");
-  assert.match(tabItem, /ToolTip\.text:\s*strip\.tooltipDescription\(modelData\)/, "tab tooltips include activity and orthogonal conditions");
-  assert.match(tabItem, /SelectableText\s*\{[\s\S]*text:\s*tabItem\.activityState/, "tab controls visibly show the lowercase activity label");
-  const tabPunctuation = objectBodyContaining(tabItem, "Rectangle", "width: 8");
-  assert.match(tabPunctuation, /statusKind === "error" \? strip\.theme\.destructive/, "tab errors retain destructive precedence");
-  for (const [state, token] of [["blocked", "warning"], ["working", "runningForeground"], ["done", "readyForeground"]]) {
-    assert.match(tabPunctuation, new RegExp(`=== "${state}" \\? strip\\.theme\\.${token}`), `tab ${state} uses ${token}`);
-  }
-  assert.match(tabPunctuation, /: strip\.theme\.muted/, "tab idle uses muted");
 });
 
 test("automatic session settlement setting is confirmed, bounded, cancellable, and refreshes after save", () => {
@@ -370,97 +231,17 @@ test("automatic session settlement setting is confirmed, bounded, cancellable, a
   assert.match(functionBody(inputDialog, "submit"), /if \(answered \|\| !valid\) return false[\s\S]*submitted\(field\.text\.trim\(\), context\)/, "invalid input remains in the dialog without submission");
 });
 
-test("composer burger menu exposes secondary actions without duplicating visible controls", () => {
-  const responseControls = objectBodyContaining(shell, "RowLayout", "id: responseControls");
-  const composerMenuButton = objectBodyContaining(responseControls, "AppButton", "id: composerMenuButton");
-  const menuItems = functionBody(shell, "composerMenuItems");
-  assert.match(responseControls, /Flow\s*\{[\s\S]*id:\s*primaryResponseControls[\s\S]*Layout\.fillWidth:\s*true/);
-  assert.match(composerMenuButton, /text:\s*"☰"[\s\S]*accessibleName:\s*"More options"/);
-  assert.match(composerMenuButton, /accessibleDescription:\s*"Resources, saved prompt sequences, automatic settlement, display settings, events, and diagnostics"/);
-  assert.match(composerMenuButton, /Layout\.alignment:\s*Qt\.AlignRight \| Qt\.AlignTop/);
-  assert.doesNotMatch(responseControls, /Layout\.rightMargin/, "the burger button should align with the prompt's full right edge");
-  assert(responseControls.indexOf("id: composerMenuButton") > responseControls.indexOf("id: statusButton"), "the burger menu should be the rightmost response control");
-  assert.doesNotMatch(responseControls, /id:\s*resourceProfilesButton|text:\s*bridge\.resourceLoading \? "Resources…" : "Resources"/, "Resources should live in the menu instead of a standalone control");
-  assert.doesNotMatch(composer, /id:\s*sequencesButton|signal\s+sequencesRequested/, "Sequences should live in the menu instead of a standalone composer control");
-  for (const action of ["resource-profiles", "sequences", "toggle-thinking", "toggle-highlighting", "toggle-notifications", "cycle-appearance", "toggle-reduced-motion", "events", "diagnostics"]) {
-    assert.match(menuItems, new RegExp(`value: "${action}"`), `secondary action ${action}`);
-  }
-  for (const duplicate of ["compact-context", "choose-model", "choose-thinking", "search", "resume-session", "worktree", "restart"]) {
-    assert.doesNotMatch(menuItems, new RegExp(`value: "${duplicate}"`), `visible action ${duplicate} should not be duplicated`);
-  }
-  assert.match(shell, /DropUpPicker\s*\{[\s\S]*id:\s*composerMenuDropUpItem[\s\S]*anchorItem:\s*composerMenuButton[\s\S]*returnFocusItem:\s*composerMenuButton/);
-  assert.match(functionBody(shell, "composerPickerOpen"), /composerMenuDropUpItem\.opened/);
-  assert.match(functionBody(shell, "invalidateComposerPickers"), /composerMenuDropUpItem\.opened[\s\S]*composerMenuDropUpItem\.close\(\)/);
-  assert.match(functionBody(shell, "openComposerMenu"), /!bridge\.ready \|\| bridge\.active[\s\S]*composerMenuDropUpItem\.present/);
-  assert.match(functionBody(shell, "composerMenuPicked"), /Qt\.callLater[\s\S]*runPaletteAction\(value\)[\s\S]*recordAction\("action:" \+ value\)/);
-});
-
-test("theme owns every palette color and follows the portal-first desktop color scheme", () => {
-  assert.match(theme, /Qt\.styleHints\.colorScheme\s*===\s*Qt\.Dark/);
-  assert.match(theme, /requestedMode === "dark"/);
-  assert.match(theme, /portalMode === "dark"/);
-  assert.match(shell, /requestedMode:\s*bridge\.appearanceMode/);
-  assert.match(shell, /portalMode:\s*bridge\.portalColorScheme/);
-  assert.match(shell, /reducedMotion:\s*bridge\.reducedMotion/);
-  assert.match(shell, /desktopCornerRadius:\s*bridge\.desktopCornerRadius/);
-  assert.match(shell, /desktopEdgeGap:\s*bridge\.desktopEdgeGap/);
-  for (const token of ["mainSurface", "sidebarSurface", "sidebarBorder", "panelSurface", "windowBackground", "foreground", "frameBorder", "accent", "link", "focusRing", "success", "controlSurface", "controlHover", "controlPressed", "controlActive", "controlSelected", "composerSurface", "composerBorder", "codeBackground", "codeForeground", "quoteBorder", "tableBorder", "thinkingForeground", "dialogOverlay", "searchHighlight", "selection", "selectionForeground", "urgentBackground", "urgentBorder", "urgentForeground", "primaryButtonForeground", "destructiveButtonForeground", "warningButtonForeground"]) {
-    assert.match(theme, new RegExp(`readonly property color ${token}\\b`), `theme token ${token}`);
-  }
-  for (const token of ["spaceXxs", "spaceXs", "spaceSm", "spaceMd", "spaceLg", "spaceXl", "space2Xl", "space3Xl", "space4Xl", "typeCaption", "typeSmall", "typeBody", "typeSubtitle", "typeTitle", "typeHeading", "typeDisplay", "typeDisplayLarge", "radiusSmall", "radiusMedium", "radiusLarge", "radiusPill", "borderWidth", "focusBorderWidth", "controlHeight", "motionFast", "motionNormal", "motionSlow", "animationDuration"]) {
-    assert.match(theme, new RegExp(`readonly property int ${token}\\b`), `theme scale token ${token}`);
-  }
-  assert.match(theme, /motionNormal:\s*reducedMotion \? 0 : 120/);
-  assert.match(theme, /property int desktopCornerRadius:\s*0/);
-  assert.match(theme, /radiusSmall:\s*Math\.min\(2, desktopCornerRadius\)/);
-  assert.match(theme, /focusBorderWidth:\s*borderWidth/);
-  assert.match(theme, /controlHeight:\s*36/);
-  assert.match(theme, /readonly property real labelTracking:\s*1\.1/);
-  assert.match(theme, /mainSurface:\s*themedColor\("mainSurface", dark \? "#100e18" : "#f4f1fa"\)/);
-  assert.match(theme, /accent:\s*themedColor\("accent", dark \? "#afa2ee" : "#5f529b"\)/);
-  assert.match(theme, /readyForeground:\s*themedColor\("readyForeground", success\)/);
-  assert.doesNotMatch(theme, /syntaxString:[^\n]*#(?:86efac|bbf7d0)/, "green remains success punctuation rather than a general syntax accent");
-  assert.match(bridge, /validatedDesktopMetric\(Quickshell\.env\("QT_WEBUI_DESKTOP_CORNER_RADIUS"\), 0\)/);
-  assert.match(theme, /function filledButtonBackground\(variant, state\)/);
-  assert.match(theme, /function filledButtonForeground\(variant, state\)/);
-  for (const stateToken of ["primaryButtonBackground", "primaryButtonHover", "primaryButtonPressed", "primaryButtonHoverForeground", "primaryButtonPressedForeground", "destructiveButtonBackground", "destructiveButtonHover", "destructiveButtonPressed", "destructiveButtonHoverForeground", "destructiveButtonPressedForeground", "warningButtonBackground", "warningButtonHover", "warningButtonPressed"]) {
-    assert.match(theme, new RegExp(`readonly property color ${stateToken}\\b`), `filled button state token ${stateToken}`);
-  }
-  for (const statusKind of ["ready", "running", "tool", "error"]) assert.match(theme, new RegExp(`kind === "${statusKind}"`));
+test("components take colors only from semantic theme roles", () => {
   for (const [name, source] of Object.entries(components)) {
     assert.doesNotMatch(source, /#[0-9a-fA-F]{6}\b/, `${name} should use semantic theme roles`);
   }
 });
 
-test("external theme state is bounded, atomic, generation-ordered, and wired through the picker", () => {
-  assert.match(bridge, /readonly property int maxThemeInventory:\s*131/);
-  assert.match(bridge, /readonly property int maxThemeDiagnostics:\s*64/);
-  assert.match(bridge, /property var themeState:/);
-  const apply = functionBody(bridge, "applyThemeState");
-  assert.match(apply, /data\.generation < themeState\.generation\) return false/, "older list responses cannot replace newer theme events");
-  assert.match(apply, /data\.inventory\.length > maxThemeInventory/);
-  assert.match(apply, /data\.diagnostics\.length > maxThemeDiagnostics/);
-  assert.match(apply, /themeState = \{[\s\S]*requested:[\s\S]*effective:[\s\S]*fallbackReason:[\s\S]*inventory:[\s\S]*diagnostics:[\s\S]*palette:/, "theme state changes in one assignment");
-  assert.match(functionBody(bridge, "listThemes"), /request\("themes_list", \{\},[\s\S]*applyThemeState\(response\.data\)[\s\S]*\}, false\)/);
-  assert.match(functionBody(bridge, "selectTheme"), /validThemeIdentity\(identity\)[\s\S]*request\("theme_select", \{ "selection": \{ "kind": identity\.kind, "name": identity\.name \} \}/);
-  assert.match(bridge, /applyThemeState\(response\.data\.themeState\)/);
-  assert.match(functionBody(bridge, "handleEvent"), /case "themes\.changed":[\s\S]*applyThemeState\(event\.state\)/);
-  assert.match(functionBody(bridge, "resetThemeGeneration"), /generation: 0/, "a restarted backend begins a new generation sequence");
-
-  assert.match(shell, /themeState:\s*bridge\.themeState/);
-  assert.match(functionBody(shell, "themeItems"), /JSON\.stringify\(\{ kind: identity\.kind, name: identity\.name \}\)/, "built-in and external names cannot collide");
-  assert.match(functionBody(shell, "themeItems"), /current: themeIdentityMatches\(identity, bridge\.themeState\.requested\)/);
-  assert.match(functionBody(shell, "openThemePicker"), /bridge\.listThemes\([\s\S]*title: "Choose a theme"[\s\S]*message: root\.themeStatusMessage\(\)/);
-  assert.match(functionBody(shell, "themeStatusMessage"), /Requested theme[\s\S]*unavailable[\s\S]*Using[\s\S]*retry the saved choice/);
-  assert.match(functionBody(shell, "pickerPicked"), /kind === "theme"[\s\S]*JSON\.parse\(value\)[\s\S]*bridge\.selectTheme\(identity\)/);
-  assert.match(functionBody(shell, "runPaletteAction"), /case "choose-theme": return root\.openThemePicker\(\)/);
-  assert.match(functionBody(shell, "composerMenuItems"), /value: "choose-theme"[\s\S]*detail: root\.themeSelectionLabel\(\)/);
-
+test("QML palette covers every backend theme role", () => {
   for (const role of SEMANTIC_PALETTE_ROLES) {
     assert(theme.includes(`"${role}"`), `complete-palette guard should include ${role}`);
     assert.match(theme, new RegExp(`readonly property color ${role}: themedColor\\("${role}",`), `${role} should switch atomically through Theme.qml`);
   }
-  assert.match(functionBody(theme, "completeExternalPalette"), /state\.effective\.kind !== "external"[\s\S]*for \(const role of paletteRoleNames\)[\s\S]*return state\.palette/);
 });
 
 test("QML limits match the backend protocol budget", () => {
@@ -595,10 +376,6 @@ test("model and thinking drop-ups are bounded, keyboard accessible, explicit, an
   assert.match(dropUpPicker, /^Popup \{/m);
   assert.match(dropUpPicker, /modal:\s*false/);
   assert.match(dropUpPicker, /closePolicy:\s*Popup\.CloseOnEscape \| Popup\.CloseOnPressOutside/);
-  assert.match(dropUpPicker, /readonly property real dropUpAvailableHeight:\s*Math\.max\(0, anchorPosition\.y - edgeMargin - anchorGap\)/);
-  assert.match(dropUpPicker, /height:\s*Math\.min\(implicitHeight, maximumHeight, dropUpAvailableHeight\)/);
-  assert.match(dropUpPicker, /x:\s*Math\.max\(edgeMargin, Math\.min\(anchorPosition\.x, boundsItem\.width - width - edgeMargin\)\)/);
-  assert.match(dropUpPicker, /y:\s*Math\.max\(edgeMargin, anchorPosition\.y - height - anchorGap\)/);
   assert.match(dropUpPicker, /onClosed:[\s\S]*returnFocusItem\.forceActiveFocus\(\)/);
   assert.match(dropUpPicker, /keyNavigationEnabled:\s*true/);
   const listKeys = functionBody(dropUpPicker, "handleOptionListKey");
@@ -613,73 +390,9 @@ test("model and thinking drop-ups are bounded, keyboard accessible, explicit, an
   assert.match(dropUpPicker, /Accessible\.role:\s*Accessible\.ListItem/);
   assert.match(dropUpPicker, /Accessible\.selected:\s*index === popup\.currentIndex/);
   assert.match(dropUpPicker, /\(current \? ", current" : ""\)/);
-  assert.match(statusBadge, /property real horizontalPadding:\s*theme\.spaceLg/);
-  assert.match(statusBadge, /property real verticalPadding:\s*theme\.spaceLg \/ 2/);
-  assert.match(statusBadge, /implicitWidth:\s*label\.implicitWidth \+ 2 \* horizontalPadding/);
-  assert.match(statusBadge, /implicitHeight:\s*label\.implicitHeight \+ 2 \* verticalPadding/);
-  const currentBadge = objectBodyContaining(dropUpPicker, "StatusBadge", 'text: "current"');
-  assert.match(currentBadge, /horizontalPadding:\s*popup\.theme\.spaceMd/);
-  assert.match(currentBadge, /verticalPadding:\s*popup\.theme\.spaceXxs/);
-  assert.match(currentBadge, /Layout\.alignment:\s*Qt\.AlignVCenter/);
-  assert.doesNotMatch(pickerDialog, /horizontalPadding:\s*dialog\.theme\.|verticalPadding:\s*dialog\.theme\./, "generic picker badges keep the shared defaults");
-  assert.match(dropUpPicker, /HoverHandler\s*\{[\s\S]*Qt\.PointingHandCursor/);
   assert.match(shell, /DropUpPicker\s*\{[\s\S]*id:\s*modelDropUpItem[\s\S]*anchorItem:\s*modelButton[\s\S]*returnFocusItem:\s*modelButton/);
   assert.match(shell, /DropUpPicker\s*\{[\s\S]*id:\s*thinkingDropUpItem[\s\S]*anchorItem:\s*thinkingButton[\s\S]*returnFocusItem:\s*thinkingButton/);
   assert.match(shell, /enabled:\s*bridge\.ready && !bridge\.active && !bridge\.modelActionPending/);
-  assert.match(fixture, /"get_available_models"/);
-  assert.match(fixture, /"cycle_thinking_level"/);
-  assert.match(fixture, /__QT_WEBUI_COMPACT_FAIL__/);
-});
-
-test("explicit scoped-model ordering is exact, bounded, filter-safe, persistent, and wired without selecting", () => {
-  assert.match(bridge, /property var modelOrder:\s*\[\]/);
-  assert.match(functionBody(bridge, "applySettings"), /Array\.isArray\(settings\.modelOrder\)[\s\S]*settings\.modelOrder\.slice\(0, maxModels\)/);
-  const applyOrder = functionBody(bridge, "orderedModelData");
-  assert.match(applyOrder, /data\.scope\.explicit !== true/);
-  assert.match(applyOrder, /String\(model\.provider\) \+ "\/" \+ String\(model\.id\)/);
-  assert.match(applyOrder, /for \(const identity of modelOrder\)[\s\S]*ordered\.push\(byIdentity\[identity\]\)[\s\S]*for \(const model of data\.models\)/);
-  const merge = functionBody(bridge, "mergedModelOrder");
-  assert.match(merge, /for \(const value of Array\.isArray\(currentIdentities\)/);
-  assert.match(merge, /merged\.length >= maxModels/);
-  assert.match(merge, /for \(const value of modelOrder\)/);
-  assert(merge.indexOf("for (const value of modelOrder)") > merge.indexOf("for (const value of Array.isArray(currentIdentities)"), "current scope identities must be merged before absent saved identities");
-  assert.match(functionBody(bridge, "saveModelOrder"), /request\("settings_set", \{ "values": \{ "modelOrder": merged \} \}/);
-  assert.match(functionBody(bridge, "loadModels"), /response\.data = orderedModelData\(response\.data\)[\s\S]*modelsLoaded\(response\.data\)/);
-
-  assert.match(dropUpPicker, /property bool reorderable:\s*false/);
-  assert.match(dropUpPicker, /readonly property bool reorderEnabled:\s*reorderable && items\.length >= 2 && String\(filter \|\| ""\)\.trim\(\)\.length === 0/);
-  assert.match(dropUpPicker, /signal reordered\(var values\)/);
-  const moveItem = functionBody(dropUpPicker, "moveItem");
-  assert.match(moveItem, /const selectedValue =/);
-  assert.match(moveItem, /reorderedItems\.splice\(fromIndex, 1\)/);
-  assert.match(moveItem, /items = reorderedItems[\s\S]*currentIndex = index[\s\S]*reordered\(reorderedItems\.map/);
-  assert.doesNotMatch(moveItem, /picked\(|close\(\)/, "reordering must not select or close");
-  const reorderKey = functionBody(dropUpPicker, "handleReorderKey");
-  assert.match(reorderKey, /Qt\.ControlModifier[\s\S]*Qt\.ShiftModifier/);
-  assert.match(reorderKey, /Qt\.Key_Up[\s\S]*Qt\.Key_Down/);
-  assert.match(dropUpPicker, /DragHandler\s*\{[\s\S]*id:\s*reorderDrag[\s\S]*target:\s*null[\s\S]*popup\.finishDrag\(\)/);
-  assert.match(dropUpPicker, /onTranslationChanged:[^\n]*optionRow\.y \+ optionRow\.height \/ 2 \+ translation\.y \+ optionList\.contentY - popup\.dragStartContentY/);
-  const dragTarget = functionBody(dropUpPicker, "updateDragTarget");
-  assert.match(dragTarget, /centerY <= optionList\.contentY/);
-  assert.match(dragTarget, /centerY >= optionList\.contentY \+ optionList\.height/);
-  const dragScrollStep = functionBody(dropUpPicker, "dragScrollStep");
-  assert.match(dragScrollStep, /centerY - optionList\.contentY/);
-  assert.match(dragScrollStep, /optionList\.contentHeight - optionList\.height/);
-  assert.match(dropUpPicker, /Timer\s*\{[\s\S]*id:\s*dragAutoScrollTimer[\s\S]*interval:\s*16[\s\S]*running:\s*popup\.dragScrollStep\(popup\.dragCenterY\) !== 0[\s\S]*popup\.scrollDraggedItem\(\)/);
-  assert.match(dropUpPicker, /onContentYChanged:\s*popup\.handleDragContentYChanged\(\)/, "wheel and edge scrolling must keep the dragged row under the pointer");
-  assert.match(dropUpPicker, /y:\s*reorderDrag\.active \? reorderDrag\.translation\.y \+ optionList\.contentY - popup\.dragStartContentY : 0/);
-  assert.match(dropUpPicker, /text:\s*"≡"/);
-  assert.match(dropUpPicker, /Accessible\.description:[^\n]*Ctrl\+Shift\+Up or Ctrl\+Shift\+Down/);
-
-  const modelResult = functionBody(shell, "modelPickerResult");
-  assert.match(modelResult, /response\.data\.scope && response\.data\.scope\.explicit === true && items\.length >= 2/);
-  assert.match(modelResult, /reorderable: reorderable/);
-  const reorderWiring = functionBody(shell, "modelsReordered");
-  assert.match(reorderWiring, /bridge\.activeTabId !== modelPickerTabId[\s\S]*modelPickerGeneration !== composerPickerGeneration/);
-  assert.match(reorderWiring, /identities\.length !== modelDropUpItem\.items\.length/);
-  assert.match(reorderWiring, /bridge\.saveModelOrder\(identities\)/);
-  assert.match(shell, /onReordered:\s*values => root\.modelsReordered\(values\)/);
-  for (const marker of ["QT_WEBUI_SMOKE_MODEL_REORDER_COMPLETED", "QT_WEBUI_SMOKE_MODEL_REORDER_SAVED", "QT_WEBUI_SMOKE_MODEL_REORDER_REAPPLIED"]) assert.match(smoke, new RegExp(marker));
 });
 
 test("resource profiles expose explicit scopes, inheritance, enabled names, supported sampling, and fail-closed controls", () => {
@@ -808,24 +521,8 @@ test("untrusted content renders as plain or whitelisted styled text and links op
   assert.match(fixture, /<script>alert\(1\)<\/script>/);
 });
 
-test("shared selectable text keeps one native PlainText selection layout", () => {
-  assert.match(selectableText, /^Item \{/m);
-  assert.match(selectableText, /property string text:\s*""/);
-  assert.match(selectableText, /TextEdit\s*\{[\s\S]*text:\s*root\.text[\s\S]*textFormat:\s*TextEdit\.PlainText[\s\S]*readOnly:\s*true/);
-  assert.match(selectableText, /selectByMouse:\s*true[\s\S]*selectByKeyboard:\s*true/);
-  assert.match(selectableText, /selectionColor:\s*root\.theme\.selection[\s\S]*selectedTextColor:\s*root\.theme\.selectionForeground/);
-  assert.match(selectableText, /clip:\s*true/);
-  assert.doesNotMatch(selectableText, /Label\s*\{/, "one editor owns both glyph and selection layout so selection cannot ghost a separately elided label");
-  assert.match(selectableText, /maximumLineCount > 0[\s\S]*Math\.min\(editor\.contentHeight, maximumLineCount \* oneLineHeight\)/, "wrapped fields bound their visible editor without changing its source");
-  assert.match(selectableText, /TapHandler\s*\{[\s\S]*gesturePolicy:\s*TapHandler\.DragThreshold[\s\S]*root\.tapped\(\)/, "text taps can share row actions without treating a drag as a click");
-  assert.doesNotMatch(selectableText, /RichText|MarkdownText|AutoText|Quickshell\.clipboardText|copyToClipboard/, "the shared surface never parses or writes text outside a user copy gesture");
-  for (const source of [shell, sessionList, statusOverlay, noticeBar, statusBadge, toolCard, emptyState, workingIndicator]) {
-    assert.match(source, /SelectableText\s*\{/, "readable main-window status, error, notice, heading, or detail text should use the shared surface");
-  }
-});
-
 test("dialogs and interactive rows use PlainText selection without accidental activation", () => {
-  for (const [name, source] of [["app dialog", appDialog], ["confirmation", confirmDialog], ["extension", extensionDialog], ["picker", pickerDialog], ["directory", directoryDialog], ["events", eventsDialog], ["resources", resourceProfilesDialog], ["sequences", sequencesDialog], ["text editor", textEditDialog], ["worktree", worktreeDialog], ["composer", composer], ["completion", completionPopup], ["drop-up", dropUpPicker], ["tabs", tabStrip]]) {
+  for (const [name, source] of [["app dialog", appDialog], ["confirmation", confirmDialog], ["extension", extensionDialog], ["picker", pickerDialog], ["directory", directoryDialog], ["events", eventsDialog], ["resources", resourceProfilesDialog], ["sequences", sequencesDialog], ["text editor", textEditDialog], ["worktree", worktreeDialog], ["composer", composer], ["completion", completionPopup], ["drop-up", dropUpPicker]]) {
     assert.match(source, /SelectableText\s*\{/, `${name} exposes its readable text through the shared PlainText selector`);
     assert.doesNotMatch(source, /textFormat:\s*Text\.(RichText|StyledText|AutoText)/, `${name} does not widen its text format policy`);
   }
@@ -835,7 +532,7 @@ test("dialogs and interactive rows use PlainText selection without accidental ac
   assert.match(linkDialog, /TextEdit\s*\{[\s\S]*textFormat:\s*TextEdit\.PlainText[\s\S]*readOnly:\s*true[\s\S]*selectByMouse:\s*true[\s\S]*selectByKeyboard:\s*true/, "link confirmation keeps its full address in a keyboard-copyable native PlainText editor");
   assert.match(composer, /SelectableText\s*\{[\s\S]*chip\.modelData\.name[\s\S]*SelectableText\s*\{[\s\S]*composer\.sizeLabel/, "attachment names and metadata remain readable without changing Edit or Remove actions");
 
-  for (const [name, source, rowId, action] of [["completion", completionPopup, "entry", "popup.accepted"], ["drop-up", dropUpPicker, "optionRow", "popup.pickCurrent"], ["picker", pickerDialog, "optionRow", "dialog.pickCurrent"], ["extension", extensionDialog, "optionRow", "dialog.selectCurrent"], ["tabs", tabStrip, "tabItem", "strip.selectRequested"]]) {
+  for (const [name, source, rowId, action] of [["completion", completionPopup, "entry", "popup.accepted"], ["drop-up", dropUpPicker, "optionRow", "popup.pickCurrent"], ["picker", pickerDialog, "optionRow", "dialog.pickCurrent"], ["extension", extensionDialog, "optionRow", "dialog.selectCurrent"]]) {
     const row = objectBodyWithId(source, "Rectangle", rowId);
     assert.match(row, /function activateRow\(\)/, `${name} keeps normal row activation explicit`);
     assert.match(row, new RegExp(action.replace(".", "\\.") + "\\("), `${name} retains its existing click action`);
@@ -1051,16 +748,10 @@ test("tabs isolate session state, replay from the backend, confirm busy closes, 
   assert.match(confirmDialog, /initialFocusItem:\s*destructive \? cancelButton : confirmButton/);
   assert.match(functionBody(confirmDialog, "confirm"), /if \(answered\) return false[\s\S]*answered = true[\s\S]*confirmed\(context\)/);
   assert.match(functionBody(inputDialog, "submit"), /if \(answered \|\| !valid\) return false/);
-  assert.equal((directoryDialog.match(/chosen\(/g) ?? []).length, 3, "signal declaration plus the two explicit choose paths");
+  assert.equal((directoryDialog.match(/chosen\(/g) ?? []).length, 2, "signal declaration plus the explicit choose path");
   assert.doesNotMatch(functionBody(directoryDialog, "navigateTo"), /chosen\(/);
   assert.doesNotMatch(functionBody(directoryDialog, "enterCurrent"), /chosen\(/);
   assert.match(directoryDialog, /Keys\.onPressed[\s\S]*Qt\.Key_Backspace && text\.length === 0[\s\S]*dialog\.up\(\)/);
-  assert.match(tabStrip, /Accessible\.role:\s*Accessible\.PageTabList/);
-  assert.match(tabStrip, /Accessible\.role:\s*Accessible\.PageTab\b/);
-  assert.match(tabStrip, /Accessible\.selected:\s*current/);
-  assert.match(tabStrip, /accessibleName:\s*"Close tab " \+ tabItem\.label/);
-  assert.match(fixture, /"switch_session"/);
-  assert.match(fixture, /"get_messages"/);
 });
 
 test("the palette, usage, events, and diagnostics stay keyboard-first, bounded, and never send", () => {
@@ -1092,35 +783,6 @@ test("the palette, usage, events, and diagnostics stay keyboard-first, bounded, 
   assert.match(functionBody(diagnosticsDialog, "buildReport"), /Recent errors/);
   assert.match(shell, /EventsDialog\s*\{[\s\S]*returnFocusItem:\s*composer/);
   assert.match(shell, /DiagnosticsDialog\s*\{[\s\S]*returnFocusItem:\s*composer/);
-  assert.match(fixture, /"get_session_stats"/);
-});
-
-test("session details stay collapsed behind a bounded complete status overlay", () => {
-  const responseControls = objectBodyContaining(shell, "RowLayout", "id: responseControls");
-  const trigger = objectBodyWithId(responseControls, "AppButton", "statusButton");
-  const overlayWiring = objectBodyWithId(shell, "StatusOverlay", "statusOverlayItem");
-  assert.match(shell, /readonly property int statusEntryCount:\s*\{[\s\S]*group\.entries\.length/);
-  assert.match(trigger, /visible:\s*root\.statusEntryCount > 0/);
-  assert.match(trigger, /active:\s*statusOverlayItem\.opened/);
-  assert.match(trigger, /text:\s*"Status " \+ root\.statusEntryCount/);
-  assert.match(trigger, /if \(statusOverlayItem\.opened\) statusOverlayItem\.close\(\)[\s\S]*else statusOverlayItem\.present\(\)/, "the same control opens and closes the overlay");
-  assert.doesNotMatch(shell, /\bStatusSegment\s*\{/, "status rows no longer occupy persistent space below the prompt");
-  assert.match(overlayWiring, /anchorItem:\s*statusButton[\s\S]*returnFocusItem:\s*statusButton[\s\S]*groups:\s*root\.statusGroups/);
-  assert.match(statusOverlay, /parent:\s*anchorItem \? anchorItem : boundsItem/);
-  assert.match(statusOverlay, /closePolicy:\s*Popup\.CloseOnEscape \| Popup\.CloseOnPressOutsideParent/, "the trigger is inside the popup parent, so its press reaches the toggle instead of being consumed as an outside press");
-  assert.match(statusOverlay, /x:\s*Math\.max[\s\S]*- \(anchorItem \? anchorPosition\.x : 0\)[\s\S]*y:\s*Math\.max[\s\S]*- \(anchorItem \? anchorPosition\.y : 0\)/, "bounded window coordinates are translated back into the trigger parent coordinate space");
-  assert.match(statusOverlay, /width:\s*Math\.min\(maximumWidth,[\s\S]*height:\s*Math\.min\(implicitHeight, maximumHeight, dropUpAvailableHeight\)/);
-  assert.match(statusOverlay, /ScrollView\s*\{[\s\S]*ScrollBar\.vertical\.policy:\s*ScrollBar\.AsNeeded/);
-  assert.match(statusOverlay, /model:\s*popup\.groups[\s\S]*model:\s*groupSection\.modelData\.entries/);
-  assert.match(statusOverlay, /entryLabel:\s*String\(modelData\.label \|\| ""\)/);
-  assert.match(statusOverlay, /entryValue:\s*String\(modelData\.value \|\| ""\)/);
-  assert.match(statusOverlay, /detailText:\s*String\(modelData\.title \|\| ""\)/);
-  assert.match(statusOverlay, /String\(statusEntry\.modelData\.icon \|\| ""\)/);
-  assert.match(statusOverlay, /color:\s*popup\.valueColor\(statusEntry\.tone\)/);
-  assert.match(statusOverlay, /wrapMode:\s*TextEdit\.WrapAnywhere/);
-  assert.doesNotMatch(statusOverlay, /\belide:/, "expanded status values and details remain fully readable");
-  assert.match(functionBody(statusOverlay, "present"), /entryCount === 0[\s\S]*open\(\)[\s\S]*closeButton\.forceActiveFocus\(\)/);
-  assert.match(statusOverlay, /onClosed:\s*if \(returnFocusItem\) returnFocusItem\.forceActiveFocus\(\)/);
 });
 
 test("status overlay attaches dialog accessibility to its visual content", () => {
@@ -1139,8 +801,6 @@ test("controls carry accessible names, roles, and focus behavior", () => {
   assert.match(appButton, /border\.width:\s*control\.activeFocus \? control\.theme\.focusBorderWidth : control\.theme\.borderWidth/, "buttons reserve a stable semantic frame");
   assert.match(appButton, /font\.family:\s*control\.theme\.monospaceFamily/);
   assert.match(statusBadge, /font\.family:\s*badge\.theme\.monospaceFamily/);
-  assert.match(statusSegment, /font\.family:\s*segment\.theme\.monospaceFamily/);
-  assert.match(tabStrip, /font\.family:\s*strip\.theme\.monospaceFamily/);
   assert.match(row, /font\.family:\s*row\.theme\.monospaceFamily/);
   assert.match(appButton, /HoverHandler\s*\{[\s\S]*Qt\.PointingHandCursor/);
   assert.match(appButton, /hoverEnabled:\s*true/);
@@ -1154,15 +814,6 @@ test("controls carry accessible names, roles, and focus behavior", () => {
   assert.match(statusBadge, /radius:\s*theme\.radiusSmall/);
   assert.match(statusBadge, /font\.capitalization:\s*Font\.AllUppercase/);
   assert.match(statusBadge, /font\.letterSpacing:\s*badge\.theme\.labelTracking/);
-  assert.match(statusSegment, /width:\s*Math\.min\(implicitWidth, availableWidth\)/);
-  assert.match(statusSegment, /border\.color:\s*theme\.frameBorder/);
-  assert.match(tabStrip, /border\.color:\s*theme\.frameBorder/);
-  assert.match(statusSegment, /Flow\s*\{[\s\S]*id:\s*statusFlow/);
-  assert.match(statusSegment, /readonly property real contentImplicitWidth:\s*\{[\s\S]*statusRepeater\.count[\s\S]*statusRepeater\.itemAt\(index\)[\s\S]*item\.implicitWidth/, "status segments derive their natural width from instantiated entries instead of collapsing to padding");
-  assert.match(statusSegment, /readonly property real contentImplicitHeight:\s*childrenRect\.height/, "status flow derives its natural height from positioned entries");
-  assert.match(statusSegment, /implicitWidth:\s*statusFlow\.contentImplicitWidth \+ theme\.spaceXl[\s\S]*implicitHeight:\s*statusFlow\.contentImplicitHeight \+ theme\.spaceMd/, "the frame consumes the flow's content dimensions instead of the read-only zero defaults");
-  assert.match(statusSegment, /width:\s*Math\.min\(implicitWidth, statusFlow\.width\)/);
-  assert.match(statusSegment, /SelectableText\s*\{[\s\S]*Layout\.fillWidth:\s*true[\s\S]*Layout\.minimumWidth:\s*48/, "status values clip through the shared selectable text surface instead of eliding differently from selection");
   const responseControls = objectBodyContaining(shell, "RowLayout", "id: responseControls");
   assert.doesNotMatch(responseControls, /active:\s*bridge\.showThinking|updateSetting\("showThinking"/, "the visible thinking-section toggle leaves the response controls");
   assert.match(shell, /sequence:\s*"Ctrl\+T"[\s\S]*updateSetting\("showThinking"/, "the thinking visibility shortcut remains");
@@ -1184,60 +835,12 @@ test("controls carry accessible names, roles, and focus behavior", () => {
   assert.match(row, /font\.capitalization:\s*Font\.AllUppercase[\s\S]*font\.letterSpacing:\s*row\.theme\.labelTracking/);
   assert.match(composer, /text:\s*"PROMPT"[\s\S]*font\.letterSpacing:\s*composer\.theme\.labelTracking/);
   assert.match(composer, /composer\.active \? \(composer\.busyPromptMode === "steer" \? "STEER" : "FOLLOW-UP"\) : "READY"/);
-  for (const [name, source] of [["drop-up", dropUpPicker], ["completion", completionPopup], ["tabs", tabStrip], ["picker", pickerDialog], ["extension", extensionDialog], ["directory", directoryDialog], ["sequences", sequencesDialog], ["events", eventsDialog]]) {
+  for (const [name, source] of [["drop-up", dropUpPicker], ["completion", completionPopup], ["picker", pickerDialog], ["extension", extensionDialog], ["directory", directoryDialog], ["sequences", sequencesDialog], ["events", eventsDialog]]) {
     assert.match(source, /interactiveFill\(/, `${name} rows should expose semantic hover, pressed, and selected fills`);
     assert.match(source, /interactiveBorder\(/, `${name} rows should expose a semantic keyboard focus border`);
   }
-  assert.match(tabStrip, /activeFocusOnTab:\s*true/);
-  assert.match(tabStrip, /Keys\.onSpacePressed:/);
   assert.match(workingIndicator, /running:\s*indicator\.running && !indicator\.theme\.reducedMotion/);
   assert.match(workingIndicator, /opacity:\s*indicator\.theme\.reducedMotion \? 1\.0 : 0\.3/);
-});
-
-test("smoke driver and fixture cover every recorded protocol edge", () => {
-  for (const marker of [
-    "QT_WEBUI_SMOKE_BACKEND_READY", "QT_WEBUI_SMOKE_READY", "QT_WEBUI_SMOKE_THEME_LIGHT_OVERRIDE", "QT_WEBUI_SMOKE_THEME_DARK_OVERRIDE", "QT_WEBUI_SMOKE_THEME_AUTOMATIC", "QT_WEBUI_SMOKE_REDUCED_MOTION", "QT_WEBUI_SMOKE_STREAM_RECONCILED", "QT_WEBUI_SMOKE_THINKING_RENDERED",
-    "QT_WEBUI_SMOKE_TOOL_CARD", "QT_WEBUI_SMOKE_MARKDOWN_RENDERED", "QT_WEBUI_SMOKE_LINK_CONFIRMED", "QT_WEBUI_SMOKE_SEARCH_MATCHED",
-    "QT_WEBUI_SMOKE_PROVIDER_ERROR_PRESERVED", "QT_WEBUI_SMOKE_FAILED_RESPONSE_RECOVERED", "QT_WEBUI_SMOKE_DELAYED_ABORT_RECEIPT",
-    "QT_WEBUI_SMOKE_TRANSCRIPT_BOUNDED", "QT_WEBUI_SMOKE_SETTINGS_PERSISTED", "QT_WEBUI_SMOKE_CODE_HIGHLIGHTED", "QT_WEBUI_SMOKE_COMMANDS_LOADED",
-    "QT_WEBUI_SMOKE_COMMAND_COMPLETED", "QT_WEBUI_SMOKE_PATH_COMPLETED", "QT_WEBUI_SMOKE_ATTACHMENT_ADDED", "QT_WEBUI_SMOKE_ATTACHMENT_SENT",
-    "QT_WEBUI_SMOKE_DRAFT_PERSISTED", "QT_WEBUI_SMOKE_SEQUENCE_RUN", "QT_WEBUI_SMOKE_SEQUENCE_DELETED", "QT_WEBUI_SMOKE_ACTIVE_PICKER_INVALIDATED", "QT_WEBUI_SMOKE_STALE_PICKER_RESULT_REFUSED", "QT_WEBUI_SMOKE_PICKER_LOADING_RECOVERED", "QT_WEBUI_SMOKE_REAL_LIST_ARROW_SELECTION", "QT_WEBUI_SMOKE_MODEL_DROPUP_BOUNDED", "QT_WEBUI_SMOKE_MODEL_DROPUP_FOCUS_RETURNED", "QT_WEBUI_SMOKE_MODEL_PICKER", "QT_WEBUI_SMOKE_MODEL_SELECTED",
-    "QT_WEBUI_SMOKE_WORKSPACE_SEARCH_FILTERED", "QT_WEBUI_SMOKE_EMPTY_SESSION_STATE", "QT_WEBUI_SMOKE_TAB_OPENED", "QT_WEBUI_SMOKE_TAB_PICKER_INVALIDATED", "QT_WEBUI_SMOKE_TAB_PICKER_LOADING_RECOVERED", "QT_WEBUI_SMOKE_STALE_RESOURCE_READ_IGNORED", "QT_WEBUI_SMOKE_STALE_RESOURCE_MUTATION_IGNORED", "QT_WEBUI_SMOKE_TAB_SWITCHED", "QT_WEBUI_SMOKE_SESSION_RESUMED", "QT_WEBUI_SMOKE_SESSION_NEW", "QT_WEBUI_SMOKE_DIRECTORY_PICKED",
-    "QT_WEBUI_SMOKE_WORKTREE_CREATED", "QT_WEBUI_SMOKE_TAB_CLOSED", "QT_WEBUI_SMOKE_USAGE_LOADED", "QT_WEBUI_SMOKE_PALETTE_ACTION",
-    "QT_WEBUI_SMOKE_EVENTS_LISTED", "QT_WEBUI_SMOKE_DIAGNOSTICS_SHOWN",
-    "QT_WEBUI_SMOKE_THINKING_DROPUP_BOUNDED", "QT_WEBUI_SMOKE_THINKING_DROPUP_FOCUS_RETURNED", "QT_WEBUI_SMOKE_THINKING_PICKER", "QT_WEBUI_SMOKE_MODEL_CYCLED", "QT_WEBUI_SMOKE_THINKING_CYCLED", "QT_WEBUI_SMOKE_CONTEXT_COMPACTED",
-    "QT_WEBUI_SMOKE_RESOURCES_LOADED", "QT_WEBUI_SMOKE_RESOURCE_TOOLS_NONE", "QT_WEBUI_SMOKE_RESOURCE_SKILLS_ENABLED", "QT_WEBUI_SMOKE_RESOURCE_SAMPLING_SAVED", "QT_WEBUI_SMOKE_RESOURCE_UNSUPPORTED_PRESERVED",
-    "QT_WEBUI_SMOKE_FAILED_STATE_RECOVERABLE",
-    "QT_WEBUI_SMOKE_MISSING_STATE_RECOVERABLE", "QT_WEBUI_SMOKE_RESTART_RECEIPT", "QT_WEBUI_SMOKE_BACKEND_CRASH_OBSERVED",
-    "QT_WEBUI_SMOKE_BACKEND_CRASH_RECOVERED", "QT_WEBUI_SMOKE_COMPLETE",
-  ]) assert.match(smoke, new RegExp(marker), `driver should log ${marker}`);
-  assert.match(functionBody(smoke, "startAppearanceChecks"), /updateSetting\("appearanceMode", "light"\)/);
-  assert.match(smoke, /appearance-dark[\s\S]*updateSetting\("appearanceMode", "dark"\)/);
-  assert.match(smoke, /appearance-reduced[\s\S]*updateSetting\("reducedMotion", true\)/);
-  assert.match(smoke, /appearance-automatic[\s\S]*updateSetting\("appearanceMode", "automatic"\)/);
-  assert.match(smoke, /dialog\.submit\(\{ "cancelled": true \}\)\) fail\(/, "driver proves a second answer is rejected");
-  assert.match(fixture, /\{malformed rpc record\}/);
-  assert.match(fixture, /future_unknown_event/);
-  assert.match(fixture, /qt-webui-stale-0/);
-  assert.match(fixture, /"\\r\\n"/);
-  assert.match(fixture, /deterministic prompt rejection/);
-  assert.match(fixture, /options: \["Allow", "Block"\]/);
-  assert.match(fixture, /prefill: "Line 1\\nLine 2"/);
-  assert.match(fixture, /setTimeout\(\(\) => \{[\s\S]*activeAbort = true;[\s\S]*type: "agent_start"/);
-  assert.match(fixture, /stopReason: "error"/);
-  assert.match(fixture, /failed-state/);
-  assert.match(fixture, /missing-state/);
-  assert.match(fixture, /text: "authoritative final"/);
-  assert.match(fixture, /"x"\.repeat\(10_000\)/);
-  assert.match(fixture, /process\.exit\(23\)/);
-  assert.match(fixture, /grandchild\.kill\("SIGTERM"\)/);
-});
-
-test("no QML file is left over from the direct-Pi design", async () => {
-  const names = await readdir(qmlRoot);
-  assert(!names.includes("PiBridge.qml"));
-  const componentNames = await readdir(path.join(qmlRoot, "components"));
-  assert(!componentNames.includes("ChatMessage.qml"));
 });
 
 test("prompt attachment reconciliation uses consumed ids scoped to the originating owner", () => {

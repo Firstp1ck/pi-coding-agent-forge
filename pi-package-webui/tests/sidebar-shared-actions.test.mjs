@@ -56,7 +56,7 @@ const extractedFunctions = [
   'handleSharedOrganizationActionResult', 'getSidebarOrganizationConflicts',
   'retrySidebarOrganizationConflict', 'dismissSidebarOrganizationConflict',
   'getPendingMetadataRetries', 'recordSidebarMetadataRetry', 'dismissSidebarMetadataRetry',
-  'retrySidebarMetadata', 'getSidebarOrganizationStatus', 'renderSidebarOrganizationNotices',
+  'retrySidebarMetadata', 'renderSidebarOrganizationNotices',
   'reconcileSessionShelves', 'reportSessionShelfResult', 'sidebarBoot',
   'tabSessionPath', 'tabSessionIdForCatalog', 'getSessionCatalogIndex',
   'sessionRefForTab', 'sessionRefForSaved', 'savedSessionForPath', 'savedSessionForTab',

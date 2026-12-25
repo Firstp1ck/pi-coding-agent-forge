@@ -1,9 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, Skill, SlashCommandInfo } from "@earendil-works/pi-coding-agent";
-import { DefaultPackageManager, DynamicBorder, formatSkillsForPrompt, getAgentDir, getSettingsListTheme, parseArgs, SettingsManager } from "@earendil-works/pi-coding-agent";
-import { Container, getKeybindings, Key, matchesKey, type SettingItem, SettingsList, Text } from "@earendil-works/pi-tui";
+import type { ExtensionAPI, ExtensionContext, Skill, SlashCommandInfo } from "@earendil-works/pi-coding-agent";
+import { DefaultPackageManager, formatSkillsForPrompt, getAgentDir, parseArgs, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { getAgentSettingsPath, readJsonIfExists, writeJsonFile } from "@firstpick/pi-utils";
 import { branchResourceDirective, isT3ResourceProfileContext, readResourceDefaults, resolveResourceSelection } from "@firstpick/pi-utils/resource-management";
 import { registerScopedResourceCommand } from "@firstpick/pi-utils/scoped-resource-command";
@@ -228,71 +227,6 @@ function isEnabled(candidate: SkillCandidate, settings: SettingsShape): boolean 
   return enabled;
 }
 
-function applySelection(settings: SettingsShape, candidates: SkillCandidate[], selected: boolean[]): SettingsShape {
-  const next: SettingsShape = { ...settings };
-  const packageTargets = new Set(candidates.filter((c) => c.enableKind === "package").map((c) => normalizePath(c.enablePath)));
-  const skillTargets = new Set(candidates.filter((c) => c.enableKind === "settings-skill").map((c) => normalizePath(c.enablePath)));
-  const managedPackageSources = new Set(
-    candidates.filter((c) => c.enableKind === "package-skill" && c.packageSource).map((c) => c.packageSource!),
-  );
-
-  // Record only what the user switched off. Anything absent stays enabled, so a
-  // package update that ships a new skill loads it without a second visit here.
-  const excludedPackageSkills = new Map<string, string[]>();
-  for (let i = 0; i < candidates.length; i++) {
-    const candidate = candidates[i];
-    if (candidate.enableKind !== "package-skill" || !candidate.packageSource || !candidate.packageSkillName) continue;
-    if (selected[i]) continue;
-    const list = excludedPackageSkills.get(candidate.packageSource) ?? [];
-    list.push(packageRelativeSkillPath(candidate));
-    excludedPackageSkills.set(candidate.packageSource, list);
-  }
-
-  next.packages = (next.packages ?? [])
-    .filter((entry) => {
-      const source = packageSource(entry);
-      return !source || !packageTargets.has(normalizePath(source));
-    })
-    .map((entry) => {
-      const source = packageSource(entry);
-      if (!source || !managedPackageSources.has(source)) return entry;
-      const base: { source: string; skills?: string[]; [key: string]: unknown } =
-        typeof entry === "string" ? { source: entry } : { ...entry, source };
-      const excluded = excludedPackageSkills.get(source) ?? [];
-      if (excluded.length === 0) {
-        const { skills: _unused, ...withoutFilter } = base;
-        return withoutFilter;
-      }
-      return { ...base, skills: excluded.sort().map((relPath) => `-${relPath}`) };
-    });
-
-  // Drop the legacy deny-all and any entry describing a skill shown in this list,
-  // then re-state only the switched-off ones. Unrelated entries, such as an extra
-  // skills directory, are preserved untouched.
-  const preservedSkillFilters = (next.skills ?? []).filter((entry) => {
-    if (entry === "!**") return false;
-    const raw = stripPrefix(entry);
-    if (skillTargets.has(normalizePath(raw))) return false;
-    return !candidates.some((candidate) => candidate.enableKind === "settings-skill" && candidate.name === raw);
-  });
-  const disabledSkillFilters: string[] = [];
-
-  for (let i = 0; i < candidates.length; i++) {
-    const candidate = candidates[i];
-    if (candidate.enableKind === "package") {
-      if (selected[i]) next.packages.push(candidate.enablePath);
-    } else if (candidate.enableKind === "settings-skill" && !selected[i]) {
-      disabledSkillFilters.push(`-${candidate.enablePath}`);
-    }
-  }
-
-  const skills = [...preservedSkillFilters, ...disabledSkillFilters];
-  if (skills.length > 0) next.skills = skills;
-  else delete next.skills;
-
-  return next;
-}
-
 export function skillSourceLabel(candidate: SkillCandidate): string {
   return candidate.packageSource
     ?? candidate.sourceInfo?.source
@@ -305,74 +239,6 @@ export function skillResourcePresentation(candidate: SkillCandidate) {
     discovery: skillSourceLabel(candidate),
     description: candidate.description,
   };
-}
-
-async function selectSkills(
-  ctx: ExtensionCommandContext,
-  candidates: SkillCandidate[],
-  initialSelected: boolean[],
-): Promise<boolean[] | undefined> {
-  if (!ctx.hasUI) return initialSelected;
-
-  return await ctx.ui.custom<boolean[] | undefined>((tui, theme, _kb, done) => {
-    const selected = [...initialSelected];
-    const items: SettingItem[] = candidates.map((candidate, index) => ({
-      id: String(index),
-      label: candidate.name,
-      description: `${candidate.packageSource ?? (candidate.enableKind === "package" ? "package" : "local")}: ${candidate.description}`,
-      currentValue: selected[index] ? "enabled" : "disabled",
-      values: ["enabled", "disabled"],
-    }));
-
-    const container = new Container();
-    container.addChild(new DynamicBorder((s: string) => theme.fg("accent", s)));
-    container.addChild(
-      new (class {
-        render() {
-          const activeCount = selected.filter(Boolean).length;
-          return [theme.fg("accent", theme.bold(`Skills (${activeCount}/${candidates.length} active)`))];
-        }
-        invalidate() {}
-      })(),
-    );
-
-    const settingsList = new SettingsList(
-      items,
-      12,
-      getSettingsListTheme(),
-      (id, newValue) => {
-        selected[Number(id)] = newValue === "enabled";
-      },
-      () => done(undefined),
-      { enableSearch: true },
-    );
-
-    container.addChild(settingsList);
-    container.addChild(new Text(theme.fg("dim", "  Ctrl+S save • q cancel"), 0, 0));
-    container.addChild(new DynamicBorder((s: string) => theme.fg("accent", s)));
-
-    return {
-      render(width: number) {
-        return container.render(width);
-      },
-      invalidate() {
-        container.invalidate();
-      },
-      handleInput(data: string) {
-        if (data === "q") {
-          done(undefined);
-          return;
-        }
-        const kb = getKeybindings();
-        if (kb.matches(data, "app.models.save") || matchesKey(data, Key.ctrl("s")) || data === "\x13") {
-          done(selected);
-          return;
-        }
-        settingsList.handleInput(data);
-        tui.requestRender();
-      },
-    };
-  });
 }
 
 const CUSTOM_TYPE = "webui-skills-config";

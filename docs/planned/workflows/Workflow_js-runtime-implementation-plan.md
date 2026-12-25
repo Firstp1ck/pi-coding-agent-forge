@@ -687,8 +687,8 @@ Official behavior references:
 
 Local design and implementation references:
 
-- `docs/workflows/Workflow_deep-report.md`
-- `docs/archive/workflows/Workflow_extension-implementation-plan.md`
+- [Workflow_deep-report.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/docs/workflows/Workflow_deep-report.md)
+- [Workflow_extension-implementation-plan.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/docs/archive/workflows/Workflow_extension-implementation-plan.md)
 - `docs/workflows/Workflow_js-runtime-threat-model.md`
 - `docs/workflows/Workflow_js-runtime-architecture-decisions.md`
 - `pi-extension-workflows/index.ts`

@@ -72,26 +72,6 @@ export function resolveCommandDirectory(command, runtime = {}) {
   return resolved ? pathApi.dirname(resolved) : "";
 }
 
-/** Put the selected Pi/Node installation first without discarding other PATH entries. */
-export function prependPathDirectory(directory, runtime = {}) {
-  const env = runtime.env ?? process.env;
-  const platform = runtime.platform ?? process.platform;
-  const pathApi = pathApiForPlatform(platform);
-  const value = String(directory || "").trim();
-  if (!value) return envPathValue(env);
-  const comparable = (entry) => platform === "win32" ? pathApi.normalize(entry).toLowerCase() : pathApi.normalize(entry);
-  const selected = comparable(value);
-  const remaining = pathEntries(env, pathApi).filter((entry) => comparable(entry) !== selected);
-  return [value, ...remaining].join(pathApi.delimiter);
-}
-
-/** Preserve the process's PATH key casing so Windows does not receive Path and PATH entries. */
-export function prependedPathEnvironment(directory, runtime = {}) {
-  const env = runtime.env ?? process.env;
-  const pathKey = Object.keys(env).find((key) => key.toLowerCase() === "path") || "PATH";
-  return { [pathKey]: prependPathDirectory(directory, runtime) };
-}
-
 /** Normalize Windows npm-generated Pi shims to Node plus the installation's CLI script. */
 export function resolvePiCommandInvocation(command, args = [], runtime = {}) {
   const env = runtime.env ?? process.env;

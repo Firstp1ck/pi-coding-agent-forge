@@ -349,11 +349,3 @@ export function createSubprocessTaskRunner(options: SubprocessTaskRunnerOptions 
     },
   };
 }
-
-export function createEchoTaskRunner(): TaskRunner {
-  return {
-    async runTask(task: WorkflowTask): Promise<TaskResult> {
-      return { ok: true, output: task.prompt };
-    },
-  };
-}

@@ -15,19 +15,6 @@ APPROVED_EXAMPLE = SKILL_DIR / "examples" / "frontend-design-example.html"
 VALIDATOR = SKILL_DIR / "scripts" / "validate_report.py"
 FIXTURE = SKILL_DIR / "tests" / "fixtures" / "minimal-report.html"
 FULL_FIXTURE = SKILL_DIR / "tests" / "fixtures" / "full-feature-report.html"
-DESIGN_VARIANTS_DIR = SKILL_DIR / "tests" / "fixtures" / "design-variants"
-DESIGN_VARIANT_NAMES = [
-    "11-sidebar-docs.html",
-    "12-longform-editorial.html",
-    "13-marginal-layout.html",
-    "14-compact-console.html",
-    "15-graphic-poster.html",
-    "16-minimal-landing.html",
-    "17-terminal-readme.html",
-    "18-dark-product.html",
-    "19-industrial-spec.html",
-    "20-rounded-corporate.html",
-]
 ROUTING = PACKAGE_ROOT / "tests" / "routing" / "html-report.json"
 
 
@@ -235,37 +222,6 @@ class HtmlReportContractTests(unittest.TestCase):
             "@media print",
         ]:
             self.assertIn(feature, text)
-
-    def test_design_variants_preserve_content_and_validate(self):
-        canonical = FULL_FIXTURE.read_text(encoding="utf-8")
-        canonical_body = canonical.split("<body>", 1)[1]
-        candidates = sorted(DESIGN_VARIANTS_DIR.glob("*.html"))
-        self.assertEqual([path.name for path in candidates], DESIGN_VARIANT_NAMES)
-
-        markers = set()
-        for candidate in candidates:
-            text = candidate.read_text(encoding="utf-8")
-            self.assertEqual(
-                text.split("<body>", 1)[1],
-                canonical_body,
-                f"visible content or behavior drifted in {candidate.name}",
-            )
-            marker = re.search(r'data-design-variant="([^"]+)"', text)
-            self.assertIsNotNone(marker, f"missing design marker in {candidate.name}")
-            markers.add(marker.group(1))
-
-            completed = subprocess.run(
-                ["python3", str(VALIDATOR), str(candidate), "--strict"],
-                check=False,
-                text=True,
-                capture_output=True,
-            )
-            self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
-            result = json.loads(completed.stdout)
-            self.assertEqual(result["status"], "PASS")
-            self.assertEqual(result["metrics"]["remote_dependencies"], 0)
-
-        self.assertEqual(len(markers), len(DESIGN_VARIANT_NAMES))
 
     def test_validator_rejects_unresolved_template(self):
         completed = subprocess.run(

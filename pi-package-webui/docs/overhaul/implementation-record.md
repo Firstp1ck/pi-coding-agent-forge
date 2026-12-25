@@ -1,6 +1,6 @@
 # Compact WebUI implementation and acceptance
 
-Contributor record for the compact workspace overhaul. [Development guide](../../DEVELOPMENT.md) · [Feature destinations](feature-destinations.md) · [Capability ledger](capability-ledger.md)
+Contributor record for the compact workspace overhaul. [Development guide](../../DEVELOPMENT.md) · [Feature destinations](feature-destinations.md)
 
 Status: implementation accepted on 2026-11-15. W0-W7 are complete, both W7 review rounds are closed, and all applicable central checks pass. Production source candidate: `d0a6a25`.
 
@@ -12,7 +12,7 @@ Fresh installations use compact desktop only when the server can prove no previo
 
 ## Screenshots
 
-Verified captures use disposable test sessions and the existing Pi theme. Open the [desktop workspace](screenshots/desktop.png), [All tools](screenshots/all-tools.png), [Settings](screenshots/settings.png), or [mobile conversation](screenshots/mobile.png) at full size.
+Verified captures use disposable test sessions and the existing Pi theme. Open the [desktop workspace](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/desktop.png), [All tools](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/all-tools.png), [Settings](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/settings.png), or [mobile conversation](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/mobile.png) at full size.
 
 ## Implementation boundaries
 
@@ -92,7 +92,7 @@ The full-suite repairs also retain the original assertions while making fixture 
 
 Inventory regeneration, required packaged assets, local documentation links and whitespace checks pass. The 504-file npm dry run excludes internal evidence. The frozen baseline JSON files are unchanged. Package validation used `npm --prefix pi-package-webui run check`; Chromium used the package configuration with a local system-browser wrapper, two workers, zero retries and four disjoint shards. These acceptance commands ran with isolated outer HOME, XDG, agent and update paths. An initial worker fixture exception, before that isolation was applied, remains recorded in the audit handoff; those scenarios were rerun in isolation. No evidence establishes a production configuration mutation.
 
-Screenshots from the follow-up pass show [mobile file actions](screenshots/polish/mobile-file-actions.png) and the [repository-specific tag confirmation](screenshots/polish/git-confirmation.png).
+Screenshots from the follow-up pass show [mobile file actions](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/polish/mobile-file-actions.png) and the [repository-specific tag confirmation](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/polish/git-confirmation.png).
 
 ### Interaction improvements
 
@@ -108,13 +108,13 @@ The corrected responsive/Classic suite passed 44 cases, model/effort reachabilit
 
 Inventory, package/cache coherence, documentation links and whitespace checks pass. No dependencies, backend contracts, settings schemas or installed configuration changed. The original crowding/performance figures above were not recaptured for this interaction pass.
 
-Current fixture screenshots show the [busy composer](screenshots/interaction/busy-composer.png), [attention inbox](screenshots/interaction/attention-inbox.png) and [model picker](screenshots/interaction/model-picker.png).
+Current fixture screenshots show the [busy composer](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/interaction/busy-composer.png), [attention inbox](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/interaction/attention-inbox.png) and [model picker](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/interaction/model-picker.png).
 
 ### Composer More layout repair
 
 The compact More disclosure inherited the customizable action grid, so its entire panel occupied one narrow cell and stretched More and Send from 34px to about 227px tall. The expanded actions now span a separate grid row and retain their existing action order. Visible overflow lets nested menus remain clickable above the composer. No JavaScript behavior or saved layout changed.
 
-The regression reproduced at 1100px and 1440px before the fix. Three browser cases now cover an open Project inspector, a normal desktop and a 500px-high window, including nested action access, compact primary-button geometry and draft preservation. The combined regression/composer suite passed 15 cases; 25 affected static test files passed. The cache identity advances to PWA175 with adapter CSS5 so existing previews receive the stylesheet. See the [expanded More screenshot](screenshots/interaction/more-expanded.png).
+The regression reproduced at 1100px and 1440px before the fix. Three browser cases now cover an open Project inspector, a normal desktop and a 500px-high window, including nested action access, compact primary-button geometry and draft preservation. The combined regression/composer suite passed 15 cases; 25 affected static test files passed. The cache identity advances to PWA175 with adapter CSS5 so existing previews receive the stylesheet. See the [expanded More screenshot](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/interaction/more-expanded.png).
 
 ### Session shelves and scrollbar controls
 
@@ -124,7 +124,7 @@ The sidebar and inspector topic strip hide their scrollbar tracks while retainin
 
 The combined candidate passed 54 Chromium cases and all 253 package test files. Ten inventory checks, packaged-asset assertions and offline-cache recovery also passed. A round-one Sol review found a focused session could move offscreen; the parent accepted and repaired it, with a strict full-visibility regression for both directions. The initial repair exposed fractional clipping, corrected with rounded scrolling and a focus-outline margin. The final shelf candidate passed eleven integration cases. Six additional Documents cases pass for empty states, loaded-page scrolling, canonical viewer continuity and Classic fallback. The second Sol review confirmed transition visibility and found a routine refresh could override deliberate wheel scrolling. The parent accepted that regression and restricted reveal to controls displaced by rendering. All ten shelf integration cases and fourteen affected Node checks pass after this correction. Both review rounds are closed; parent acceptance covers this bounded change, with the platform limits below.
 
-Captures: [Working and collapsed Settled](screenshots/session-shelves/working-and-settled.png), [expanded Settled](screenshots/session-shelves/settled-expanded.png), [Light theme](screenshots/session-shelves/light.png), [scrolling without a track](screenshots/session-shelves/scrolling.png), and [inspector topics without a track](screenshots/session-shelves/inspector-tabs.png).
+Captures: [Working and collapsed Settled](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/session-shelves/working-and-settled.png), [expanded Settled](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/session-shelves/settled-expanded.png), [Light theme](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/session-shelves/light.png), [scrolling without a track](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/session-shelves/scrolling.png), and [inspector topics without a track](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/session-shelves/inspector-tabs.png).
 
 ### Activity navigation and scoped model access
 
@@ -132,7 +132,7 @@ Activity replaces its horizontal topic strip with a full-width View selector. Op
 
 A Scoped models button beside Model opens the existing saved-scope picker directly. It retains provider columns, simple layout, ordering and keyboard selection; Model still opens the full catalog. Escape returns to Scoped models. Alt+Up inside a model option reorders it without also invoking global queue restoration.
 
-The affected browser run passed 74 cases; the final shortcut correction passed all four scoped-model cases. PWA179 offline recovery passed. Independent review passed 40 browser cases and found 24 stale app-revision assertions. Those were corrected; all 28 affected static cases pass. The final combined package check passed all 254 test files with exit 0. PWA180 offline/online recovery also passed. See [Activity picker](screenshots/navigation/activity-picker.png) and [scoped models](screenshots/navigation/scoped-models.png).
+The affected browser run passed 74 cases; the final shortcut correction passed all four scoped-model cases. PWA179 offline recovery passed. Independent review passed 40 browser cases and found 24 stale app-revision assertions. Those were corrected; all 28 affected static cases pass. The final combined package check passed all 254 test files with exit 0. PWA180 offline/online recovery also passed. See [Activity picker](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/navigation/activity-picker.png) and [scoped models](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/navigation/scoped-models.png).
 
 ### Settings, model catalog, composer and sidebar controls
 
@@ -144,7 +144,7 @@ The composer has a compact primary row and a separate More action grid. Short wi
 
 Candidate `04dc31f` passed 60 combined Chromium cases, 27 composer cases and the service-worker offline/online case. Model hierarchy also passed three focused cases. Inventory and package payload checks passed. The full package check passed all 254 test files with exit 0. Settings review found no confirmed defects, with 16 independent browser cases and six VM/static test files passing. All validation used isolated state; initial read-only instruction/Git inspection preceded the reviewer isolation wrapper. Parent accepts the Settings unit. Model round one found a wrapped-heading overlap at 320px. Parent reproduced and fixed it, and eight affected browser cases passed. Final Sol recheck passed five Chromium cases with no open findings. Parent accepts the model unit. The final CSS/cache correction also passed 31 checks across 27 affected static files, inventory validation and PWA181 offline recovery. All units in this addition are accepted. Composer round two verified both reachability/overlap fixes with four selected cases and two independent probes; no eligible regression remained. Parent accepts the composer unit. Sidebar round two also resolved both findings. Earlier failed runs exposed missing test-fixture dependencies and composer overflow, which were corrected without removing assertions.
 
-Inspected captures: [compact composer](screenshots/controls/composer.png), [provider-grouped models](screenshots/controls/model-providers.png), and [canonical Sampling controls in Settings](screenshots/controls/settings-sampling.png). These use disposable fake-Pi fixtures and do not demonstrate installed provider behavior.
+Inspected captures: [compact composer](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/controls/composer.png), [provider-grouped models](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/controls/model-providers.png), and [canonical Sampling controls in Settings](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/controls/settings-sampling.png). These use disposable fake-Pi fixtures and do not demonstrate installed provider behavior.
 
 ### Inspector header and conversation overview
 
@@ -158,7 +158,7 @@ Verification passed: all 255 package test files, 128 migrated workflow browser c
 
 Round-one Sol reviews found three issues, all repaired by the parent: external-agent counts leaking into selected-session summaries, unavailable agent reporting displayed as zero, and Overview intercepting Options clicks. Overview now uses explicit tab ownership and raw capability metadata; stale refreshes identify prior counts. Compact composer menus stack above the overview. New disposable-app regressions pass. Final Sol round two verified all three repairs with eight adapter and twenty browser cases; no actionable findings remain. Parent acceptance passed against production commit `1721e49`; only documentation and EOF whitespace changed afterward.
 
-Captures: [Overview and inspector tabs](screenshots/inspector-overview/overview.png), [themed header picker](screenshots/inspector-overview/section-menu.png), [More actions beside the button](screenshots/inspector-overview/more-actions.png). Final browser assets are app207, adapter CSS10 and PWA184. No dependency exports or ranges changed.
+Captures: [Overview and inspector tabs](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/inspector-overview/overview.png), [themed header picker](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/inspector-overview/section-menu.png), [More actions beside the button](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/inspector-overview/more-actions.png). Final browser assets are app207, adapter CSS10 and PWA184. No dependency exports or ranges changed.
 
 ### No Project conversations and stable compact controls
 
@@ -170,7 +170,7 @@ Scoped verification passed 71 combined layout/mobile/PWA/reconnect browser cases
 
 R1 UI found one selected-effort focus issue. The parent fixed selection preference and focus after deferred pointer rendering. R1 lifecycle found no actionable defects. Integration also repaired metadata loss in private restart handoffs, footer focus loss during refresh and invisible tooltip overflow inside More. No dependency exports or ranges changed. Assets use app208, workspace CSS7, adapter CSS11, overview CSS3 and PWA186.
 
-Captures use disposable fake-Pi sessions: [No Project welcome](screenshots/no-project/no-project.png), [floating More tray](screenshots/no-project/more.png), and [natural-height overview](screenshots/no-project/overview.png).
+Captures use disposable fake-Pi sessions: [No Project welcome](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/no-project/no-project.png), [floating More tray](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/no-project/more.png), and [natural-height overview](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/no-project/overview.png).
 
 ### Empty No Project startup
 
@@ -180,7 +180,7 @@ Final source candidate `7281faa` passed all 259 package Node/static/harness file
 
 Two independent Sol/high R1 reviews found the missing VM fixture guard and a first `/name` selector that could target an intervening session. The parent accepted and fixed both. The bounded R2 independently passed 13 browser cases, 19 lifetime/static/inventory checks and one cache case with no remaining in-scope findings. No third round ran. Real providers, extension-host end-to-end startup and physical devices were not exercised; pre-session drafts remain in memory across navigation, not across browser reload.
 
-Captures: [empty startup with zero sessions](screenshots/empty-startup/empty-no-project.png) and [first message creates its conversation](screenshots/empty-startup/first-message.png). The local isolated preview helper now omits its former implicit `--cwd`, so a fresh preview demonstrates the default.
+Captures: [empty startup with zero sessions](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/empty-startup/empty-no-project.png) and [first message creates its conversation](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/empty-startup/first-message.png). The local isolated preview helper now omits its former implicit `--cwd`, so a fresh preview demonstrates the default.
 
 ### Draft conversations and control repairs
 
@@ -194,7 +194,7 @@ Verification: all 260 package Node/static/harness files pass. All 175 distinct a
 
 Drafts persist only in the current browser origin. Storage failures retain memory and display a warning. A lost creation acknowledgment followed by browser termination or reload remains ambiguous because the existing creation endpoint lacks durable idempotency; no automatic retry was added. The review also reproduced existing short-Classic pointer instability at 1440×300; keyboard opening works. Real providers, physical devices and other engines remain outside the measured scope.
 
-Captures: [saved Draft](screenshots/drafts-controls/saved-draft.png), [single-row More](screenshots/drafts-controls/more-row.png), [folder picker](screenshots/drafts-controls/folder-picker.png), and [button-anchored new-tab menu](screenshots/drafts-controls/new-tab.png).
+Captures: [saved Draft](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/drafts-controls/saved-draft.png), [single-row More](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/drafts-controls/more-row.png), [folder picker](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/drafts-controls/folder-picker.png), and [button-anchored new-tab menu](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/drafts-controls/new-tab.png).
 
 ### Persistent update progress
 
@@ -212,7 +212,7 @@ One Sol/high worker and one fresh Sol/high reviewer handled each of UI feedback 
 
 The local preview helper now clones the user-owned npm prefix and mounts it at the same absolute path inside Bubblewrap. It preserves global npm configuration across the working-directory change and removes generated state when sandbox startup fails. Five original isolation scenarios and six added regressions pass; a real-prefix clone check confirms writable preview copies and unchanged original package/config hashes. No real update ran. Existing previews must restart with the same launch command. Installed-copy updates do not replace the checkout served by the preview. The helper and tests remain ignored local development artifacts.
 
-Captures: [minimal unchanged feedback](screenshots/update-feedback/minimal-unchanged.png) and [job details and return](screenshots/update-feedback/running-details-back.png).
+Captures: [minimal unchanged feedback](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/update-feedback/minimal-unchanged.png) and [job details and return](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/update-feedback/running-details-back.png).
 
 ### Folder picker section order
 
@@ -230,17 +230,17 @@ Open workspace and recent-workspace choices on an empty conversation now select 
 
 One Sol/high worker and one fresh Sol/high reviewer handled the repair. Review found no scoped defects and independently passed 54 unit cases, 43 Chromium/API cases, cache checks, inventory and the No Project HTTP lifecycle harness. The parent package run passed 260 of 261 files; the unchanged SSE harness timed out before server health and passed on isolated rerun. The timeout cause remains unclassified. All package files have passing evidence across those runs, but no uninterrupted green full-package run is claimed. A new browser fixture now waits for Choose to become enabled before testing same-task navigation, preserving its ownership assertions.
 
-Assets use app216 and PWA196. No dependencies changed. Real providers, other browser engines, remote PIN login and installed deployment were not exercised. Captures: [selected workspace before first send](screenshots/workspace-drafts/selected-workspace-before-send.png) and [saved Draft after reload](screenshots/workspace-drafts/saved-workspace-draft.png).
+Assets use app216 and PWA196. No dependencies changed. Real providers, other browser engines, remote PIN login and installed deployment were not exercised. Captures: [selected workspace before first send](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/workspace-drafts/selected-workspace-before-send.png) and [saved Draft after reload](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/workspace-drafts/saved-workspace-draft.png).
 
 ### Thread start flow
 
-Visible text now calls Pi conversations threads; code, `/api/tabs` and stored data keep tab naming, and stored `Terminal N` titles display as `Thread N`. The sidebar pencil button opens a New thread folder palette (Current, No project, pinned, recent, Browse…, Branch worktree…). Folder choices open an empty draft with no server thread until the first prompt. The draft card's Workspace value opens the same list as a dropdown. Two Opus workers implemented the rename and the flow; two Sol/high reviewers found five defects, all fixed with regression tests, and a second Sol round found none. Package suite 263/263; 9 pre-existing Chromium failures remain. Assets use app217 and PWA197. Report: [webui-thread-start-flow.html](../../reports/webui-thread-start-flow.html). Captures: [palette](screenshots/thread-start/desktop-2-palette.png), [card dropdown](screenshots/thread-start/desktop-4-card-dropdown.png).
+Visible text now calls Pi conversations threads; code, `/api/tabs` and stored data keep tab naming, and stored `Terminal N` titles display as `Thread N`. The sidebar pencil button opens a New thread folder palette (Current, No project, pinned, recent, Browse…, Branch worktree…). Folder choices open an empty draft with no server thread until the first prompt. The draft card's Workspace value opens the same list as a dropdown. Two Opus workers implemented the rename and the flow; two Sol/high reviewers found five defects, all fixed with regression tests, and a second Sol round found none. Package suite 263/263; 9 pre-existing Chromium failures remain. Assets use app217 and PWA197. Report: [webui-thread-start-flow.html](../../reports/webui-thread-start-flow.html). Captures: [palette](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/thread-start/desktop-2-palette.png), [card dropdown](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/thread-start/desktop-4-card-dropdown.png).
 
 Follow-up: a draft (no thread selected) no longer renders the git footer payload cached by the previous thread. The cache's cwd guard could not reject it because a draft has no thread cwd, so a No Project draft showed the last thread's CWD, Git and token chips. Drafts now always use the minimal footer. Covered by a thread-start-flow regression test that fails without the fix. Assets use app218 and PWA198.
 
 ### Options submenus fly out on desktop
 
-In the focused desktop layout, Options submenus (Session, Feature Setup, Safety & Permissions, Remote & System) used to expand inline because the conversation clipped absolute flyouts. With a fine pointer, an open submenu is now a fixed-position flyout beside its trigger: right when it fits, otherwise left, inline only when neither side fits. The flyout is at most 256px wide, offsets from any transformed ancestor's containing block, and keeps the existing hover bridge on its side. Phones and touch keep drill-in. Covered by focused-composer-more (right at 1440×900, left at 1100×600, pointer transit, item activation) and the updated composer-disclosure keyboard case. Assets use app219 and PWA199. Captures: [right](screenshots/options-flyout/right.png), [left](screenshots/options-flyout/left.png).
+In the focused desktop layout, Options submenus (Session, Feature Setup, Safety & Permissions, Remote & System) used to expand inline because the conversation clipped absolute flyouts. With a fine pointer, an open submenu is now a fixed-position flyout beside its trigger: right when it fits, otherwise left, inline only when neither side fits. The flyout is at most 256px wide, offsets from any transformed ancestor's containing block, and keeps the existing hover bridge on its side. Phones and touch keep drill-in. Covered by focused-composer-more (right at 1440×900, left at 1100×600, pointer transit, item activation) and the updated composer-disclosure keyboard case. Assets use app219 and PWA199. Captures: [right](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/options-flyout/right.png), [left](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/6408867f/pi-package-webui/docs/overhaul/screenshots/options-flyout/left.png).
 
 ### Faster first message
 
