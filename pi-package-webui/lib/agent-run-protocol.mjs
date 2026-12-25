@@ -19,9 +19,6 @@ export const AGENT_RUN_LAUNCHERS = Object.freeze([
   "sdk", "pi-rpc", "pi-json", "pi-print", "interactive", "tmux",
   "pi-subagents", "schedule", "gate", "workflow", "custom",
 ]);
-export const AGENT_RUN_PROVIDERS = Object.freeze([
-  "pi-subagents", "workflow-run", "webui-registry", "webui-helper",
-]);
 export const AGENT_RUN_STATUSES = Object.freeze([
   "queued", "running", "stale", "done", "failed", "cancelled", "lost",
 ]);

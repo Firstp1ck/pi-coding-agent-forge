@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { agentBackend, backendAgentDir, backendSessionDir, piProfileAgentDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
 import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
-import { constants as fsConstants, createReadStream, readFileSync, realpathSync, statSync } from "node:fs";
+import { createReadStream, readFileSync, realpathSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { access, copyFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -78,11 +78,6 @@ import {
 } from "../lib/server/session-file-actions.mjs";
 import { sweepStaleTempEntries } from "../lib/temp-artifacts.mjs";
 import { ThinkingStreamRecovery } from "../lib/thinking-stream-recovery.mjs";
-import {
-  classifyGitPathFailure,
-  findWindowsReservedGitPath,
-  windowsReservedGitPathFailure,
-} from "../lib/git-command-errors.mjs";
 import {
   WINDOWS_DRIVES_PICKER_PATH,
   createWindowsDriveRootDiscovery,
@@ -190,7 +185,6 @@ import {
   encodeBrowserSseEvent,
   negotiateOutputMode,
   normalizeOutputMode,
-  OUTPUT_MODE_PROTOCOL_VERSION,
   resolveOutputModeDefault,
 } from "../lib/webui-output-mode.mjs";
 import { createFolderReservations } from "../lib/server/folder-reservations.mjs";
@@ -217,7 +211,6 @@ import {
 } from "../lib/native-command-adapter.mjs";
 import {
   gitWorktreeErrorPayload,
-  isGitLockFailure,
   listGitWorktrees,
   pathInside,
 } from "../lib/git-worktrees.mjs";
@@ -445,7 +438,6 @@ function parseSlashCommand(message) {
   return parseNativeSlashCommand(message, NATIVE_SLASH_COMMAND_NAMES);
 }
 const OPTIONAL_FEATURE_PACKAGES = new Map(OPTIONAL_FEATURE_CATALOG.map(({ featureId, packageName }) => [featureId, packageName]));
-const OPTIONAL_FEATURE_PACKAGE_NAMES = new Set(OPTIONAL_FEATURE_PACKAGES.values());
 const WEBUI_RESOURCE_EXCLUDED_PACKAGES = new Set([WEBUI_PACKAGE]);
 let optionalFeatureMigrationStore;
 let optionalFeatureAuditCoordinator;
@@ -1648,15 +1640,6 @@ async function configureDevDependencyResolution() {
   ]);
 }
 
-function declaredDependencySpec(pkg, packageName) {
-  return firstDefined(
-    pkg?.dependencies?.[packageName],
-    pkg?.optionalDependencies?.[packageName],
-    pkg?.devDependencies?.[packageName],
-    pkg?.peerDependencies?.[packageName],
-  );
-}
-
 function configuredAgentNpmRoot() {
   const root = process.env.PI_CODING_AGENT_DIR ? path.resolve(expandUserPath(process.env.PI_CODING_AGENT_DIR)) : agentDir;
   return path.join(root, "npm");
@@ -2202,10 +2185,6 @@ async function writePathFastPicks(picks) {
   await rename(tmpFile, storageFile);
   pathFastPicksCache = normalized;
   return normalized;
-}
-
-async function readPersistedRemoteAuthEnabled() {
-  return (await readWebuiSettings()).remoteAuthEnabled === true;
 }
 
 async function saveRemoteAuthPreference(enabled) {
@@ -5242,29 +5221,21 @@ const { PiRpcProcess, SupervisorPiRpcProcess } = createRpcTransportTypes({
 });
 
 const {
-  clearSseBackpressureTimer,
   evictSlowSseClient,
-  scheduleSseBackpressureTimeout,
-  flushSseClient,
   writeSseFrame,
-  sendSse,
   activateOutputMode,
   sendSseToClient,
   broadcastSseToClients,
 } = createSseDelivery();
 
 const {
-  parseWebuiHelperResponseEvent,
   resolveWebuiHelperResponse,
   resolveWebuiHelperRpcResponse,
-  webuiHelperRequestMap,
   sendWebuiHelperCommand,
 } = createHelperRequestService({ makeHttpError, sanitizeError });
 
 const {
-  pendingExtensionUiMap,
   isPendingExtensionUiRequest,
-  pruneExpiredPendingExtensionUiRequests,
   pendingExtensionUiRequests,
   pendingExtensionUiRequestSummaries,
   trackPendingExtensionUiRequest,
@@ -5277,21 +5248,17 @@ const {
 });
 
 const {
-  naturalConversationStatusState,
   naturalConversationModeSnapshot,
   resetNaturalConversationMode,
   rememberNaturalConversationStatusEvent,
   isNaturalConversationActive,
-  naturalConversationCommandBaseName,
   naturalConversationSlashCommandName,
   isNaturalConversationSlashCommand,
   blockNaturalConversationAction,
   ensureNaturalConversationRouteAllowed,
   ensureNaturalConversationPromptSafety,
   enforceNaturalConversationCommandAllowed,
-  naturalConversationLoadedCommandNames,
   rememberNaturalConversationCommands,
-  naturalConversationPackageStatus,
   naturalConversationFeatureData,
   setNaturalConversationMode,
 } = createConversationModeService({
@@ -5312,13 +5279,8 @@ const {
 
 const {
   handleCodexSpeedSetting,
-  codexFastModeStatusState,
-  codexFastModeSnapshot,
   resetCodexFastMode,
-  codexFastModePackageStatus,
-  codexFastModeCommandState,
   codexFastModeFeatureData,
-  waitForCodexFastModeStatus,
   setCodexFastMode,
 } = createCodexFastModeService({
   packageName: OPTIONAL_FEATURE_PACKAGES.get("codexFastMode"),
@@ -5397,18 +5359,8 @@ const {
   readGitWorkflowPrDescription,
   initialRepositoryFilesStatus,
   prepareInitialRepositoryFiles,
-  readStagedContentHash,
   stagedContentHashForTab,
-  expectedStagedContentHashFromBody,
-  assertExpectedStagedContentHash,
-  gitWorkflowMessageCwd,
-  commitMessagePaths,
-  cleanGitBranchName,
-  validateGitBranchName,
   requestedRemoteRef,
-  verifyRemoteGitBranchIntent,
-  runGitWorkflowCommand,
-  requireConfirmed,
   initializeGitRepository,
   initialGitCommit,
   renameGitMainBranch,
@@ -5886,10 +5838,6 @@ async function buildPiLaunchForTab(tabIndex, title, tabCwd = options.cwd, worksp
     ? noProjectPiArgs(options.piArgs, workspaceKind === "no-project" ? options.cwd : undefined)
     : options.piArgs));
   return { args, prompt: appendSystemPromptDescriptor(appendSystemPromptPath) };
-}
-
-function isNodeScriptCommand(command) {
-  return [".cjs", ".js", ".mjs"].includes(path.extname(String(command || "")).toLowerCase());
 }
 
 async function resolvedPiCliScript() {
@@ -8189,11 +8137,6 @@ function bumpHistoryVersion(reason) {
   return historyVersion;
 }
 
-/** Server-internal hidden path keys for filtering future organization reads. */
-function currentHistoryHiddenPathKeys() {
-  return sessionHistory ? sessionHistory.hiddenPathKeys() : new Set();
-}
-
 /** Error whose `data` fields are reported at the top level of the JSON error body. */
 function sessionActionFailure(statusCode, message, data = {}) {
   return Object.assign(makeHttpError(statusCode, message), { sessionActionData: data });
@@ -9584,10 +9527,6 @@ async function createFreshConversationTab(source) {
   }
 }
 
-async function createNoProjectResetTab(source) {
-  return createFreshConversationTab(source);
-}
-
 function responseWithTab(response, tab) {
   if (!response || typeof response !== "object") return response;
   return { ...response, tab: tabMeta(tab) };
@@ -10183,10 +10122,6 @@ async function resolveSkillResources(tab) {
     }
   }
   return { skills, settingsManager };
-}
-
-function skillResourceKey(skill) {
-  return skill.filePath || skill.name;
 }
 
 function mergeRuntimeAndResolvedSkills(runtimeSkills, resolvedSkills) {
@@ -12195,23 +12130,6 @@ async function openPlanRecovery(body = {}) {
     await discardTab(tab);
     throw error;
   }
-}
-
-async function closeTabs(ids, { allowEmpty = false, reason = "close" } = {}) {
-  const uniqueIds = [...new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || "").trim()).filter(Boolean))];
-  const targetTabs = uniqueIds.map((id) => tabs.get(id)).filter(Boolean);
-  if (!targetTabs.length) return [];
-
-  if (!allowEmpty && targetTabs.length >= tabs.size) {
-    await createTab({ cwd: targetTabs[0]?.cwd || options.cwd });
-  }
-
-  const closed = [];
-  for (const tab of targetTabs) {
-    if (!tabs.has(tab.id)) continue;
-    closed.push(await closeTab(tab.id, { allowLast: allowEmpty, reason }));
-  }
-  return closed;
 }
 
 const SESSION_ACTION_BODY_LIMIT_BYTES = 64 * 1024;

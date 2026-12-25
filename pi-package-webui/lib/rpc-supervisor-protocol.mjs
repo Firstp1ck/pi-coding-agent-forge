@@ -149,10 +149,6 @@ function parseFrameChecked(line, knownBytes = null) {
   return object(parsed, "frame");
 }
 
-export function parseFrame(line) {
-  return parseFrameChecked(line);
-}
-
 export function validateCursor(cursor, { optional = true } = {}) {
   if (cursor === undefined && optional) return undefined;
   object(cursor, "cursor");

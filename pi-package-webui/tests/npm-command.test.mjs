@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
-import { prependPathDirectory, prependedPathEnvironment, resolveCommandDirectory, resolveNpmCommandInvocation, resolvePiCommandInvocation } from "../lib/npm-command.mjs";
+import { resolveCommandDirectory, resolveNpmCommandInvocation, resolvePiCommandInvocation } from "../lib/npm-command.mjs";
 
 const windowsExecPath = "C:\\PortableNode\\node.exe";
 const bundledCli = "C:\\PortableNode\\node_modules\\npm\\bin\\npm-cli.js";
@@ -36,16 +36,6 @@ const selectedDirectory = resolveCommandDirectory("pi", {
   existsSync: (candidate) => path.win32.normalize(candidate) === path.win32.normalize(selectedPi),
 });
 assert.equal(selectedDirectory, selectedPiDirectory, "Pi should be resolved from its actual PATH entry, not an unrelated earlier npm directory");
-assert.equal(
-  prependPathDirectory(selectedDirectory, { platform: "win32", env: { PATH: `${staleNpmDirectory};${selectedPiDirectory}` } }),
-  `${selectedPiDirectory};${staleNpmDirectory}`,
-  "the selected Pi installation should lead PATH while its update runs",
-);
-assert.deepEqual(
-  prependedPathEnvironment(selectedDirectory, { platform: "win32", env: { Path: `${staleNpmDirectory};${selectedPiDirectory}` } }),
-  { Path: `${selectedPiDirectory};${staleNpmDirectory}` },
-  "Windows updates should preserve the existing Path key casing",
-);
 
 const fromSelectedPi = resolveNpmCommandInvocation(["install"], {
   platform: "win32",
