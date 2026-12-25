@@ -1,0 +1,716 @@
+{
+  "packages": [
+    {
+      "directory": "pi-extension-archwiki-local",
+      "name": "@firstpick/pi-extension-archwiki-local",
+      "version": "0.2.3",
+      "previous": "0.2.2",
+      "integrity": "sha512-U6deA8CP0hvegzJKyiidq+xbGgbpryoWnwdaIkXV6Cuiy0Uf27wARB0noOvCK/oH9leiFW0kglCBIPNu0CD80Q=="
+    },
+    {
+      "directory": "pi-extension-aur-review",
+      "name": "@firstpick/pi-extension-aur-review",
+      "version": "0.1.7",
+      "previous": "0.1.6",
+      "integrity": "sha512-v+fv5s0RMxDOtkzuTTMmUo1PGUEueNadQbUSsj+fuCCHBlhl4Pm6A5Pv0ilVjYyjw1EagLTY0CgGyZ1xFH+eMw=="
+    },
+    {
+      "directory": "pi-extension-bang-command-autocomplete",
+      "name": "@firstpick/pi-extension-bang-command-autocomplete",
+      "version": "0.2.7",
+      "previous": "0.2.6",
+      "integrity": "sha512-mN7XwKG9lOF8Mc29A9DhfECDXw73WQYw3vNKugioLjJVAGOYcs6vwX264qXNdBx4+vwvwGgX5mz1bI2cNSkx2g=="
+    },
+    {
+      "directory": "pi-extension-btw",
+      "name": "@firstpick/pi-extension-btw",
+      "version": "0.2.0",
+      "previous": "0.1.9",
+      "integrity": "sha512-XN+lU9+TrmCEWgFOjz7GrBr6FsbF+JHjx2v2zsaCAMMHeBX/DefPdi4KyfB/0Ho/Q5Jw0AralW3F8REnokcAzg=="
+    },
+    {
+      "directory": "pi-extension-cd",
+      "name": "@firstpick/pi-extension-cd",
+      "version": "0.1.7",
+      "previous": "0.1.6",
+      "integrity": "sha512-XtBW/myr/VnEVt8zdfQlCLBoUfKQBKLhGu312UX8SIyC4wQxbkTliEMWCqH4h+YKggIIyGyFocDcqHWNtxiybQ=="
+    },
+    {
+      "directory": "pi-extension-codex-fast-mode",
+      "name": "@firstpick/pi-extension-codex-fast-mode",
+      "version": "0.1.6",
+      "previous": "0.1.5",
+      "integrity": "sha512-MtUyjVNmHTlobY5WSz2qej8KMnbG3OXiWEhSyVla6Fe0ybS09N2qLSycGcy5aFdUEHnvoWdRR0jujcf/OoV4MA=="
+    },
+    {
+      "directory": "pi-extension-conditional-system-prompts",
+      "name": "@firstpick/pi-extension-conditional-system-prompts",
+      "version": "0.1.8",
+      "previous": "0.1.7",
+      "integrity": "sha512-eo/TeWpUUpcYY6A/P/p+wmH9vYxysZldABH/nLkkWLetjmI2hRoOdXymrOYdWmiYlcqVuAMK6KV485NljyKHeA=="
+    },
+    {
+      "directory": "pi-extension-docx",
+      "name": "@firstpick/pi-extension-docx",
+      "version": "0.2.1",
+      "previous": "0.2.0",
+      "integrity": "sha512-t6qO3YqfC8g07/9PuxOYmLy/9YdxOeB5LBvS1JxGwULI3FmTBU9kA41kEcvf0eIM7oapM7HUh2aToGJQIeBxSQ=="
+    },
+    {
+      "directory": "pi-extension-feature-system-prompt",
+      "name": "@firstpick/pi-extension-feature-system-prompt",
+      "version": "0.2.1",
+      "previous": "0.2.0",
+      "integrity": "sha512-eHc6uDxfloPtpOxxMdCo+f0CsZhO5Bxq6ys954+jf/opl1ykLRa3NJ/lFByNTeu7Qxy/3hZ9hSwosE2YhhkaVw=="
+    },
+    {
+      "directory": "pi-extension-git-guided-workflow",
+      "name": "@firstpick/pi-extension-git-guided-workflow",
+      "version": "0.2.3",
+      "previous": "0.2.2",
+      "integrity": "sha512-gTav+C9wxET5cPVCUiKZ9ADim/JKmE+EM8Mi2qWupbRSDBr4day86nn0hWK4MS7zWB0tyKQDhNivJgZmsx3mkw=="
+    },
+    {
+      "directory": "pi-extension-hyprland-wiki-local",
+      "name": "@firstpick/pi-extension-hyprland-wiki-local",
+      "version": "0.2.3",
+      "previous": "0.2.2",
+      "integrity": "sha512-2fbv8YO6MsAWdLpxmdP+1RdlL8rA4WoTkDDzIzdsV2Z53AH57+y0p7gdxJCc71hUvD7M2GHcZOUvR/dc+fKtlw=="
+    },
+    {
+      "directory": "pi-extension-loop-guard",
+      "name": "@firstpick/pi-extension-loop-guard",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-jl6dOc1tWmZB3U+OcjzRQqSG9rdY3dS2XxOEIEXD9HmDKFjHEOfMX3cJETTk6s+P6Q/IR9sWlpE/FqjoaOL74g=="
+    },
+    {
+      "directory": "pi-extension-model-research",
+      "name": "@firstpick/pi-extension-model-research",
+      "version": "0.1.4",
+      "previous": "0.1.3",
+      "integrity": "sha512-2XCeqYkcEk+PYTGEl67JGusqLrvlIP34KcBTIFbkvcFMyGU1K2sdb9ehG6h7WflYY4jbgX3wgV+nRdA1leGeFQ=="
+    },
+    {
+      "directory": "pi-extension-nixos-wiki-local",
+      "name": "@firstpick/pi-extension-nixos-wiki-local",
+      "version": "0.2.3",
+      "previous": "0.2.2",
+      "integrity": "sha512-nl9zM3ZhgX4vkZ88g5FDVCYp20f0uSOinLOs8R4mue+u9icCgEuEzpx7f5FF95c9IVuAWocCpLfCzyp6f/zdRQ=="
+    },
+    {
+      "directory": "pi-extension-notes",
+      "name": "@firstpick/pi-extension-notes",
+      "version": "0.2.8",
+      "previous": "0.2.7",
+      "integrity": "sha512-Ih/Gp98+iIyofqCA2vMRCfQDTs0RSWZsemdz1KxFtsdXVTHTB9okFBNTpyzHrIvtEkzjWF2D7s5/VMcVlIkvdw=="
+    },
+    {
+      "directory": "pi-extension-plan-executor",
+      "name": "@firstpick/pi-extension-plan-executor",
+      "version": "0.2.7",
+      "previous": "0.2.6",
+      "integrity": "sha512-JNCd50TSzHsJKvgGfIaK/zLcaXf0pkOFliS71CVHvp5+qs5NENKE+4X353qAc4xegXgfVhVt0RpBcfBN9iC2Cg=="
+    },
+    {
+      "directory": "pi-extension-quickshell-wiki-local",
+      "name": "@firstpick/pi-extension-quickshell-wiki-local",
+      "version": "0.2.5",
+      "previous": "0.2.4",
+      "integrity": "sha512-2ssvzrgc8s7TZKN5aj4PEOJqexap33kZGnsMjUykWGom9p0ZT5gZu1nVxEty8jiYWUngby+pGuJRhmgK1gJz7w=="
+    },
+    {
+      "directory": "pi-extension-raspberrypi-wiki-local",
+      "name": "@firstpick/pi-extension-raspberrypi-wiki-local",
+      "version": "0.2.2",
+      "previous": "0.2.1",
+      "integrity": "sha512-sPy3aPh+b1rO0Ruy0lVTCwxVOzfkOluwHpFAi7g4mhNYW8wYecZhn2Un+N1SZdn9omUd29IX2Sx6og2yaOA+fw=="
+    },
+    {
+      "directory": "pi-extension-release-aur",
+      "name": "@firstpick/pi-extension-release-aur",
+      "version": "0.2.3",
+      "previous": "0.2.2",
+      "integrity": "sha512-FwRjbnXdMihQNZtjlStXb9CLZyqZ7o174lmrllHdv5d8k4JldLbSBFHlvUiSaqQy6jVHcTZWPDc7Ay2JRXzyLA=="
+    },
+    {
+      "directory": "pi-extension-release-npm",
+      "name": "@firstpick/pi-extension-release-npm",
+      "version": "0.6.1",
+      "previous": "0.6.0",
+      "integrity": "sha512-xYutCen+93ZLxM2+p6N+qJgau3J4cvrUAYEgr3EfXTtUkhlRfkJAT4ieqTrk3azIchwo10aagodeOZOG+cn8Rw=="
+    },
+    {
+      "directory": "pi-extension-reverse-last",
+      "name": "@firstpick/pi-extension-reverse-last",
+      "version": "0.2.6",
+      "previous": "0.2.5",
+      "integrity": "sha512-VNdFXrv3fblvy8oWuLF/xyKdQxwTHyEIXd6CYHAVeOcVRkuTZv5sdWAudiCMAV8WHfEYyDfPCgkZI1l5N6Pl5A=="
+    },
+    {
+      "directory": "pi-extension-review",
+      "name": "@firstpick/pi-extension-review",
+      "version": "0.1.7",
+      "previous": "0.1.6",
+      "integrity": "sha512-LY2VtNJC2wlS5X6VDfVwODnT557Nt/WeE6U9JKTR5TnroFo2xQGDOF4YE8fxjLjHzjQzYAP2AaGCkObOA110eQ=="
+    },
+    {
+      "directory": "pi-extension-setup-skills",
+      "name": "@firstpick/pi-extension-setup-skills",
+      "version": "0.3.4",
+      "previous": "0.3.3",
+      "integrity": "sha512-XhNabRl3r9o8y/gDokNlDos2jKQ7ktyVQHbMqqcz6EJ0q8vDPX39pL2GgwAZpnfEotGDbtIVgoTB/JtmL0/2og=="
+    },
+    {
+      "directory": "pi-extension-small-modal-reliability",
+      "name": "@firstpick/pi-extension-small-modal-reliability",
+      "version": "0.2.4",
+      "previous": "0.2.3",
+      "integrity": "sha512-ccdddtd0iixIU4tQT/vAZkSvTps+DoZSXlKHLPdJMlQVcLoz2DVzSUi6HMg0MaLr4ZUliONuj/glYvam9Ib3Hw=="
+    },
+    {
+      "directory": "pi-extension-stats",
+      "name": "@firstpick/pi-extension-stats",
+      "version": "0.3.9",
+      "previous": "0.3.8",
+      "integrity": "sha512-Tx9I/63ZBBENEcd0MJIHNuM9ND4PnK+HiIUPzJdVd5T3VGUZgFcPKWjAozqdiFYmz47wB2vxs/4b1EE7QSrvQw=="
+    },
+    {
+      "directory": "pi-extension-subagent-minimum-fanout",
+      "name": "@firstpick/pi-extension-subagent-minimum-fanout",
+      "version": "0.2.0",
+      "previous": "0.1.9",
+      "integrity": "sha512-bFuURYrMJPMQdazFjxLHXEThvjy9kxqYeJu10TwR0fzlrXXjcEcUxWPfu28jzRdkcOk8RAmkUVN5Zg2THeg1mA=="
+    },
+    {
+      "directory": "pi-extension-tech-news",
+      "name": "@firstpick/pi-extension-tech-news",
+      "version": "0.2.6",
+      "previous": "0.2.5",
+      "integrity": "sha512-U+7mFLdYolCFCajmkQMozb3CWdZIruLs9yCH23zHsDWgvJI4ikRU919uccehYt0T6Z9dmr5oQIyV1djo7gMmOQ=="
+    },
+    {
+      "directory": "pi-extension-todo-progress",
+      "name": "@firstpick/pi-extension-todo-progress",
+      "version": "0.3.8",
+      "previous": "0.3.7",
+      "integrity": "sha512-0jzn2uONNrx/Ot7h+EXNdb22sxNHMd2tBZsAdEmKV93SKemDPYKKjWt0L6ESj+p70KtiBdC+dzjxs2AN2BHvgQ=="
+    },
+    {
+      "directory": "pi-extension-tools",
+      "name": "@firstpick/pi-extension-tools",
+      "version": "0.3.1",
+      "previous": "0.3.0",
+      "integrity": "sha512-6tFGOM2/NxxQrZLKqY87OpYrPrxTBQ5fJFhzefWWK9w/iSOvxFjC8nEycaKs/zb2n8i+SAiRcKo9ZgZ77fqT+A=="
+    },
+    {
+      "directory": "pi-extension-upgrade-extensions",
+      "name": "@firstpick/pi-extension-upgrade-extensions",
+      "version": "0.2.3",
+      "previous": "0.2.2",
+      "integrity": "sha512-fPi0QWihvcRWICgS6yygd9KclA1kQNzXQPxWURhk40F5X0Ujhc9I0Yv+QKKqyf2H0VucOcR3cNSIbzQ2r2VWjg=="
+    },
+    {
+      "directory": "pi-extension-wiki-tools",
+      "name": "@firstpick/pi-extension-wiki-tools",
+      "version": "0.2.0",
+      "previous": "0.1.9",
+      "integrity": "sha512-TsD/HWZI8OYxYTGQ2DSwD08KP3uQikIqN9QoKEYQDwC67ge+SjkAGrRaEsd/m3zbHZADVKBnf3rmg+BjIe2NkA=="
+    },
+    {
+      "directory": "pi-extension-workbook",
+      "name": "@firstpick/pi-extension-workbook",
+      "version": "0.2.1",
+      "previous": "0.2.0",
+      "integrity": "sha512-sYWT6azv8he91nZRR/du8QpcGygSjNLHTNyCpuTUzC9RsWs7JYw8Sk5efzILXd+WFZKvmyI+9Sr+IeKo4lT7gg=="
+    },
+    {
+      "directory": "pi-extension-workflows",
+      "name": "@firstpick/pi-extension-workflows",
+      "version": "0.2.5",
+      "previous": "0.2.4",
+      "integrity": "sha512-Y/UnhtTUlkO3Q6iY9DrSogdM3w5gUezJSaLP8Eg0DtZoPF5IHQN8aCt5he4d5076WapyxevliY9k98ELY6RjGA=="
+    },
+    {
+      "directory": "pi-package-learnings",
+      "name": "@firstpick/pi-package-learnings",
+      "version": "0.2.3",
+      "previous": "0.2.2",
+      "integrity": "sha512-oC2XsiGS/mxqEVckSJPetI5i1A9ezpd3H4piL/HnPDNCHYtrVr5n1mrjJ4rrsgNf7WYNd+qNGnsWqMCaPi3XUw=="
+    },
+    {
+      "directory": "pi-package-prompts-agent-memory",
+      "name": "@firstpick/pi-prompts-agent-memory",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-f6SWM9PR6UMNxMNRRioYuQec+hX8GUfXbxFbCDqQmbXaA5+9NXEH0hyF8zOo6brjE5rnWJRE2aDBX6I8DZijeg=="
+    },
+    {
+      "directory": "pi-package-prompts-code-workflows",
+      "name": "@firstpick/pi-prompts-code-workflows",
+      "version": "0.2.6",
+      "previous": "0.2.5",
+      "integrity": "sha512-ue2DdbzbFmTlDwGgB8xh2hlSvyWFH5KgsrbYjwQqhYArerEZ+CXaiifoaFGfX8N+Y+cqRdXdJF/Y5QS6tWk5pg=="
+    },
+    {
+      "directory": "pi-package-prompts-git-pr",
+      "name": "@firstpick/pi-prompts-git-pr",
+      "version": "0.2.2",
+      "previous": "0.2.1",
+      "integrity": "sha512-ViLZTDtGnWnKvnQq5bKSoOmbIc+X1Dcj/8/0Zqk1kZzUlsXiMUqtwMEHQoLuHm0AOSDPPRHJZKdbXMmOhYkO4A=="
+    },
+    {
+      "directory": "pi-package-prompts-release-docs",
+      "name": "@firstpick/pi-prompts-release-docs",
+      "version": "0.2.0",
+      "previous": "0.1.9",
+      "integrity": "sha512-9Ys+tXN/vHd+gbu1jp9GkDpDRREgl0QJ1wqZS0qqufhAjdTMnBdtYJtNObOLMYbPCc23B9iA3fw0IDePKjr20A=="
+    },
+    {
+      "directory": "pi-package-qt-webui",
+      "name": "@firstpick/pi-package-qt-webui",
+      "version": "0.2.8",
+      "previous": "0.2.7",
+      "integrity": "sha512-YmFRrJvu/Io4WoMElp9w4EYTBdDckP+I8NA/z1/grpeYy+t8KY1sfAKfZzTKLtpv1Da1qQGFrckIlnQGqzdyPw=="
+    },
+    {
+      "directory": "pi-package-questionnaire",
+      "name": "@firstpick/pi-package-questionnaire",
+      "version": "0.1.5",
+      "previous": "0.1.4",
+      "integrity": "sha512-AJ3dtQosZb3IPuZD27ltZMaWyp+OECrKzkibUhzJpETfYS+Z+Yx22f+bM47w3XzaAknGiOGAr9gvrgk3TbBoWg=="
+    },
+    {
+      "directory": "pi-package-remote-webui",
+      "name": "@firstpick/pi-package-remote-webui",
+      "version": "0.2.4",
+      "previous": "0.2.3",
+      "integrity": "sha512-+BVyy+pAbFvzLCVJNMQ/km2zAMp7PLH31CEytlVYpqkW59c3A50EdVznE3oaEjvzHYYik1tJsvB5+fGGpR/Lkg=="
+    },
+    {
+      "directory": "pi-package-skill-lifecycle",
+      "name": "@firstpick/pi-package-skill-lifecycle",
+      "version": "0.2.3",
+      "previous": "0.2.2",
+      "integrity": "sha512-UrveWDedMIiR5aYDpzTSV9V/uFWFmdTLL7GJq5fG8e/6PQO4sjxG4BeltIFkyiis4cHfH5Y8DxFBVfmJwquZjw=="
+    },
+    {
+      "directory": "pi-package-themes-bundle",
+      "name": "@firstpick/pi-themes-bundle",
+      "version": "0.2.1",
+      "previous": "0.2.0",
+      "integrity": "sha512-a40tu9CufObrK90rH+egfWfQqGDE2NN0jHg/JbnO7KAWsn4dxCOgiqpERRxJ2euXiyM/sdy+R2u9O4KIUFjtJg=="
+    },
+    {
+      "directory": "pi-package-webui",
+      "name": "@firstpick/pi-package-webui",
+      "version": "0.12.5",
+      "previous": "0.12.4",
+      "integrity": "sha512-ZYr0f4HvcLDA/Y7NF9mL5nGod3mYZbxiFx6XgxNniHLyVTUAHpT+U1k1JzJgkz1tiCj2plzevOiwBwkAealGnw=="
+    },
+    {
+      "directory": "pi-package-writer",
+      "name": "@firstpick/pi-package-writer",
+      "version": "0.1.4",
+      "previous": "0.1.3",
+      "integrity": "sha512-fB0c+7f3IxHgMhRORVyYfeMwAiLx5G15IfFOxXyYFuR1lpDXTs7RRLwHisvTxj09cbps3ZJz9z4hlS6XgINV0A=="
+    },
+    {
+      "directory": "pi-skill-acceptance-tester",
+      "name": "@firstpick/pi-skill-acceptance-tester",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-nmeZm3ydD3hqEz9Sfxa8MGTlkvQKIp80tHAvJmFpSj+LqTnMWc1MDOPoI/hgTg5iX62VW3FqUHFHXaLSzLiyZw=="
+    },
+    {
+      "directory": "pi-skill-architecture-review",
+      "name": "@firstpick/pi-skill-architecture-review",
+      "version": "0.2.2",
+      "previous": "0.2.1",
+      "integrity": "sha512-M1AWNC0Pf7xFmVp05qToyYoah5RuKvqoZspNrS76O2R90YZzqi/fNGb0X4KC+/OV9S0lDTsvsqrqQRHIela2MA=="
+    },
+    {
+      "directory": "pi-skill-backup-manager",
+      "name": "@firstpick/pi-skill-backup-manager",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-XuGA8o7XWcshu6imNzuo0aVX8vQuvNbwXm89hBCR8Z81FTZkUccsnxeMuMHTXkwGYf9YbIgR698QPHhkCEcypg=="
+    },
+    {
+      "directory": "pi-skill-bug-reporter",
+      "name": "@firstpick/pi-skill-bug-reporter",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-3lqLrQJYZPCuLVGuLlQsu3FulAR+JbrErYrJnpAvxqz2x/sOXFjpdfJERZeOMagiyOwM4NwlCO2Z0n1O85UC+A=="
+    },
+    {
+      "directory": "pi-skill-code-quality",
+      "name": "@firstpick/pi-skill-code-quality",
+      "version": "0.2.4",
+      "previous": "0.2.3",
+      "integrity": "sha512-Lanpt9B71CkufB1XC94qGJbEJMuEhazl0hPPNaa9YnKYlJW5T93MfVmaKpr1E03HIgKwVkoUeVk2EhPpqAR04g=="
+    },
+    {
+      "directory": "pi-skill-code-security",
+      "name": "@firstpick/pi-skill-code-security",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-Qs93IbP3oVvq8ar28TMxkdsmGFRwCJYF92qMH0iCbUZmMc4pkoJBLDRXQtCIW5meY++Q9hgBgQ5VvcqtdXF4Ew=="
+    },
+    {
+      "directory": "pi-skill-competitor-analysis",
+      "name": "@firstpick/pi-skill-competitor-analysis",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-IBTXP+Th1sSOSZJOjqqYoPH2cIWNEmdvp2hwqgJVYWA74rsYqJc14I/f2R+KlOf6bSqkZSIbgDaZYlvb1BJq3g=="
+    },
+    {
+      "directory": "pi-skill-deep-research",
+      "name": "@firstpick/pi-skill-deep-research",
+      "version": "0.2.4",
+      "previous": "0.2.3",
+      "integrity": "sha512-CjHbl52HUM833M23BsswlYk/ZcCh4+R9CK2Q6GyTFnGRUUaLGk4GlHp/8nYX9Dq3Lhd3BltB+OPCz2UyBnxJeA=="
+    },
+    {
+      "directory": "pi-skill-deployment-automation",
+      "name": "@firstpick/pi-skill-deployment-automation",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-sv0kxj2R6U7pLhfNBKW2Pw0b9Vb1YsJFkpjuMOwe5XeU2Ok+AvJZUAHUdu8oFtcVmc2WS0VFZsSW9X/MrLbUuw=="
+    },
+    {
+      "directory": "pi-skill-design-patterns",
+      "name": "@firstpick/pi-skill-design-patterns",
+      "version": "0.2.0",
+      "previous": "0.1.9",
+      "integrity": "sha512-Uf5X8cwSFAD0TS6yU2+VZFH/pamRzr5R3gOv8gYtvnbDdCLwKUotfZ6TobxDLUgadpbU7p/1JU11A64AMrTAig=="
+    },
+    {
+      "directory": "pi-skill-desktop-visual-design",
+      "name": "@firstpick/pi-skill-desktop-visual-design",
+      "version": "0.1.6",
+      "previous": "0.1.5",
+      "integrity": "sha512-OY/Z/vFQPZufqeuGkAibs56x0Pe2bInbtn9GiviuWAcrhx5eAYcxV9caUOPDBtaLorqC1N1F/jrES1pacG95vw=="
+    },
+    {
+      "directory": "pi-skill-discover-software",
+      "name": "@firstpick/pi-skill-discover-software",
+      "version": "0.1.4",
+      "previous": "0.1.3",
+      "integrity": "sha512-9cKPuPl2sMnxTABHTZkB0AIoN2i+pXIZ0kLCnvg8Crm3J8b68gppXbk6rNKhJ/DMgbaJrJphEEF9n6W/HasPRg=="
+    },
+    {
+      "directory": "pi-skill-dolt-database-version-control",
+      "name": "@firstpick/pi-skill-dolt-database-version-control",
+      "version": "0.1.8",
+      "previous": "0.1.7",
+      "integrity": "sha512-R+c+wtUqPVTuzB928lcMn5bQa16tSZfrBwcbpdRzH6Z7cEmrO7B94oD8KGRXsLG0GagPmH4gumtatHw2hxWEiA=="
+    },
+    {
+      "directory": "pi-skill-explainer-video",
+      "name": "@firstpick/pi-skill-explainer-video",
+      "version": "0.1.5",
+      "previous": "0.1.4",
+      "integrity": "sha512-GhPZvJXE9yxL5GtuVEP5vP5oNsZk2CoOv/JdTGtaCNmPjo3VGRHv/YZf3g4KVYt9gxdLf9qo3ZOo4nZ7NetYlw=="
+    },
+    {
+      "directory": "pi-skill-feature-development-workflow",
+      "name": "@firstpick/pi-skill-feature-development-workflow",
+      "version": "0.1.8",
+      "previous": "0.1.7",
+      "integrity": "sha512-w2lH/S0ikwC1UYxsnaJJIuiW1BkjGKFMteiZVfbAcAByb+BgoiFkrTu5+ilnPZDdUxstLYOwzaIv7+IYcBfzGQ=="
+    },
+    {
+      "directory": "pi-skill-frontend-design",
+      "name": "@firstpick/pi-skill-frontend-design",
+      "version": "0.1.7",
+      "previous": "0.1.6",
+      "integrity": "sha512-MXzadFCZZQ6V6YPcoZw8tuc95TgXZZSqxzgedPvF+i/URmHoKkk+HHadx75e10DAvWbP1oOYC3FZZ05zS5BORg=="
+    },
+    {
+      "directory": "pi-skill-html-report",
+      "name": "@firstpick/pi-skill-html-report",
+      "version": "0.1.8",
+      "previous": "0.1.7",
+      "integrity": "sha512-V7xfk6DTL31NdgpVpUkoaAasL7zMfhxQ8sFTaB5A2SKXhVuXCYL+YeDpl29VPcMX1yl83fvAGxg/Z0c0F0643w=="
+    },
+    {
+      "directory": "pi-skill-hyprland-quickshell-app",
+      "name": "@firstpick/pi-skill-hyprland-quickshell-app",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-qAn/lFdg+95jI8R9omzj13WRwldNRcB7c7NFsRE+xxF5aqvgI9lrxnXhUMqDa5FFwJtZuf4XLACWk5+4V6lx4A=="
+    },
+    {
+      "directory": "pi-skill-lab-qc-presentation-theme",
+      "name": "@firstpick/pi-skill-lab-qc-presentation-theme",
+      "version": "0.2.5",
+      "previous": "0.2.4",
+      "integrity": "sha512-bU0KzzmGHaGQdidDjsi65+DnPx2TIoOP3q89/OMOcXHAJkYaCL6yg2dtsWOFXBIZ/fR5JkB97HXvvnvPgrGXTQ=="
+    },
+    {
+      "directory": "pi-skill-network-diagnostics",
+      "name": "@firstpick/pi-skill-network-diagnostics",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-J/G9cqHp/ebh2Rt03GjXPxTbLqNlrD0apZINE47N22/vR7tubk37+T6xaQJkgpvpvkIIETXPdRbyxiQzVgkMpg=="
+    },
+    {
+      "directory": "pi-skill-paper-summarizer",
+      "name": "@firstpick/pi-skill-paper-summarizer",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-rK+2kHhkvOIjrGy2v1CFo4p7JOWTzemmPo7CGwIYEXgx6U3QkGwrwFOyfdKjQOrj+phljU/cjUE6YwlqTlKOuw=="
+    },
+    {
+      "directory": "pi-skill-patch-md",
+      "name": "@firstpick/pi-skill-patch-md",
+      "version": "0.2.2",
+      "previous": "0.2.1",
+      "integrity": "sha512-OGz9QEuQDi/VHRjyKriBr+OwhLKB+1OyYBlN2U39QT3ZXFV+NXYRoKM1F47p2O2cLy3Xqq+J8hCXBXc2LPV8/w=="
+    },
+    {
+      "directory": "pi-skill-performance-boost",
+      "name": "@firstpick/pi-skill-performance-boost",
+      "version": "0.1.3",
+      "previous": "0.1.2",
+      "integrity": "sha512-H3/RlqUw0/pAfuZfWeeyrZTPgpPtU3jT1bcXynu5oTrVK7e7Lo/YAFwHXjK7uU4RUyyzQcnUoNq8IGMSS8diMg=="
+    },
+    {
+      "directory": "pi-skill-performance-optimizer",
+      "name": "@firstpick/pi-skill-performance-optimizer",
+      "version": "0.2.0",
+      "previous": "0.1.9",
+      "integrity": "sha512-KiE2w++5qDWOipIBGAPHnXffO/l3wyTYLWypNkJtslc7u8D0500gojPEsSbtxSGeNvIE9TUKD/2Fbe8DGw/K9g=="
+    },
+    {
+      "directory": "pi-skill-pr-writing",
+      "name": "@firstpick/pi-skill-pr-writing",
+      "version": "0.1.4",
+      "previous": "0.1.3",
+      "integrity": "sha512-vp43OMzIM/tMjGJmsU3xHMFEQX7FAeotegR2wVGgTF1ZCaCo8dopl+aCYdOWXwB6ObGVezX5Tm5dKecBuECx/g=="
+    },
+    {
+      "directory": "pi-skill-project-readme",
+      "name": "@firstpick/pi-skill-project-readme",
+      "version": "0.1.8",
+      "previous": "0.1.7",
+      "integrity": "sha512-W4+nNdhYgMaeVM4Qw92JGG/d6hMcfy5G8Et41QBbcvLg5WAj5D+nn0UcFFPobyH0YbxM2/rO+XmLYAC8Qk45iA=="
+    },
+    {
+      "directory": "pi-skill-refactoring-advisor",
+      "name": "@firstpick/pi-skill-refactoring-advisor",
+      "version": "0.2.0",
+      "previous": "0.1.9",
+      "integrity": "sha512-WMZW5HORFc4NPG3yGOif6J4C+gbDswIdoUuEHyHPdb7x3nwcSGrO7iu5bmXIeoimvb/85KQ9a30ExiFkl2KqBA=="
+    },
+    {
+      "directory": "pi-skill-repo-explorer",
+      "name": "@firstpick/pi-skill-repo-explorer",
+      "version": "0.2.7",
+      "previous": "0.2.6",
+      "integrity": "sha512-6m95Ky3+Mr24OP1bAXFzrXofNeQhTsIXOEsszlfG3KCImob6F3YnUvWU6ZhDM6YgsW6EuAdzfRiZGRgyCu+UYw=="
+    },
+    {
+      "directory": "pi-skill-requirements-engineering",
+      "name": "@firstpick/pi-skill-requirements-engineering",
+      "version": "0.1.6",
+      "previous": "0.1.5",
+      "integrity": "sha512-kSq+ML4jsW50mp5o0GVEYOqL2w7q5adl4Ml5jgknx9oci8IPgHcs4LXbMqzvzCCO5HuF5atPnOTUrzfDrqyQxQ=="
+    },
+    {
+      "directory": "pi-skill-research-orchestration",
+      "name": "@firstpick/pi-skill-research-orchestration",
+      "version": "0.2.4",
+      "previous": "0.2.3",
+      "integrity": "sha512-OSPnQzisI3fAu5wuXmT0P/FAZnyM5kQnXSyQ60HczlF4KLmwFJNpRJ7Q1T7O2e+zVWuwOv1Gz+y+qg5jyhSZfA=="
+    },
+    {
+      "directory": "pi-skill-review-extended",
+      "name": "@firstpick/pi-skill-review-extended",
+      "version": "0.1.4",
+      "previous": "0.1.3",
+      "integrity": "sha512-k+5le1CLJg5YXsaPPnU562yZ0A+xKHFQRhBwCajn2mhPpey4UsHBv5LFuDWgSs/TpWtsdWFs3G7FD2FU77wLMw=="
+    },
+    {
+      "directory": "pi-skill-rust-rewrite",
+      "name": "@firstpick/pi-skill-rust-rewrite",
+      "version": "0.2.5",
+      "previous": "0.2.4",
+      "integrity": "sha512-sgLtQ8VUS3FToPQyDR/AMjLyQfu6BHayNZ6gP6IAlGxtzOD/J3nWLyo1iukTnM+1mQYjv/hw+etXptmRTruvEg=="
+    },
+    {
+      "directory": "pi-skill-sailfishos",
+      "name": "@firstpick/pi-skill-sailfishos",
+      "version": "0.1.4",
+      "previous": "0.1.3",
+      "integrity": "sha512-ne+Yl08jxAVLjNUgxpyix9DlydrehYGkE0/gPWHYzBereaIZ/gbgDSpt8PTxwKBk7tHeBqZm3JX9OpBeBmD2qg=="
+    },
+    {
+      "directory": "pi-skill-server-audit",
+      "name": "@firstpick/pi-skill-server-audit",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-8irrQXqBjuEIGMv2hZ8JAw8CMsEy7Fuefvgp3Qydw6SFYqtV0rWZJGq9N75uuEA5JXxYA9/TQfplNcIFMqrkww=="
+    },
+    {
+      "directory": "pi-skill-shoo-auth",
+      "name": "@firstpick/pi-skill-shoo-auth",
+      "version": "0.1.8",
+      "previous": "0.1.7",
+      "integrity": "sha512-dkjZLqu1hSueCoe5THuFnKTx+31qXF3Qu28OBkQaWZGUMiXDXhLnDiCg56UCcvVSYv310hcQ9CWP3uJYfuv1+g=="
+    },
+    {
+      "directory": "pi-skill-spec-vs-impl-checker",
+      "name": "@firstpick/pi-skill-spec-vs-impl-checker",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-MYXABUHbwV381M63px7gcIJMiooSn0v9o2XfZ7mCL8SMPKa/iS8XSvfqyzU0fCW+INHn9CltPvAgDzeiCIzhUg=="
+    },
+    {
+      "directory": "pi-skill-stop-slop",
+      "name": "@firstpick/pi-skill-stop-slop",
+      "version": "0.1.4",
+      "previous": "0.1.3",
+      "integrity": "sha512-0LSNB81LokybuKZ5f1KfY/5xKXyl3n7T8Gp6oNZXcW+kkdmgbmM5QykIcgG6fpHfyyxSPXvX1ufJfA2dhVAB0Q=="
+    },
+    {
+      "directory": "pi-skill-subagent-governance",
+      "name": "@firstpick/pi-skill-subagent-governance",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-jzWsAO5NNQWiNh75vWkd13b1Jh1sDZiwmlkqzZ6Y8XPyFXgXKWjZdxuq0RqBQRp9hwRa7E8D1pysx/utQnOuBg=="
+    },
+    {
+      "directory": "pi-skill-t3-environment-setup",
+      "name": "@firstpick/pi-skill-t3-environment-setup",
+      "version": "0.1.3",
+      "previous": "0.1.2",
+      "integrity": "sha512-1KtIgHcVuumoAdJUw4W8a3l0/K0VSpbfgyJvwzKkN4dYkjyR6NHpVZdGNfOopkrG92N2WnCUOuCXCJYinCInKw=="
+    },
+    {
+      "directory": "pi-skill-tauri-django-react",
+      "name": "@firstpick/pi-skill-tauri-django-react",
+      "version": "0.2.9",
+      "previous": "0.2.8",
+      "integrity": "sha512-BqUXtehPpHOoRS4hT9EVLK5EgGyarh1WcasJzCZwcmODWatJ0S9DObyGfvNeI7U2IfnVfdIHvXc7SIqRT5zV7A=="
+    },
+    {
+      "directory": "pi-skill-tech-debt-tracker",
+      "name": "@firstpick/pi-skill-tech-debt-tracker",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-zwo5Qtg+3fU0Cj4QEIKMyBTI1pBz95h+UIfeR9P5PGwsyiM/1w6EFhPVxvGX+in9WIwvXdladzJbuTaD0VAq0w=="
+    },
+    {
+      "directory": "pi-skill-tech-deep-dive",
+      "name": "@firstpick/pi-skill-tech-deep-dive",
+      "version": "0.2.0",
+      "previous": "0.1.9",
+      "integrity": "sha512-CZJHLvpCxYDHmWl58Ur1GYQFDUYiEJkiFXbOxppLKE09CDWFyaCO68GeSya8L4mKClOfcxoFx4HEACbCXcsvrg=="
+    },
+    {
+      "directory": "pi-skill-test-plan-generator",
+      "name": "@firstpick/pi-skill-test-plan-generator",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-LKyxRQx7WTemIqa3wV6E5PgLzedFrH50rROTDNiI6c7TUIC3X5vaJAFnCtN/R1PyZlX+OcQagybVRD5Z/3kn8A=="
+    },
+    {
+      "directory": "pi-skill-ui-comparison",
+      "name": "@firstpick/pi-skill-ui-comparison",
+      "version": "0.1.2",
+      "previous": "0.1.1",
+      "integrity": "sha512-bzmEQ+DSq8FTbKOxY9zrpO8rm8tMGgc6wOIpA9SMQA+pISaYfyYNqFP+ibPVbG2hkvoO77jK6PtJwHYJdDXing=="
+    },
+    {
+      "directory": "pi-skill-unslop",
+      "name": "@firstpick/pi-skill-unslop",
+      "version": "0.1.6",
+      "previous": "0.1.5",
+      "integrity": "sha512-oLUBz4inSNVHsS0u3jTodnfxo6uqrt3wndCFoM90NtiuP7Lu+nlU74o7eM0LOllGkgic1FOsH0mPJb6vxTPPlw=="
+    },
+    {
+      "directory": "pi-skill-vulnerability-scanner",
+      "name": "@firstpick/pi-skill-vulnerability-scanner",
+      "version": "0.1.9",
+      "previous": "0.1.8",
+      "integrity": "sha512-QvR+3MmwI45Cbv69B+fJz/FR9DWAv4dvFIKeVUQprDzLR50S1yrpqXqa3A8dWUWJQwdHG0J1VA7St59zWMbSVA=="
+    },
+    {
+      "directory": "pi-utils",
+      "name": "@firstpick/pi-utils",
+      "version": "0.3.6",
+      "previous": "0.3.5",
+      "integrity": "sha512-mWN1Qykq6AjEV5hy7QfeV3j9XrfAZybBSHp+iTPhTVMKHuiE2Sb5TVw7I1sZJqifr/s2ECalT1meaZC2j/8r2Q=="
+    }
+  ],
+  "changes": [
+    "fix(extensions): remove author defaults and unify smoke-test command",
+    "fix(skills): restore dropped rules in the remaining skills",
+    "feat(codex-fast-mode): suggest individual speed settings in chat",
+    "feat(codex-fast-mode): configure session defaults and model speeds",
+    "fix(hyprland-local): follow the reorganised Lua wiki",
+    "feat: Add @firstpick/pi-extension-loop-guard",
+    "fix(skills): restore ten rules the refresh had dropped",
+    "fix(skills): open shared package files from the skill's real folder",
+    "fix(skills): state the consequence of three restored rules",
+    "fix(skills): restore rules the refresh had dropped",
+    "fix(release-aur): stop a review from changing or publishing unseen code",
+    "fix(skills): restore dropped rules in reliability, prompt and writer skills",
+    "fix(reliability): make the small-model skills usable without the Pi extension",
+    "feat(wiki-tools): measure search hits and find dead citations",
+    "fix(prompts): generalize models, forges, languages, and memory paths",
+    "feat(learnings): search and add notes without reading the whole summary",
+    "feat(agent-memory): search every memory layer and ask before rules become active",
+    "feat(prompts): let implement write the plan when given a request",
+    "fix(prompts-code-workflows): keep the test-audit example out of bundled paths",
+    "fix(prompts-code-workflows): keep drafts local and defects blocking",
+    "fix(skills): restore dropped report, research and audit rules",
+    "fix(prompts-git-pr): use the file names and formats other tools read",
+    "fix(skills): address GPT Sol review findings on launcher, rollback, and state paths",
+    "feat(prompts-release-docs): name the release range and protect published notes",
+    "feat(skill-lifecycle): judge skills by what they change for an agent",
+    "fix(webui): refuse unsafe rewind checkpoint states",
+    "fix(webui): keep file reverts exclusive and exact",
+    "feat(webui): rewind this session from an earlier message",
+    "fix(webui): give the Settings popup more room on desktop",
+    "fix(webui): open Compact settings over the current workspace",
+    "fix(webui): use a single reload action in the startup warning",
+    "fix(webui): add reload to the optional companion warning",
+    "fix(webui): Retry re-issues the interrupted turn instead of resending the last prompt",
+    "fix(writer-continuity): name chronology in the description",
+    "feat(writer): sharpen the writing skills and add a project check",
+    "fix(skills): improve cross-platform scripts, state paths, and wording",
+    "fix(skills): restore dropped review, backup and design rules",
+    "fix(skills): cover linked folders, missing usual rules and late first writes",
+    "feat(backup-manager): judge backups by what was restored",
+    "fix(skills): resolve remaining Windows bugs across code-quality, deployment, explainer, and tauri",
+    "feat(code-quality): lead with findings that cost something and safe cleanup",
+    "feat(code-security): scan for secrets without printing them",
+    "fix(deep-research): reject unappraised evidence and count studies once",
+    "fix(skills): resolve GPT Sol Round 2 edge cases and regressions",
+    "feat(deployment-automation): record running images before an update",
+    "fix(desktop-visual-design): prefer native toolkits and read Hyprland gaps correctly",
+    "fix(discover-software): run through symlinks and check gallery facts",
+    "fix(dolt): explain the traps and stop committing as a check",
+    "feat: Add @firstpick/pi-skill-hyprland-quickshell-app",
+    "feat(lab-qc-presentation-theme): check decks for missing files and invented figures",
+    "feat(network-diagnostics): find the first failing layer with a probe",
+    "fix(skills): resolve native Windows VM findings in patch-md, osv_check, and validate",
+    "feat(patch-md): check all stored patches after an app update",
+    "feat(performance-boost): tie every cause and speedup to a measured share of the time",
+    "fix(skills): keep the README and Rust skills within their contracts",
+    "feat(project-readme): check links and placeholders, cut repeated rules",
+    "feat(requirements-engineering): check registers and drop textbook text",
+    "feat(rewrite-in-rust): add a short path and check migration records",
+    "fix(sailfishos): inspect a phone over SSH without copying a file",
+    "feat(server-audit): collect effective settings and rank real exposure",
+    "fix(shoo-auth): require the Convex audience and the server verifier",
+    "feat(subagent-governance): check a worker's changes against its paths",
+    "feat(t3-environment-setup): refuse an occupied HTTPS port before serving",
+    "fix(tauri-django-react): generate a project that packages and starts",
+    "fix(unslop): keep the author's claims and voice while editing",
+    "feat(vulnerability-scanner): look up exact versions in OSV"
+  ]
+}

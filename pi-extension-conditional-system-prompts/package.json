@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-conditional-system-prompts",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Conditionally append platform, local-model, and enabled-tool system prompts in Pi and OMP.",
   "type": "module",
   "license": "MIT",

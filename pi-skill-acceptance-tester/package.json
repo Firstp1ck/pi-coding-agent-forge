@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-acceptance-tester",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Decide whether work is ready for release, handoff or completion. Checks the agreed gates against current evidence, separates failures from missing evidence, and gives a scoped go/no-go. Not for a line-by-line comparison with a specification, which spec-vs-impl-checker does.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-acceptance-tester#readme",

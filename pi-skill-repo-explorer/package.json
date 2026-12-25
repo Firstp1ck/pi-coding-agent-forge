@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-repo-explorer",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Map an unfamiliar repository or find where something is implemented, before you change, review or plan it. Returns the key files, symbols and dependencies for one question. Not needed when you already know the file or symbol.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-repo-explorer#readme",

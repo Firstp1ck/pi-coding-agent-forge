@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-test-plan-generator",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Plan which tests a specification, change, bug fix, migration or release needs, and which existing tests already cover it. Use when asked for a test plan, test cases or coverage gaps. Writing or running the tests is separate work.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-test-plan-generator#readme",

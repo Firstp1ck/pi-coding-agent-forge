@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-spec-vs-impl-checker",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Compare a specification, plan, issue or README promise with the code. Traces each requirement to the implementation and to checks that ran, and finds missing, deviating and unrequested behavior. Not for a release go/no-go decision, which acceptance-tester gives.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-spec-vs-impl-checker#readme",

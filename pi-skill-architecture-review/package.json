@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-architecture-review",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Design a new system or subsystem, review a proposed or existing design, or choose a pattern, interface or module boundary. Use when changes keep spreading across modules, code is hard to test, or a stack, data ownership or abstraction decision is open.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-architecture-review#readme",

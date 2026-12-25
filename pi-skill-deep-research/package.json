@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-deep-research",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Use for questions about recurring user or developer complaints, praise, firsthand experiences and reasons people switch, even when no sites are named. Search social media and forums across sites. Also use for scientific fact-checking with studies and for comparing user reports with verified evidence.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-deep-research#readme",

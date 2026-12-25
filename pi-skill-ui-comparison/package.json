@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-ui-comparison",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Compare rendered interfaces in an offline gallery, get an independent visual review and verify UI fixes against the original screenshots.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-ui-comparison#readme",

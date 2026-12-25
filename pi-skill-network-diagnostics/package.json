@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-network-diagnostics",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Agents should invoke this skill for connectivity, DNS, Pi-hole, port reachability, routing, firewall reachability, TLS/network timeouts, or service access failures. Provides structured network troubleshooting commands and interpretation.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-network-diagnostics#readme",

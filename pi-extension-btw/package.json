@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-btw",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "description": "Continuous side-question overlay for Pi and OMP, with explicit context transfer.",
   "license": "MIT",
   "type": "module",

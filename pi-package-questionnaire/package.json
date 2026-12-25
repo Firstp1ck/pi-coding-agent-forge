@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-package-questionnaire",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Native terminal and browser questionnaires for Pi and OMP, with resumable clarification.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-questionnaire#readme",
