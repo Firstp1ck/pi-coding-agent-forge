@@ -1,0 +1,37 @@
+{
+  "packages": [
+    {
+      "directory": "agent-skills",
+      "name": "@firstpick/agent-skills",
+      "version": "0.1.6",
+      "previous": "0.1.5",
+      "integrity": "sha512-LlTKN4CGthQXRqrvjaUiyYYIiOqklIR/CXxHaSVgaWOsEYimA3PY3Ozrgr7ThKe5cAlTmhXzlkaw3ZxXpqax3w=="
+    },
+    {
+      "directory": "pi-package-prompts-code-workflows",
+      "name": "@firstpick/pi-prompts-code-workflows",
+      "version": "0.2.7",
+      "previous": "0.2.6",
+      "integrity": "sha512-5vXCs+SnwuzYSwqMb6CXZeeNx8wnCD2/M8slnyvSOOrMIVzztuL/C5IVAjRKwGhgzRL/e5lRPL3w6DkAg01reA=="
+    },
+    {
+      "directory": "pi-skill-hyprland-quickshell-app",
+      "name": "@firstpick/pi-skill-hyprland-quickshell-app",
+      "version": "0.1.1",
+      "previous": "0.1.0",
+      "integrity": "sha512-BHuAeKx00LQ1pYhgYaM0Zw9VYE1IlpIhjUqJLDD4BDVYghcplDfsYiTIYKowjRW2KIiyrPEhIMsCESk7+fO2oQ=="
+    }
+  ],
+  "changes": [
+    "fix(agent-skills): acknowledge reviewed extension cleanup",
+    "feat(site): host a user-level portable skills installer",
+    "feat(site): prepare the Forge domain and skills bundle install link",
+    "fix(skills): resolve GPT Sol Round 2 edge cases and regressions",
+    "fix(skills): address GPT Sol review findings on launcher, rollback, and state paths",
+    "fix(skills): state the consequence of three restored rules",
+    "fix(skills): restore rules the refresh had dropped",
+    "fix(skills): open shared package files from the skill's real folder",
+    "fix(hyprland-quickshell-app): close gaps found in the second review",
+    "fix(hyprland-quickshell-app): require explicit approvals and safe live tests"
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-hyprland-quickshell-app",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Plan, build, review, tune and document a Quickshell app for Hyprland that matches your current desktop design, with separate worker and reviewer agents.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-hyprland-quickshell-app#readme",
