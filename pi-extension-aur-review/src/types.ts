@@ -11,9 +11,6 @@ export type ReviewScope = "working-tree" | "staged";
 export type ReviewOrigin = "standalone" | "guided-git";
 export type ReviewDecisionState = "pending" | "approved" | "declined" | "closed";
 
-export const REVIEW_SCOPES = ["working-tree", "staged"] as const;
-export const REVIEW_ORIGINS = ["standalone", "guided-git"] as const;
-
 export type ChangedFile = {
   path: string;
   oldPath?: string;

@@ -13,9 +13,6 @@ import { canTransitionWorkflowRun, transitionWorkflowRun } from "./run-status.ts
 import { globalWorkflowAgentScheduler, type WorkflowAgentScheduler } from "./scheduler.ts";
 import type { TaskRun, WorkflowRun, WorkflowRunStatus, WorkflowUsage } from "./types.ts";
 
-export const WORKFLOW_REQUEST_MESSAGE_TYPE = "workflow-request";
-export const WORKFLOW_RESULT_MESSAGE_TYPE = "workflow-result";
-
 export type WorkflowRunLaunch = {
   run: WorkflowRun;
   storage: WorkflowRunStorage;

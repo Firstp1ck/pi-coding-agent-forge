@@ -59,10 +59,6 @@ function validateTools(task: WorkflowTask, path: string, issues: string[], optio
   }
 }
 
-export function countWorkflowTasks(definition: Pick<WorkflowDefinition, "phases">): number {
-  return definition.phases.reduce((total, phase) => total + phase.tasks.length, 0);
-}
-
 export function validateWorkflowDefinition(value: unknown, options: ValidateWorkflowOptions = {}): WorkflowDefinition {
   const issues: string[] = [];
 

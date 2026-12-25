@@ -86,31 +86,6 @@ function npmCommandCandidates(args: string[], node = process.execPath): NpmComma
   return candidates;
 }
 
-async function runCommand(cwd: string, command: string): Promise<CommandResult> {
-  return await new Promise((resolve) => {
-    let child: ChildProcessWithoutNullStreams;
-    try {
-      child = spawn("bash", ["-lc", command], { cwd, stdio: ["ignore", "pipe", "pipe"] });
-    } catch (error) {
-      resolve({ ok: false, output: spawnErrorOutput("bash", error), errorCode: spawnErrorCode(error) });
-      return;
-    }
-
-    let output = "";
-    let settled = false;
-    const settle = (value: CommandResult) => {
-      if (settled) return;
-      settled = true;
-      resolve(value);
-    };
-
-    child.stdout.on("data", (d) => { output += String(d); });
-    child.stderr.on("data", (d) => { output += String(d); });
-    child.on("error", (error) => settle({ ok: false, output: `${output}${spawnErrorOutput("bash", error)}\n`, errorCode: spawnErrorCode(error) }));
-    child.on("close", (code) => settle({ ok: code === 0, output }));
-  });
-}
-
 async function runNpmCommand(cwd: string, args: string[], node?: string, signal?: AbortSignal): Promise<CommandResult> {
   const failedSpawnAttempts: string[] = [];
 

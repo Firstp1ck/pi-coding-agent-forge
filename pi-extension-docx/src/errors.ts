@@ -45,8 +45,3 @@ export function fail(code: DocxErrorCode, message: string, details?: Record<stri
 export function assertNotAborted(signal?: AbortSignal): void {
   if (signal?.aborted) fail("CANCELLED", "DOCX operation was cancelled.");
 }
-
-export function asDocxError(error: unknown, fallback: DocxErrorCode = "VALIDATION_FAILED"): DocxError {
-  if (error instanceof DocxError) return error;
-  return new DocxError(fallback, error instanceof Error ? error.message : String(error));
-}

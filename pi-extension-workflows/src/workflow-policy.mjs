@@ -245,4 +245,3 @@ export async function writeWorkflowPolicyState(options) {
 }
 
 export const readWorkflowPolicy = readWorkflowPolicyState;
-export const writeWorkflowPolicy = writeWorkflowPolicyState;
