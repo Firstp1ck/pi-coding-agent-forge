@@ -9,7 +9,6 @@ import {
   THEME_TOKEN_GROUPS,
   ThemeContractError,
   canonicalizeTheme,
-  effectiveThemeColors,
   normalizeThemeFileName,
   resolveThemeColor,
   serializeTheme,
@@ -59,9 +58,6 @@ assert.deepEqual(validateTheme(valid), { ok: true, issues: [] });
 assert.equal(validateTheme(fixture({ name: "Pi Theme 1" })).ok, true, "theme names must retain installed Pi schema compatibility");
 assert.equal(resolveThemeColor("nested", valid.vars), "#123456");
 assert.equal(themeColorToRgb("neutral", valid.vars), "#808080");
-assert.equal(effectiveThemeColors(valid).thinkingMax, valid.colors.thinkingXhigh, "thinkingMax must fall back to thinkingXhigh");
-const explicitMax = fixture({ colors: { ...valid.colors, thinkingMax: "primary" } });
-assert.equal(effectiveThemeColors(explicitMax).thinkingMax, "primary");
 
 const native = canonicalizeTheme(valid);
 assert.equal(native.$schema, PI_THEME_SCHEMA_URL);

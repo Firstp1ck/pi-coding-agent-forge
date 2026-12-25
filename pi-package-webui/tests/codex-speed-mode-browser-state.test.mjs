@@ -167,7 +167,7 @@ for (const mode of ["fast", "ultrafast"]) {
     isOptionalFeatureEnabled: feature => enabled && feature === "codexFastMode",
   });
   vm.runInContext(source.slice(source.indexOf("const OPTIONAL_COMMAND_FEATURES ="), source.indexOf("const SESSION_SUMMARY_PROTOCOL_VERSION =")), context);
-  vm.runInContext(source.slice(source.indexOf("function optionalFeatureIdForCommand("), source.indexOf("function commandNameMatches(")), context);
+  vm.runInContext(source.slice(source.indexOf("function optionalFeatureIdForCommand("), source.indexOf("function resolveAvailableCommand(")), context);
   assert.deepEqual(context.visibleCommands().map(command => command.name), commands.filter(name => name !== "fast-mode-setup"));
   enabled = false;
   assert.deepEqual(context.visibleCommands().map(command => command.name), ["fast-mode-other", "other"]);

@@ -14,7 +14,6 @@ import {
   cleanFooterPayloadText,
   createGitFooterController,
   gitFooterRelevantStateChanged,
-  parseGitFooterWebuiPayloadRaw,
   slugifyGitBranchPart,
 } from "./git-footer-controller.mjs";
 import { createSidebarUpdateMenu } from "./sidebar-update-menu.mjs";
@@ -27,7 +26,6 @@ import {
   evaluateBootObservation,
   evaluateSidebarContextTransition,
   isStaleHealthProbeResult,
-  normalizeSidebarOrganizationContext,
   sameSidebarContextScope,
   sidebarCatalogKey,
   sidebarContextScopeKey,
@@ -35,7 +33,7 @@ import {
 import { createSessionOrganizationSync, normalizeOrganizationTarget, organizationTargetKey, stripWireTarget } from "./session-organization-sync.mjs";
 import { createSessionContextMenu, sessionMenuIcon } from "./session-context-menu.mjs";
 import { createSessionRenameDialog, SESSION_TITLE_MAX_LENGTH } from "./session-rename-dialog.mjs";
-import { closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines, deleteConfirmationCopy, deleteConfirmationIdentity, deleteIdentityConflict, deleteRequestBody, draftSuggestionExcerpt, isBusyTarget, savedEntryDeletable, sessionGroupMenuEntries, sessionMenuEntries, titleSuggestionAvailability } from "./session-sidebar-actions.mjs";
+import { closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines, deleteConfirmationCopy, deleteConfirmationIdentity, deleteIdentityConflict, deleteRequestBody, draftSuggestionExcerpt, savedEntryDeletable, sessionGroupMenuEntries, sessionMenuEntries, titleSuggestionAvailability } from "./session-sidebar-actions.mjs";
 import { createDraftConversations } from "./draft-conversations.mjs";
 import {
   AUTOMATIC_WORKSPACE_SLOT_ID,
@@ -57,7 +55,7 @@ import { createActivityTodoView } from "./activity-todo-view.mjs";
 import { createActivityIntercomController } from "./activity-intercom-controller.mjs";
 import { createActivityUsageController, overviewProviderLimits, usagePaceForMeter } from "./activity-usage-controller.mjs";
 import { createProjectArtifactController } from "./project-artifact-controller.mjs";
-import { createProjectFileViewerController, gitFileDiffCategory, resolveFileViewerMode } from "./project-file-viewer-controller.mjs";
+import { createProjectFileViewerController, resolveFileViewerMode } from "./project-file-viewer-controller.mjs";
 import { createProjectGitToolsController, GIT_TOOLS_SECTIONS } from "./project-git-tools-controller.mjs";
 import { createProjectRunnersController, APP_RUNNER_CONTEXT_DEFAULT_LINES, APP_RUNNER_CONTEXT_MAX_LINES, normalizeAppRunnerContextLineCount } from "./project-runners-controller.mjs";
 import { createActivityEventsController, EVENT_DISPLAY_MODE_STORAGE_KEY, EVENT_FILTER_STORAGE_KEY } from "./activity-events-controller.mjs";
@@ -170,7 +168,6 @@ const elements = {
   subagentTerminalCardModel: $("#subagentTerminalCardModel"),
   subagentTerminalCardEffort: $("#subagentTerminalCardEffort"),
   subagentTerminalCardTokens: $("#subagentTerminalCardTokens"),
-  subagentTerminalInput: $("#subagentTerminalInput"),
   subagentCancelDialog: $("#subagentCancelDialog"),
   subagentCancelDialogSubtitle: $("#subagentCancelDialogSubtitle"),
   subagentCancelReason: $("#subagentCancelReason"),
@@ -198,7 +195,6 @@ const elements = {
   sendFeedbackButton: $("#sendFeedbackButton"),
   jumpToLatestButton: $("#jumpToLatestButton"),
   composer: $("#composer"),
-  composerInputRow: $(".composer-input-row"),
   composerContextTags: $(".composer-context-tags"),
   composerRow: $(".composer-row"),
   composerActionsButton: $("#composerActionsButton"),
@@ -269,7 +265,6 @@ const elements = {
   releaseNpmButton: $("#releaseNpmButton"),
   releaseAurButton: $("#releaseAurButton"),
   nativeCommandMenuButton: $("#nativeCommandMenuButton"),
-  nativeCommandMenu: $("#nativeCommandMenu"),
   nativeSkillsButton: $("#nativeSkillsButton"),
   nativeToolsButton: $("#nativeToolsButton"),
   appRunnerMenu: $("#appRunnerMenu"),
@@ -291,8 +286,6 @@ const elements = {
   optionsWorkflowSetupButton: $("#optionsWorkflowSetupButton"),
   optionsSafetyGuardSetupButton: $("#optionsSafetyGuardSetupButton"),
   optionsGitWorkflowSetupButton: $("#optionsGitWorkflowSetupButton"),
-  optionsToolsSetupButton: $("#optionsToolsSetupButton"),
-  optionsSkillsSetupButton: $("#optionsSkillsSetupButton"),
   optionsExportButton: $("#optionsExportButton"),
   optionsForkButton: $("#optionsForkButton"),
   optionsTreeButton: $("#optionsTreeButton"),
@@ -353,7 +346,6 @@ const elements = {
   themeCustomizerVars: $("#themeCustomizerVars"),
   themeCustomizerExportFields: $("#themeCustomizerExportFields"),
   themeCustomizerJson: $("#themeCustomizerJson"),
-  themeCustomizerPreview: $("#themeCustomizerPreview"),
   themeCustomizerStatus: $("#themeCustomizerStatus"),
   themeCustomizerOverwrite: $("#themeCustomizerOverwrite"),
   themeCustomizerOverwriteMessage: $("#themeCustomizerOverwriteMessage"),
@@ -424,7 +416,6 @@ const elements = {
   fileViewerOpenEditorItem: $("#fileViewerOpenEditorItem"),
   fileViewerSaveButton: $("#fileViewerSaveButton"),
   fileViewerCloseButton: $("#fileViewerCloseButton"),
-  fileViewerHelp: $("#fileViewerHelp"),
   fileViewerChangesModeButton: $("#fileViewerChangesModeButton"),
   fileViewerSourceModeButton: $("#fileViewerSourceModeButton"),
   fileViewerPreviewModeButton: $("#fileViewerPreviewModeButton"),
@@ -628,7 +619,6 @@ const elements = {
   piComponentUpdateOutput: $("#piComponentUpdateOutput"),
   piComponentUpdateButton: $("#piComponentUpdateButton"),
   webuiPackageDialog: $("#webuiPackageDialog"),
-  webuiPackageTitle: $("#webuiPackageTitle"),
   webuiPackageCurrentVersion: $("#webuiPackageCurrentVersion"),
   webuiPackageLatestVersion: $("#webuiPackageLatestVersion"),
   webuiPackageNpmButton: $("#webuiPackageNpmButton"),
@@ -661,7 +651,6 @@ const elements = {
   commandPaletteDialog: $("#commandPaletteDialog"),
   commandPaletteInput: $("#commandPaletteInput"),
   commandPaletteList: $("#commandPaletteList"),
-  commandPaletteHint: $("#commandPaletteHint"),
   commandPaletteCloseButton: $("#commandPaletteCloseButton"),
   newThreadDialog: $("#newThreadDialog"),
   newThreadInput: $("#newThreadInput"),
@@ -730,7 +719,6 @@ const tabScopedState = createTabScopedRegistry({
   },
 });
 const registerTabScoped = (target, options) => tabScopedState.register(target, options);
-const registerTabScopedTimers = (map, clearTimer) => tabScopedState.registerTimers(map, clearTimer);
 
 let currentState = null;
 let tabStateCache = new Map();
@@ -1789,7 +1777,6 @@ const SIDE_PANEL_SECTION_VISIBILITY_STORAGE_KEY = "pi-webui-side-panel-sections-
 const SIDE_PANEL_SECTION_ORDER_STORAGE_KEY = "pi-webui-side-panel-section-order-v1";
 const CONTROL_DECK_LAYOUT_STORAGE_KEY = "pi-webui-control-deck-layout-v2";
 const CONTROL_DECK_DEFAULT_PLACEMENT = "right";
-const CONTROL_DECK_SIDES = ["left", "right"];
 const SIDE_PANEL_SECTION_POINTER_DRAG_THRESHOLD_PX = 6;
 const COMPOSER_ACTION_ORDER_STORAGE_KEY = "pi-webui-composer-action-order-v1";
 const COMPOSER_ACTION_LAYOUT_STORAGE_KEY = "pi-webui-composer-action-layout-v2";
@@ -6300,16 +6287,6 @@ function setSidePanelSectionCollapsed(record, collapsed, { persist = true } = {}
   if (persist) persistSidePanelSectionState();
 }
 
-function setOnlySidePanelSectionExpanded(targetRecord, { persist = true } = {}) {
-  const targetId = targetRecord?.id || null;
-  const targetSide = controlDeckSectionSide(targetId);
-  for (const record of sidePanelSectionRecords()) {
-    if (controlDeckSectionSide(record.id) !== targetSide) continue;
-    setSidePanelSectionCollapsed(record, record.id !== targetId, { persist: false });
-  }
-  if (persist) persistSidePanelSectionState();
-}
-
 // Sections open and close independently (any number may be expanded at once); the persisted
 // collapsed set is honored as-is. With no stored state every section starts collapsed.
 function restoreSidePanelSectionState() {
@@ -10029,34 +10006,11 @@ function restoreStoredSkillUsage() {
   }
 }
 
-function pruneSkillUsageForKnownTabs(tabIds) {
-  let changed = false;
-  for (const tabId of skillUsageByTab.keys()) {
-    if (tabIds.has(tabId)) continue;
-    skillUsageByTab.delete(tabId);
-    changed = true;
-  }
-  if (changed) persistSkillUsage();
-}
-
 function skillInfoFromPath(pathText) {
   const normalized = String(pathText || "").trim().replace(/\\/g, "/");
   const match = normalized.match(/\/skills\/([^/]+)\/SKILL\.md$/i);
   const name = normalizeSkillName(match?.[1] || "");
   return name ? { name, path: normalized } : null;
-}
-
-function skillNameFromPath(pathText) {
-  return skillInfoFromPath(pathText)?.name || "";
-}
-
-function skillNamesFromSlashCommands(text) {
-  const names = new Set();
-  for (const match of String(text || "").matchAll(/\/skill:([a-z0-9][a-z0-9._-]{0,63})/gi)) {
-    const normalized = normalizeSkillName(match[1]);
-    if (normalized) names.add(normalized);
-  }
-  return [...names];
 }
 
 function skillKindsLabel(entry) {
@@ -10446,10 +10400,6 @@ function trackSkillsFromMessage(tabId, message) {
 
 function trackSkillsFromMessages(messages = latestMessages, tabId = activeTabId) {
   for (const message of messages || []) trackSkillsFromMessage(tabId, message);
-}
-
-function assistantMessageUpdateType(event) {
-  return event?.assistantMessageEvent?.type || "";
 }
 
 // Skill usage is recorded only at semantic tool boundaries. Argument/output
@@ -11637,14 +11587,6 @@ function registerPwaServiceWorker() {
   }
 }
 
-function readStoredServerStartCwd() {
-  try {
-    return localStorage.getItem(SERVER_START_CWD_STORAGE_KEY) || "";
-  } catch {
-    return "";
-  }
-}
-
 function rememberServerStartCwd(cwd) {
   const value = typeof cwd === "string" ? cwd.trim() : "";
   if (!value) return;
@@ -11654,13 +11596,6 @@ function rememberServerStartCwd(cwd) {
     // Ignore storage failures; the offline start helper can still show a generic command.
   }
   if (backendOffline) renderServerOfflinePanel();
-}
-
-function quoteCommandArg(value) {
-  const text = String(value || ".");
-  if (!/[\s"'`$]/.test(text)) return text;
-  if (!text.includes("'")) return `'${text}'`;
-  return `"${text.replace(/(["`$])/g, "\\$1")}"`;
 }
 
 function currentPortArg() {
@@ -12943,11 +12878,6 @@ const COMPONENT_UPDATE_TARGETS = ["all", "pi", "webui"];
 
 function componentUpdateLabel(target) {
   return target === "all" ? "Pi, extensions and Web UI" : target === "pi" ? "Pi" : "Web UI";
-}
-
-function componentUpdateJob(target) {
-  const job = latestUpdateStatus?.componentUpdates?.[target];
-  return job && typeof job === "object" ? job : null;
 }
 
 function nativeUpdateJob(target) {
@@ -18415,11 +18345,6 @@ function durableUiLayoutSubfieldValuePresent(field, subfield, value) {
   return true;
 }
 
-function durableUiLayoutMutationValue(field, subfield = null) {
-  const value = collectDurableUiLayoutField(field, subfield);
-  return subfield ? value?.[subfield] ?? null : value;
-}
-
 function durableUiLayoutEntryPatch(field, entry) {
   if (!entry?.subfields?.size) return entry?.value ?? null;
   return Object.fromEntries([...entry.subfields].map((subfield) => {
@@ -19481,10 +19406,6 @@ function setFileViewerMode(mode = "source") {
     fileViewerSearchIndex = -1;
     runFileViewerSearch({ navigate: true });
   }
-}
-
-function setFileViewerDirty(dirty) {
-  projectFiles.setDirty(dirty);
 }
 
 function updateFileViewerUi() {
@@ -20732,10 +20653,6 @@ function isCurrentDraftContext(draftContext) {
     && draftContext.generation === activeTabGeneration
     && draftConversations.activeId === draftContext.draftId
     && activeDraftCwd() === draftContext.cwd;
-}
-
-function buildDraftGitFooterPayload() {
-  return gitFooterController.buildDraftPayload();
 }
 
 async function refreshDraftGitFooter(draftContext) {
@@ -23677,32 +23594,6 @@ async function retrySidebarMetadata(retryId) {
     scheduleTabsRender();
     return { ok: false, error };
   }
-}
-
-function getSidebarOrganizationStatus() {
-  if (!isSidebarOrganizationShared()) {
-    return {
-      supported: false,
-      readOnly: false,
-      degraded: false,
-      errorCode: null,
-      hasFullSnapshot: false,
-      conflictCount: 0,
-      pendingCount: 0,
-      metadataRetryCount: 0,
-    };
-  }
-  const status = sessionOrganizationSync.getStatus();
-  return {
-    supported: true,
-    readOnly: isSidebarOrganizationReadOnly(),
-    degraded: isWorkspaceOrganizationDegraded(),
-    errorCode: status.errorCode,
-    hasFullSnapshot: status.hasFullSnapshot,
-    conflictCount: status.conflictCount,
-    pendingCount: status.pendingCount,
-    metadataRetryCount: pendingSidebarMetadataRetries.size,
-  };
 }
 
 function renderSidebarOrganizationNotices() {
@@ -28202,22 +28093,6 @@ function modelLabel(model) {
   return `${model.provider}/${model.id}`;
 }
 
-function shortSessionLabel(state) {
-  const label = cleanStatusText(state?.sessionName || state?.sessionId || "session");
-  return /^[0-9a-f]{8}-[0-9a-f-]{18,}$/i.test(label) ? label.slice(0, 8) : label;
-}
-
-function formatStatusEntry(key, value) {
-  const cleanKey = cleanStatusText(key);
-  const cleanValue = cleanStatusText(value);
-  if (!cleanValue) return "";
-  if ((cleanKey === "git-footer" || cleanKey === GIT_FOOTER_WEBUI_STATUS_KEY) && !isOptionalFeatureEnabled("gitFooterStatus")) return "";
-  if (cleanKey === GIT_FOOTER_WEBUI_STATUS_KEY) return "";
-  if (cleanKey === "plan-mode") return `Plan: ${cleanValue}`;
-  if (cleanKey === "extension") return cleanValue;
-  return `${cleanKey}: ${cleanValue}`;
-}
-
 function shortModelLabel(model) {
   if (!model) return "unknown";
   // Model id first: when a narrow footer chip truncates from the end, the useful part survives
@@ -28873,10 +28748,6 @@ function remoteWebuiFallbackCommand(name, fallback) {
 
 function remoteWebuiCommand(name, fallback) {
   return remoteWebuiControlsPayload()?.commands?.[name] || remoteWebuiFallbackCommand(name, fallback);
-}
-
-function clearGitFooterWebuiPayloadCache() {
-  return gitFooterController.clearPayloadCache();
 }
 
 function parseGitFooterWebuiPayload() {
@@ -31316,18 +31187,6 @@ function commitFooterScopedModelOrder(order, { render = true, focusKey = "" } = 
   footerScopedModels = orderedFooterScopedModels();
   if (render) rebuildOpenFooterModelPicker();
   focusFooterScopedModelOrderButton(focusKey);
-}
-
-function reorderFooterScopedModel(fromKey, toKey, { focus = true } = {}) {
-  if (!fromKey || !toKey || fromKey === toKey) return false;
-  const models = orderedFooterScopedModels();
-  const fromIndex = models.findIndex((model) => footerScopedModelKey(model) === fromKey);
-  const toIndex = models.findIndex((model) => footerScopedModelKey(model) === toKey);
-  if (fromIndex < 0 || toIndex < 0) return false;
-  const [moved] = models.splice(fromIndex, 1);
-  models.splice(toIndex, 0, moved);
-  commitFooterScopedModelOrder(models.map(footerScopedModelKey), { focusKey: focus ? fromKey : "" });
-  return true;
 }
 
 function moveFooterScopedModelByOffset(modelKey, offset) {
@@ -41211,10 +41070,6 @@ async function loadGitWorkflowMessage({ requireFresh = false, generationId, runI
   return promise;
 }
 
-function gitBranchNamePromptMessage(tabId = gitWorkflowActionTabId()) {
-  return hasLoadedGuidedGitNativeCommand("git-branch-name", tabId) ? "/git-branch-name" : "";
-}
-
 async function createGitPrBranch(tabId = gitWorkflowActionTabId()) {
   await runGitBranchNamePrompt(tabId);
 }
@@ -41772,7 +41627,6 @@ function queuedSnapshotForTab(tabId = activeTabId) {
 }
 
 function setFollowUpQueueOpen(open, options) { activityQueue.setOpen(open, options); }
-function renderFollowUpQueueOverlay() { activityQueue.renderOverlay(); }
 function renderQueue(event) { activityQueue.ingest(event); }
 
 function queuedMessagesForComposer(tabId = activeTabId) {
@@ -42993,28 +42847,6 @@ function appendMarkdownListTree(parent, tree) {
   for (const list of tree) parent.append(build(list));
 }
 
-function appendMarkdownList(parent, items, ordered = false, start = null) {
-  const list = make(ordered ? "ol" : "ul", "markdown-list");
-  if (ordered && Number.isFinite(start) && start > 1) list.start = start;
-  for (const itemText of items) {
-    const li = make("li");
-    const task = String(itemText).match(/^\[( |x|X|-)\]\s+(.+)$/);
-    if (task) {
-      li.classList.add("markdown-task-item");
-      const checkbox = make("input", "markdown-task-checkbox");
-      checkbox.type = "checkbox";
-      checkbox.disabled = true;
-      checkbox.checked = task[1].toLowerCase() === "x";
-      li.append(checkbox);
-      appendInlineMarkdown(li, task[2]);
-    } else {
-      appendInlineMarkdown(li, itemText);
-    }
-    list.append(li);
-  }
-  parent.append(list);
-}
-
 function renderMarkdownInto(parent, text) {
   const raw = String(text || "").replace(/\r\n?/g, "\n");
   const lines = raw.split("\n");
@@ -43138,10 +42970,6 @@ function renderMarkdown(block, text) {
  */
 function streamingMarkdownStableBoundary(text, previousState, options) {
   return advanceStreamingMarkdownTail(previousState, text, options);
-}
-
-function clearStreamingMarkdownBlock(block) {
-  while (block.firstChild) block.firstChild.remove();
 }
 
 function streamingLiveCodeSource(tail, boundaryInfo) {
@@ -44406,20 +44234,6 @@ function userPromptNodesInOrder() {
   return ordered;
 }
 
-function userPromptTargets() {
-  const ordered = userPromptNodesInOrder();
-  if (!ordered.length) return [];
-  const chatRectTop = elements.chat.getBoundingClientRect().top;
-  const scrollTop = elements.chat.scrollTop;
-  return ordered
-    .map((entry) => ({
-      ...entry,
-      top: scrollTop + entry.node.getBoundingClientRect().top - chatRectTop,
-      preview: stickyUserPromptPreview(entry.message),
-    }))
-    .sort((a, b) => a.index - b.index);
-}
-
 function findStickyUserPromptTarget(targets = null) {
   if (targets !== null) {
     if (targets.length === 0) return cachedLastUserPromptTarget();
@@ -44987,10 +44801,6 @@ function syncDocumentArtifactHost() {
     canonicalViewHost.move(host, dialog);
     if (!dialog.open) dialog.showModal();
   }
-}
-
-function openDocumentArtifact(artifact) {
-  return projectArtifacts.open(artifact);
 }
 
 function appendDocumentArtifact(parent, artifact) {
@@ -47526,19 +47336,6 @@ function commandBaseName(name) {
   return String(name || "").replace(/:\d+$/, "");
 }
 
-function commandNameMatches(commandName, requestedName) {
-  const commandText = String(commandName || "");
-  const requested = String(requestedName || "");
-  if (!requested) return false;
-  if (commandText === requested) return true;
-  if (!commandText.startsWith(`${requested}:`)) return false;
-  return /^\d+$/.test(commandText.slice(requested.length + 1));
-}
-
-function canUseCommandBaseAlias(name) {
-  return availableCommands.some((command) => commandBaseName(command.name) === name && command.invokeName && command.duplicateCount > 1);
-}
-
 function resolveAvailableCommand(name, { rpcOnly = false, tabId = activeTabId } = {}) {
   return resolveCommandForTabCatalog(commandCatalogForTab(tabId), name, { rpcOnly });
 }
@@ -48876,8 +48673,6 @@ function renderOptionalFeatureControls() {
   const hasNativeCommandMenu = isOptionalFeatureEnabled("tuiSkillsCommand") || isOptionalFeatureEnabled("tuiToolsCommand");
   elements.nativeSkillsButton.hidden = !isOptionalFeatureEnabled("tuiSkillsCommand");
   elements.nativeToolsButton.hidden = !isOptionalFeatureEnabled("tuiToolsCommand");
-  if (elements.optionsSkillsSetupButton) elements.optionsSkillsSetupButton.hidden = !isOptionalFeatureEnabled("tuiSkillsCommand");
-  if (elements.optionsToolsSetupButton) elements.optionsToolsSetupButton.hidden = !isOptionalFeatureEnabled("tuiToolsCommand");
   const nativeCommandMenuContainer = elements.nativeCommandMenuButton.parentElement;
   if (nativeCommandMenuContainer) nativeCommandMenuContainer.hidden = !hasNativeCommandMenu;
   elements.nativeCommandMenuButton.hidden = !hasNativeCommandMenu;
@@ -55568,11 +55363,6 @@ async function openToNetwork() {
   }
 }
 
-async function closeNetworkAccess() {
-  if (!latestNetwork?.open) return;
-  await openToNetwork();
-}
-
 function setServerActionStatus(message = "", level = "info") {
   const status = elements.serverActionStatus;
   if (!status) return;
@@ -58491,8 +58281,6 @@ elements.optionsSummarySetupButton?.addEventListener("click", () => runNativeCom
 elements.optionsWorkflowSetupButton?.addEventListener("click", () => runNativeCommandMenu("/workflow-setup"));
 elements.optionsSafetyGuardSetupButton?.addEventListener("click", () => runNativeCommandMenu("/safety-guard-setup"));
 elements.optionsGitWorkflowSetupButton?.addEventListener("click", () => runNativeCommandMenu("/git-workflow-setup"));
-elements.optionsToolsSetupButton?.addEventListener("click", () => runNativeCommandMenu("/tools"));
-elements.optionsSkillsSetupButton?.addEventListener("click", () => runNativeCommandMenu("/skills"));
 elements.optionsExportButton.addEventListener("click", () => runNativeCommandMenu("/export"));
 elements.optionsForkButton.addEventListener("click", () => runNativeCommandMenu("/fork"));
 elements.optionsTreeButton.addEventListener("click", () => runNativeCommandMenu("/tree"));
@@ -60631,7 +60419,7 @@ function runDeferredStartupTasksOnce() {
 
 refreshSidebarOutputMode().catch((error) => addEvent(error.message || String(error), "error"));
 refreshWebuiDefaults().catch((error) => addEvent(error.message || String(error), "error"));
-const startupCatalog = startStartupTabsCatalog();
+startStartupTabsCatalog();
 const initialTabsPromise = initializeTabs()
   .catch((error) => addEvent(error.message, "error"))
   .finally(() => runDeferredStartupTasksOnce());

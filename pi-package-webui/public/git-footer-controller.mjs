@@ -631,10 +631,6 @@ export function quoteGitBranchForDisplay(branch) {
   return `'${String(branch || "").replace(/'/g, `'\\''`)}'`;
 }
 
-export function gitSwitchCreateCommandDisplay(branch) {
-  return `git switch -c ${quoteGitBranchForDisplay(branch)}`;
-}
-
 export function footerGitBranchKey(item = {}) {
   // Remote-only rows stay distinct per exact remote ref so same-named branches
   // from different remotes never collapse into a single row.
@@ -3055,14 +3051,9 @@ export function createGitFooterController(deps = {}) {
       piCalibrationInFlightByTab: gitFooterPiCalibrationInFlightByTab,
       piCalibrationRefreshTimersByTab,
     },
-    get contextMenuState() { return gitFooterContextMenuState; },
-    get visibilityTarget() { return gitFooterVisibilityTarget; },
-    get visibilityApplyInFlight() { return gitFooterVisibilityApplyInFlight; },
-    get visibilityDirty() { return gitFooterVisibilityDirty; },
     get pullErrorContext() { return gitPullErrorContext; },
     get branchPickerOpen() { return footerBranchPickerOpen; },
     get branchPickerState() { return footerBranchPickerState; },
-    get branchCreateDraft() { return footerBranchCreateDraft; },
 
     // Payload lifecycle & caching
     clearPayloadState,

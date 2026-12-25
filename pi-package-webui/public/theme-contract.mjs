@@ -203,14 +203,6 @@ export function serializeTheme(theme, options = {}) {
   return `${JSON.stringify(canonicalizeTheme(theme, options), null, 2)}\n`;
 }
 
-export function effectiveThemeColors(theme) {
-  const canonical = canonicalizeTheme(theme, { allowWebuiExport: true });
-  return {
-    ...canonical.colors,
-    thinkingMax: canonical.colors.thinkingMax ?? canonical.colors.thinkingXhigh,
-  };
-}
-
 export function resolveThemeColor(value, vars = {}, stack = []) {
   if (value === "" || typeof value === "number" || HEX_COLOR_PATTERN.test(String(value))) return value;
   if (typeof value !== "string" || !Object.hasOwn(vars, value)) throw new ThemeContractError(`Unknown theme variable: ${String(value)}`);

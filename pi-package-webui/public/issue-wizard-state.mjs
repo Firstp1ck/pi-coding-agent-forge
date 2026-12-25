@@ -161,8 +161,6 @@ const TEMPLATE_DEFINITIONS = Object.freeze([
 ]);
 
 export const ISSUE_WIZARD_STEP_COUNT = 5;
-export const ISSUE_WIZARD_CATEGORIES = CATEGORY_DEFINITIONS;
-export const ISSUE_WIZARD_TEMPLATES = TEMPLATE_DEFINITIONS;
 
 function freezeCatalogEntry(entry) {
   const options = entry.options?.map((option) => Object.freeze({ ...option }));
@@ -271,10 +269,6 @@ export function getCompatibleTemplates(catalog, categoryId, componentId) {
 
 export function isTemplateCompatible(catalog, categoryId, componentId, templateId) {
   return getCompatibleTemplates(catalog, categoryId, componentId).some((template) => template.id === templateId);
-}
-
-function selectionError(message) {
-  return { valid: false, errors: { selection: message } };
 }
 
 export function validateIssueWizardState(state = {}, catalog) {

@@ -1,19 +1,6 @@
 export const MAX_SYNTAX_HIGHLIGHT_CHARACTERS = 50_000;
 export const MAX_SYNTAX_HIGHLIGHT_LINES = 2_000;
 
-const TOKEN_TYPES = new Set([
-  "plain",
-  "comment",
-  "keyword",
-  "function",
-  "variable",
-  "string",
-  "number",
-  "type",
-  "operator",
-  "punctuation",
-]);
-
 const words = (value) => new Set(String(value || "").trim().split(/\s+/).filter(Boolean));
 const lowerWords = (value) => new Set([...words(value)].map((word) => word.toLowerCase()));
 
@@ -324,14 +311,6 @@ export const SUPPORTED_SYNTAX_LANGUAGES = Object.freeze(Object.keys(PROFILES));
 export function normalizeSyntaxLanguage(language) {
   const alias = String(language || "").trim().toLowerCase();
   return Object.prototype.hasOwnProperty.call(SYNTAX_LANGUAGE_ALIASES, alias) ? SYNTAX_LANGUAGE_ALIASES[alias] : "";
-}
-
-function pushToken(tokens, type, text) {
-  if (!text) return;
-  const safeType = TOKEN_TYPES.has(type) ? type : "plain";
-  const previous = tokens[tokens.length - 1];
-  if (previous?.type === safeType) previous.text += text;
-  else tokens.push({ type: safeType, text });
 }
 
 function pushKnownToken(tokens, type, text) {
