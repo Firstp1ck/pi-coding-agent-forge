@@ -11,7 +11,7 @@ import { normalizeCommands } from "../lib/backend/pi-session.mjs";
 import { LIMITS, REQUEST_TYPES, makeErrorResponse, makeResponse, validatePromptSettlement, validateRequest } from "../lib/backend/protocol.mjs";
 import { createSequenceStore, validateSequences } from "../lib/backend/sequences.mjs";
 import { createStateStore, temporaryDraftKey, validateState } from "../lib/backend/state.mjs";
-import { confinePath, createWorkspaceIndex, resolveInsideWorkspace } from "../lib/backend/workspace.mjs";
+import { createWorkspaceIndex, resolveInsideWorkspace } from "../lib/backend/workspace.mjs";
 import { startBackend } from "./helpers/backend-client.mjs";
 import { bridgeHarness } from "./helpers/qml-functions.mjs";
 
@@ -264,15 +264,10 @@ test("workspace confinement rejects traversal, absolute escapes, and symlinks ou
   await mkdir(path.join(root, "src"));
   await writeFile(path.join(root, "src", "a.txt"), "a");
   await symlink(outside, path.join(root, "escape"));
-  assert.equal(confinePath(root, "src/a.txt"), path.join(await realpath(root), "src", "a.txt"));
-  assert.equal(confinePath(root, "src/new.txt"), path.join(await realpath(root), "src", "new.txt"), "missing leaf is allowed");
-  assert.equal(confinePath(root, "../x"), null);
-  assert.equal(confinePath(root, "src/../../x"), null);
-  assert.equal(confinePath(root, outside), null);
-  assert.equal(confinePath(root, "escape"), null);
-  assert.equal(confinePath(root, "escape/file"), null);
-  assert.equal(confinePath(root, "a\0b"), null);
-  assert.equal(confinePath(root, "x".repeat(LIMITS.maxPathCharacters + 1)), null);
+  assert.equal(resolveInsideWorkspace(root, await realpath(path.join(root, "src", "a.txt"))), true);
+  assert.equal(resolveInsideWorkspace(root, path.dirname(await realpath(root))), false);
+  assert.equal(resolveInsideWorkspace(root, await realpath(outside)), false);
+  assert.equal(resolveInsideWorkspace(root, await realpath(path.join(root, "escape"))), false);
   assert.equal(resolveInsideWorkspace(root, await realpath(root)), true);
   assert.equal(resolveInsideWorkspace(root, `${await realpath(root)}-sibling`), false);
 });

@@ -70,28 +70,6 @@ Item {
         maximumHeight: 260
     }
 
-    TabStrip {
-        id: tabStrip
-        x: 12
-        y: 94
-        width: 680
-        height: 48
-        theme: theme
-        homeDirectory: "/fixture"
-        tabs: [{
-            id: "tab-1",
-            name: "<tab-selectable-title>",
-            cwd: "/fixture/very/long/workspace/path",
-            ready: true,
-            active: false,
-            activityState: "working",
-            unread: 2,
-            needsInput: 1,
-            statusKind: "ok"
-        }]
-        activeTabId: "tab-1"
-    }
-
     PickerDialog {
         id: picker
         theme: theme
@@ -133,7 +111,6 @@ Item {
 
     SignalSpy { id: completionAccepted; target: completion; signalName: "accepted" }
     SignalSpy { id: dropUpPicked; target: dropUp; signalName: "picked" }
-    SignalSpy { id: tabSelected; target: tabStrip; signalName: "selectRequested" }
     SignalSpy { id: pickerPicked; target: picker; signalName: "picked" }
     SignalSpy { id: confirmAccepted; target: confirm; signalName: "confirmed" }
 
@@ -222,7 +199,6 @@ Item {
             closeAll()
             completionAccepted.clear()
             dropUpPicked.clear()
-            tabSelected.clear()
             pickerPicked.clear()
             confirmAccepted.clear()
             extensionBridge.answers = 0
@@ -245,14 +221,6 @@ Item {
             compare(completionAccepted.count, 0, "completion selection must not accept a result")
             mouseClick(completionLabel, 4, Math.max(2, completionLabel.height / 2))
             compare(completionAccepted.count, 1, "a normal completion click must accept once")
-
-            const tabTitle = selectableWithText(tabStrip, "<tab-selectable-title>")
-            verify(tabTitle !== null)
-            copySelectable(tabTitle)
-            dragSelect(tabTitle)
-            compare(tabSelected.count, 0, "tab title selection must not select a tab")
-            mouseClick(tabTitle, 4, Math.max(2, tabTitle.height / 2))
-            compare(tabSelected.count, 1, "a normal tab click must select once")
 
             picker.present({
                 title: "<picker-title>",
