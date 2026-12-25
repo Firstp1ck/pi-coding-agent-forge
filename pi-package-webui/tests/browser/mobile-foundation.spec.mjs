@@ -804,9 +804,18 @@ test("desktop remains equivalent at required viewport fixtures", async ({ page }
 
 test("desktop left-sidebar actions are compact accessible icon buttons", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("**/api/update-status*", (route) => route.fulfill({
+    json: {
+      ok: true,
+      data: { canRunUpdate: true, pi: { updateAvailable: true, currentVersion: "1.0.0", latestVersion: "1.1.0" } },
+    },
+  }));
   await page.goto(`${baseURL}/?shell=classic`);
   await expect(page.locator("#promptInput")).toBeEnabled();
-  await page.locator("body").evaluate((body) => body.classList.add("terminal-tabs-left"));
+  const controls = page.locator('[data-side-panel-section-toggle="controls"]');
+  if (await controls.getAttribute("aria-expanded") !== "true") await controls.click();
+  await page.locator("#terminalTabsLayoutSelect").selectOption("left");
+  await expect(page.locator("body")).toHaveClass(/terminal-tabs-left/);
 
   const actions = page.locator(".terminal-sidebar-actions > button:visible");
   await expect(actions).toHaveCount(4);
@@ -823,7 +832,7 @@ test("desktop left-sidebar actions are compact accessible icon buttons", async (
   }));
   assert.deepEqual(
     snapshots.map((action) => action.ariaLabel),
-    ["Save workspace", "Open command palette", "Show workspace overview", "Updates"],
+    ["Workspaces", "Open command palette", "Show workspace overview", "Updates"],
     "left-sidebar action buttons should expose the expected accessible names",
   );
   for (const action of snapshots) {
