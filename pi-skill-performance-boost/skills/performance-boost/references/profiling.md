@@ -1,6 +1,21 @@
 # Profiling and optimization patterns
 
-Reference for the `performance-boost` skill. The tools and commands are suggestions for common stacks; install and adapt them for your project and platform. Profile first, optimize second.
+Reference for the `performance-boost` skill. Start with tools already available for the project and platform. Profile first, optimize second.
+
+## Choose a measurement that answers the question
+
+| Suspected cost | First probe | Evidence to pair with it |
+| --- | --- | --- |
+| A CLI spends time spawning tools or scanning files | Time the normal command and the discovery, execution and cleanup phases. Use a monotonic timer or the project's benchmark runner. | Count launches or files to explain elapsed time. Compare exit status, output and side effects on isolated fixtures. |
+| A UI feels slow even though the endpoint is fast | Time the interaction in a browser or desktop harness. Mark when usable content appears and when deferred work finishes. | Check rendering or layout if the gap is client-side. Keep the request timings alongside the full interaction. |
+| A query or parser slows down as data accumulates | Compare representative and large inputs. Use a query count, query plan or CPU profile if elapsed time alone cannot isolate the cause. | Check results, order and errors on the same inputs. Time the workflow again after reducing the expensive work. |
+| Memory or I/O grows with data or concurrency | Measure peak memory, allocations or I/O at representative input sizes and worker counts. | Pair resource use with elapsed time. Check resource bounds and cleanup when they can change under load. |
+
+For short runs, start with a few samples on each revision. Use the same fixture, concurrency and cache preparation. Record a median and the range or percentiles. When drift or overlap makes the result unclear, alternate baseline and candidate or increase the sample size within the run budget. For an expensive workflow, a bounded fixture or component probe can guide the investigation. Label its scope in the result.
+
+Pick behavior probes based on the fast path. A cache keyed to a file needs a test that changes or replaces the file after a warm read. Parallel workers need a check at cancellation or failure if the command owns their cleanup. Compare the original and candidate at the same boundary, for example by comparing the stored output as well as the command's exit status.
+
+When comparing models, start each one from the same revision and task, with the same workload, tools and resource limits where possible. Record differences in model effort or environment. Use a shared benchmark to compare the resulting changes. Each model can choose its own way to investigate.
 
 ## Profiling toolkits
 

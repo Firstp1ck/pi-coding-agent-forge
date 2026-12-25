@@ -15,7 +15,7 @@ Profilers mentioned in the instructions must be installed separately for your la
 | Mode | Starts when | What it does |
 | --- | --- | --- |
 | Diagnose and advise | The agent recognizes a slow-code, CPU, memory, latency, or scaling task, or you ask for profiling advice | Reproduces the problem, measures it, names the root cause with its share of the time, and recommends a fix with its trade-offs. Works in the current session without another model. Edits code only when your request asks for a fix. |
-| Ambitious speedup | You start the skill by name, or explicitly ask for a major multi-x speedup. A request for only a diagnosis, review, or plan stays read-only, even when you name the skill | Traces the complete workflow, records a baseline and plan, and implements structural changes with Gemini Neon, then reports reproducible before/after timings and the speedup ratio. |
+| Ambitious speedup | You start the skill by name, or explicitly ask for a major multi-x speedup. A request for only a diagnosis, review, or plan stays read-only, even when you name the skill | Traces the complete workflow, records a baseline and plan, implements structural changes, and reports reproducible before/after timings and the speedup ratio. |
 
 Start the skill by name with an optional workflow and target:
 
@@ -29,7 +29,7 @@ Without an explicit scope, the skill uses the active task's identified workflow 
 
 ## Model access in the ambitious mode
 
-Gemini Neon investigates and implements the changes. The host's model guidance sets the Neon version and effort, unless you name another model. A session already using the selected model works directly; another model needs the host's supported delegation. Missing access is reported without a silent substitution. Consequential changes retain the host's independent review requirements.
+The skill defaults to Gemini Neon or the latest Claude Opus using the host's model guidance. To try the same workflow with another model, select it in the host and tell the agent to use it, for example “use the current model for investigation and implementation.” A session already using the selected model works directly. Switching to a different model requires the host's supported delegation. The skill reports missing access and asks which available model to use. The host's independent review requirements still apply.
 
 After implementation and measurement, the ambitious mode requires an independent review by your environment's configured default reviewer. The reviewer checks that behavior is preserved and the evidence supports the speedup. Material findings are addressed, and affected checks and measurements are rerun after fixes. The host's review limits still apply. If no default reviewer is configured or available, the skill reports the review as blocked and the workflow remains incomplete.
 
@@ -48,7 +48,7 @@ The final report includes the original bottleneck, what changed and why, reprodu
 ## Migrating from retired skills
 
 - `performance-optimizer` (`@firstpick/pi-skill-performance-optimizer`): its profiler tables, complexity table, optimization patterns, trade-off template, and "when not to optimize" guidance are in this skill's profiling reference. The old instructions to log findings to `MEMORY.md`, to run profilers without asking, and the fixed cyclomatic-complexity limit were removed. Uninstall the old package after installing this one.
-- `performance-boost` from `@firstpick/pi-prompts-code-workflows`: the ambitious workflow is unchanged, but the skill can now also load on its own for ordinary performance questions. Gemini Neon is used only when you name the skill or ask for a multi-x speedup. If you copied the old skill folder into Claude Code, Codex, or Antigravity, replace it with this package's `skills/performance-boost` folder.
+- `performance-boost` from `@firstpick/pi-prompts-code-workflows`: this skill can also load for ordinary performance questions. The current session handles those by default. If you copied the old skill folder into Claude Code, Codex, or Antigravity, replace it with this package's `skills/performance-boost` folder.
 
 ## Troubleshooting
 

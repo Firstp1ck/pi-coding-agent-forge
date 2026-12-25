@@ -24,6 +24,8 @@ For a big speedup, start the skill by name with the workflow and a target:
 /skill:performance-boost document loading aim for 10x faster
 ```
 
+To try the workflow with another model, select it in your host and tell the agent to use it, for example “use the current model for investigation and implementation.”
+
 ## What you’ll get
 
 - A measurement plan and the bottleneck it found, with evidence
@@ -32,7 +34,7 @@ For a big speedup, start the skill by name with the workflow and a target:
 
 ## Keep in mind
 
-A speedup target is something to investigate, not a promise. The ambitious mode edits your project and uses Gemini Neon; if you have no access to that model, the skill says so instead of quietly using another one. Profilers and load tests can strain a machine or live service, so run them somewhere safe.
+A speedup target is something to investigate. The ambitious mode edits your project and defaults to Gemini Neon or Claude Opus unless you choose a model. If the model it needs is unavailable, the skill asks which available model to use. Profilers and load tests can strain a machine or live service, so run them somewhere safe.
 
 ## Install
 
