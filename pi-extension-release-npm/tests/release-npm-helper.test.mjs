@@ -33,7 +33,10 @@ await test('NpmHelper matches real npm version, scoped .npmrc config, and offlin
   const helper = new NpmHelper(npmRoot);
   try {
     if (!helper.available) {
-      const env = { ...process.env, HOME: temporary, USERPROFILE: temporary };
+      assert.notEqual(process.env.RELEASE_TEST_HELPER_RETRY, '1', 'npm helper still unavailable in the isolated test');
+      // A launcher disables the persistent helper. Isolate this comparison from it once.
+      const env = { ...process.env, HOME: temporary, USERPROFILE: temporary, RELEASE_TEST_HELPER_RETRY: '1' };
+      delete env.PI_RELEASE_LAUNCHER;
       delete env.NODE_TEST_CONTEXT;
       const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', '--test-name-pattern=^NpmHelper matches real npm', fileURLToPath(import.meta.url)], {
         env, encoding: 'utf8', timeout: 20_000,
