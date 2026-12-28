@@ -6,7 +6,7 @@ license: MIT
 
 # Characters and dialogue
 
-Deliver what the next scene needs, not a questionnaire with eye color and birthday.
+Describe the character in enough detail to write the next scene. Include eye color or a birthday only when it matters to the story.
 
 - Describe a character through choices: what they want now, what they will not risk for it, how they protect themselves, and where two of these collide.
 - Relationships differ. Someone can be generous with a sister and guarded with a teacher.
