@@ -31,10 +31,10 @@ Ensures local pi-coding-agent-forge Pi resources are live-linked for development
 - local-only development extensions matching pi-*/dev/*-extension.ts|js use
   generated wrapper files for TUI testing so relative imports resolve from the
   source checkout; they remain excluded from package manifests and npm publication
-- every discovered skill gets a matching
-  ~/.pi/agent/skills/<skill-name> symlink to that skill directory, except
-  deprecated skills (SKILL.md description starting with "Deprecated"), which
-  are skipped and whose existing links are removed
+- every discovered skill gets matching symlinks under ~/.pi/agent/skills/
+  (Pi TUI) and ~/.config/pi/skills/ (Pi Roam); deprecated skills (SKILL.md
+  description starting with "Deprecated") are skipped and their existing
+  workspace links are removed from both directories
 - every discovered prompt template gets a matching
   ~/.pi/agent/prompts/<prompt>.md symlink
 - every discovered theme gets a matching
@@ -60,8 +60,9 @@ Options:
 Env:
   PI_EXT_DIR          Override target extensions directory
   DOTFILES_EXT_DIR    Backwards-compatible alias for PI_EXT_DIR
-  PI_SKILL_DIR        Override target skills directory
+  PI_SKILL_DIR        Override Pi TUI skills directory
   DOTFILES_SKILL_DIR  Backwards-compatible alias for PI_SKILL_DIR
+  PI_ROAM_SKILL_DIR   Override Pi Roam skills directory
   PI_THEME_DIR         Override target themes directory
   DOTFILES_THEME_DIR   Backwards-compatible alias for PI_THEME_DIR
   PI_PROMPT_DIR        Override target prompts directory
@@ -423,6 +424,7 @@ async function main() {
   const homeDir = env.HOME || os.homedir();
   const extDir = env.PI_EXT_DIR || env.DOTFILES_EXT_DIR || path.join(homeDir, ".pi/agent/extensions");
   const skillDir = env.PI_SKILL_DIR || env.DOTFILES_SKILL_DIR || path.join(homeDir, ".pi/agent/skills");
+  const roamSkillDir = env.PI_ROAM_SKILL_DIR || path.join(homeDir, ".config/pi/skills");
   const themeDir = env.PI_THEME_DIR || env.DOTFILES_THEME_DIR || path.join(homeDir, ".pi/agent/themes");
   const promptDir = env.PI_PROMPT_DIR || env.DOTFILES_PROMPT_DIR || path.join(homeDir, ".pi/agent/prompts");
   const agentDir = env.PI_CODING_AGENT_DIR || path.join(homeDir, ".pi/agent");
@@ -445,10 +447,11 @@ async function main() {
     process.exit(1);
   }
 
-  fs.mkdirSync(extDir, { recursive: true });
-  fs.mkdirSync(skillDir, { recursive: true });
-  fs.mkdirSync(themeDir, { recursive: true });
-  fs.mkdirSync(promptDir, { recursive: true });
+  if (!dryRun) {
+    for (const dir of [extDir, themeDir, promptDir]) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+  }
 
   const color = (code, text) => (useColor ? `\x1b[${code}m${text}\x1b[0m` : text);
   const LABEL_OK = color("32;1", "OK   ");
@@ -873,14 +876,15 @@ async function main() {
     }
   }
 
-  // Phase 4: sync skill symlinks (skipping deprecated skills).
+  // Phase 4: sync the same non-deprecated workspace skills to Pi TUI and Pi Roam.
   {
-    const skillStats = { total: 0, ok: 0, linked: 0, relinked: 0, renamed: 0, skipped: 0 };
+    const discoveryStats = { total: 0, ok: 0, linked: 0, relinked: 0, renamed: 0, skipped: 0 };
     const expectedNames = new Set();
+    const skills = new Map();
 
     for (const skillFile of enabledPaths("skills")) {
       if (!isFileFollowingSymlinks(skillFile)) continue;
-      skillStats.total += 1;
+      discoveryStats.total += 1;
 
       const skillSource = path.dirname(skillFile);
       const skillName = path.basename(skillSource);
@@ -888,28 +892,38 @@ async function main() {
       // locally; leaving them out of expectedNames lets stale cleanup drop old links.
       if (skillIsDeprecated(skillFile)) {
         out.push(`${LABEL_SKIP} deprecated skill ${skillName} from ${skillSource}\n`);
-        skillStats.skipped += 1;
+        discoveryStats.skipped += 1;
         continue;
       }
       if (expectedNames.has(skillName)) {
         out.push(`${LABEL_SKIP} duplicate skill link name ${skillName} from ${skillSource}\n`);
-        skillStats.skipped += 1;
+        discoveryStats.skipped += 1;
         continue;
       }
       expectedNames.add(skillName);
-      const dest = path.join(skillDir, skillName);
 
       if (!cachedSourceRealpath(skillSource)) {
         out.push(`${LABEL_SKIP} skill ${skillName} -> cannot resolve source realpath: ${skillSource}\n`);
-        skillStats.skipped += 1;
+        discoveryStats.skipped += 1;
         continue;
       }
-
-      recordResult(skillStats, ensureSymlink(skillSource, dest, "skill"));
+      skills.set(skillName, skillSource);
     }
 
-    cleanupStaleSymlinks(skillDir, expectedNames, "skill");
-    summaryLines.push(formatSummaryLine("Skills:", skillStats));
+    const syncedDirs = new Set();
+    for (const [label, dir] of [["Skills:", skillDir], ["Roam skills:", roamSkillDir]]) {
+      const key = realpathSafe(dir) ?? path.resolve(dir);
+      if (syncedDirs.has(key)) continue;
+      runMkdirP(dir);
+      syncedDirs.add(realpathSafe(dir) ?? key);
+
+      const stats = { ...discoveryStats };
+      for (const [name, source] of skills) {
+        recordResult(stats, ensureSymlink(source, path.join(dir, name), "skill"));
+      }
+      cleanupStaleSymlinks(dir, expectedNames, "skill");
+      summaryLines.push(formatSummaryLine(label, stats));
+    }
   }
 
   // Phase 5: sync prompt symlinks.
