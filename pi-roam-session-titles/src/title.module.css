@@ -1,0 +1,39 @@
+.popup {
+	inline-size: min(23rem, calc(100vw - 1.5rem));
+	max-block-size: min(32rem, 75dvh);
+	overflow: auto;
+	padding: var(--semantic-dimension-space-gap-medium);
+}
+
+.content,
+.field,
+.preview {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+}
+
+.content {
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.field select {
+	width: 100%;
+	padding: 0.375rem;
+	font: inherit;
+	color: inherit;
+	background: var(--semantic-color-surface-base, Canvas);
+	border: 1px solid var(--semantic-color-border-subtle, GrayText);
+	border-radius: 0.375rem;
+}
+
+.preview {
+	overflow-wrap: anywhere;
+}
+
+.actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}

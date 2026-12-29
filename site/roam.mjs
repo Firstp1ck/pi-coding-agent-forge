@@ -1,0 +1,53 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const read = name => readFileSync(join(import.meta.dirname, '..', name));
+
+// The root README supplies the set, titles and summaries. This list sets the
+// card order and adds the one thing to know before installing. Screenshots are
+// named one by one: check each for host names and paths before listing it.
+const cards = {
+  'pi-roam-cite': {
+    icon: 'ask',
+    note: 'Don’t send a draft with a citation in it while the plugin is off. The agent would miss the cited text and your comment.',
+    shot: ['toolbar-dark.png', 'Selected text in an answer in Pi Roam, with the actions Cite and Ask in side chat below it'],
+  },
+  'pi-roam-thread-sidebar': {
+    icon: 'list',
+    note: 'Replaces the sidebar in Coding. Pi’s own sidebar comes back when you turn the plugin off.',
+    shot: ['desktop-dark.png', 'Pi Roam with a flat list of threads in the sidebar, showing project, status, title and branch'],
+  },
+  'pi-roam-overview': {
+    icon: 'monitor',
+    note: 'Runs Git and other commands on the session’s machine. Usage limits stay off until you allow it to use your Claude Code or Codex sign-in.',
+  },
+  'pi-roam-session-titles': {
+    icon: 'pen',
+    note: 'Generate sends text from across the main conversation to the provider of the model you pick, and may cost money.',
+  },
+  'pi-roam-benchmark-guard': {
+    icon: 'shield',
+    note: 'A Linux prototype, not a sandbox. It sends each proposed tool call to your reviewer’s model provider. Installing it guards nothing until you add it to a session.',
+  },
+};
+
+export function roamPlugins() {
+  const group = read('README.md').toString().split('### Pi Roam plugins\n')[1]?.split('\n### ')[0] ?? '';
+  const rows = [...group.matchAll(/^- \*\*\[([^\]]+)\]\((pi-roam-[a-z0-9-]+)\/README.md\)\*\* — (.+)$/gm)];
+  const order = Object.keys(cards);
+  if (rows.map(row => row[2]).sort().join() !== [...order].sort().join()) {
+    throw Error('Match the Pi Roam plugins in the root README with the cards in site/roam.mjs');
+  }
+  return rows.map(([, title, id, description]) => {
+    const {name, private: internal, keywords, peerDependencies} = JSON.parse(read(id + '/package.json'));
+    const plugin = JSON.parse(read(id + '/plugin.json'));
+    if (internal || name !== '@firstpick/' + id || !keywords.includes('pi-roam-plugin') || plugin.title !== title) {
+      throw Error('Check the Pi Roam package ' + id);
+    }
+    const host = /^\^(1\.\d+\.\d+)$/.exec(peerDependencies['@earendil-works/pi-roam'])?.[1];
+    if (!host) throw Error('Check the Pi Roam version for ' + id);
+    const {shot, ...card} = cards[id];
+    return {id, name, title, description, host, ...card,
+      shot: shot && {bytes: read(`${id}/docs/screenshots/${shot[0]}`), alt: shot[1]}};
+  }).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+}

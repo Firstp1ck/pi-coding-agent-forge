@@ -1,0 +1,314 @@
+// The card: what it holds for its conversation, then the blocks in the person's order, with the menu that shows and
+// hides them.
+
+import type { Context, SessionId } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
+import { ErrorLine, type Held, NotAvailable, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
+import { useConversationLocation, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { Overview } from "../contract.ts";
+import { messages } from "../messages.ts";
+import { composeIn } from "./composer.ts";
+import { type Card, CardContext, useLoaded } from "./context.ts";
+import { BranchBlock, Changes, GitActions, Repositories } from "./git.tsx";
+import styles from "./overview.module.css";
+import { ITEMS, type Item, isShown, moved, orderOf, resetPrefs, setPrefs, usePrefs } from "./prefs.ts";
+import { ContextWindow, Lineage, MachineLoad, Servers, UsageLimits } from "./session.tsx";
+import { MenuItem, Row } from "./ui.tsx";
+import { Environment, OpenIn, Scripts, Workspace } from "./workspace.tsx";
+
+const NO_READ = [] as const;
+
+export type CardProps = { readonly session: SessionId; readonly conversation: ConversationKey };
+
+export function OverviewCard({ session, conversation }: CardProps) {
+	const { t } = useMessages(messages);
+	const where = useConversationLocation(session, conversation);
+	const hold = useHeld(Overview, { session }, NO_READ);
+	if (where.kind === "unavailable" || hold.kind === "unavailable") return <NotAvailable />;
+	if (where.kind === "failed") return <ErrorLine text={where.error} />;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (where.kind === "loading" || hold.kind === "loading") return <p className={styles.note}>{t("loading")}</p>;
+	if (where.chosen === null) return <p className={styles.note}>{t("noLocation")}</p>;
+	// Keyed by the place: nothing one folder showed leaks into another.
+	return (
+		<Loaded
+			conversation={where.key}
+			held={hold.held}
+			key={`${where.key}\n${where.chosen.machine}\n${where.chosen.folder}`}
+			location={where.chosen}
+			session={session}
+		/>
+	);
+}
+
+const RUNS = ["conversations"] as const;
+
+function Loaded({
+	session,
+	conversation,
+	location,
+	held,
+}: CardProps & { readonly location: Location; readonly held: Held<typeof Overview> }) {
+	const { t } = useMessages(messages);
+	const overview = held.plain;
+	const action = useAction(held);
+	const agent = useSessionAgent(session, RUNS);
+	const machines = useMachines(session);
+	const machineName =
+		(machines.kind === "ready" ? machines.rows.find((row) => row.machine === location.machine)?.name : undefined) ??
+		t("machine");
+	const working =
+		agent.kind === "ready" &&
+		agent.held.data.conversations.rows.some((row) => row.conversation === conversation && row.run.kind === "busy");
+	const [actions, setActions] = useState(0);
+	const [said, setSaid] = useState<string>();
+	const generation = `${working}:${actions}`;
+	// While a script runs, its end is looked for often.
+	const [running, setRunning] = useState(false);
+	const snapshot = useLoaded(
+		action,
+		"snapshot",
+		(ctx) => overview.snapshot({ at: location }, ctx),
+		running ? 2000 : working ? 8000 : 20_000,
+		generation,
+	);
+	const [failure, setFailure] = useState<string>();
+	const { overlap } = action;
+	const [pending, setPending] = useState(false);
+	const act = useCallback(
+		async (call: (ctx: Context) => Promise<unknown>) => {
+			setFailure(undefined);
+			setSaid(undefined);
+			setPending(true);
+			const result = await overlap(call);
+			setPending(false);
+			setActions((count) => count + 1);
+			if (result.kind === "failed") setFailure(result.error);
+			return result.kind === "done";
+		},
+		[overlap],
+	);
+	const notice = useCallback((text: string) => setSaid(text), []);
+	const value = snapshot.value;
+	const runs = value?.runs.some((run) => run.running) === true;
+	if (runs !== running) setRunning(runs);
+	const card = useMemo<Card | undefined>(
+		() =>
+			value === undefined
+				? undefined
+				: {
+						session,
+						conversation,
+						location,
+						machineName,
+						overview,
+						snapshot: value,
+						working,
+						act,
+						pending,
+						notice,
+						compose: (text) => composeIn(session, conversation, text),
+						generation,
+					},
+		[session, conversation, location, machineName, overview, value, working, act, pending, notice, generation],
+	);
+	if (card === undefined)
+		return snapshot.error === undefined ? (
+			<p className={styles.note}>{t("loading")}</p>
+		) : (
+			<div className={styles.note}>
+				<ErrorLine text={snapshot.error} />
+				<button className={styles.quiet} onClick={snapshot.reload} type="button">
+					{t("retry")}
+				</button>
+			</div>
+		);
+	return (
+		<CardContext value={card}>
+			<Blocks />
+			{pending ? <p className={styles.note}>{t("loading")}</p> : null}
+			{said === undefined ? null : <output className={styles.note}>{said}</output>}
+			{(failure ?? snapshot.error) === undefined ? null : (
+				<div className={styles.note}>
+					<ErrorLine text={failure ?? snapshot.error} />
+				</div>
+			)}
+		</CardContext>
+	);
+}
+
+const BLOCK: Record<Exclude<Item, "changes">, ComponentType> = {
+	environment: Environment,
+	workspace: Workspace,
+	openIn: OpenIn,
+	scripts: Scripts,
+	branch: BranchBlock,
+	git: GitActions,
+	repositories: Repositories,
+	servers: Servers,
+	lineage: Lineage,
+	usage: UsageLimits,
+	context: ContextWindow,
+	load: MachineLoad,
+};
+
+/** Neighbors of one group share a section; every other block is a section of its own. */
+const GROUP: Partial<Record<Item, string>> = {
+	environment: "workspace",
+	workspace: "workspace",
+	openIn: "workspace",
+	scripts: "workspace",
+	branch: "vcs",
+	git: "vcs",
+};
+
+const LABEL = {
+	environment: "itemEnvironment",
+	workspace: "itemWorkspace",
+	openIn: "itemOpenIn",
+	scripts: "itemScripts",
+	branch: "itemBranch",
+	git: "itemGit",
+	changes: "itemChanges",
+	repositories: "itemRepositories",
+	servers: "itemServers",
+	lineage: "itemLineage",
+	usage: "itemUsage",
+	context: "itemContext",
+	load: "itemLoad",
+} as const satisfies Record<Item, string>;
+
+function Blocks() {
+	const { t } = useMessages(messages);
+	const prefs = usePrefs();
+	const [menu, setMenu] = useState<{ x: number; y: number }>();
+	const [dragged, setDragged] = useState<Item>();
+	const order = orderOf(prefs);
+	const shown = order.filter(
+		(item) => isShown(prefs, item) || (item === "git" && isShown(prefs, "changes")),
+	) as (keyof typeof BLOCK)[];
+	const sections: (keyof typeof BLOCK)[][] = [];
+	for (const item of shown) {
+		const last = sections.at(-1);
+		if (last !== undefined && GROUP[item] !== undefined && GROUP[last[0]!] === GROUP[item]) last.push(item);
+		else sections.push([item]);
+	}
+	const move = (item: Item, to: number) => setPrefs({ order: moved(order, item, to) });
+	const block = (item: keyof typeof BLOCK): ReactNode => {
+		const Block = BLOCK[item];
+		return (
+			// biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the grip moves blocks by keyboard too.
+			<div
+				className={styles.block}
+				data-drop={dragged !== undefined && dragged !== item ? "" : undefined}
+				data-overview-block={item}
+				key={item}
+				onDragOver={(event) => {
+					if (dragged !== undefined) event.preventDefault();
+				}}
+				onDrop={(event) => {
+					event.preventDefault();
+					if (dragged !== undefined) move(dragged, order.indexOf(item));
+					setDragged(undefined);
+				}}
+			>
+				<button
+					aria-label={t("move", t(LABEL[item]))}
+					className={styles.grip}
+					draggable
+					onDragEnd={() => setDragged(undefined)}
+					onDragStart={(event) => {
+						event.dataTransfer.effectAllowed = "move";
+						event.dataTransfer.setData("text/plain", item);
+						setDragged(item);
+					}}
+					onKeyDown={(event) => {
+						if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+						event.preventDefault();
+						const at = shown.indexOf(item) + (event.key === "ArrowUp" ? -1 : 1);
+						const other = shown[at];
+						if (other !== undefined) move(item, order.indexOf(other));
+					}}
+					type="button"
+				>
+					⠿
+				</button>
+				{item === "git" ? (
+					<>
+						{isShown(prefs, "git") ? <Block /> : null}
+						{isShown(prefs, "changes") ? <Changes /> : null}
+					</>
+				) : (
+					<Block />
+				)}
+			</div>
+		);
+	};
+	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: the context menu is also reached by the button below.
+		<div
+			onContextMenu={(event) => {
+				if ((event.target as Element).closest("input, textarea, a, pre")) return;
+				event.preventDefault();
+				const box = event.currentTarget.getBoundingClientRect();
+				setMenu({ x: event.clientX - box.left, y: event.clientY - box.top });
+			}}
+			className={styles.blocks}
+		>
+			{sections.map((section) => (
+				<section className={styles.section} key={section[0]}>
+					{section.map(block)}
+				</section>
+			))}
+			{shown.length === 0 ? (
+				<section className={styles.section}>
+					<Row onPress={() => setMenu({ x: 8, y: 8 })}>{t("choose")}</Row>
+				</section>
+			) : null}
+			{menu === undefined ? null : <ItemsMenu at={menu} onClose={() => setMenu(undefined)} />}
+		</div>
+	);
+}
+
+function ItemsMenu({ at, onClose }: { readonly at: { x: number; y: number }; readonly onClose: () => void }) {
+	const { t } = useMessages(messages);
+	const prefs = usePrefs();
+	useEffect(() => {
+		const close = (event: Event) => {
+			if (
+				event instanceof KeyboardEvent
+					? event.key !== "Escape"
+					: (event.target as Element).closest("[data-overview-items]")
+			)
+				return;
+			onClose();
+		};
+		document.addEventListener("pointerdown", close);
+		document.addEventListener("keydown", close);
+		return () => {
+			document.removeEventListener("pointerdown", close);
+			document.removeEventListener("keydown", close);
+		};
+	}, [onClose]);
+	return (
+		<div
+			className={styles.items}
+			data-overview-items=""
+			style={{ insetBlockStart: at.y, insetInlineStart: Math.min(at.x, 80) }}
+		>
+			<div className={styles.menuTitle}>{t("show")}</div>
+			{ITEMS.map((item) => (
+				<MenuItem
+					checked={isShown(prefs, item)}
+					key={item}
+					onPress={() => setPrefs({ shown: { ...prefs.shown, [item]: !isShown(prefs, item) } })}
+				>
+					{t(LABEL[item])}
+				</MenuItem>
+			))}
+			<MenuItem onPress={resetPrefs}>{t("reset")}</MenuItem>
+		</div>
+	);
+}

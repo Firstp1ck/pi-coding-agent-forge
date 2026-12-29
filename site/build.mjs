@@ -6,10 +6,11 @@ import { source } from '../agent-skills/catalog.mjs';
 import { emitArtwork, glyph, packageIcon } from './artwork.mjs';
 import { catalog } from './catalog.mjs';
 import { catalogSections } from './client.js';
-import { downloadRanking, skillsDownload } from './downloads.mjs';
+import { downloadRanking, publishedVersions, registrySnapshot, skillsDownload } from './downloads.mjs';
 import { guides } from './guides.mjs';
 import { agents, installBundle, invocation, linkSkill, syncSkill } from './agents.mjs';
 import { portableArguments, portableExamples } from './portable-examples.mjs';
+import { roamPlugins } from './roam.mjs';
 
 const repo = 'https://github.com/Firstp1ck/pi-coding-agent-forge';
 const origin = 'https://paf.firstpick.dev/';
@@ -38,7 +39,7 @@ ${path ? '' : '<style>details[open] .show-all, details:not([open]) .show-fewer {
 <a class="skip" href="#main">Skip to content</a>
 <header><nav class="wrap" aria-label="Main">
 <a class="brand" href="${root}index.html"><img src="${root}${assets.logo}" alt="" width="34" height="34">Pi Forge</a>
-<a href="${root}index.html#catalog">Catalog</a><a href="${root}index.html#guides">Guides</a>
+<a href="${root}index.html#catalog">Catalog</a><a href="${root}index.html#guides">Guides</a><a href="${root}index.html#pi-roam">Pi Roam</a>
 <a class="nav-external" href="${repo}">GitHub ${arrow}</a>
 </nav></header>
 <main id="main">${content}</main>
@@ -54,15 +55,15 @@ function filters(name, label, choices) {
   ).join('')}</fieldset>`;
 }
 
-function specimenBar(badge) {
+function specimenBar(badge, title = '127.0.0.1:31415') {
   return `<div class="specimen-bar">
     <span class="window-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-    <span class="specimen-title">127.0.0.1:31415</span>
+    <span class="specimen-title">${title}</span>
     ${badge ? `<span class="specimen-badge">${escape(badge)}</span>` : ''}
   </div>`;
 }
 
-function hero(entries, ranking, assets) {
+function hero(entries, plugins, ranking, assets) {
   const featured = entries.find(e => e.id === webUI);
   const guide = guides.find(g => g.pkg === webUI);
   const count = featured && ranking?.counts.get(featured.name);
@@ -85,6 +86,7 @@ function hero(entries, ranking, assets) {
           <a class="btn-primary" href="#catalog">Browse ${entries.length} tools <span aria-hidden="true">↓</span></a>
           ${guide ? `<a class="btn-secondary" href="guides/${guide.id}/index.html">${escape(guide.title)} <span aria-hidden="true">→</span></a>` : ''}
         </div>
+        <p class="hero-roam">Using Pi Roam in the browser? <a href="#pi-roam">See ${plugins.length} plugins for it <span aria-hidden="true">↓</span></a></p>
         <section class="hero-install" aria-labelledby="bundle-install-heading">
           <h2 id="bundle-install-heading">Install the portable skills bundle</h2>
           <p>Run from any directory with <code>curl</code>, <code>sh</code>, Node.js and npm. The installer downloads the skills for your user without enabling them.</p>
@@ -127,7 +129,82 @@ function guideCard(guide) {
   </a>`;
 }
 
-function home(entries, ranking, assets) {
+function roamCard(plugin) {
+  const {id, name, title, description, icon, note, image, npm} = plugin;
+  return `<article class="roam-card${image ? ' has-shot' : ''}" id="${id}">
+    ${image ? `<div class="roam-window">
+      ${specimenBar('', '127.0.0.1:8799')}
+      <a class="art roam-shot" href="${image.src}" data-preview="${escape(title)}" aria-label="Enlarge ${escape(title)} preview">
+        <img src="${image.src}" alt="${escape(image.alt)}" loading="lazy">
+        <span class="zoom" aria-hidden="true">${glyph('zoom')}</span>
+      </a>
+    </div>` : ''}
+    <div class="roam-body">
+      <h3><span class="roam-icon">${glyph(icon)}</span>${escape(title)}</h3>
+      <p>${escape(description)}</p>
+      <p class="roam-note">${escape(note)}</p>
+      <div class="roam-links">
+        <a class="roam-setup" href="${repo}/blob/main/${id}/README.md">Set up ${escape(title)} ${arrow}</a>
+        <a href="${repo}/tree/main/${id}">${glyph('repo')}${id}</a>
+        ${npm ? `<a href="https://www.npmjs.com/package/${name}">${glyph('npm')}npm ${npm}</a>` : ''}
+      </div>
+      ${npm ? command('pi-roam plugin install npm:' + name) : ''}
+    </div>
+  </article>`;
+}
+
+function roamInstall(plugins) {
+  const pending = plugins.filter(plugin => !plugin.npm);
+  const host = plugins.map(plugin => plugin.host).sort((a, b) => a.localeCompare(b, 'en', {numeric: true})).at(-1);
+  const start = `<li>Start Pi Roam ${host} or a later 1.x version. You need to be an owner of that Pi to add plugins.</li>`;
+  const caution = `<p class="roam-caution">A plugin’s server code runs on your machine with access to all data in that Pi. Read the setup guide and the source before you install.</p>`;
+  if (!pending.length) {
+    return `<section class="roam-install" id="roam-install" aria-labelledby="roam-install-heading">
+      <div><h3 id="roam-install-heading">Install from npm</h3>
+        ${caution}</div>
+      <ol class="guide-steps">${start}
+        <li>Run the command on the plugin’s card, or open <strong>Plugins → Add plugin</strong> in Pi Roam and enter <code>npm:&lt;package&gt;</code>.</li>
+        <li>Check that <strong>Plugins</strong> in Pi Roam shows it as loaded.</li></ol>
+    </section>`;
+  }
+  const [example] = pending;
+  const some = pending.length < plugins.length;
+  return `<section class="roam-install" id="roam-install" aria-labelledby="roam-install-heading">
+    <div><h3 id="roam-install-heading">Install from source</h3>
+    <p>${some ? `We haven’t confirmed an npm release of ${new Intl.ListFormat('en-GB').format(pending.map(plugin => escape(plugin.title)))} yet. The other cards show their npm command.`
+      : 'We haven’t confirmed an npm release of these plugins yet, so install them from the Forge repository.'}</p>
+    ${caution}
+    <p>Use one source per plugin. Before you switch to an npm release later, remove the folder source in <strong>Plugins</strong>.</p></div>
+    <ol class="guide-steps">${start}
+      <li><div>On the machine that runs Pi Roam, clone the Forge. Keep the folder, because Pi Roam loads the plugin from there.
+        ${command(`git clone ${repo}.git && cd pi-coding-agent-forge`)}</div></li>
+      <li><div>Install one plugin by its folder. This example installs ${escape(example.title)}. For another plugin, use the folder name on its card.
+        ${command(`pi-roam plugin install "$PWD/${example.id}"`)}</div></li>
+      <li><div>Check that <strong>Plugins</strong> in Pi Roam shows it as loaded. You can also add the folder there with <strong>Add plugin</strong>.</div></li>
+    </ol>
+  </section>`;
+}
+
+function roamSection(plugins) {
+  const pending = plugins.some(plugin => !plugin.npm);
+  return `<section class="roam" id="pi-roam" aria-labelledby="pi-roam-heading"><div class="wrap">
+    <div class="roam-head">
+      <div>
+        <h2 id="pi-roam-heading">Plugins for Pi Roam</h2>
+        <p><a href="https://www.npmjs.com/package/@earendil-works/pi-roam">Pi Roam</a> runs as a server on your machine, and you work in it from a browser. It is separate from the Pi terminal agent and from Pi Web UI. These ${plugins.length} plugins load only in Pi Roam, not in Pi or OMP.</p>
+      </div>
+      <dl class="roam-commands">
+        <div><dt>Pi terminal agent</dt><dd><code>pi install npm:&lt;package&gt;</code></dd></div>
+        <div class="current"><dt>Pi Roam</dt><dd><code>pi-roam plugin install npm:&lt;package&gt;</code></dd></div>
+        ${pending ? '<div class="when"><dt>Before an npm release</dt><dd><a href="#roam-install">Install from source <span aria-hidden="true">↓</span></a></dd></div>' : ''}
+      </dl>
+    </div>
+    <div class="roam-grid">${plugins.map(roamCard).join('')}</div>
+    ${roamInstall(plugins)}
+  </div></section>`;
+}
+
+function home(entries, plugins, ranking, assets) {
   let summary = '';
   if (ranking) {
     const {counts, date} = ranking;
@@ -196,7 +273,7 @@ function home(entries, ranking, assets) {
         <div class="grid">${group.extra.map(card).join('')}</div>
       </details>
     </section>`).join('');
-  return `${hero(entries, ranking, assets)}
+  return `${hero(entries, plugins, ranking, assets)}
   <div class="wrap" id="catalog">
     <form id="filters" role="search" hidden>
       <label class="search">
@@ -218,13 +295,14 @@ function home(entries, ranking, assets) {
     <noscript>Browse the full catalog below. Enable JavaScript for search and filters.</noscript>
     <div class="results"><div><p role="status" id="count">${entries.length} results</p>${summary}</div><button id="reset" hidden>Clear search and filters</button></div>
     ${sections}
-    <p id="empty" hidden>Try fewer words or clear the filters to browse all packages.</p>
+    <p id="empty" hidden>Try fewer words or clear the filters to browse all packages. Pi Roam plugins are <a href="#pi-roam">listed separately</a>.</p>
     <section id="guides" aria-labelledby="guides-heading">
       <h2 id="guides-heading">Practical guides</h2>
       <p class="guides-sub">Pick a task to walk through setup, safety checks and a first run in Pi.</p>
       <div class="guides-grid">${guides.map(guideCard).join('')}</div>
     </section>
   </div>
+  ${roamSection(plugins)}
   <dialog class="lightbox" aria-labelledby="preview-title">
     <form method="dialog">
       <h2 id="preview-title"></h2>
@@ -542,7 +620,10 @@ function tutorial(guide, entry, assets) {
 
 export async function build(verification = '', fetcher, releaseFetcher) {
   const entries = catalog();
-  const ranking = fetcher ? await downloadRanking(entries, fetcher) : undefined;
+  const roam = roamPlugins();
+  const snapshot = fetcher && await registrySnapshot(fetcher);
+  const ranking = snapshot && downloadRanking(entries, snapshot);
+  const released = publishedVersions(roam.map(plugin => plugin.name), snapshot);
   const out = mkdtempSync(join(tmpdir(), 'forge-pages-'));
   writeFileSync(join(out, installer), readFileSync(join(import.meta.dirname, '..', installer)));
   function versionedAsset(file, bytes = readFileSync(join(import.meta.dirname, file))) {
@@ -557,13 +638,17 @@ export async function build(verification = '', fetcher, releaseFetcher) {
     logo: versionedAsset('forge.svg'), layers: versionedAsset('layers.svg'),
     preview: versionedAsset('web-ui.png', source('pi-package-webui/images/compact/main-window.png')),
   };
+  const plugins = roam.map(({shot, ...plugin}) => ({
+    ...plugin, npm: released.get(plugin.name),
+    image: shot && {src: versionedAsset('images/' + plugin.id + '.png', shot.bytes), alt: shot.alt},
+  }));
   const paths = [];
   function emit(path, title, description, body) {
     mkdirSync(join(out, path), {recursive: true});
     writeFileSync(join(out, path, 'index.html'), page(path, title, description, body, verification, assets));
     paths.push(path);
   }
-  emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills and packages by task. Find install commands and check agent compatibility.', home(entries, ranking, assets));
+  emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills and packages by task. Find install commands and check agent compatibility.', home(entries, plugins, ranking, assets));
   for (const entry of entries) {
     emit(`packages/${entry.id}/`, entry.title, entry.description, detail(entry, ranking, assets));
   }

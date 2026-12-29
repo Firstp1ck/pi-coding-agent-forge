@@ -1,0 +1,215 @@
+// The overview plugin's contract: `Overview { session }`, the object a session's overview card reads and acts through,
+// and the shapes it answers. Data only: every facet imports it.
+
+import {
+	arr,
+	bool,
+	int,
+	lit,
+	method,
+	nul,
+	num,
+	obj,
+	oneOf,
+	opt,
+	Server,
+	SessionId,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/pi-roam/v1";
+import { LocationInput } from "@earendil-works/pi-roam/v1/harness";
+import { COMMIT_MESSAGE_LIMIT, CommitModel } from "./commit-draft.ts";
+import { overviewPlugin } from "./plugin.ts";
+
+/** Added and removed lines, and the files they are in. */
+export const Totals = obj({ files: int({ min: 0 }), additions: int({ min: 0 }), deletions: int({ min: 0 }) });
+export type Totals = Static<typeof Totals>;
+
+export const Branch = obj({ name: str(), current: bool(), remote: bool() });
+export type Branch = Static<typeof Branch>;
+
+export const Worktree = obj({ path: str(), name: str(), branch: str(), current: bool(), main: bool() });
+export type Worktree = Static<typeof Worktree>;
+
+/** A repository beside the session's own: a submodule, or a child of a folder that is no repository. */
+export const Repository = obj({ name: str(), path: str(), branch: str(), totals: Totals });
+export type Repository = Static<typeof Repository>;
+
+export const Git = obj({
+	root: str(),
+	/** `""`: a detached head, whose short id is `head`. */
+	branch: str(),
+	head: str(),
+	upstream: str(),
+	ahead: int({ min: 0 }),
+	behind: int({ min: 0 }),
+	hasRemote: bool(),
+	worktrees: arr(Worktree),
+	branches: arr(Branch),
+	/** What is not committed. */
+	dirty: Totals,
+	/** Every change since the branch left the default branch (`name` `""`: none found, so the uncommitted ones). */
+	base: obj({ name: str(), totals: Totals }),
+});
+export type Git = Static<typeof Git>;
+
+export const Editor = obj({ id: str(), label: str() });
+export type Editor = Static<typeof Editor>;
+
+/** A project script: kept for a project (`id`), or offered by a file of it (`source`, `id` `""`). */
+export const Script = obj({
+	id: str(),
+	name: str(),
+	command: str(),
+	source: oneOf("saved", "t3.json", "package.json"),
+});
+export type Script = Static<typeof Script>;
+
+/** One start of a script: still running, or ended with `exit` (`-1`: unknown, such as after a kill). */
+export const Run = obj({ run: str(), name: str(), command: str(), running: bool(), exit: int(), at: int() });
+export type Run = Static<typeof Run>;
+
+export const Snapshot = obj({
+	platform: oneOf("posix", "windows"),
+	/** The machine's own host name, `""` when it says none. */
+	hostname: str(),
+	git: union([Git, nul()]),
+	repositories: arr(Repository),
+	/** Editors found on the machine; only This device, whose screen they open on, offers any. */
+	editors: arr(Editor),
+	thisDevice: bool(),
+	scripts: arr(Script),
+	runs: arr(Run),
+});
+export type Snapshot = Static<typeof Snapshot>;
+
+export const Checks = obj({
+	passed: int({ min: 0 }),
+	failed: int({ min: 0 }),
+	pending: int({ min: 0 }),
+	failing: arr(str()),
+});
+export type Checks = Static<typeof Checks>;
+
+export const PullRequest = obj({
+	number: int(),
+	title: str(),
+	url: str(),
+	state: oneOf("open", "closed", "merged"),
+	draft: bool(),
+	conflicting: bool(),
+	head: str(),
+	base: str(),
+	additions: int({ min: 0 }),
+	deletions: int({ min: 0 }),
+	files: int({ min: 0 }),
+	checks: Checks,
+});
+export type PullRequest = Static<typeof PullRequest>;
+
+/** `unavailable`: why `gh` can't say (not installed, not signed in, no GitHub remote). */
+export const PullRequestRead = union([
+	obj({ kind: lit("none") }),
+	obj({ kind: lit("unavailable"), why: str() }),
+	obj({ kind: lit("found"), pr: PullRequest }),
+]);
+export type PullRequestRead = Static<typeof PullRequestRead>;
+
+export const DevServer = obj({ port: int(), pid: int(), command: str(), folder: str() });
+export type DevServer = Static<typeof DevServer>;
+
+export const Load = union([
+	obj({ kind: lit("unavailable") }),
+	obj({
+		kind: lit("ready"),
+		cpu: num(),
+		cpus: int(),
+		memoryUsed: num(),
+		memoryTotal: num(),
+		diskUsed: num(),
+		diskTotal: num(),
+	}),
+]);
+export type Load = Static<typeof Load>;
+
+export const UsageProvider = oneOf("claude", "codex");
+export type UsageProvider = Static<typeof UsageProvider>;
+
+/** One limit of a subscription: the share used (0 to 100), when its window ends and how long it is (`0`: unknown). */
+export const UsageWindow = obj({
+	id: str(),
+	label: str(),
+	kind: oneOf("session", "weekly", "model"),
+	used: num(),
+	resetsAt: int(),
+	seconds: int(),
+});
+export type UsageWindow = Static<typeof UsageWindow>;
+
+/** `off`: the reader has not allowed the sign-in to be read. */
+export const Usage = union([
+	obj({ kind: lit("off") }),
+	obj({ kind: lit("unavailable"), why: str() }),
+	obj({ kind: lit("ready"), windows: arr(UsageWindow) }),
+]);
+export type Usage = Static<typeof Usage>;
+
+/** What a command that changed something said. */
+export const Done = obj({ output: str() });
+
+const At = { at: LocationInput };
+const CommitBase = obj({ branch: str(), head: str() });
+
+/**
+ * A session's overview, for a person present in the session who may use (Use) the machine the location names: every
+ * read and action runs on that machine at the folder, anew at each call.
+ */
+export const Overview = overviewPlugin.remote("overview", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		snapshot: method(obj(At), Snapshot),
+		pullRequest: method(obj(At), PullRequestRead),
+
+		checkout: method(obj({ ...At, branch: str({ min: 1, max: 300 }), remote: bool() }), Done),
+		createBranch: method(obj({ ...At, branch: str({ min: 1, max: 300 }) }), Done),
+		/** A new worktree of the repository on a branch of its own (made when missing); answers its folder. */
+		addWorktree: method(obj({ ...At, branch: str({ min: 1, max: 300 }) }), obj({ folder: str() })),
+		init: method(obj(At), Done),
+		draftCommit: method(
+			obj({ ...At, model: CommitModel, expected: CommitBase }),
+			str({ min: 1, max: COMMIT_MESSAGE_LIMIT }),
+		),
+		commit: method(
+			obj({ ...At, message: str({ min: 1, max: 20_000 }), push: bool(), expected: opt(CommitBase) }),
+			Done,
+		),
+		push: method(obj(At), Done),
+		pull: method(obj(At), Done),
+		createPr: method(obj({ ...At, title: str({ max: 300 }), draft: bool() }), Done),
+		markReady: method(obj({ ...At, number: int() }), Done),
+		merge: method(obj({ ...At, number: int(), how: oneOf("merge", "squash", "rebase") }), Done),
+
+		openIn: method(obj({ ...At, editor: str({ max: 40 }) })),
+
+		saveScript: method(
+			obj({ ...At, id: str({ max: 64 }), name: str({ min: 1, max: 100 }), command: str({ min: 1, max: 4000 }) }),
+		),
+		removeScript: method(obj({ ...At, id: str({ max: 64 }) })),
+		runScript: method(obj({ ...At, name: str({ min: 1, max: 100 }), command: str({ min: 1, max: 4000 }) }), Done),
+		stopRun: method(obj({ ...At, run: str({ max: 64 }) })),
+		forgetRun: method(obj({ ...At, run: str({ max: 64 }) })),
+		runLog: method(obj({ ...At, run: str({ max: 64 }) }), Done),
+
+		servers: method(obj(At), arr(DevServer)),
+		stopServer: method(obj({ ...At, pid: int({ min: 2 }) })),
+		load: method(obj(At), Load),
+
+		usage: method(obj({ ...At, provider: UsageProvider }), Usage),
+		/** Allows (or stops) reading `provider`'s sign-in on the machine to ask for its usage, for this person. */
+		allowUsage: method(obj({ ...At, provider: UsageProvider, on: bool() })),
+	},
+});

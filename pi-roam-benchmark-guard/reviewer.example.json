@@ -1,0 +1,7 @@
+{
+  "pi": "/absolute/path/to/pi",
+  "provider": "openai-codex",
+  "model": "gpt-6.3-astra",
+  "session": "copy-the-id-from-the-guard-in-session-settings",
+  "goal": "Develop an original 3D aquarium game in the dedicated working folder and show it as an interactive Pi Roam widget. Use only local assets."
+}

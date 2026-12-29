@@ -1,0 +1,85 @@
+/* The plugin's own line icons, drawn as masks so they take the text's colour. */
+
+.icon {
+	display: inline-block;
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+	background: currentColor;
+	mask: center / contain no-repeat;
+}
+
+.filter {
+	mask-image: url("./icons/filter.svg");
+}
+
+.panel {
+	mask-image: url("./icons/panel.svg");
+}
+
+.unread {
+	mask-image: url("./icons/unread.svg");
+}
+
+.working {
+	mask-image: url("./icons/working.svg");
+}
+
+.failed {
+	mask-image: url("./icons/failed.svg");
+}
+
+.noProject {
+	mask-image: url("./icons/no-project.svg");
+}
+
+.chevron {
+	mask-image: url("./icons/chevron.svg");
+}
+
+.pin {
+	mask-image: url("./icons/pin.svg");
+}
+
+.close {
+	mask-image: url("./icons/close.svg");
+}
+
+.layers {
+	mask-image: url("./icons/layers.svg");
+}
+
+.settings {
+	mask-image: url("./icons/settings.svg");
+}
+
+.inbox {
+	mask-image: url("./icons/inbox.svg");
+}
+
+.branch {
+	mask-image: url("./icons/branch.svg");
+}
+
+.folder {
+	mask-image: url("./icons/folder.svg");
+}
+
+.clock {
+	mask-image: url("./icons/clock.svg");
+}
+
+.settle {
+	mask-image: url("./icons/settle.svg");
+}
+
+.reopen {
+	mask-image: url("./icons/reopen.svg");
+}
+
+@media (forced-colors: active) {
+	.icon {
+		background: CanvasText;
+		forced-color-adjust: none;
+	}
+}

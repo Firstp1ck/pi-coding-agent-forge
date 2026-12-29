@@ -1,0 +1,366 @@
+/* The Coding app's own rail in a flat thread layout. The markup, its order and its behaviour are the host's; these rules
+ * place, size and colour it, and hide the host's tree while the thread list stands in for it.
+ *
+ * Scope: every rule starts at one of the rail's own `data-coding-*` markers. Nothing outside the sidebar, its resize
+ * grip or the phone's drawer matches (a test checks it), and no hashed host class is named. */
+
+@font-face {
+	font-family: "Thread Sidebar Inter";
+	src: url("./fonts/inter-latin-wght-normal.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	unicode-range:
+		U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F,
+		U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---- Roles ---------------------------------------------------------------------------------------------------- */
+
+/* The sidebar's own roles over the host's tokens, so a theme's hue and both colour schemes carry through: in the dark the
+ * canvas almost gone to black with fills of the text's colour, in the light a step under the canvas with the selected
+ * card raised. The host's names are given again inside the frame, so its own parts (fades, fields, rows) follow. */
+:is([data-coding-sidebar]:not([data-collapsed]), [data-coding-drawer-kept]) {
+	--thread-ink: var(--semantic-color-text-primary);
+	--thread-surface: light-dark(
+		var(--semantic-color-background-surface),
+		color-mix(in oklab, var(--semantic-color-background-surface) 6%, black)
+	);
+	--thread-meta: light-dark(
+		var(--semantic-color-text-secondary),
+		color-mix(in oklab, var(--thread-ink) 60%, transparent)
+	);
+	--thread-read: color-mix(in oklab, var(--thread-ink) 78%, transparent);
+	--thread-line: color-mix(in oklab, var(--thread-ink) 9%, transparent);
+	--thread-hover: light-dark(
+		color-mix(in oklab, var(--thread-ink) 5%, transparent),
+		color-mix(in oklab, var(--thread-ink) 8%, transparent)
+	);
+	--thread-active: light-dark(
+		white,
+		color-mix(in oklab, var(--thread-ink) 12%, transparent)
+	);
+	--thread-active-edge: light-dark(var(--thread-line), transparent);
+
+	--rail-inset: 0.5rem;
+	--rail-row-end: 0.625rem;
+	--rail-row-start: 0.625rem;
+
+	--semantic-typography-ui-primary: 400 0.875rem / 1.25rem "Thread Sidebar Inter", var(--semantic-font-family-ui);
+	--semantic-typography-ui-secondary: 400 0.875rem / 1.25rem "Thread Sidebar Inter", var(--semantic-font-family-ui);
+	--semantic-typography-ui-tertiary: 400 0.75rem / 1rem "Thread Sidebar Inter", var(--semantic-font-family-ui);
+	--semantic-color-border-secondary: var(--thread-line);
+	--semantic-color-background-fill-ghost-neutral-hover: var(--thread-hover);
+
+	background: var(--thread-surface);
+	font: var(--semantic-typography-ui-primary);
+}
+
+/* ---- The frame ------------------------------------------------------------------------------------------------ */
+
+/* 256 px until the person drags the border: the host keeps their width in `--rail-width`. */
+[data-coding-sidebar]:not([data-collapsed]) {
+	inline-size: var(--rail-width, 16rem);
+	padding-block-end: 0;
+}
+
+[data-coding-sidebar]:not([data-collapsed]) + [data-coding-splitter]:not(:hover, :focus-visible) {
+	background: transparent;
+}
+
+/* A short list still fills the height, so the shelves stand at its end. */
+:is([data-coding-sidebar], [data-coding-drawer-kept]) [data-coding-rail-scroll] {
+	display: flex;
+	flex-direction: column;
+}
+
+/* What the focus or a script scrolls to stops below the toolbar, which stays over the list's top. */
+:is([data-coding-sidebar], [data-coding-drawer-kept]) [data-coding-rail-scroll]:has([data-thread-list]) {
+	scroll-padding-block-start: 6.5rem;
+}
+
+@media (width < 48rem) {
+	[data-coding-drawer-kept] [data-coding-rail-scroll]:has([data-thread-list]) {
+		scroll-padding-block-start: 8rem;
+	}
+}
+
+[data-coding-rail-scroll] > :has(> [data-coding-rail]) {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+}
+
+[data-coding-rail][data-coding-rail] {
+	flex: 1 0 auto;
+	gap: 0.625rem;
+	min-inline-size: 0;
+	padding-block-end: 0.5rem;
+}
+
+[data-coding-rail] > [data-coding-browse],
+[data-coding-rail] [data-coding-section="pi.coding.places"],
+[data-coding-rail] [data-coding-places],
+[data-coding-rail] [data-coding-places] > [data-coding-level] {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+}
+
+[data-coding-rail] > [data-coding-browse] {
+	gap: 0;
+}
+
+/* ---- The toolbar ---------------------------------------------------------------------------------------------- */
+
+/* The header line, then Search and the icons in one row; any other plugin's header action has a row of its own below.
+ * The toolbar stays in view while the list scrolls. */
+[data-coding-rail] > [data-coding-rail-actions] {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 3;
+	display: flex;
+	flex-flow: row wrap;
+	align-items: center;
+	gap: 0;
+	background: var(--thread-surface);
+}
+
+[data-coding-rail] > [data-coding-rail-actions] > * {
+	flex: 0 0 100%;
+}
+
+[data-coding-rail] > [data-coding-rail-actions] > :is([data-thread-filter], :has(> [data-coding-new])) {
+	flex: 0 0 auto;
+}
+
+[data-coding-rail] > [data-coding-rail-actions] > :has(> [data-coding-new]) {
+	flex-wrap: nowrap;
+	padding: 0;
+	background: none;
+}
+
+[data-coding-rail] > [data-coding-rail-actions] > [data-command-menu-button] {
+	flex: 1 1 0;
+	gap: 0.5rem;
+	min-inline-size: 0;
+	min-block-size: 2rem;
+	padding-block: 0;
+	padding-inline: 0.5rem;
+	border-radius: var(--semantic-dimension-radius-medium);
+	color: var(--thread-meta);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 500;
+}
+
+/* New and its menu as icons. The word stays in New for assistive technology. */
+[data-coding-rail] [data-coding-rail-actions] :is([data-coding-new], [data-coding-new-more]) {
+	position: relative;
+	flex: none;
+	justify-content: center;
+	gap: 0;
+	inline-size: 1.75rem;
+	min-inline-size: 0;
+	block-size: 1.75rem;
+	min-block-size: 0;
+	margin: 0;
+	padding: 0;
+	color: var(--thread-meta);
+	opacity: 1;
+}
+
+[data-coding-rail-actions] [data-coding-new-label] {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	clip-path: inset(50%);
+}
+
+/* The host's glyphs in the toolbar's line weight: the buttons, their names and what they open are untouched. */
+[data-coding-rail-actions] :is([data-coding-new], [data-coding-new-more], [data-command-menu-button]) svg {
+	display: none;
+}
+
+[data-coding-rail-actions] > [data-command-menu-button]::before,
+[data-coding-rail-actions] [data-coding-new]::before,
+[data-coding-rail-actions] [data-coding-new-more]::after {
+	content: "";
+	position: static;
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+	background: currentColor;
+	mask: center / contain no-repeat;
+}
+
+[data-coding-rail-actions] > [data-command-menu-button]::before {
+	mask-image: url("./icons/search.svg");
+}
+
+[data-coding-rail-actions] > [data-command-menu-button] > [aria-hidden],
+[data-coding-rail-actions] [data-coding-new] > [aria-hidden] {
+	display: none;
+}
+
+[data-coding-rail-actions] [data-coding-new]::before {
+	mask-image: url("./icons/compose.svg");
+}
+
+[data-coding-rail-actions] [data-coding-new-more]::after {
+	mask-image: url("./icons/folder-add.svg");
+}
+
+[data-coding-rail-actions] :is([data-coding-new], [data-coding-new-more], [data-command-menu-button]):is(:hover, :focus-visible, [data-popup-open]) {
+	color: var(--thread-ink);
+}
+
+[data-coding-rail-actions] :is([data-coding-new], [data-command-menu-button]):focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+@media (forced-colors: active) {
+	[data-coding-rail-actions] > [data-command-menu-button]::before,
+	[data-coding-rail-actions] [data-coding-new]::before,
+	[data-coding-rail-actions] [data-coding-new-more]::after {
+		background: ButtonText;
+		forced-color-adjust: none;
+	}
+}
+
+@media (width < 48rem) {
+	[data-coding-rail] [data-coding-rail-actions] :is([data-coding-new], [data-coding-new-more]) {
+		inline-size: 2.75rem;
+		block-size: 2.75rem;
+	}
+
+	[data-coding-rail] > [data-coding-rail-actions] > [data-command-menu-button] {
+		min-block-size: 2.75rem;
+	}
+}
+
+/* Search first, the icons after it, only where the keyboard follows what is drawn. Elsewhere the row keeps the
+ * document's order (New, its menu, the filter, Search), so focus never jumps. */
+@supports (reading-flow: flex-visual) {
+	[data-coding-rail] > [data-coding-rail-actions] {
+		reading-flow: flex-visual;
+	}
+
+	[data-coding-rail] > [data-coding-rail-actions] > * {
+		order: 4;
+	}
+
+	[data-coding-rail] > [data-coding-rail-actions] > [data-thread-sidebar-brand] {
+		order: 0;
+	}
+
+	[data-coding-rail] > [data-coding-rail-actions] > [data-command-menu-button] {
+		order: 1;
+	}
+
+	[data-coding-rail] > [data-coding-rail-actions] > [data-thread-filter] {
+		order: 2;
+	}
+
+	[data-coding-rail] > [data-coding-rail-actions] > :has(> [data-coding-new]) {
+		order: 3;
+		flex-direction: row-reverse;
+		reading-flow: flex-visual;
+	}
+}
+
+/* ---- The thread list in the tree's place ---------------------------------------------------------------------- */
+
+/* The host's Pinned section and tree stay mounted (Pin needs the one, Archive is in the other) and leave the page, the
+ * tab order and the accessibility tree. */
+[data-coding-rail]:has([data-thread-list]) [data-coding-section="pi.coding.pinned-section"],
+[data-coding-rail]:has([data-thread-list]) [data-coding-places] > [data-coding-level] > :not([data-coding-archive]) {
+	display: none;
+}
+
+[data-coding-rail]:has([data-thread-list]) [data-coding-section="pi.coding.places"] {
+	flex: 0 0 auto;
+}
+
+[data-coding-rail] [data-coding-section]:has(> [data-thread-list]) {
+	flex: 1 0 auto;
+}
+
+/* Archive as the last shelf. Pi Roam 1.10 nests it under Places; newer versions give it a section of its own. */
+[data-coding-rail]:has([data-thread-list]) [data-coding-section="pi.coding.places"]:not(:has([data-coding-archive])),
+[data-coding-rail]:has([data-thread-list][data-archive="hidden"]) :is([data-coding-section="pi.coding.places"], [data-coding-section="pi.coding.archive-section"]) {
+	display: none;
+}
+
+[data-coding-rail] [data-coding-places] > [data-coding-level] > [data-coding-archive] {
+	margin-block-start: auto;
+}
+
+[data-coding-rail]:has([data-thread-list]) [data-coding-archive-fold] {
+	grid-template-columns: minmax(0, 1fr) auto;
+	color: var(--thread-meta);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 500;
+
+	& > :first-child {
+		display: none;
+	}
+
+	& svg {
+		inline-size: 1rem;
+		block-size: 1rem;
+	}
+}
+
+/* ---- The host's project folders ------------------------------------------------------------------------------- */
+
+[data-coding-rail] :is([data-coding-pinned-label], [data-coding-things-label]) {
+	color: var(--thread-meta);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 500;
+}
+
+[data-coding-rail] [data-coding-item-of="place"] > :has(> [data-coding-row]) [data-coding-row-name] {
+	color: var(--thread-ink);
+	font-weight: 500;
+}
+
+[data-coding-rail] :is([data-coding-item], [data-coding-pinned-item]) > :has(> [data-coding-row], > [data-coding-thing]) {
+	border-radius: var(--semantic-dimension-radius-medium);
+
+	&:has(> [data-active]) {
+		background: var(--thread-active);
+		box-shadow: inset 0 0 0 1px var(--thread-active-edge);
+	}
+}
+
+:is([data-coding-item-of="session"], [data-coding-pinned-item]) > :has(> [data-coding-row]) {
+	[data-coding-rail] & {
+		column-gap: 0.5rem;
+		min-block-size: 2.25rem;
+	}
+
+	/* The mark's own accessible name beside it, in the reader's language. */
+	[data-coding-rail] & [data-session-mark][data-session-mark] {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		inline-size: auto;
+
+		&::after {
+			content: attr(aria-label);
+			color: var(--thread-meta);
+			font: var(--semantic-typography-ui-tertiary);
+			max-inline-size: 5rem;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+}
+
+@media (forced-colors: active) {
+	[data-coding-rail] :has(> [data-coding-row][data-active]) {
+		outline: var(--semantic-dimension-border-width-medium) solid Highlight;
+	}
+}

@@ -1,0 +1,48 @@
+{
+  "name": "@firstpick/pi-roam-cite",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.10.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0",
+    "@types/node": "22.19.19",
+    "typescript": "6.0.3"
+  },
+  "scripts": {
+    "check": "tsc -p . && pi-roam plugin check .",
+    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 \"tests/*.test.ts\"",
+    "screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
+  },
+  "description": "Select text in an agent's answer to cite it in your next message, with a comment if you like, or to ask about it in a side chat.",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+    "directory": "pi-roam-cite"
+  },
+  "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-cite#readme",
+  "bugs": {
+    "url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
+  },
+  "keywords": [
+    "pi-roam-plugin",
+    "pi-roam",
+    "cite"
+  ],
+  "files": [
+    "src",
+    "plugin.json",
+    "TECHNICAL.md",
+    "docs/screenshots",
+    "DEVELOPMENT.md",
+    "docs/verification.md"
+  ]
+}

@@ -1,0 +1,240 @@
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { test } from "node:test";
+import { BACKGROUND_CONTEXT as ctx, sessionOf, Workspace } from "@earendil-works/pi-roam/v1";
+import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	openPage,
+	owner,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	thingsStore,
+} from "@earendil-works/pi-roam/v1/testing";
+import { testPluginFrom } from "../../dev/pi-roam/test-fixture.mts";
+
+const ICON = 'button[aria-label="Generate session title"]';
+const DIALOG = '[role="dialog"][aria-label="Generate session title"]';
+const SELECT = `${DIALOG} select`;
+const BUTTON = (label: string) =>
+	`[...document.querySelectorAll(${JSON.stringify(`${DIALOG} button`)})].find((el) => el.textContent.trim() === ${JSON.stringify(label)} && !el.disabled)`;
+
+test(
+	"a separate model suggests a title; only Apply renames the session",
+	{ skip: BROWSER_SKIP, timeout: 25_000 },
+	async () => {
+		const folder = testPluginFrom(new URL("..", import.meta.url));
+		const page = await openPage({ plugins: [folder, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, ctx);
+		try {
+			const { server, browser } = page;
+			const store = await thingsStore(server.host, ctx);
+			const by = { kind: "person", person: page.as.person } as const;
+			const chat = await testModelProvider(
+				server,
+				{ workspace: store.pi, by: page.as, name: "Chat model", script: ["Here is a basil comparison."] },
+				ctx,
+			);
+			const titles = await testModelProvider(
+				server,
+				{ workspace: store.pi, by: page.as, name: "Title model", script: ['"Comparing Basil Varieties"'] },
+				ctx,
+			);
+			const session = sessionOf(
+				await store.makeWorkspace(
+					{
+						workspace: store.pi,
+						kind: SessionWorkspace.name,
+						name: "Untouched name",
+						by,
+						input: { model: { provider: chat, model: "faux-1", thinking: "off" }, location: null },
+					},
+					ctx,
+				),
+			);
+			const name = () =>
+				server.host.root(async (root) => (await root.get(Workspace, { workspace: session })).info.value.name, ctx);
+			const sessionPath = `/w/${store.pi}/${session}?app=pi.coding.app`;
+			await page.open(sessionPath);
+			await browser.wait(`document.querySelector(${JSON.stringify(ICON)})`);
+			await browser.click(ICON);
+			await browser.wait(`document.querySelector(${JSON.stringify(SELECT)})?.options.length >= 5`);
+			const pick = JSON.stringify([titles, "faux-1"]);
+			await browser.evaluate(`(() => {
+			const select = document.querySelector(${JSON.stringify(SELECT)});
+			select.value = ${JSON.stringify(pick)};
+			select.dispatchEvent(new Event("change", { bubbles: true }));
+		})()`);
+			await browser.wait(BUTTON("Generate"));
+			await browser.evaluate(`${BUTTON("Generate")}.click()`);
+			await browser.wait('document.body.textContent.includes("Send a text message in the main conversation")');
+			assert.equal(await name(), "Untouched name");
+
+			await server.host.root(
+				async (root) =>
+					(await root.get(SessionControl, { session })).send(
+						{
+							text: "Compare two basil varieties",
+							author: page.as,
+							requestId: "test-title-input",
+						},
+						root,
+					),
+				ctx,
+			);
+			await browser.wait('document.body.textContent.includes("Here is a basil comparison.")');
+			await page.open(sessionPath);
+			await browser.wait(`document.querySelector(${JSON.stringify(ICON)})`);
+			await browser.click(ICON);
+			await browser.wait(`document.querySelector(${JSON.stringify(SELECT)})?.value === ${JSON.stringify(pick)}`);
+			await browser.wait(BUTTON("Generate"));
+			await browser.evaluate(`${BUTTON("Generate")}.click()`);
+			await browser.wait(
+				'[...document.querySelectorAll("output")].some((node) => node.textContent.includes("Comparing Basil Varieties"))',
+			);
+			assert.equal(await name(), "Untouched name");
+			await browser.evaluate(`${BUTTON("Apply title")}.click()`);
+			await browser.wait(`!document.querySelector(${JSON.stringify(DIALOG)})`);
+			assert.equal(await name(), "Comparing Basil Varieties");
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(server.errors, []);
+		} finally {
+			await page.close(ctx);
+		}
+	},
+);
+
+test(
+	"the default uses latest Luna and authorizes a configured provider at its model revision",
+	{ skip: BROWSER_SKIP, timeout: 25_000 },
+	async () => {
+		const requests: {
+			key: string | undefined;
+			policy: string | string[] | undefined;
+			path: string | undefined;
+			body: string;
+		}[] = [];
+		const endpoint = createServer((req, res) => {
+			let body = "";
+			req.setEncoding("utf8").on("data", (chunk) => {
+				body += chunk;
+			});
+			req.on("end", () => {
+				requests.push({
+					key: req.headers.authorization,
+					policy: req.headers["x-fixture-scope"],
+					path: req.url,
+					body,
+				});
+				const event = (delta: object, finish_reason: string | null) =>
+					JSON.stringify({
+						id: "title-fixture",
+						object: "chat.completion.chunk",
+						created: 1,
+						model: "gpt-6-luna",
+						choices: [{ index: 0, delta, finish_reason }],
+					});
+				res.writeHead(200, { "Content-Type": "text/event-stream" });
+				res.end(
+					`data: ${event({ role: "assistant", content: "Basil Seed Trials" }, null)}\n\ndata: ${event({}, "stop")}\n\ndata: [DONE]\n\n`,
+				);
+			});
+		});
+		await new Promise<void>((resolve) => endpoint.listen(0, "127.0.0.1", resolve));
+		try {
+			const at = endpoint.address();
+			assert.ok(at && typeof at !== "string");
+			const folder = testPluginFrom(new URL("..", import.meta.url));
+			const page = await openPage({ plugins: [folder, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, ctx);
+			try {
+				const { server, browser } = page;
+				await writeFile(
+					join(server.dataDir, "models.json"),
+					JSON.stringify({
+						providers: {
+							"title-test": {
+								name: "Local test endpoint",
+								baseUrl: `http://127.0.0.1:${at.port}/v1`,
+								api: "openai-completions",
+								apiKey: "fixture-key",
+								headers: { "X-Fixture-Scope": "title-only" },
+								models: ["gpt-5.6-luna", "gpt-6-luna", "gpt-6-luna-healthcare"].map((id) => ({ id, name: id })),
+							},
+						},
+					}),
+				);
+				const store = await thingsStore(server.host, ctx);
+				const chat = await testModelProvider(
+					server,
+					{ workspace: store.pi, by: page.as, script: ["Trial design ready.", "I'll add a comparison group."] },
+					ctx,
+				);
+				const session = sessionOf(
+					await store.makeWorkspace(
+						{
+							workspace: store.pi,
+							kind: SessionWorkspace.name,
+							name: "Trial",
+							by: { kind: "person", person: page.as.person },
+							input: { model: { provider: chat, model: "faux-1", thinking: "off" }, location: null },
+						},
+						ctx,
+					),
+				);
+				await page.open(`/w/${store.pi}/${session}?app=pi.coding.app`);
+				await browser.wait(`document.querySelector(${JSON.stringify(ICON)})`);
+				await server.host.root(
+					async (root) =>
+						(await root.get(SessionControl, { session })).send(
+							{
+								text: "Design a basil seed trial",
+								author: page.as,
+								requestId: "test-default-luna",
+							},
+							root,
+						),
+					ctx,
+				);
+				await browser.wait('document.body.textContent.includes("Trial design ready.")');
+				await server.host.root(
+					async (root) =>
+						(await root.get(SessionControl, { session })).send(
+							{ text: "Yes, go ahead", author: page.as, requestId: "test-title-followup" },
+							root,
+						),
+					ctx,
+				);
+				await browser.wait(`document.body.textContent.includes("I'll add a comparison group.")`);
+				await browser.click(ICON);
+				await browser.wait(
+					`document.querySelector(${JSON.stringify(SELECT)})?.options[0]?.textContent.includes("· gpt-6-luna")`,
+				);
+				await browser.wait(BUTTON("Generate"));
+				await browser.evaluate(`${BUTTON("Generate")}.click()`);
+				await browser.wait(
+					'[...document.querySelectorAll("output")].some((node) => node.textContent.includes("Basil Seed Trials"))',
+				);
+				assert.equal(requests.length, 1);
+				assert.equal(requests[0]?.path, "/v1/chat/completions");
+				assert.equal(requests[0]?.key, "Bearer fixture-key");
+				assert.equal(requests[0]?.policy, "title-only");
+				const request = JSON.parse(requests[0]!.body);
+				assert.equal(request.model, "gpt-6-luna");
+				assert.equal(request.tools, undefined);
+				assert.match(
+					requests[0]!.body,
+					/User: Design a basil seed trial.*Assistant: Trial design ready\..*User: Yes, go ahead.*Assistant: I'll add a comparison group\./s,
+				);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(server.errors, []);
+			} finally {
+				await page.close(ctx);
+			}
+		} finally {
+			endpoint.closeAllConnections();
+			await new Promise<void>((resolve) => endpoint.close(() => resolve()));
+		}
+	},
+);

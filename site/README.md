@@ -25,6 +25,8 @@ Select OMP and check that the setup link replaces the Pi command on each card. O
 
 Choose a portable agent in the catalog filter. Check the setup link, including Grok Build CLI, whose guide URL uses `grok`. A matching Pi package should now link to setup for that agent. Clear the filter to restore the Pi command. From each agent guide, filter the skill directory by task, clear it and follow a link to a skill in a multi-skill package. Check that the matching agent and skill open together. Without JavaScript, use the disclosure headings to reach the same instructions.
 
+Choose **Pi Roam** in the navigation, from the homepage and from a package page. Check that each plugin card opens its own setup guide, and that filtering the catalog leaves the section in place. Open a plugin screenshot with the keyboard and close it with Escape.
+
 The build adds a content hash to the stylesheet and script URLs so browsers fetch changed assets after deployment. Block the stylesheet and check that each disclosure still shows only the action available in its current state.
 
 ## Rank by npm downloads
@@ -36,6 +38,18 @@ The catalog highlights up to six packages with the most weekly downloads for the
 The date is the UTC time of the registry snapshot. Cards also show the npm publisher, monthly downloads and time since publication at that snapshot. Only weekly downloads affect the ranking. If metadata is missing, the card uses the npm scope and omits unavailable monthly counts or dates. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded.
 
 The page flags partial coverage. Missing or invalid totals appear last as unavailable. If no counts are available, the page keeps the usual catalog order until the next build. Check the build log for the coverage or failure reason.
+
+## Pi Roam plugins
+
+The homepage lists the plugins for Pi Roam below the catalog and guides. They install into another host, so they stay out of the catalog, its counts and its search.
+
+The **Pi Roam plugins** group in the [root README](../README.md#pi-roam-plugins) supplies the set, titles and summaries. The [card list](roam.mjs) adds the order, an icon, the most important warning and an optional screenshot. When you add, rename or remove a plugin, change both. The build stops if they differ, or if a package manifest does not match. Development snapshots are not listed.
+
+A card shows `pi-roam plugin install npm:<package>` and an npm link only when the registry snapshot from `--with-downloads` contains that exact package with a stable version. The section then drops that plugin from the source instructions. Download counts and the version in `package.json` play no part. After a release, run the Pages workflow or wait for its daily build. No site edit is needed.
+
+Every other case shows the source instructions and says that no npm release is confirmed. This includes the offline build, a failed lookup and a package that the registry search does not list yet. A published plugin can therefore fall back to the source instructions for one build. To see both states locally, compare `node site/build.mjs` with `node site/build.mjs --with-downloads`.
+
+Look at a screenshot at full size before adding it to the card list. Leave it out if it shows a host name, a private path or an account.
 
 ## Content
 

@@ -28,6 +28,17 @@ function cards(html) {
   return [...html.matchAll(/class="entry" href="packages\/([^/]+)\//g)].map(m => m[1]);
 }
 
+function roamSection(html) {
+  return html.split('<section class="roam" id="pi-roam"')[1].split('<dialog')[0];
+}
+
+function roamCard(html, id) {
+  return html.split(`<article class="roam-card`).find(part => part.includes(`id="${id}">`)).split('</article>')[0];
+}
+
+// Every plugin directory in the checkout, so a new one can't be forgotten. Snapshots live under dev/.
+const roamIds = readdirSync(join(import.meta.dirname, '..')).filter(id => id.startsWith('pi-roam-'));
+
 function listing(html, id) {
   return html.split(`id="card-${id}">`)[1].split('</article>')[0];
 }
@@ -74,7 +85,9 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.equal((home.match(/<article class="listing"/g) || []).length, ids.size);
   const previews = readdirSync(join(out, 'images'));
   assert.deepEqual(previews.filter(file => file.endsWith('.svg')).sort(), Object.keys(examples).map(id => id + '.svg').sort());
-  assert.equal(previews.length, ids.size - 1); // Web UI shares the featured image.
+  const roamPreviews = previews.filter(file => file.startsWith('pi-roam-'));
+  assert.deepEqual(roamPreviews, ['pi-roam-cite.png', 'pi-roam-thread-sidebar.png']);
+  assert.equal(previews.length - roamPreviews.length, ids.size - 1); // Web UI shares the featured image.
   assert.match(home, /<dialog class="lightbox" aria-labelledby="preview-title">/);
   for (const {id, name} of entries) {
     const item = listing(home, id);
@@ -446,4 +459,84 @@ test('link the latest complete skills download across unrelated releases', async
   const url = 'https://github.com/Firstp1ck/pi-coding-agent-forge/releases/download/2026.12.20.1/' + file;
   assert.ok(html.includes('href="' + url + '"'));
   assert.ok(html.includes('href="' + url + '.sha256"'));
+});
+
+test('list the Pi Roam plugins apart from the catalog, linked from the navigation to their guides', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const home = readFileSync(join(out, 'index.html'), 'utf8');
+  const roam = roamSection(home);
+  assert.equal(roamIds.length, 5);
+  assert.deepEqual([...roam.matchAll(/<article class="roam-card[^"]*" id="([^"]+)"/g)].map(m => m[1]).sort(), [...roamIds].sort());
+  assert.match(roam, /^ aria-labelledby="pi-roam-heading">[\s\S]*<h2 id="pi-roam-heading">/);
+  assert.equal((roam.match(/<h3/g) || []).length, roamIds.length + 1);
+  for (const id of roamIds) {
+    const card = roamCard(roam, id);
+    const {title} = JSON.parse(readFileSync(join(import.meta.dirname, '..', id, 'plugin.json'), 'utf8'));
+    assert.match(card, new RegExp(`href="https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/${id}/README.md">Set up ${title} `));
+    assert.ok(card.includes(`/tree/main/${id}"`), id);
+    assert.match(card, /class="roam-note">[^<]{20,}</, id);
+    assert.ok(existsSync(join(import.meta.dirname, '..', id, 'README.md')), id);
+  }
+  // Separate from the terminal catalog, its counts, its search index and its install command.
+  const entries = JSON.parse(home.match(/id="index">(.+?)<\/script>/s)[1]);
+  assert.ok(!entries.some(entry => entry.id.startsWith('pi-roam-')));
+  assert.ok(!cards(home).some(id => id.startsWith('pi-roam-')));
+  assert.ok(home.indexOf('id="guides"') < home.indexOf('id="pi-roam"'));
+  assert.ok(!roam.includes('pi install npm:@'));
+  assert.ok(roam.includes('<code>pi-roam plugin install npm:&lt;package&gt;</code>'));
+  assert.match(home, /class="hero-roam">[^<]*<a href="#pi-roam">/);
+  assert.match(home, /id="empty" hidden>[^<]*<a href="#pi-roam">/);
+  for (const [file, root] of [['index.html', './'], ['agents/index.html', '../'], ['packages/pi-package-webui/index.html', '../../']]) {
+    const nav = readFileSync(join(out, file), 'utf8').split('aria-label="Main">')[1].split('</nav>')[0];
+    assert.ok(nav.includes(`<a href="${root}index.html#pi-roam">Pi Roam</a>`), file);
+  }
+});
+
+test('offer an npm command for a Pi Roam plugin only after the registry confirms a release', async t => {
+  const name = id => '@firstpick/' + id;
+  async function roam(fetcher) {
+    const out = await build('', fetcher);
+    t.after(() => rmSync(out, {recursive: true, force: true}));
+    return roamSection(readFileSync(join(out, 'index.html'), 'utf8'));
+  }
+  const registry = packages => async () => Response.json({time: '2026-12-29T12:00:00Z', objects: packages.map(pkg => ({package: pkg}))});
+  function checkUnconfirmed(html, id) {
+    assert.ok(!html.includes('npmjs.com/package/' + name(id)), id);
+    assert.ok(!html.includes('npm:' + name(id)), id);
+  }
+
+  // Offline, unreachable, without a row, and with rows that prove no usable release.
+  const [first, second, third, fourth, fifth] = roamIds;
+  for (const fetcher of [
+    undefined,
+    async () => { throw new Error('offline'); },
+    async () => new Response('', {status: 503}),
+    registry([]),
+    registry([{name: name(first)}, {name: name(second), version: '0.0.0'}, {name: name(third), version: '1.0.0-rc.1'},
+      {name: '@other/' + fourth, version: '1.0.0'}, {name: name(fifth) + '-x', version: '1.0.0'}]),
+  ]) {
+    const html = await roam(fetcher);
+    for (const id of roamIds) checkUnconfirmed(html, id);
+    assert.match(html, /href="#roam-install">Install from source/);
+    const install = html.split('id="roam-install"')[1];
+    assert.match(install, /haven’t confirmed an npm release/);
+    assert.match(install, /access to all data in that Pi[\s\S]*Pi Roam 1\.10\.0 or a later 1\.x[\s\S]*<code>git clone https:\/\/github\.com\/Firstp1ck\/pi-coding-agent-forge\.git/);
+    assert.match(install, /<code>pi-roam plugin install &quot;\$PWD\/pi-roam-[a-z-]+&quot;<\/code>/);
+  }
+
+  // One release, without download counts, changes that card only.
+  const mixed = await roam(registry([{name: name('pi-roam-cite'), version: '0.1.1'}]));
+  const cite = roamCard(mixed, 'pi-roam-cite');
+  assert.ok(cite.includes('<code>pi-roam plugin install npm:@firstpick/pi-roam-cite</code>'));
+  assert.match(cite, /href="https:\/\/www\.npmjs\.com\/package\/@firstpick\/pi-roam-cite">[\s\S]*npm 0\.1\.1</);
+  for (const id of roamIds.filter(id => id !== 'pi-roam-cite')) checkUnconfirmed(mixed, id);
+  const pending = mixed.split('id="roam-install"')[1];
+  assert.match(pending, /npm release of Thread Sidebar, Overview, Session Titles and Benchmark Guard yet/);
+  assert.ok(!pending.includes('$PWD/pi-roam-cite'));
+
+  const all = await roam(registry(roamIds.map(id => ({name: name(id), version: '1.0.0'}))));
+  for (const id of roamIds) assert.ok(roamCard(all, id).includes(`<code>pi-roam plugin install npm:${name(id)}</code>`), id);
+  assert.doesNotMatch(all, /git clone|from source|haven’t confirmed/);
+  assert.match(all, /id="roam-install-heading">Install from npm</);
 });

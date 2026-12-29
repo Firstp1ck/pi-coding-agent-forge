@@ -14,6 +14,7 @@
   --pkg: #f4a259;
   --ext: #5ec8d8;
   --skill: #88d498;
+  --roam: #a9b4ff;
   --warn: #e67a5e;
   --warn-bg: rgba(230, 122, 94, 0.085);
   --line: #242c3b;
@@ -1618,8 +1619,10 @@ footer a:first-child {
 }
 
 @media (max-width: 430px) {
-  header nav { gap: .25rem }
-  header nav a:not(.brand) { padding-inline: .32rem }
+  header nav { gap: .25rem; font-size: .84rem }
+  .brand { font-size: 1rem }
+  header nav a:not(.brand) { padding-inline: .22rem }
+  header nav a.nav-external { padding-inline: .35rem }
   .dock-count { display: none }
 }
 
@@ -1735,4 +1738,119 @@ footer a:first-child {
   .agent-links div { gap: .2rem .78rem }
   .agent-links a { font-size: .85rem; min-height: 2.5rem }
   .portable-section details { padding-inline: .7rem }
+}
+
+.hero-roam { margin-top: 1rem; color: var(--ink-soft); font-size: .94rem }
+.hero-roam a { font-weight: 620 }
+
+/* Pi Roam is another host, so its plugins sit on their own band below the terminal catalog. */
+.roam {
+  margin-top: clamp(3rem, 6vw, 5rem);
+  padding-block: clamp(2.5rem, 5vw, 4rem);
+  border-block: 1px solid var(--edge);
+  background:
+    radial-gradient(ellipse 55% 26rem at 82% 0, color-mix(in srgb, var(--roam) 13%, transparent), transparent 75%),
+    #10131d;
+}
+main:has(> .roam) + footer { margin-top: 0; border-top: 0 }
+.roam p { color: var(--ink-soft) }
+.roam code { font-variant-ligatures: none }
+.roam-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.5rem clamp(2rem, 5vw, 4rem);
+  align-items: center;
+  margin-bottom: 1.75rem;
+}
+.roam-head h2 {
+  margin-bottom: .55rem;
+  font: 760 clamp(1.6rem, 2.9vw, 2.2rem)/1.15 var(--font-display);
+  letter-spacing: -.035em;
+}
+.roam-commands { margin: 0; border: 1px solid var(--edge); border-radius: .85rem; background: #0c0f15; overflow: hidden }
+.roam-commands div { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: .1rem .8rem; padding: .62rem 1rem }
+.roam-commands div + div { border-top: 1px solid var(--line) }
+.roam-commands dt { color: var(--muted); font-size: .88rem }
+.roam-commands dd { margin: 0; font-size: .88rem }
+.roam-commands code { color: var(--muted) }
+.roam-commands .current { background: color-mix(in srgb, var(--roam) 10%, transparent) }
+.roam-commands .current :is(dt, code) { color: var(--ink) }
+.roam-commands .when a { font-weight: 620 }
+
+.roam-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.05rem }
+.roam-card {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--edge);
+  border-radius: .95rem;
+  background: var(--surface);
+  overflow: hidden;
+}
+.roam-card.has-shot { grid-column: span 3 }
+.roam-card:hover, .roam-card:focus-within { border-color: var(--edge-hi); box-shadow: var(--shadow-card) }
+.roam-window { border-bottom: 1px solid var(--line) }
+a.roam-shot {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: none;
+  aspect-ratio: 16 / 9;
+  border-radius: 0;
+  background: #1c1c1c;
+  overflow: hidden;
+  isolation: isolate; /* Keep the focus outline above the image. */
+  outline-offset: -4px;
+}
+/* Show the part each plugin changes at a readable size. The preview opens the whole screenshot. */
+.roam-shot img { position: absolute; max-width: none; max-height: none; border-radius: 0; z-index: -1; width: 141%; right: 0; top: -9.4% }
+#pi-roam-thread-sidebar .roam-shot img { width: 200%; right: auto; left: 0; top: 0 }
+a.roam-shot .zoom { right: .7rem; bottom: .7rem }
+.roam-body { flex: 1; display: flex; flex-direction: column; gap: .6rem; padding: 1.2rem 1.3rem }
+.roam-body h3 { display: flex; align-items: center; gap: .7rem; font: 720 1.19rem/1.25 var(--font-display); letter-spacing: -.025em }
+.roam-body p { font-size: .94rem; line-height: 1.52 }
+.roam-body .command { margin-top: 0 }
+.roam-icon {
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--roam) 34%, transparent);
+  border-radius: .6rem;
+  background: color-mix(in srgb, var(--roam) 11%, transparent);
+  color: var(--roam);
+}
+.roam-icon svg { width: 1.15rem }
+.roam-body .roam-note { padding-left: .8rem; border-left: 2px solid var(--warn); color: #ffd3c7; font-size: .88rem }
+.roam-links { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem 1.1rem; margin-top: auto }
+.roam-links a { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.6rem; color: var(--ink-soft); font: .82rem/1.3 var(--font-mono) }
+.roam-links a:hover { color: var(--accent-bright) }
+.roam-links svg { width: 1rem; flex: none }
+.roam-links .roam-setup { color: var(--accent); font: 660 .96rem/1.3 var(--font-body) }
+
+.roam-install { margin-top: clamp(2rem, 4vw, 3rem) }
+.roam-install p { margin-top: .6rem }
+.roam-install h3 { font: 740 1.35rem/1.25 var(--font-display); letter-spacing: -.028em }
+.roam-install .guide-steps { margin-top: 1.2rem }
+.roam-install .guide-steps li { align-items: center }
+.roam-install .guide-steps li:has(.command) { align-items: start }
+.roam-install strong { color: var(--ink) }
+.roam-install .roam-caution { color: #ffd3c7 }
+
+@media (min-width: 1001px) {
+  .roam-card:not(.has-shot) .roam-links { flex-direction: column; align-items: flex-start }
+  .roam-install { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: clamp(2rem, 5vw, 4rem) }
+  .roam-install .guide-steps { margin-top: 0 }
+}
+
+@media (max-width: 1000px) {
+  .roam-head { grid-template-columns: minmax(0, 1fr) }
+  .roam-card { grid-column: 1 / -1 }
+}
+@media (max-width: 760px) {
+  .roam-card.has-shot { grid-column: 1 / -1 }
+}
+@media (max-width: 500px) {
+  .roam-commands div { grid-template-columns: minmax(0, 1fr) }
 }

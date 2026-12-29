@@ -1,0 +1,48 @@
+{
+  "name": "@firstpick/pi-roam-thread-sidebar",
+  "version": "0.4.0",
+  "type": "module",
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.10.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0",
+    "@types/node": "22.19.19",
+    "typescript": "6.0.3"
+  },
+  "scripts": {
+    "check": "tsc -p . && pi-roam plugin check .",
+    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 \"tests/*.test.ts\"",
+    "screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
+  },
+  "description": "A flat thread list for the Coding app's sidebar: one card per session with its project, status, branch and model provider. Pi's own search, menus, archive and project folders stay in reach.",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+    "directory": "pi-roam-thread-sidebar"
+  },
+  "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-thread-sidebar#readme",
+  "bugs": {
+    "url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
+  },
+  "keywords": [
+    "pi-roam-plugin",
+    "pi-roam",
+    "thread-sidebar"
+  ],
+  "files": [
+    "src",
+    "plugin.json",
+    "TECHNICAL.md",
+    "docs/screenshots",
+    "DEVELOPMENT.md",
+    "docs/verification.md"
+  ]
+}

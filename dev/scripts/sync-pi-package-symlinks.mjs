@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -17,7 +18,7 @@ const RESOURCE_TYPES = ["extensions", "skills", "prompts", "themes"];
 const SKILL_HEAD_BYTES = 8192;
 
 const USAGE = `Usage:
-  sync-pi-package-symlinks.sh [--dry-run] [--color=auto|always|never]
+  sync-pi-package-symlinks.sh [--dry-run] [--roam-only] [--color=auto|always|never]
 
 Ensures local pi-coding-agent-forge Pi resources are live-linked for development:
 
@@ -35,6 +36,8 @@ Ensures local pi-coding-agent-forge Pi resources are live-linked for development
   (Pi TUI) and ~/.config/pi/skills/ (Pi Roam); deprecated skills (SKILL.md
   description starting with "Deprecated") are skipped and their existing
   workspace links are removed from both directories
+- top-level pi-roam-* plugins are live-linked into the selected Pi Roam
+  instance's own plugins directory, not into the TUI or global npm prefix
 - every discovered prompt template gets a matching
   ~/.pi/agent/prompts/<prompt>.md symlink
 - every discovered theme gets a matching
@@ -54,6 +57,7 @@ then replaced with the canonical symlink.
 
 Options:
   --dry-run                 Show planned actions without changing files
+  --roam-only               Sync only Pi Roam plugins; no TUI installation required
   --color=auto|always|never Colorize action/result labels (default: auto)
   -h, --help                Show this help
 
@@ -63,6 +67,8 @@ Env:
   PI_SKILL_DIR        Override Pi TUI skills directory
   DOTFILES_SKILL_DIR  Backwards-compatible alias for PI_SKILL_DIR
   PI_ROAM_SKILL_DIR   Override Pi Roam skills directory
+  PI_ROAM_NAME        Pi Roam instance to link plugins into (default: default)
+  PI_ROAM_PLUGIN_DIR  Override the instance's plugin directory (bypasses pi-roam paths)
   PI_THEME_DIR         Override target themes directory
   DOTFILES_THEME_DIR   Backwards-compatible alias for PI_THEME_DIR
   PI_PROMPT_DIR        Override target prompts directory
@@ -314,7 +320,7 @@ function scanWorkspacePackages(rootDir) {
   const entries = fs.readdirSync(rootDir, { withFileTypes: true });
   const piDirs = [];
   for (const entry of entries) {
-    if (!entry.name.startsWith("pi-")) continue;
+    if (!entry.name.startsWith("pi-") || entry.name.startsWith("pi-roam-")) continue;
     const fullPath = path.join(rootDir, entry.name);
     const isRealDir = entry.isDirectory();
     const isDir = isRealDir || (entry.isSymbolicLink() && isDirectoryFollowingSymlinks(fullPath));
@@ -392,13 +398,50 @@ function scanWorkspacePackages(rootDir) {
   };
 }
 
+const ROAM_DIR_NAME = /^pi-roam-[a-z0-9][a-z0-9-]*$/;
+
+function scanRoamPlugins(rootDir) {
+  const plugins = new Map();
+  const seen = new Map();
+  for (const entry of fs.readdirSync(rootDir, { withFileTypes: true }).sort((a, b) => compareCodeUnits(a.name, b.name))) {
+    if (!ROAM_DIR_NAME.test(entry.name) || !entry.isDirectory()) continue;
+    const source = path.join(rootDir, entry.name);
+    const manifestPath = path.join(source, "plugin.json");
+    if (!isFileFollowingSymlinks(manifestPath)) continue;
+    const { name } = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    if (typeof name !== "string" || !name) throw new Error(`Missing plugin name in ${manifestPath}`);
+    if (seen.has(name)) throw new Error(`Duplicate Pi Roam plugin ID ${name}: ${seen.get(name)} and ${source}`);
+    if (!isFileFollowingSymlinks(path.join(source, "package.json"))) throw new Error(`Missing package.json in ${source}`);
+    seen.set(name, source);
+    plugins.set(entry.name, source);
+  }
+  return plugins;
+}
+
+function findRoamPluginDir(env) {
+  if (env.PI_ROAM_PLUGIN_DIR) return path.resolve(env.PI_ROAM_PLUGIN_DIR);
+  const args = ["paths", "--json"];
+  if (env.PI_ROAM_NAME) args.push("--pi", env.PI_ROAM_NAME);
+  const result = spawnSync("pi-roam", args, { env, encoding: "utf8", timeout: 10_000 });
+  if (result.error?.code === "ENOENT") return null;
+  if (result.error || result.status !== 0) {
+    throw new Error(`pi-roam paths failed: ${result.error?.message ?? result.stderr.trim()}`);
+  }
+  const dir = JSON.parse(result.stdout).plugins?.[0];
+  if (typeof dir !== "string" || !path.isAbsolute(dir)) throw new Error("pi-roam paths did not return an instance plugin directory");
+  return dir;
+}
+
 function parseCli(argv, env) {
   let dryRun = false;
+  let roamOnly = false;
   let colorMode = env.PI_SYNC_COLOR || "auto";
 
   for (const arg of argv) {
     if (arg === "--dry-run") {
       dryRun = true;
+    } else if (arg === "--roam-only") {
+      roamOnly = true;
     } else if (arg === "--color=auto" || arg === "--color=always" || arg === "--color=never") {
       colorMode = arg.slice("--color=".length);
     } else if (arg === "-h" || arg === "--help") {
@@ -411,12 +454,12 @@ function parseCli(argv, env) {
     }
   }
 
-  return { dryRun, colorMode };
+  return { dryRun, roamOnly, colorMode };
 }
 
 async function main() {
   const env = process.env;
-  const { dryRun, colorMode } = parseCli(process.argv.slice(2), env);
+  const { dryRun, roamOnly, colorMode } = parseCli(process.argv.slice(2), env);
 
   const scriptDir = fs.realpathSync(path.dirname(fileURLToPath(import.meta.url)));
   const rawRootDir = env.PI_NPM_PACKAGES_ROOT || path.resolve(scriptDir, "../..");
@@ -447,7 +490,7 @@ async function main() {
     process.exit(1);
   }
 
-  if (!dryRun) {
+  if (!dryRun && !roamOnly) {
     for (const dir of [extDir, themeDir, promptDir]) {
       fs.mkdirSync(dir, { recursive: true });
     }
@@ -757,7 +800,50 @@ async function main() {
     }
   }
 
+  function syncRoamPlugins() {
+    const sourceRoot = fs.realpathSync(rootDir);
+    const plugins = scanRoamPlugins(sourceRoot);
+    if (!plugins.size && !roamOnly && !env.PI_ROAM_PLUGIN_DIR && !env.PI_ROAM_NAME) return;
+    const dir = findRoamPluginDir(env);
+    if (dir === null) {
+      if (roamOnly || env.PI_ROAM_NAME) throw new Error("pi-roam not found; set PI_ROAM_PLUGIN_DIR or install Pi Roam");
+      out.push(`${LABEL_SKIP} Pi Roam plugin links (pi-roam not found)\n`);
+      return;
+    }
+    // Never replace a plugin or a link owned by another installation. Preflight
+    // all collisions before writing anything to this directory.
+    const managed = (dest, source) => {
+      if (!lstatOrNull(dest)?.isSymbolicLink()) return false;
+      return path.resolve(dir, fs.readlinkSync(dest)) === source || realpathSafe(dest) === source;
+    };
+    for (const [name, source] of plugins) {
+      const dest = path.join(dir, name);
+      if (lstatOrNull(dest) && !managed(dest, source)) throw new Error(`Refusing to replace an unmanaged Pi Roam plugin at ${dest}`);
+    }
+    const stats = { total: plugins.size, ok: 0, linked: 0, relinked: 0, renamed: 0, skipped: 0 };
+    if (plugins.size && !isDirectoryFollowingSymlinks(dir)) runMkdirP(dir);
+    for (const [name, source] of plugins) {
+      recordResult(stats, ensureSymlink(source, path.join(dir, name), "Pi Roam plugin"));
+    }
+    if (isDirectoryFollowingSymlinks(dir)) {
+      for (const name of fs.readdirSync(dir).sort(compareCodeUnits)) {
+        if (!ROAM_DIR_NAME.test(name) || plugins.has(name)) continue;
+        const dest = path.join(dir, name);
+        if (!managed(dest, path.join(sourceRoot, name))) continue;
+        out.push(`${LABEL_REMOVE} ${dest} (stale Pi Roam plugin link)\n`);
+        runRmF(dest);
+        staleRemoved += 1;
+      }
+    }
+    return formatSummaryLine("Roam plugins:", stats);
+  }
+
   try {
+    const roamSummary = syncRoamPlugins();
+    if (roamOnly) {
+      if (roamSummary) out.push(`\n${LABEL_SUMMARY}\n${roamSummary}\n`);
+      return;
+    }
     // Locate installed Pi package once and kick off dynamic imports early.
     // Loading the modules does not inspect workspace node_modules; resolveExtensionSources
     // runs strictly after ensureWorkspaceManifestDeps completes.
@@ -808,7 +894,7 @@ async function main() {
     return list;
   };
 
-  const summaryLines = [];
+  const summaryLines = roamSummary ? [roamSummary] : [];
 
   // Phase 3: sync extension symlinks, companion directories, and dev wrappers.
   {

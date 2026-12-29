@@ -482,3 +482,59 @@ export class DefaultPackageManager {
 }
 
 console.log("sync Pi package symlink tests passed");
+
+// Pi Roam's source links must not require a TUI installation or touch unrelated links.
+{
+  const work = await realpath(await mkdtemp(path.join(tmpdir(), "pi-sync-roam-")));
+  const fixtureRoot = path.join(work, "packages");
+  const roamDir = path.join(work, "config", "plugins");
+  const fakeBin = path.join(work, "bin");
+  const source = path.join(fixtureRoot, "pi-roam-example");
+  const dest = path.join(roamDir, "pi-roam-example");
+  const stale = path.join(roamDir, "pi-roam-old");
+  const foreign = path.join(roamDir, "pi-roam-foreign");
+  const env = { PI_NPM_PACKAGES_ROOT: fixtureRoot, PI_ROAM_PLUGIN_DIR: "", PI_ROAM_NAME: "test", PATH: `${fakeBin}:${process.env.PATH}` };
+  const opts = ["--roam-only", "--color=never"];
+  try {
+    await mkdir(fakeBin);
+    await mkdir(roamDir, { recursive: true });
+    await mkdir(source, { recursive: true });
+    await writeFile(path.join(source, "package.json"), '{"name":"@fixture/pi-roam-example"}\n');
+    await writeFile(path.join(source, "plugin.json"), '{"name":"fixture.example"}\n');
+    // The family root is not the appropriate destination for a per-Pi dev install.
+    await writeFile(path.join(fakeBin, "pi-roam"), `#!/bin/sh\n[ "$*" = "paths --json --pi test" ] || exit 2\nprintf '%s\\n' '${JSON.stringify({ plugins: [roamDir, path.join(work, "family")] })}'\n`, { mode: 0o755 });
+    await symlink(path.join(fixtureRoot, "pi-roam-old"), stale);
+    await symlink(path.join(work, "outside"), foreign);
+
+    const plan = runSync([...opts, "--dry-run"], env);
+    assert.equal(plan.status, 0, plan.stderr);
+    assert.match(plan.stdout, /ln -s .*pi-roam-example/);
+    assert.match(plan.stdout, /stale Pi Roam plugin link/);
+    await assert.rejects(lstat(dest), { code: "ENOENT" });
+    assert.ok((await lstat(stale)).isSymbolicLink());
+
+    const applied = runSync(opts, env);
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(await readlink(dest), source);
+    await assert.rejects(lstat(stale), { code: "ENOENT" });
+    assert.ok((await lstat(foreign)).isSymbolicLink());
+    const second = runSync(opts, env);
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(second.stdout, /total=1\s+ok=1\s+linked=0/);
+
+    const duplicate = path.join(fixtureRoot, "pi-roam-example-duplicate");
+    await mkdir(duplicate);
+    await writeFile(path.join(duplicate, "plugin.json"), '{"name":"fixture.example"}\n');
+    assert.match(runSync(opts, env).stderr, /Duplicate Pi Roam plugin ID fixture.example/);
+    await rm(duplicate, { recursive: true });
+
+    await rm(dest);
+    await mkdir(dest);
+    const conflict = runSync(opts, { ...env, PI_ROAM_PLUGIN_DIR: roamDir });
+    assert.notEqual(conflict.status, 0);
+    assert.match(conflict.stderr, /Refusing to replace an unmanaged Pi Roam plugin/);
+    assert.ok((await lstat(dest)).isDirectory());
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+}

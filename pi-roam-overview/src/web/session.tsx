@@ -1,0 +1,350 @@
+// The session's own blocks: dev servers, lineage, usage limits, the context window and the machine's load.
+
+import { NO_TIME } from "@earendil-works/pi-roam/v1";
+import type { SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	AutoAwesomeIcon,
+	ChevronRightIcon,
+	DockToRightIcon,
+	ExpandMoreIcon,
+	PublicIcon,
+	SmartToyIcon,
+	StopCircleIcon,
+	useAction,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { SubagentPane } from "@earendil-works/pi-roam/v1/web/subagents";
+import { useOpenConversation, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useState } from "react";
+import type { UsageProvider, UsageWindow } from "../contract.ts";
+import { messages } from "../messages.ts";
+import { useCard, useLoaded } from "./context.ts";
+import styles from "./overview.module.css";
+import { setPrefs, usePrefs } from "./prefs.ts";
+import { useContextTokens } from "./tokens.ts";
+import { Gauge, Meter, Row, type Tone } from "./ui.tsx";
+
+export function Servers() {
+	const { snapshot, overview, location, act, generation } = useCard();
+	const { t } = useMessages(messages);
+	const action = useAction();
+	const found = useLoaded(
+		action,
+		snapshot.platform === "posix" ? `${location.machine}\n${location.folder}` : undefined,
+		(ctx) => overview.servers({ at: location }, ctx),
+		// A script just started may be about to listen.
+		snapshot.runs.some((run) => run.running) ? 3000 : 10_000,
+		generation,
+	);
+	const servers = found.value ?? [];
+	if (servers.length === 0) return null;
+	// The port answers on the machine: a page opened on it can follow it there.
+	const local = snapshot.thisDevice && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
+	return (
+		<>
+			<div className={styles.heading}>{t("servers")}</div>
+			{servers.map((server) => (
+				<div className={styles.split} key={server.port}>
+					<Row
+						icon={<PublicIcon />}
+						label={local ? t("openServer", server.port) : `${server.command}\n${t("remoteServer")}`}
+						onPress={
+							local ? () => window.open(`http://localhost:${server.port}`, "_blank", "noreferrer") : undefined
+						}
+					>
+						:{server.port} <span className={styles.versus}>{server.command}</span>
+					</Row>
+					<button
+						aria-label={t("stopServer", server.port)}
+						className={styles.splitMore}
+						onClick={() => void act((ctx) => overview.stopServer({ at: location, pid: server.pid }, ctx))}
+						title={t("stopServer", server.port)}
+						type="button"
+					>
+						<StopCircleIcon />
+					</button>
+				</div>
+			))}
+		</>
+	);
+}
+
+const SUBAGENTS = ["subagents", "archivedSubagents"] as const;
+
+export function Lineage() {
+	const { session } = useCard();
+	const { t } = useMessages(messages);
+	const agent = useSessionAgent(session, SUBAGENTS);
+	const open = useOpenConversation();
+	const side = useSessionSide();
+	const [expanded, setExpanded] = useState(false);
+	if (agent.kind !== "ready") return null;
+	const { subagents, archivedSubagents } = agent.held.data;
+	const all = [...subagents.rows, ...archivedSubagents.rows].sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+	if (all.length === 0) return null;
+	const running = all.filter(isRunning);
+	const previous = all.filter((row) => !isRunning(row));
+	const latest = running[0] ?? all[0];
+	const line = (row: SubagentRow) => (
+		<Row
+			icon={<span className={styles.dot} data-state={stateOf(row)} />}
+			key={row.conversation}
+			onPress={open === undefined ? undefined : () => open(row.conversation)}
+			trailing={
+				<span className={styles.hint}>
+					{isRunning(row) ? t("running") : row.run.kind === "failed" ? t("failedRun") : null}
+					{row.forked ? ` ${t("fork")}` : null}
+				</span>
+			}
+		>
+			{row.name}
+		</Row>
+	);
+	return (
+		<>
+			<div className={styles.heading}>
+				<span>{running.length > 0 ? t("lineageRunning", running.length) : t("lineage")}</span>
+				{side === undefined || latest === undefined ? null : (
+					<button
+						aria-label={t("openPanel")}
+						className={styles.small}
+						onClick={() => side.open(SubagentPane, latest.conversation)}
+						title={t("openPanel")}
+						type="button"
+					>
+						<DockToRightIcon />
+					</button>
+				)}
+			</div>
+			{running.map(line)}
+			{previous.length === 0 ? null : (
+				<Row
+					icon={<SmartToyIcon />}
+					onPress={() => setExpanded(!expanded)}
+					trailing={
+						<span className={styles.count}>
+							{previous.length}
+							{expanded ? <ExpandMoreIcon /> : <ChevronRightIcon />}
+						</span>
+					}
+				>
+					{t("previousAgents")}
+				</Row>
+			)}
+			{expanded ? <div className={styles.list}>{previous.map(line)}</div> : null}
+		</>
+	);
+}
+
+/** As the subagents' bar reads it: busy, or idle before its worker first reported it (starting). */
+const isRunning = (row: SubagentRow) =>
+	row.run.kind === "busy" || (row.run.kind === "idle" && row.lastActivityAt === NO_TIME);
+
+const stateOf = (row: SubagentRow) => (isRunning(row) ? "running" : row.run.kind === "failed" ? "failed" : "ok");
+
+const CHOICE = ["settings", "model"] as const;
+
+/** The conversation's model, and its context window once the session's models are read. */
+function useModel() {
+	const { session, conversation } = useCard();
+	const agent = useSessionAgent(session, CHOICE);
+	const models = useSessionModels(session, "own");
+	const choice =
+		agent.kind === "ready"
+			? (agent.held.data.settings.rows.find((row) => row.conversation === conversation)?.model ??
+				agent.held.data.model)
+			: null;
+	const window =
+		models.kind === "ready"
+			? models.rows
+					.find((row) => row.provider === choice?.provider)
+					?.models.find((info) => info.model === choice?.model)?.contextWindow
+			: undefined;
+	return { model: choice?.model, window };
+}
+
+export function providerOf(model: string | undefined): UsageProvider | undefined {
+	if (model === undefined) return undefined;
+	if (/claude/i.test(model)) return "claude";
+	return /gpt|codex|^o\d/i.test(model) ? "codex" : undefined;
+}
+
+export function UsageLimits() {
+	const { model } = useModel();
+	const provider = providerOf(model);
+	return provider === undefined ? null : <ProviderUsage key={provider} provider={provider} />;
+}
+
+function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
+	const { overview, location, act, generation } = useCard();
+	const { t } = useMessages(messages);
+	const action = useAction();
+	const { foldedUsage } = usePrefs();
+	const name = provider === "claude" ? "Claude" : "Codex";
+	const read = useLoaded(
+		action,
+		`${location.machine}\n${provider}`,
+		(ctx) => overview.usage({ at: location, provider }, ctx),
+		60_000,
+		generation,
+	);
+	const allow = async (on: boolean) => {
+		if (await act((ctx) => overview.allowUsage({ at: location, provider, on }, ctx))) read.reload();
+	};
+	const value = read.value;
+	if (value === undefined) return null;
+	if (value.kind === "off")
+		return (
+			<div className={styles.usageAsk}>
+				<Row icon={<AutoAwesomeIcon />} muted>
+					{name}
+				</Row>
+				<p>{t("usageAsk", provider === "claude" ? "Claude Code" : "Codex")}</p>
+				<button className={styles.quiet} onClick={() => void allow(true)} type="button">
+					{t("allow")}
+				</button>
+			</div>
+		);
+	const windows = value.kind === "ready" ? value.windows : [];
+	return (
+		<>
+			<button
+				aria-expanded={!foldedUsage}
+				className={styles.row}
+				onClick={() => setPrefs({ foldedUsage: !foldedUsage })}
+				type="button"
+			>
+				<span className={styles.icon} data-brand={provider}>
+					<AutoAwesomeIcon />
+				</span>
+				<span className={styles.label}>{name}</span>
+				{foldedUsage ? (
+					<span className={styles.hint}>{windows.map((each) => `${leftOf(each)}%`).join("  ")}</span>
+				) : null}
+				<ExpandMoreIcon className={styles.chevron} />
+			</button>
+			{foldedUsage ? null : value.kind === "unavailable" ? (
+				<p className={styles.note}>{value.why}</p>
+			) : (
+				<div className={styles.meters}>
+					{windows.map((each) => (
+						<Window key={each.id} window={each} />
+					))}
+				</div>
+			)}
+			{foldedUsage ? null : (
+				<button className={styles.tiny} onClick={() => void allow(false)} type="button">
+					{t("usageOff")}
+				</button>
+			)}
+		</>
+	);
+}
+
+const leftOf = (window: UsageWindow) => Math.round(Math.max(0, Math.min(100, 100 - window.used)));
+
+/** How much of a window's time is left (0 to 100), none without its end and length. */
+export function timeLeft(window: Pick<UsageWindow, "resetsAt" | "seconds">, now: number): number | undefined {
+	if (window.resetsAt <= now || window.seconds <= 0) return undefined;
+	return Math.min(100, Math.round((window.resetsAt - now) / (window.seconds * 10)));
+}
+
+export function toneOf(left: number, pace: number | undefined): Tone {
+	if (left <= 10) return "negative";
+	// Spending faster than the window passes would run out before it ends.
+	return left <= 20 || (pace !== undefined && left < pace - 10) ? "warning" : undefined;
+}
+
+function Window({ window }: { readonly window: UsageWindow }) {
+	const { t } = useMessages(messages);
+	const left = leftOf(window);
+	const pace = timeLeft(window, Date.now());
+	const resets =
+		window.resetsAt > 0
+			? t(
+					"resets",
+					new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(
+						window.resetsAt,
+					),
+				)
+			: "";
+	return (
+		<Meter
+			label={window.label}
+			percent={left}
+			tick={pace}
+			title={`${t("left", left)}. ${resets}`}
+			tone={toneOf(left, pace)}
+			value={`${left}%`}
+			wide={window.kind === "model"}
+		/>
+	);
+}
+
+/** Durable's default room kept for the answer: compaction comes when less is left. */
+const RESERVE = 16_384;
+
+export function ContextWindow() {
+	const { session, conversation } = useCard();
+	const { t } = useMessages(messages);
+	const { window } = useModel();
+	const used = useContextTokens(session, conversation);
+	if (used === undefined) return null;
+	const share = window === undefined ? undefined : Math.min(100, (used / window) * 100);
+	const threshold = window === undefined ? undefined : Math.max(0, window - RESERVE);
+	return (
+		<Gauge
+			label={t("context")}
+			percent={share}
+			{...(window === undefined || threshold === undefined ? {} : { tick: (threshold / window) * 100 })}
+			title={
+				window === undefined || threshold === undefined
+					? tokens(used)
+					: `${t("contextDetail", used.toLocaleString(), window.toLocaleString())}. ${t("compactsAt", tokens(threshold))}`
+			}
+			tone={share === undefined || share < 80 ? undefined : share < 90 ? "warning" : "negative"}
+			value={window === undefined ? tokens(used) : `${tokens(used)} / ${tokens(window)}`}
+		/>
+	);
+}
+
+export function tokens(count: number): string {
+	if (count >= 1_000_000) return `${+(count / 1_000_000).toFixed(1)}m`;
+	return count >= 1000 ? `${Math.round(count / 1000)}k` : String(count);
+}
+
+const bytes = (count: number) => `${(count / 1024 ** 3).toFixed(count < 10 * 1024 ** 3 ? 1 : 0)} GB`;
+
+export function MachineLoad() {
+	const { overview, location } = useCard();
+	const { t } = useMessages(messages);
+	const action = useAction();
+	const read = useLoaded(action, location.machine, (ctx) => overview.load({ at: location }, ctx), 5000);
+	const load = read.value;
+	if (load?.kind !== "ready") return null;
+	const gauge = (label: string, percent: number, value: string) => (
+		<Gauge
+			label={label}
+			percent={percent}
+			tone={percent >= 95 ? "negative" : percent >= 85 ? "warning" : undefined}
+			value={value}
+		/>
+	);
+	return (
+		<>
+			{gauge(t("cpu"), load.cpu, `${load.cpu}%`)}
+			{gauge(
+				t("memory"),
+				(100 * load.memoryUsed) / load.memoryTotal,
+				`${bytes(load.memoryUsed)} / ${bytes(load.memoryTotal)}`,
+			)}
+			{gauge(
+				t("disk"),
+				(100 * load.diskUsed) / load.diskTotal,
+				`${bytes(load.diskUsed)} / ${bytes(load.diskTotal)}`,
+			)}
+		</>
+	);
+}

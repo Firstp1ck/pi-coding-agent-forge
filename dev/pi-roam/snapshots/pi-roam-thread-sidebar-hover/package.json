@@ -1,0 +1,22 @@
+{
+	"name": "firstpick-pi-roam-thread-sidebar",
+	"version": "0.3.0",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.10.0",
+		"@types/node": "22.19.19",
+		"typescript": "6.0.3"
+	},
+	"scripts": {
+		"check": "tsc -p . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 \"test/*.test.ts\"",
+		"screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register test/screenshots.ts"
+	}
+}

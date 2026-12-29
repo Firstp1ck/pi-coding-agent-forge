@@ -1,0 +1,48 @@
+/* The header line: the collapse control in the toolbar's first icon column, the name after it. */
+
+.brand {
+	order: -1;
+	display: flex;
+	align-items: center;
+	gap: 0.625rem;
+	block-size: 2.75rem;
+	margin-block-end: 0.75rem;
+	padding-inline-start: 0.625rem;
+	color: var(--thread-meta);
+	font: var(--semantic-typography-ui-primary);
+
+	& b {
+		color: var(--thread-ink);
+		font-weight: 700;
+	}
+}
+
+.collapse.collapse {
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+	margin: 0;
+	margin-inline-start: -0.25rem;
+	border-radius: var(--semantic-dimension-radius-medium);
+	color: var(--thread-meta);
+
+	&:is(:hover, :focus-visible) {
+		color: var(--thread-ink);
+	}
+}
+
+.filter.filter {
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+	color: var(--thread-meta);
+
+	&:is(:hover, :focus-visible, [data-popup-open], [data-filtered]) {
+		color: var(--thread-ink);
+	}
+}
+
+@media (width < 48rem) {
+	.filter.filter {
+		inline-size: 2.75rem;
+		block-size: 2.75rem;
+	}
+}

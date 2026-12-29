@@ -1,0 +1,77 @@
+/* The rail's foot: quiet icons at the start, Home in a ring at the end; collapsed, a column. */
+
+.foot {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.25rem;
+	padding-block: 0.25rem;
+	padding-inline: 0.5rem;
+
+	& > button {
+		position: relative;
+		inline-size: 2rem;
+		block-size: 2rem;
+		color: var(--thread-meta, var(--semantic-color-icon-secondary));
+	}
+
+	& > button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+		color: var(--semantic-color-icon-primary);
+	}
+}
+
+.home {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+	margin-inline-start: auto;
+	border: 1px solid var(--thread-line, var(--semantic-color-border-secondary));
+	border-radius: 50%;
+
+	&:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	&:focus-visible {
+		outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	}
+}
+
+.compact {
+	flex-direction: column;
+	gap: 0.5rem;
+
+	& .home {
+		margin-inline-start: 0;
+	}
+}
+
+/* An action to expand, not a pressed switch. */
+.expand.expand:not(:hover, :active) {
+	background: none;
+}
+
+.expand.expand {
+	margin: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+}
+
+.dot {
+	position: absolute;
+	inset-block-start: 0.375rem;
+	inset-inline-end: 0.375rem;
+	inline-size: 0.375rem;
+	block-size: 0.375rem;
+	border-radius: 50%;
+	background: var(--semantic-color-icon-information);
+}
+
+@media (width < 48rem) {
+	.foot > button,
+	.home {
+		inline-size: 2.75rem;
+		block-size: 2.75rem;
+	}
+}

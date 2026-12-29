@@ -28,6 +28,10 @@ These minimums include the fix for [CVE-2026-111497, also called Node2Shell](htt
 
 Package-specific runtime requirements, setup, configuration, security notes, and limitations are documented in each package's `TECHNICAL.md`.
 
+## Pi Roam compatibility
+
+[Pi Roam plugins](README.md#pi-roam-plugins) declare Pi Roam 1.x from 1.10.0 and are installed into a running Pi via `pi-roam plugin install`, not `pi install`. Some plugins depend on Coding or Transcript UI behavior that can change between Pi Roam versions. Read the package’s technical reference before upgrading if you rely on that behavior. Benchmark Guard also needs a separate Pi CLI profile on Linux.
+
 ## OMP compatibility
 
 OMP support is added separately for each package. Read that package's README and technical reference before enabling it. The migration evidence targets Linux with OMP 19.2.1; it does not establish Windows, macOS or other host versions. A package loading successfully does not prove its tools, dialogs or saved sessions work.

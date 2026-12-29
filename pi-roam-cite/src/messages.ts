@@ -1,0 +1,48 @@
+import { formatNumber } from "@earendil-works/pi-roam/v1";
+import { citePlugin } from "./plugin.ts";
+
+export const messages = citePlugin.messages({
+	en: {
+		citation: "Citation",
+		selected: "Selected text",
+		cite: "Cite",
+		ask: "Ask in side chat",
+		tooLong: (max: number) => `Too long to cite: select at most ${formatNumber(max)} characters.`,
+		tooMany: (max: number) => `Pi reads ${formatNumber(max)} mentions per message, and this one has that many.`,
+		comment: "Comment on the cited text",
+		commentPlaceholder: "Add an optional comment...",
+		commentTooLong: (max: number) => `A comment can have at most ${formatNumber(max)} characters.`,
+		cancel: "Cancel",
+		save: "Save",
+		send: "Send",
+		edit: (words: string) => `Edit the comment on ${words}`,
+		cited: "Cited text",
+		notRead: "The agent didn't get this citation.",
+		commented: "Comment",
+		notSaved: "Nothing was saved: this citation left the message or changed meanwhile. Copy your comment to keep it.",
+		sideChat: "Side chat",
+		sideChatTools: "This side chat can't be opened: it would have tools this agent doesn't have now.",
+	},
+	de: {
+		citation: "Zitat",
+		selected: "Ausgewählter Text",
+		cite: "Zitieren",
+		ask: "Im Nebenchat fragen",
+		tooLong: (max: number) => `Zu lang zum Zitieren: Wähle höchstens ${formatNumber(max)} Zeichen aus.`,
+		tooMany: (max: number) => `Pi liest ${formatNumber(max)} Erwähnungen pro Nachricht, und so viele hat diese schon.`,
+		comment: "Kommentar zum zitierten Text",
+		commentPlaceholder: "Kommentar hinzufügen (optional) ...",
+		commentTooLong: (max: number) => `Ein Kommentar kann höchstens ${formatNumber(max)} Zeichen haben.`,
+		cancel: "Abbrechen",
+		save: "Speichern",
+		send: "Senden",
+		edit: (words: string) => `Kommentar bearbeiten: ${words}`,
+		cited: "Zitierter Text",
+		notRead: "Der Agent hat dieses Zitat nicht bekommen.",
+		commented: "Kommentar",
+		notSaved:
+			"Nichts gespeichert: Dieses Zitat wurde inzwischen geändert oder ist nicht mehr in der Nachricht. Kopiere deinen Kommentar, um ihn zu behalten.",
+		sideChat: "Nebenchat",
+		sideChatTools: "Dieser Nebenchat lässt sich nicht öffnen: Er hätte Werkzeuge, die dieser Agent jetzt nicht hat.",
+	},
+});

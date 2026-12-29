@@ -1,0 +1,141 @@
+/* A session's details (hover-card.tsx). They stand outside the sidebar, so they have the sidebar's roles over the host's
+ * tokens of their own. */
+
+.popup.popup,
+.sheet {
+	--details-ink: var(--semantic-color-text-primary);
+	--details-quiet: color-mix(in oklab, var(--details-ink) 62%, transparent);
+
+	/* The project badge's (threads.module.css). */
+	--thread-ink: var(--details-ink);
+
+	font: 400 0.75rem / 1rem "Thread Sidebar Inter", var(--semantic-font-family-ui);
+}
+
+.popup.popup {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	inline-size: max-content;
+	max-inline-size: min(20rem, var(--available-width));
+	padding: 0.625rem 0.75rem;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: color-mix(in oklab, var(--semantic-color-background-surface) 86%, transparent);
+	backdrop-filter: blur(1rem) saturate(1.4);
+	overflow-wrap: anywhere;
+}
+
+.title {
+	margin: 0;
+	color: var(--details-ink);
+	font-weight: 500;
+	overflow-wrap: anywhere;
+}
+
+.lines {
+	display: grid;
+	gap: 0.375rem;
+	margin: 0;
+}
+
+/* The icon in a column of its own, the name (where it is shown) and the fact running on beside it. */
+.line {
+	position: relative;
+	min-inline-size: 0;
+	padding-inline-start: 1.25rem;
+	color: var(--details-quiet);
+
+	& > :is(dt, dd) {
+		display: inline;
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+
+	& > dd {
+		color: color-mix(in oklab, var(--details-ink) 82%, transparent);
+	}
+
+	&[data-status="failed"] :is(dd, .icon) {
+		color: var(--semantic-color-text-negative);
+	}
+
+	&:is([data-status="working"], [data-status="unread"]) :is(dd, .icon) {
+		color: var(--semantic-color-text-information);
+	}
+}
+
+.name {
+	margin-inline-end: 0.375rem;
+}
+
+.icon {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	display: inline-grid;
+	place-items: center;
+	inline-size: 0.875rem;
+	block-size: 1rem;
+
+	& > * {
+		inline-size: 0.75rem;
+		block-size: 0.75rem;
+	}
+}
+
+/* Read out, not shown, where the icon says it. */
+.quiet {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* In the sheet every fact has its name, at the sheet's own size. */
+.sheet {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding-block-end: 0.5rem;
+	font-size: 0.875rem;
+	line-height: 1.25rem;
+
+	& .line {
+		padding-inline-start: 1.5rem;
+	}
+
+	& dd {
+		display: block;
+	}
+
+	& .icon {
+		block-size: 1.25rem;
+	}
+
+	& .quiet {
+		position: static;
+		inline-size: auto;
+		block-size: auto;
+		clip-path: none;
+	}
+
+	& .lines {
+		gap: 0.75rem;
+	}
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.popup.popup {
+		background: var(--semantic-color-background-surface);
+		backdrop-filter: none;
+	}
+}
+
+@media (forced-colors: active) {
+	.popup.popup {
+		background: Canvas;
+		backdrop-filter: none;
+	}
+}

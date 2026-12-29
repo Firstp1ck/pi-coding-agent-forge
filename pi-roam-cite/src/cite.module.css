@@ -1,0 +1,148 @@
+/*
+ * Cite's own parts, in Elanor's tokens alone: the toolbar at a selection, the comment, a chip and its full text.
+ */
+
+/* The composer's row below the field takes room as soon as a part draws an element there: not for the marker alone. */
+[data-composer-below]:has([data-cite-marker]):not(:has(> * > :not([data-cite-marker]))) {
+	display: none;
+}
+
+.toolbar {
+	position: fixed;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	z-index: var(--semantic-number-layer-floating);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	box-sizing: border-box;
+	max-inline-size: min(26rem, calc(100vw - 2 * var(--semantic-dimension-space-padding-x-small)));
+	padding: var(--semantic-dimension-space-padding-xx-small);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-edge);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: var(--semantic-shadow-popup);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.note,
+.failure {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.note {
+	color: var(--semantic-color-text-secondary);
+}
+
+.failure {
+	color: var(--semantic-color-text-negative);
+}
+
+/* On a line of its own, no wider than the buttons make the toolbar. */
+.toolbar .failure {
+	flex: 1 0 100%;
+	box-sizing: border-box;
+	inline-size: 0;
+	min-inline-size: 100%;
+}
+
+.comment {
+	inline-size: min(22rem, calc(100vw - 2 * var(--semantic-dimension-space-padding-x-small)));
+}
+
+/* The popover is the field's frame: no box in a box. */
+.comment .field {
+	field-sizing: content;
+	min-block-size: 3lh;
+	max-block-size: 10lh;
+	padding: 0;
+	border: 0;
+	outline: 0;
+	background: none;
+	resize: none;
+}
+
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.keys {
+	margin-inline-start: var(--semantic-dimension-space-gap-x-small);
+	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
+	opacity: 0.75;
+}
+
+.look {
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: max-content;
+	max-inline-size: min(36rem, calc(100vw - 2 * var(--semantic-dimension-space-padding-x-small)));
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.heading {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.quoted,
+.said {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.quoted {
+	overflow-y: auto;
+	min-block-size: 1lh;
+	max-block-size: 40vh;
+	padding-inline-start: var(--semantic-dimension-space-padding-small);
+	border-inline-start: var(--semantic-dimension-border-width-medium) solid var(--semantic-color-border-secondary);
+}
+
+.said {
+	overflow-y: auto;
+	max-block-size: 20vh;
+}
+
+/* The cited text while its comment is written, when the browser's own selection is the comment field's. */
+::highlight(firstpick-cite) {
+	background-color: Highlight;
+	color: HighlightText;
+}
+
+/* A finger's room for the pencil and the buttons, without a larger chip. */
+@media (pointer: coarse) {
+	.chip [data-cite-edit] {
+		position: relative;
+	}
+
+	.chip [data-cite-edit]::after {
+		position: absolute;
+		inset: -0.75rem -0.5rem;
+		content: "";
+	}
+
+	.toolbar button,
+	.buttons button {
+		min-block-size: 2.75rem;
+		padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	}
+
+	.keys {
+		display: none;
+	}
+}

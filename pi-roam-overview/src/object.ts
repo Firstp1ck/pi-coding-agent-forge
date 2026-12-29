@@ -1,0 +1,360 @@
+// `Overview { session }` on the server: each call reads what the person may do on the location's machine at the session
+// (Use, anew), reaches the machine, places the folder and runs there.
+
+import {
+	type Admission,
+	type AdmitSelf,
+	allow,
+	type Context,
+	type Ctx,
+	deny,
+	type FacetHost,
+	forbidden,
+	invalid,
+	type PiRoamPrincipal,
+	type SessionId,
+	uuidv7,
+	type Watchable,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import type { LocationInput } from "@earendil-works/pi-roam/v1/harness";
+import {
+	callerKey,
+	callerOfPrincipal,
+	givesTo,
+	placedFolder,
+	ServerRuntime,
+	SessionAccess,
+	Things,
+} from "@earendil-works/pi-roam/v1/server";
+import {
+	MachineConnections,
+	type MachineHost,
+	machineAnswer,
+	reachMachine,
+} from "@earendil-works/pi-roam/v1/server/environments";
+import { placeReachNow } from "@earendil-works/pi-roam/v1/server/files";
+import { CommitDraft } from "./commit-draft.ts";
+import { type Git, Overview, type Usage, type UsageProvider } from "./contract.ts";
+import * as git from "./git.ts";
+import { gh, readPullRequest } from "./github.ts";
+import { messages } from "./messages.ts";
+import { forgetRun, offeredScripts, readLog, runStates, runsFolder, startRun, stopRun } from "./scripts.ts";
+import { type Shell, shellIn } from "./shell.ts";
+import { Store } from "./store.ts";
+import { openEditor, readEditors, readLoad, readServers } from "./system.ts";
+import { readUsage } from "./usage.ts";
+
+/** How long a usage answer is kept: its endpoint is rate limited. */
+const USAGE_KEPT_MS = 60_000;
+
+type Found = { readonly host: MachineHost; readonly shell: Shell; readonly thisDevice: boolean };
+
+export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
+	const usages = new Map<string, { readonly at: number; readonly usage: Usage }>();
+	host.serve(
+		Overview,
+		({ session }, principal, _admitted, self) => {
+			const caller = callerOfPrincipal(principal);
+			const things = self.get(Things, {});
+			const keep = self.registry(MachineConnections);
+			const store = self.get(Store, {});
+			const runtime = self.registry(ServerRuntime);
+
+			const reach = async ({ machine, folder }: LocationInput, ctx: Ctx): Promise<Found> => {
+				const access = await placeReachNow(things, { workspace: session, machine }, caller, ctx);
+				if (access.kind === "none") throw forbidden(access.denial.text, { message: access.denial.message });
+				// Everything here runs commands, or reads beyond the session's folders: Use alone.
+				if (access.kind !== "use")
+					throw forbidden("overview: needs Use on the machine", { message: messages.message("needsUse") });
+				let found: MachineHost | undefined;
+				try {
+					found = await reachMachine(things, keep.value, session, machine, ctx);
+				} catch {
+					ctx.abortSignal?.throwIfAborted();
+				}
+				if (found === undefined)
+					throw invalid("args", `overview: machine ${machine} can't be reached`, {
+						message: messages.message("unreachable"),
+					});
+				const placed = await placedFolder(found.env, folder, ctx);
+				if (!placed.ok)
+					throw invalid("args", `overview: no folder ${folder}`, {
+						message: messages.message("noFolder", folder),
+					});
+				const answer = await machineAnswer(things, session, machine, caller, ctx);
+				return {
+					host: found,
+					shell: shellIn(found.env, placed.value, ctx),
+					thisDevice: (answer as { kind?: string } | undefined)?.kind === ThisDevice.name,
+				};
+			};
+			const at = async (location: LocationInput, ctx: Ctx) => (await reach(location, ctx)).shell;
+
+			/** The project a location belongs to: its repository's main checkout, else its folder. */
+			const projectOf = async (shell: Shell, repository?: Git | null): Promise<string> => {
+				if (repository != null) return repository.worktrees.find((tree) => tree.main)?.path ?? repository.root;
+				const common = await shell.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]);
+				return common.code === 0 ? common.stdout.trim().replace(/[/\\]\.git$/, "") : shell.folder;
+			};
+			const projectKey = async (location: LocationInput, ctx: Ctx) => {
+				const found = await reach(location, ctx);
+				return { ...found, key: { machine: location.machine, project: await projectOf(found.shell) } };
+			};
+			const keptRun = async (key: { machine: string; project: string }, run: string, context: Context) => {
+				const found = (await store.runs(key, context)).find((each) => each.run === run);
+				if (found === undefined) throw invalid("args", `overview: no run ${run}`);
+				return found;
+			};
+			const repository = async (shell: Shell): Promise<Git> => {
+				const found = await git.readGit(shell);
+				if (found === null)
+					throw invalid("args", "overview: no repository", { message: messages.message("noRepository") });
+				return found;
+			};
+			const access = self.get(SessionAccess, { session, callerKey: callerKey(principal) }).answer;
+			const requireDraftAccess = () => {
+				if (principal.kind !== "person" || !access.value?.ticks.includes("configure"))
+					throw forbidden("overview: needs Configure to draft a commit message", {
+						message: messages.message("commitNeedsConfigure"),
+					});
+			};
+			const checkCommitBase = (
+				repo: { branch: string; head: string },
+				expected: { branch: string; head: string },
+			) => {
+				if (repo.branch !== expected.branch || repo.head !== expected.head)
+					throw invalid("args", "overview: checkout changed", { message: messages.message("commitBaseChanged") });
+			};
+			const done = (output: string) => ({ output: output.slice(-4000) });
+			const personKey = () => {
+				if (principal.kind !== "person") throw forbidden("overview: only a person");
+				return (caller as { person?: string }).person ?? principal.name;
+			};
+			const usageKey = (provider: UsageProvider, machine: string) => ({ person: personKey(), machine, provider });
+
+			return {
+				snapshot: async ({ at: location }, ctx) => {
+					const found = await reach(location, ctx);
+					const { shell } = found;
+					const windows = found.host.platform === "windows";
+					const repo = await git.readGit(shell);
+					const key = { machine: location.machine, project: await projectOf(shell, repo) };
+					const [hostname, repositories, editors, offered, saved, runs] = await Promise.all([
+						shell.run(["uname", "-n"]),
+						git.readRepositories(shell, repo),
+						found.thisDevice && !windows ? readEditors(shell) : [],
+						windows ? [] : offeredScripts(shell),
+						store.scripts(key, ctx),
+						store.runs(key, ctx),
+					]);
+					const names = new Set(saved.flatMap((script) => [script.name.toLowerCase(), script.command]));
+					return {
+						platform: found.host.platform,
+						hostname: hostname.code === 0 ? hostname.stdout.trim() : "",
+						git: repo,
+						repositories,
+						editors,
+						thisDevice: found.thisDevice,
+						scripts: [
+							...saved.map((script) => ({ ...script, source: "saved" as const })),
+							...offered.filter((script) => !names.has(script.name.toLowerCase()) && !names.has(script.command)),
+						],
+						runs: windows ? [] : await runStates(shell, runsFolder(found.host.uploads), runs),
+					};
+				},
+				pullRequest: async ({ at: location }, ctx) => readPullRequest(await at(location, ctx)),
+				checkout: async ({ at: location, branch, remote }, ctx) =>
+					done(await git.checkout(await at(location, ctx), branch, remote)),
+				createBranch: async ({ at: location, branch }, ctx) =>
+					done(await git.createBranch(await at(location, ctx), branch)),
+				addWorktree: async ({ at: location, branch }, ctx) => {
+					const shell = await at(location, ctx);
+					return { folder: await git.addWorktree(shell, await repository(shell), branch) };
+				},
+				init: async ({ at: location }, ctx) => done((await (await at(location, ctx)).must(["git", "init"])).stdout),
+				draftCommit: async ({ at: location, model, expected }, ctx) => {
+					requireDraftAccess();
+					const shell = await at(location, ctx);
+					const base = await git.commitBase(shell);
+					checkCommitBase(base, expected);
+					const changes = await git.commitContext(shell, base.oid);
+					checkCommitBase(await git.commitBase(shell), expected);
+					if (!changes)
+						throw invalid("args", "overview: no changes", { message: messages.message("nothingToDo") });
+					// Recheck machine Use before dispatch, not just before collecting the patch.
+					await at(location, ctx);
+					requireDraftAccess();
+					const timeout = AbortSignal.timeout(40_000);
+					const signal = ctx.abortSignal ? AbortSignal.any([ctx.abortSignal, timeout]) : timeout;
+					try {
+						return await runtime.value.host.root(
+							async (root) => {
+								const draft = await root.get(CommitDraft, { session });
+								return draft.generate({ model, changes }, root);
+							},
+							withAbortSignal(signal, ctx),
+						);
+					} catch {
+						ctx.abortSignal?.throwIfAborted();
+						throw invalid("args", "overview: commit message unavailable", {
+							message: messages.message(timeout.aborted ? "commitDraftTimeout" : "commitDraftFailed"),
+						});
+					}
+				},
+				commit: async ({ at: location, message, push, expected }, ctx) => {
+					if (message.trim() === "")
+						throw invalid("args", "overview: empty commit message", {
+							message: messages.message("commitMessageRequired"),
+						});
+					const shell = await at(location, ctx);
+					const base = await git.commitBase(shell);
+					if (expected !== undefined) checkCommitBase(base, expected);
+					if (push && !(await git.canPush(shell, base.branch)))
+						throw invalid("args", "overview: branch cannot be pushed", {
+							message: messages.message("commitCannotPush"),
+						});
+					const made = await git.commit(shell, message);
+					if (!push) return done(made);
+					const current = await git.commitBase(shell);
+					const matchesCommit = made
+						.split("\n")
+						.some(
+							(line) =>
+								line.startsWith(`[${current.branch} ${current.head}]`) ||
+								line.startsWith(`[${current.branch} (root-commit) ${current.head}]`),
+						);
+					if (current.branch !== base.branch || !current.oid || current.oid === base.oid || !matchesCommit)
+						throw invalid("args", "overview: committed locally but checkout changed", {
+							message: messages.message("commitSavedNotPushed"),
+						});
+					let pushed: string;
+					try {
+						pushed = await git.push(shell);
+					} catch {
+						ctx.abortSignal?.throwIfAborted();
+						throw invalid("args", "overview: committed locally but push failed", {
+							message: messages.message("commitSavedPushFailed"),
+						});
+					}
+					const after = await git.commitBase(shell);
+					if (
+						after.oid !== current.oid ||
+						after.branch !== current.branch ||
+						!git.confirmsPush(pushed, current.branch)
+					)
+						throw invalid("args", "overview: committed locally but push not confirmed", {
+							message: messages.message("commitSavedPushUnconfirmed"),
+						});
+					return done(`${made}\n${pushed}`);
+				},
+				push: async ({ at: location }, ctx) => done(await git.push(await at(location, ctx))),
+				pull: async ({ at: location }, ctx) => done(await git.pull(await at(location, ctx))),
+				createPr: async ({ at: location, title, draft }, ctx) => {
+					const shell = await at(location, ctx);
+					await git.push(shell);
+					const words = title === "" ? ["--fill"] : ["--title", title, "--body", ""];
+					return done(await gh(shell, ["pr", "create", ...words, ...(draft ? ["--draft"] : [])]));
+				},
+				markReady: async ({ at: location, number }, ctx) =>
+					done(await gh(await at(location, ctx), ["pr", "ready", String(number)])),
+				merge: async ({ at: location, number, how }, ctx) =>
+					done(await gh(await at(location, ctx), ["pr", "merge", String(number), `--${how}`])),
+				openIn: async ({ at: location, editor }, ctx) => {
+					const found = await reach(location, ctx);
+					if (!found.thisDevice) throw forbidden("overview: editors open on This device only");
+					await openEditor(found.shell, editor);
+					return null;
+				},
+				saveScript: async ({ at: location, id, name, command }, ctx) => {
+					const { key } = await projectKey(location, ctx);
+					await store.saveScript({ ...key, id, name, command }, ctx);
+					return null;
+				},
+				removeScript: async ({ at: location, id }, ctx) => {
+					const { key } = await projectKey(location, ctx);
+					await store.removeScript({ ...key, id }, ctx);
+					return null;
+				},
+				runScript: async ({ at: location, name, command }, ctx) => {
+					const { key, shell, host } = await projectKey(location, ctx);
+					const run = uuidv7();
+					const pid = await startRun(shell, runsFolder(host.uploads), run, command);
+					await store.addRun({ ...key, run, name, command, pid, at: Date.now() }, ctx);
+					return done(run);
+				},
+				stopRun: async ({ at: location, run }, ctx) => {
+					const { key, shell } = await projectKey(location, ctx);
+					await stopRun(shell, await keptRun(key, run, ctx));
+					return null;
+				},
+				forgetRun: async ({ at: location, run }, ctx) => {
+					const { key, shell, host } = await projectKey(location, ctx);
+					const kept = await keptRun(key, run, ctx);
+					const [state] = await runStates(shell, runsFolder(host.uploads), [kept]);
+					if (state?.running) await stopRun(shell, kept);
+					await forgetRun(shell, runsFolder(host.uploads), kept.run);
+					await store.removeRun({ ...key, run }, ctx);
+					return null;
+				},
+				runLog: async ({ at: location, run }, ctx) => {
+					const { key, shell, host } = await projectKey(location, ctx);
+					const kept = await keptRun(key, run, ctx);
+					return { output: await readLog(shell, runsFolder(host.uploads), kept.run) };
+				},
+				servers: async ({ at: location }, ctx) => {
+					const shell = await at(location, ctx);
+					return readServers(shell, await rootOf(shell));
+				},
+				stopServer: async ({ at: location, pid }, ctx) => {
+					const shell = await at(location, ctx);
+					// Only a program still listening from below the folder: never a pid a page names alone.
+					const listening = await readServers(shell, await rootOf(shell));
+					if (!listening.some((server) => server.pid === pid))
+						throw invalid("args", `overview: process ${pid} is no server of this folder`);
+					await shell.run(["kill", "-TERM", String(pid)]);
+					return null;
+				},
+				load: async ({ at: location }, ctx) => readLoad(await at(location, ctx)),
+				usage: async ({ at: location, provider }, ctx) => {
+					const found = await reach(location, ctx);
+					const key = usageKey(provider, location.machine);
+					if (!(await store.allowed(key, ctx)).on) return { kind: "off" };
+					const cacheKey = `${location.machine}\n${provider}`;
+					const kept = usages.get(cacheKey);
+					if (kept !== undefined && Date.now() - kept.at < USAGE_KEPT_MS) return kept.usage;
+					const usage = await readUsage(found.host, provider, ctx);
+					usages.set(cacheKey, { at: Date.now(), usage });
+					return usage;
+				},
+				allowUsage: async ({ at: location, provider, on }, ctx) => {
+					await reach(location, ctx);
+					await store.allow({ ...usageKey(provider, location.machine), on }, ctx);
+					return null;
+				},
+			};
+		},
+		{ admit: admitPresent },
+	);
+}
+
+async function rootOf(shell: Shell): Promise<string> {
+	const top = await shell.run(["git", "rev-parse", "--show-toplevel"]);
+	return top.code === 0 ? top.stdout.trim() : shell.folder;
+}
+
+const NOT_HERE: Admission<never> = deny("overview: not a person present in this session", messages.message("needsUse"));
+const PRESENT: Admission<Record<string, never>> = allow({});
+
+/** A person present in the session: the card is people's, never an agent's. */
+function admitPresent(
+	{ session }: { readonly session: SessionId },
+	principal: PiRoamPrincipal,
+	self: AdmitSelf,
+): Watchable<Admission<Record<string, never>>> {
+	const answers = givesTo(self, session, callerOfPrincipal(principal));
+	return self.derive([answers], ([given]) =>
+		principal.kind === "person" && Object.hasOwn(given, session) ? PRESENT : NOT_HERE,
+	);
+}

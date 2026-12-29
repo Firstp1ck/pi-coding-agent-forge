@@ -1,0 +1,11 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "firstpick.thread-sidebar",
+	"version": "0.4.0",
+	"title": "Thread Sidebar",
+	"description": "A flat thread list for the Coding app's sidebar: one card per session with its project, status, branch and model provider. Pi's own search, menus, archive and project folders stay in reach.",
+	"icon": "dock_to_right",
+	"requires": [
+		"pi.coding"
+	]
+}

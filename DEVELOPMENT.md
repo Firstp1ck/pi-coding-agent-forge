@@ -315,9 +315,32 @@ Reusable scaffold for local documentation/wiki extensions analogous to the ArchW
 - `dev/scripts/sync-pi-package-symlinks.sh` – thin Bash wrapper that runs `dev/scripts/sync-pi-package-symlinks.mjs` in a single Node process (with V8 compile caching enabled by default) and uses Pi's package resource resolver to symlink local development extensions, skills, prompts, and themes from top-level `pi-*` workspace packages into `~/.pi/agent/`; package-local `node_modules` resources referenced by Pi manifests are linked to top-level workspace packages first, so dev packages win over stale installed optional dependencies; index-based extensions are linked as directories, standalone package resources as files, and direct relative-import companion directories beside standalone files; local-only dev extensions use generated wrappers so their relative imports resolve from the source checkout; deprecated skills (SKILL.md `description` starting with `Deprecated`) are not linked, and existing links to them are removed; unrelated non-symlink conflicts are renamed to `.hardcoded.<timestamp>.bak`
 - `dev/scripts/validate-skill-routing-fixtures.mjs` – validates development-only `tests/routing/*.json`; schema-only by default, with optional `--settings` or `--skill-root` target coverage
 
-The symlink sync also links the same workspace skills into Pi Roam's `~/.config/pi/skills/` on the machine running the script (`PI_ROAM_SKILL_DIR` overrides this path). It uses the same filtering, backup, and stale-link cleanup as the TUI skill sync. This doesn't import TUI skills managed by other tools or sync extensions, prompts, or themes to Roam. Preview both destinations with `dev/scripts/sync-pi-package-symlinks.sh --dry-run`; after syncing, check **Settings → Skills** in Roam with home folder skills enabled. Run `node --test dev/scripts/sync-pi-package-symlinks.test.mjs` to verify the sync against temporary directories.
+The symlink sync also links the same workspace skills into Pi Roam's `~/.config/pi/skills/` on the machine running the script (`PI_ROAM_SKILL_DIR` overrides this path). It uses the same filtering, backup, and stale-link cleanup as the TUI skill sync. This doesn't import TUI skills managed by other tools or sync TUI extensions, prompts, or themes to Roam. Preview both destinations with `dev/scripts/sync-pi-package-symlinks.sh --dry-run`; after syncing, check **Settings → Skills** in Roam with home folder skills enabled. Run `node --test dev/scripts/sync-pi-package-symlinks.test.mjs` to verify the sync against temporary directories.
 
 The installer selection prompt uses Bash Readline, so you can use arrow keys, Backspace, and Delete to edit package numbers before submitting. Run `node dev/scripts/install-pi-add.test.mjs` to check registration, install failures, and interactive selection. The interactive checks require the util-linux `script` command for a pseudo-terminal and report a skip when it is unavailable.
+
+## Pi Roam plugin development
+
+The top-level `pi-roam-*` packages follow Forge's `src/` and `tests/` layout. Keep `plugin.json`, `package.json`, and the main documentation at the package root. Pi Roam discovers `src/plugin.ts` and the facet entry points beside it; runtime styles and assets also live in `src/`. Tests and their fixtures stay in `tests/` and are not packed. Screenshots and extra guides stay in `docs/`.
+
+`plugin.json` defines the Pi Roam ID; `package.json` defines the npm name and the files to pack. Keep their versions and descriptions aligned. Do not add a TUI `pi` manifest. [Historical Thread Sidebar snapshots](dev/pi-roam/snapshots/README.md) are excluded from both sync and release.
+
+From the checkout root, preview the live links, then apply them:
+
+```bash
+dev/scripts/sync-pi-package-symlinks.sh --roam-only --dry-run
+dev/scripts/sync-pi-package-symlinks.sh --roam-only
+pi-roam apply
+pi-roam plugin list
+```
+
+Omit `--roam-only` to also run the existing TUI resource and shared skill sync. The plugin links go into the selected Pi’s own config plugin root (`pi-roam paths --json`, first `plugins` entry), not the machine-wide family root. For a named Pi, set `PI_ROAM_NAME` and pass `--pi <name>` to `pi-roam apply` and `pi-roam plugin list`. To use a Pi created with `--dir`, set `PI_ROAM_PLUGIN_DIR` to the first `plugins` path from `pi-roam --dir <path> paths --json` and pass the same `--dir` to the CLI checks. The script does not replace unmanaged plugins or install anything globally. It removes only its checkout’s stale plugin links. These links are registered by Pi Roam itself the next time you apply or start it.
+
+If a published or old folder source for the same plugin ID is already installed, first record it with `pi-roam plugin sources`, finish any work that depends on the plugin, then remove that source (`pi-roam plugin remove <source>`). Removal leaves plugin data in place. Do not run both sources for the same ID. To switch back, remove the checkout link, apply, then reinstall the recorded source.
+
+Edit sources in this checkout and run `pi-roam apply` to load changes. If a `package.json` change leaves a development plugin at **Needs install**, run `npm ci` from that package. On Pi Roam 1.10, if the mark persists, unlink just that package’s config symlink, apply, sync it again and apply once more. Do not delete the project directory or its plugin data.
+
+For a release preflight, use Node.js 26.15.1 or newer (rather than the repository’s default Node version). From each package directory, run `npm ci`, `npm run check`, the test command in its development guide, and `npm pack --dry-run`. The shared test fixture copies plugin sources into a disposable directory without the dev `node_modules`, so Pi Roam resolves contracts from the running host. Check the packed plugin and its assets on a disposable Pi before publishing. No npm credentials are required for those checks.
 
 ## GitHub releases after npm publication
 

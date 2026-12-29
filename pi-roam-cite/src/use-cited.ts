@@ -1,0 +1,122 @@
+// When the toolbar shows: once a selection's gesture is over (the pointer is up, or the selection stood still for a
+// moment, as with the keyboard and a phone's handles), until a press elsewhere, a scroll, Escape or another selection.
+// A transcript that scrolls by itself, following an answer being written, takes the toolbar along.
+
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type Cited, citedIn, isSeen } from "./answers.ts";
+
+/** How long a selection must stand still to count as made, in milliseconds. */
+const STILL = 300;
+
+/** How long after the reader's last input a scroll still counts as theirs, in milliseconds: a wheel's runs on. */
+const THEIRS = 600;
+
+/** Whether the page is worked by touch alone: a phone or a tablet without a mouse. */
+export const onTouch = (): boolean => matchMedia("(pointer: coarse) and (not (any-pointer: fine))").matches;
+
+/** Where the page's selection starts and ends. */
+const standing = () => {
+	const selection = document.getSelection();
+	return [selection?.anchorNode, selection?.anchorOffset, selection?.focusNode, selection?.focusOffset] as const;
+};
+
+/**
+ * What the reader selected in an answer of the view `within` stands in, while the `toolbar` for it should show, and how
+ * to put it away. The keys that reach the toolbar (Tab) and dismiss it (Escape) are handled here.
+ */
+export function useCited(
+	within: RefObject<Element | null>,
+	toolbar: RefObject<HTMLElement | null>,
+	escaped: () => void,
+): readonly [Cited | undefined, () => void] {
+	const [cited, setCited] = useState<Cited>();
+	const shown = useRef(false);
+	const latest = useRef(escaped);
+	useEffect(() => {
+		shown.current = cited !== undefined;
+		latest.current = escaped;
+	});
+	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const hide = useCallback(() => {
+		clearTimeout(timer.current);
+		setCited(undefined);
+	}, []);
+	useEffect(() => {
+		let pressed = false;
+		let before = standing();
+		/** Whether the selection moved since `then`. */
+		const moved = (then: ReturnType<typeof standing>) => standing().some((end, at) => end !== then[at]);
+		/** The selection last looked at: reading it can move it and put it back, which is no new one. */
+		let looked = before;
+		const look = (after: number, made = () => true) => {
+			clearTimeout(timer.current);
+			timer.current = setTimeout(() => {
+				if (!made()) return;
+				looked = standing();
+				setCited(citedIn(within.current));
+			}, after);
+		};
+		/** The same selection again where it stands now; put away once it doesn't show any more. */
+		const follow = () => {
+			if (shown.current) setCited((now) => (now !== undefined && isSeen(now.range, within.current) ? { ...now } : undefined));
+		};
+		const inside = (target: EventTarget | null) => target instanceof Node && toolbar.current?.contains(target) === true;
+		const on = new AbortController();
+		const listen = <K extends keyof DocumentEventMap>(type: K, listener: (event: DocumentEventMap[K]) => void) =>
+			document.addEventListener(type, listener, { capture: true, passive: type !== "keydown", signal: on.signal });
+		listen("pointerdown", ({ target }) => {
+			pressed = true;
+			before = standing();
+			if (!inside(target)) hide();
+		});
+		for (const type of ["pointerup", "pointercancel"] as const)
+			listen(type, ({ target }) => {
+				pressed = false;
+				// After the click that follows: a press on selected text takes the selection away only then. One that left the
+				// selection as it was (on the title bar, a button) made none.
+				if (!inside(target)) look(0, () => moved(before));
+			});
+		listen("selectionchange", () => {
+			if (pressed) return;
+			if (document.getSelection()?.isCollapsed !== false) {
+				looked = standing();
+				hide();
+			} else if (moved(looked)) look(STILL);
+		});
+		let input = Number.NEGATIVE_INFINITY;
+		for (const type of ["wheel", "touchmove", "keydown"] as const)
+			listen(type, () => {
+				input = performance.now();
+			});
+		listen("scroll", () => {
+			if (!shown.current) return;
+			if (performance.now() - input > THEIRS) return follow();
+			hide();
+			// A phone keeps its selection and handles over a scroll, and its own menu comes back after it: so does this.
+			if (onTouch()) look(STILL);
+		});
+		listen("keydown", (event) => {
+			if (!shown.current || event.isComposing || event.defaultPrevented) return;
+			if (event.key === "Escape") {
+				const had = inside(document.activeElement);
+				hide();
+				if (had) latest.current();
+			} else if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+				const first = toolbar.current?.querySelector("button");
+				if (!first || inside(document.activeElement)) return;
+				first.focus({ preventScroll: true });
+			} else return;
+			// Escape would stop the agent's run, Tab leave the page's order: here they are the toolbar's.
+			event.preventDefault();
+			event.stopPropagation();
+		});
+		// A fold closed over the selection takes it out of sight, and no scroll or press need say so.
+		listen("toggle", follow);
+		window.addEventListener("resize", follow, { signal: on.signal });
+		return () => {
+			on.abort();
+			clearTimeout(timer.current);
+		};
+	}, [within, toolbar, hide]);
+	return [cited, hide];
+}
