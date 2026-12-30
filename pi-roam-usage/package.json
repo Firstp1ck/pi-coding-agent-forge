@@ -1,0 +1,53 @@
+{
+	"name": "@firstpick/pi-roam-usage",
+	"version": "0.1.0",
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.12.0",
+		"@types/node": "22.19.19",
+		"typescript": "6.0.3"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 --test-timeout=180000 --test-force-exit \"tests/*.test.ts\"",
+		"screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
+	},
+	"description": "What your coding agents used: tokens and API-equivalent cost per day and model from the histories of Codex, Claude Code, Antigravity, Pi and Pi Roam, and what is left of your subscriptions' limits.",
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+		"directory": "pi-roam-usage"
+	},
+	"homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-usage#readme",
+	"bugs": {
+		"url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
+	},
+	"keywords": [
+		"pi-roam-plugin",
+		"pi-roam",
+		"usage",
+		"cost",
+		"limits"
+	],
+	"files": [
+		"src",
+		"plugin.json",
+		"CHANGELOG.md",
+		"tsconfig.json",
+		"TECHNICAL.md",
+		"docs/screenshots",
+		"DEVELOPMENT.md"
+	]
+}

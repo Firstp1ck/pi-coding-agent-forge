@@ -20,6 +20,15 @@
 	}
 }
 
+.added {
+	display: contents;
+
+	& svg {
+		inline-size: 1rem;
+		block-size: 1rem;
+	}
+}
+
 .home {
 	display: grid;
 	flex: none;

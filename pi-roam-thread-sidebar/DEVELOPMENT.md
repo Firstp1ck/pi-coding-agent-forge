@@ -26,6 +26,8 @@ The list, the foot, the lists' data and settling use documented extension points
 
 The footer's layers button writes the same host visibility setting as Pi's commands and leaves the plugin's view unchanged. In the flat layout, CSS hides native workspace rows (`data-coding-item-of`) but keeps the root's content items and things group in the Places section. Archive has an independent visibility rule because Pi Roam 1.10 nests it there and newer Pi Roam gives it a separate section. The German browser regression checks that the commands and button reveal real content without remounting the filtered thread list.
 
+Pi has no extension point in the foot either. `src/contract.web.ts` offers one, the registry `FootActions`: `{ part, title, icon, order, run }`, drawn before Home. Usage declares the same registry in its `src/web/foot.ts` instead of depending on this package. Change both, and raise the version when the shape changes; a test there compares them.
+
 Pi has no extension point at the top of the collapsed sidebar. The foot therefore places the expand button through a portal, in an element it adds before `data-coding-compact-top`, and `sidebar.module.css` lines that element up with the open sidebar's button. If Pi drops the marker, the button goes back to the foot. The browser test compares both positions, on the start screen and beside a session's tabs.
 
 Drafts depend on Pi's markup most of all, as Pi has no contract for them. They were made for 1.10.0: `data-composer-field`, `data-message`, `data-coding-start-composer`, `data-coding-session`, `data-coding-view` and the editor's `data-chip-*`, and the address `~new/<place>`. If Pi renames the first four, drafts stop showing and the rest of the sidebar goes on. Run the tests after an upgrade.

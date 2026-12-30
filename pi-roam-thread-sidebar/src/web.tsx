@@ -7,6 +7,7 @@ import { Components, componentOf, InfoIcon, pageHold } from "@earendil-works/pi-
 import { CodingRailActions, CodingRailSections, RailFootView } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect } from "react";
 import { makeCollapse } from "./collapse.ts";
+import { FootActions } from "./contract.web.ts";
 import { Details, SessionDetails } from "./details.ts";
 import { Drafts, FollowDrafts, UnsentDrafts } from "./drafts.ts";
 import { Foot } from "./foot.tsx";
@@ -18,7 +19,13 @@ import { settleActions } from "./settle.tsx";
 import { FollowWoken, snoozeActions } from "./snooze.tsx";
 import { ThreadsSection } from "./threads.tsx";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	host.serve(FootActions, {
+		compose: (table) => {
+			const actions = new Map(table.flatMap(({ value }) => value).toReversed().map((action) => [action.part, action]));
+			return [...actions.values()].sort((a, b) => a.order - b.order || (a.part < b.part ? -1 : 1));
+		},
+	});
 	const collapse = makeCollapse();
 	const details = new SessionDetails();
 	const drafts = new UnsentDrafts();

@@ -550,6 +550,25 @@ describe("around the list", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
+	it("puts other plugins' icons in the foot, by their order between Pi's own and Home, collapsed too", async () => {
+		const w = await rail({ viewport: DESKTOP, neighbour: true });
+		const { browser } = w;
+		const foot = () =>
+			browser.evaluate<string[]>(
+				`[...document.querySelectorAll("[data-coding-rail-foot] > *")].map((e) => e.dataset.threadFootAction ?? "")`,
+			);
+		const added = ["test.neighbour.first", "test.neighbour.second"];
+		assert.deepEqual((await foot()).slice(-3), [...added, ""]);
+		const [first, things] = [await browser.box(`[data-thread-foot-action="${added[0]}"]`), await browser.box("[data-coding-things-switch]")];
+		assert.deepEqual([first.width, first.height, first.y], [things.width, things.height, things.y]);
+		await browser.click(`[data-thread-foot-action="${added[0]}"]`);
+		await browser.wait(`document.body.hasAttribute("data-neighbour-foot")`);
+		await browser.click("[data-coding-rail-collapse]");
+		await browser.wait(`document.querySelector("[data-coding-sidebar][data-collapsed]")`);
+		assert.deepEqual((await foot()).slice(-3), [...added, ""]);
+		noErrors(w);
+	});
+
 	it("shows a Viewer of one project that project alone", async () => {
 		const w = closing(await world({ viewport: DESKTOP, viewer: true }));
 		const { browser } = w.page;

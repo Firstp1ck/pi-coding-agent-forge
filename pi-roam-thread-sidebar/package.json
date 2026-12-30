@@ -1,7 +1,10 @@
 {
   "name": "@firstpick/pi-roam-thread-sidebar",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
+  "exports": {
+    "./contract.web": "./src/contract.web.ts"
+  },
   "engines": {
     "node": ">=26.15.1"
   },

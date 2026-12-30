@@ -1,0 +1,706 @@
+/*
+ * The usage page: a modal as large as the window allows, its bar fixed over one scrolling column. A program has one
+ * colour (`data-source`), in its dot, its line and its bars; the parts of a sum have shades of the text's (`data-type`).
+ */
+.modal,
+.over {
+	--usage-codex: var(--semantic-color-text-primary);
+	--usage-claude: var(--semantic-color-background-fill-data-viz-200);
+	--usage-antigravity: var(--semantic-color-background-fill-data-viz-700);
+	--usage-pi: var(--semantic-color-background-fill-data-viz-500);
+	--usage-pi-roam: var(--semantic-color-background-fill-data-viz-100);
+	--usage-line: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.modal [data-source="codex"] {
+	--source: var(--usage-codex);
+}
+
+.modal [data-source="claude"] {
+	--source: var(--usage-claude);
+}
+
+.modal [data-source="antigravity"] {
+	--source: var(--usage-antigravity);
+}
+
+.modal [data-source="pi"] {
+	--source: var(--usage-pi);
+}
+
+.modal [data-source="pi-roam"] {
+	--source: var(--usage-pi-roam);
+}
+
+.modal [data-type="input"] {
+	--type: color-mix(in oklab, var(--semantic-color-text-primary) 62%, var(--semantic-color-background-canvas));
+}
+
+.modal [data-type="cacheRead"] {
+	--type: color-mix(in oklab, var(--semantic-color-text-primary) 28%, var(--semantic-color-background-canvas));
+}
+
+.modal [data-type="cacheWrite"] {
+	--type: color-mix(in oklab, var(--semantic-color-text-primary) 80%, var(--semantic-color-background-canvas));
+}
+
+.modal [data-type="thinking"],
+.modal [data-type="other"] {
+	--type: color-mix(in oklab, var(--semantic-color-text-primary) 45%, var(--semantic-color-background-canvas));
+}
+
+.modal [data-type="output"] {
+	--type: var(--semantic-color-text-primary);
+}
+
+.modal.modal {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+	inline-size: min(82rem, 100%);
+	max-inline-size: none;
+	block-size: calc(100dvh - 2 * var(--semantic-dimension-space-padding-x-large));
+	max-block-size: none;
+	padding: 0;
+	overflow: hidden;
+	border: var(--usage-line);
+	container: usage / inline-size;
+	font: var(--semantic-typography-ui-primary);
+	font-variant-numeric: tabular-nums;
+}
+
+.modal h3,
+.modal p,
+.modal ul,
+.modal dl,
+.modal dd {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.modal b {
+	font-weight: inherit;
+}
+
+/* ---- The bar ---- */
+
+.header {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-x-large);
+	border-block-end: var(--usage-line);
+}
+
+.crumbs {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	min-inline-size: 0;
+}
+
+.title.title {
+	flex: none;
+	margin: 0;
+	outline: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.crumb {
+	display: flex;
+	align-items: center;
+	min-inline-size: 0;
+}
+
+.crumb::before {
+	margin-inline-start: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	content: "/";
+}
+
+.crumbName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.crumb > .crumbName {
+	margin-inline-start: var(--semantic-dimension-space-gap-small);
+}
+
+.choice {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-x-small) var(--semantic-dimension-space-padding-medium);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-default);
+	background: none;
+	color: inherit;
+	font: inherit;
+}
+
+.choice:hover,
+.choice[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-hover);
+}
+
+.choice:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+}
+
+.choice svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.ends {
+	display: flex;
+	margin-inline-end: calc(-1 * var(--semantic-dimension-space-padding-medium));
+}
+
+/* Over the modal: its menus and tooltips stand beside it in the document. */
+.over {
+	z-index: 1;
+}
+
+.means {
+	max-inline-size: 20rem;
+}
+
+/* ---- The column ---- */
+
+.body {
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	padding: var(--semantic-dimension-space-padding-xx-large) var(--semantic-dimension-space-padding-x-large)
+		var(--semantic-dimension-space-padding-xxxx-large);
+}
+
+.column {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-large);
+	max-inline-size: 62rem;
+	margin-inline: auto;
+}
+
+.heading.heading {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.headed {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-block-size: var(--semantic-dimension-size-medium);
+}
+
+.quiet.quiet {
+	color: var(--semantic-color-text-secondary);
+}
+
+.note {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.column > .note + .note {
+	margin-block-start: calc(var(--semantic-dimension-space-gap-medium) - var(--semantic-dimension-space-gap-xx-large));
+}
+
+.mark {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1rem;
+	block-size: 1rem;
+	color: var(--source);
+}
+
+.mark[data-source="pi"],
+.mark[data-source="pi-roam"] {
+	color: inherit;
+}
+
+.dot {
+	flex: none;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--source);
+}
+
+.reading {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.progress {
+	block-size: 0.25rem;
+	overflow: hidden;
+	border-radius: var(--semantic-dimension-radius-full);
+	background: var(--semantic-color-background-skeleton);
+}
+
+.progress i {
+	display: block;
+	block-size: 100%;
+	background: var(--semantic-color-text-primary);
+}
+
+/* ---- Cost and tokens ---- */
+
+.top {
+	display: grid;
+	grid-template-columns: 18rem minmax(0, 1fr);
+	gap: var(--semantic-dimension-space-gap-xx-large) var(--semantic-dimension-space-gap-large);
+}
+
+.big.big {
+	font: var(--semantic-typography-heading-app-1);
+	font-variant-numeric: tabular-nums;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.under {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: pre;
+}
+
+.info.info {
+	--info-size: 1.5rem;
+	inline-size: var(--info-size);
+	block-size: var(--info-size);
+	min-inline-size: 0;
+	min-block-size: 0;
+}
+
+.info svg {
+	inline-size: 0.875rem;
+	block-size: 0.875rem;
+}
+
+.modal .sources {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+}
+
+.sources li {
+	display: grid;
+	grid-template-columns: auto auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-small);
+}
+
+.source {
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.source b {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.share {
+	grid-column: 1 / -1;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.chart {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 17rem;
+}
+
+.plot {
+	--axis: 4.5rem;
+	position: relative;
+	flex: 1;
+	min-block-size: 12rem;
+	margin-block-start: var(--semantic-dimension-space-gap-medium);
+	margin-inline-start: var(--axis);
+}
+
+.tick {
+	position: absolute;
+	inset-inline: 0;
+	border-block-end: var(--usage-line);
+}
+
+.tick span {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-end: 100%;
+	padding-inline-end: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	transform: translateY(50%);
+	white-space: nowrap;
+}
+
+.lines {
+	position: absolute;
+	inset: 0;
+	touch-action: pan-y;
+}
+
+.lines svg {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	overflow: visible;
+}
+
+.line {
+	fill: none;
+	stroke: var(--source);
+	stroke-linejoin: round;
+	stroke-width: 2;
+	vector-effect: non-scaling-stroke;
+}
+
+.area {
+	fill: var(--source);
+	opacity: 0.12;
+}
+
+.cursor {
+	position: absolute;
+	inset-block: 0;
+	border-inline-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	pointer-events: none;
+}
+
+.tip {
+	position: absolute;
+	inset-block-start: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 13rem;
+	margin-inline: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border: var(--usage-line);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	font: var(--semantic-typography-ui-secondary);
+	pointer-events: none;
+}
+
+.tip strong {
+	font-weight: inherit;
+}
+
+.tipRow {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.tipRow b {
+	margin-inline-start: auto;
+	color: var(--semantic-color-text-primary);
+}
+
+.axis {
+	display: flex;
+	justify-content: space-between;
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+	margin-inline-start: 4.5rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.modal .totals {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: var(--semantic-dimension-space-gap-medium);
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.totals dt {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.totals dd {
+	font: var(--semantic-typography-ui-lead);
+	font-variant-numeric: tabular-nums;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.types {
+	display: flex;
+	gap: 2px;
+	block-size: 0.5rem;
+	max-inline-size: 30rem;
+	margin-block: var(--semantic-dimension-space-gap-small);
+	overflow: hidden;
+	border-radius: var(--semantic-dimension-radius-full);
+}
+
+.types i {
+	flex-basis: 0;
+	min-inline-size: 0.25rem;
+	background: var(--type);
+}
+
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small) var(--semantic-dimension-space-gap-medium);
+	max-inline-size: 32rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.legend i {
+	display: inline-block;
+	inline-size: 0.5rem;
+	block-size: 0.5rem;
+	margin-inline-end: var(--semantic-dimension-space-gap-x-small);
+	border-radius: 2px;
+	background: var(--type);
+}
+
+.legend b {
+	color: var(--semantic-color-text-primary);
+}
+
+.table.table {
+	inline-size: 100%;
+	font-variant-numeric: tabular-nums;
+}
+
+.table.table th {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.wide {
+	inline-size: 100%;
+}
+
+.model {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.bar {
+	display: block;
+	min-inline-size: 2px;
+	block-size: 2px;
+	margin-block-start: var(--semantic-dimension-space-gap-x-small);
+	background: var(--source);
+}
+
+/* ---- Limits ---- */
+
+.account {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.card {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-x-large);
+	border: var(--usage-line);
+	border-radius: var(--semantic-dimension-radius-large);
+}
+
+.card > p {
+	color: var(--semantic-color-text-secondary);
+}
+
+.card > button {
+	flex: none;
+}
+
+.left {
+	flex: none;
+	inline-size: 11.5rem;
+}
+
+.left p {
+	display: flex;
+	align-items: baseline;
+	gap: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+.left b {
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-heading-app-2);
+	font-variant-numeric: tabular-nums;
+}
+
+.pace {
+	align-self: center;
+	inline-size: 1rem;
+	block-size: 1rem;
+	fill: none;
+	stroke: currentcolor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 1.25;
+}
+
+[data-pace="faster"] .pace {
+	color: var(--semantic-color-text-warning);
+}
+
+.meter {
+	position: relative;
+	flex: 1;
+	min-inline-size: 0;
+	block-size: var(--semantic-dimension-size-medium);
+	overflow: hidden;
+	border-radius: var(--semantic-dimension-radius-default);
+	background: repeating-linear-gradient(
+		-45deg,
+		color-mix(in oklab, var(--source) 28%, transparent) 0 1px,
+		color-mix(in oklab, var(--source) 9%, transparent) 1px 5px
+	);
+}
+
+.fill {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 0;
+	border-radius: inherit;
+	background: color-mix(in oklab, var(--source) 48%, var(--semantic-color-background-surface));
+}
+
+/* How much of the time is left: use and time run alike where the fill ends at it. */
+.now {
+	position: absolute;
+	inset-block: 0;
+	inline-size: 2px;
+	border-inline: 2px solid var(--semantic-color-background-surface);
+	background: var(--semantic-color-text-primary);
+	box-sizing: content-box;
+	transform: translateX(-50%);
+}
+
+.reset {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: var(--semantic-dimension-space-padding-medium);
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-surface);
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	transform: translateY(-50%);
+}
+
+.reset[data-end] {
+	inset-inline: auto var(--semantic-dimension-space-padding-medium);
+}
+
+/* ---- Narrower: the bar in rows, one column ---- */
+
+@container usage (width < 62rem) {
+	.controls {
+		order: 1;
+		flex-basis: 100%;
+		justify-content: space-between;
+	}
+}
+
+@container usage (width < 48rem) {
+	.top {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.modal .totals {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.card:has(.meter) {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.left {
+		inline-size: auto;
+	}
+
+	.meter {
+		flex: none;
+	}
+
+	.plot {
+		--axis: 3.5rem;
+	}
+
+	.axis {
+		margin-inline-start: 3.5rem;
+	}
+}
+
+@media (width < 48rem) {
+	.viewport.viewport {
+		padding: 0;
+	}
+
+	.modal.modal {
+		block-size: 100dvh;
+		padding-block: var(--safe-area-inset-top, env(safe-area-inset-top, 0px))
+			var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+		border: 0;
+		border-radius: 0;
+	}
+
+	.header,
+	.body {
+		padding-inline: var(--semantic-dimension-space-padding-large);
+	}
+}

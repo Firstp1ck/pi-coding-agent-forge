@@ -95,7 +95,7 @@ They show the full title, project, machine, branch, working folder, model, provi
 - **No pull requests or project icons.** A project's badge shows the letters of its name.
 - **Details have no pull requests, terminals, handoffs or branch warnings.** The model shows by its id, because looking up its title could make Pi contact the provider. T3 Code also loads a thread ahead while you hover. This list doesn't.
 - **Search opens Pi's command menu** instead of filtering the list in place.
-- **The foot has Pi's destinations:** Settings, Inbox, things and Home.
+- **The foot has Pi's destinations:** Settings, Inbox, things and Home. Plugins can add icons of their own, as [Usage](../pi-roam-usage/README.md) does.
 - **The collapse button stays at the top left.** Collapse the sidebar and press the same spot to open it again.
 - Only the sidebar changes. The rest of Pi keeps its colours and type.
 

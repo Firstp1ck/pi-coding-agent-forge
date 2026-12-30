@@ -28,6 +28,11 @@ const cards = {
     note: 'Runs Git and other commands on the session’s machine. Usage limits stay off until you allow it to use your Claude Code or Codex sign-in.',
     shot: ['desktop-dark.png', 'A chat in Pi Roam with the overview card at its top right, showing checkout, branch, pull request, changes and context'],
   },
+  'pi-roam-usage': {
+    icon: 'monitor',
+    note: 'The cost is an estimate at API prices, not your bill. Limits stay off until you allow it to use your Codex, Claude Code or Antigravity sign-in.',
+    shot: ['cost-dark.png', 'The usage page in Pi Roam with the cost of 30 days per program, a daily chart and totals'],
+  },
   'pi-roam-people-chat': {
     icon: 'ask',
     note: 'Everyone chooses their own password and shares it with nobody. Pi decides who gets the chat’s key, and messages you send to Pi are no longer encrypted.',

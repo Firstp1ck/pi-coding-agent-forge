@@ -1,14 +1,15 @@
 // The rail's foot over the host's model (`RailFootView`, a supported replacement): Settings, Inbox and things at the
-// start, Home at the end. Collapsed, it has Inbox, Settings and Home in a column, and Expand stands at the rail's top,
+// start, then what other plugins add (`FootActions`), Home at the end. Collapsed, they stand in a column, and Expand stands at the rail's top,
 // where the open sidebar has its collapse control.
 
 import { IconButton, Sidebar, Tooltip } from "@earendil-works/elanor-react";
 import { messages as coding } from "@earendil-works/pi-roam/v1/coding";
-import { homePath, PiMark, useLinkHref, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { homePath, PiMark, useLinkHref, useMessages, useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import type { RailFootModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { type ReactElement, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Collapse, useCollapse } from "./collapse.ts";
+import { FootActions } from "./contract.web.ts";
 import styles from "./foot.module.css";
 import { Icon } from "./icon.tsx";
 
@@ -21,6 +22,7 @@ const TURN = {
 
 export function Foot({ model, collapse }: { readonly model: RailFootModel; readonly collapse: Collapse }) {
 	const { t } = useMessages(coding);
+	const text = useMessageText();
 	const href = useLinkHref();
 	const { frame, settings, inbox, things } = model;
 	const compact = frame.kind === "sidebar" && frame.collapsed;
@@ -64,6 +66,15 @@ export function Foot({ model, collapse }: { readonly model: RailFootModel; reado
 				</IconButton>
 			</Tip>
 		);
+	const added = (useRegistry(FootActions) ?? []).map(({ part, title, icon: Added, run }) => (
+		<Tip key={part} label={text(title)} side={side}>
+			<IconButton aria-label={text(title)} data-thread-foot-action={part} density="compact" hierarchy="tertiary" onClick={run}>
+				<span aria-hidden="true" className={styles.added}>
+					<Added />
+				</span>
+			</IconButton>
+		</Tip>
+	));
 	const home = (
 		<Tip label={t("home")} side={side}>
 			<a aria-label={t("home")} className={styles.home} data-coding-pi-mark="" href={href(homePath([]))}>
@@ -77,6 +88,7 @@ export function Foot({ model, collapse }: { readonly model: RailFootModel; reado
 			<div className={`${styles.foot} ${styles.compact}`} data-coding-rail-foot="" ref={foot}>
 				{box}
 				{gear}
+				{added}
 				{slot === undefined ? null : slot === null ? expand : createPortal(expand, slot)}
 				{home}
 			</div>
@@ -99,6 +111,7 @@ export function Foot({ model, collapse }: { readonly model: RailFootModel; reado
 					<Icon name="layers" />
 				</IconButton>
 			</Tip>
+			{added}
 			{home}
 		</div>
 	);
