@@ -3,7 +3,7 @@ import { messages } from "./messages.ts";
 import { peopleChatPlugin } from "./plugin.ts";
 
 /**
- * The agent asks to see something from the chat. The form asks for the password on the person's page; neither it nor a
+ * The agent asks to see something from the chat. The form asks for their password on the person's page; neither it nor a
  * message is in the answer. `shared`: whether the person sent messages, which come as their own message.
  */
 export const AskForChat = peopleChatPlugin.request("ask", {

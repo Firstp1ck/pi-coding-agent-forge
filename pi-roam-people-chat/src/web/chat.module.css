@@ -100,6 +100,12 @@
 	display: none;
 }
 
+.note {
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.75rem;
+	text-align: center;
+}
+
 .row {
 	display: flex;
 	align-items: flex-start;
@@ -247,8 +253,7 @@
 	padding: 0.875rem;
 }
 
-.gate p,
-.forgot p {
+.gate p {
 	margin: 0;
 	color: var(--semantic-color-text-secondary);
 	font-size: 0.75rem;
@@ -258,16 +263,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: 0.25rem;
-}
-
-.forgot {
-	padding: 0 0.875rem 0.875rem;
-	color: var(--semantic-color-text-secondary);
-	font-size: 0.75rem;
-}
-
-.forgot p {
-	margin-block: 0.5rem;
 }
 
 .asked {

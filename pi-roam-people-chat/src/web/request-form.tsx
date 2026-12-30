@@ -1,4 +1,4 @@
-// The agent's ask, answered on the person's own page: the chat with its password, opened ready to pick messages. What
+// The agent's ask, answered on the person's own page: the chat behind their password, opened ready to pick messages. What
 // is picked goes to the agent as any other "Send to Pi"; the answer says only whether something did.
 
 import { Button } from "@earendil-works/elanor-react";
@@ -9,6 +9,7 @@ import { messages } from "../messages.ts";
 import type { AskForChat } from "../request.ts";
 import styles from "./chat.module.css";
 import { ChatView } from "./chat-view.tsx";
+import { Keeper } from "./keeper.tsx";
 import { DoneSlot, useChat } from "./state.ts";
 
 type Props = RequestFormProps<Static<typeof AskForChat.input>, Static<typeof AskForChat.answer>>;
@@ -57,9 +58,12 @@ type OpenedProps = Pick<Props, "workspace"> & { readonly answer: (shared: boolea
 /** Holds the chat only while the sheet shows it. */
 function Opened({ workspace, answer }: OpenedProps) {
 	const session = sessionOf(workspace);
+	const chat = useChat(session, "request");
 	return (
 		<div className={styles.asked}>
-			<ChatView chat={useChat(session, "request")} onAnswered={answer} session={session} />
+			{/* From the Inbox no session is open, whose title bar button would do this. */}
+			{chat.kind === "ready" ? <Keeper held={chat.held} session={session} /> : null}
+			<ChatView chat={chat} onAnswered={answer} session={session} />
 		</div>
 	);
 }

@@ -8,7 +8,7 @@ export function focusField(root: HTMLElement | null): void {
 
 /**
  * Calls `focus` when `state` changed and the focused control went with the change: the page then has none. Someone who
- * moved on meanwhile, to Pi's message box for one, keeps their place. `undefined`: not known yet, no change.
+ * moved on meanwhile, to Pi's message box for one, keeps their place. `undefined`: not known for now, no change.
  */
 export function useFocusKept<S>(
 	state: S | undefined,
@@ -19,9 +19,12 @@ export function useFocusKept<S>(
 	const how = useRef(focus);
 	how.current = focus;
 	useEffect(() => {
+		if (state === undefined) return;
 		const before = was.current;
 		was.current = state;
-		if (before === undefined || state === undefined || before === state) return;
-		if (root.current !== null && document.activeElement === document.body) how.current(root.current, state);
+		if (before === undefined || before === state || root.current === null) return;
+		// `root` itself has it while there was nothing in it to focus.
+		const { activeElement } = document;
+		if (activeElement === document.body || activeElement === root.current) how.current(root.current, state);
 	}, [state, root]);
 }

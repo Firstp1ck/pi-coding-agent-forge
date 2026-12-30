@@ -16,13 +16,26 @@ import {
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Lock, type Message, type MessageId, SHARE_MAX, TEXT_MAX } from "../contract.ts";
+import { type Message, type MessageId, SHARE_MAX, TEXT_MAX } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { messageKey, seal } from "../sealing.ts";
 import styles from "./chat.module.css";
 import { focusField, useFocusKept } from "./focus.ts";
-import { Gate } from "./gate.tsx";
-import { type Chat, DraftSlot, type Texts, useKey, usePageVisible, useReader, useSeen, useTexts } from "./state.ts";
+import { Gate, type Stage, Waiting } from "./gate.tsx";
+import {
+	type Chat,
+	type ChatKeys,
+	DraftSlot,
+	type HeldChat,
+	isCurrent,
+	type Texts,
+	useChatKeys,
+	usePageVisible,
+	usePrivate,
+	useReader,
+	useSeen,
+	useTexts,
+} from "./state.ts";
 
 type Props = {
 	readonly session: SessionId;
@@ -34,11 +47,13 @@ type Props = {
 
 export function ChatView({ session, chat, onClose, onAnswered }: Props) {
 	const { t } = useMessages(messages);
+	const person = useReader();
 	const held = chat.kind === "ready" ? chat.held : undefined;
-	const lock = held?.data.lock;
-	const { key, setKey } = useKey(session, lock);
+	const found = useChatKeys(session, held);
+	const [mine, setMine] = usePrivate();
+	const stage = held === undefined ? undefined : stageOf(held, found, mine?.id);
 	const root = useRef<HTMLElement>(null);
-	useFocusKept(lock === undefined ? undefined : key === "" ? "locked" : "open", root, focusField);
+	useFocusKept(stage, root, focusField);
 	return (
 		<section className={styles.chat} ref={root} tabIndex={-1}>
 			<header className={styles.head}>
@@ -47,11 +62,11 @@ export function ChatView({ session, chat, onClose, onAnswered }: Props) {
 					<span className={styles.quiet}>{t(onAnswered === undefined ? "private" : "askHint")}</span>
 					<Here session={session} />
 				</div>
-				{key === "" ? null : (
+				{mine === undefined ? null : (
 					<IconButton
 						aria-label={t("lock")}
 						data-people-chat-lock=""
-						onClick={() => setKey(undefined)}
+						onClick={() => setMine(undefined)}
 						title={t("lock")}
 					>
 						<LockIcon />
@@ -65,56 +80,53 @@ export function ChatView({ session, chat, onClose, onAnswered }: Props) {
 			</header>
 			{chat.kind === "failed" ? <ErrorLine text={chat.error} /> : null}
 			{chat.kind === "unavailable" ? <ErrorLine text={chat.why} /> : null}
-			{chat.kind === "loading" ? <p className={styles.empty}>{t("loading")}</p> : null}
-			{held === undefined || lock === undefined ? null : lock === null || key === "" ? (
-				<Entry held={held} lock={lock} onAnswered={onAnswered} onKey={setKey} session={session} />
+			{chat.kind === "loading" || (held !== undefined && stage === undefined) ? (
+				<p className={styles.empty}>{t("loading")}</p>
+			) : null}
+			{held === undefined || stage === undefined || person === undefined ? null : stage === "open" ? (
+				// Mounted anew for another chat, started over; not for a new key of the same one.
+				<Room
+					found={found!}
+					held={held}
+					key={held.data.epochs.at(-1)!.epoch}
+					onAnswered={onAnswered}
+					session={session}
+				/>
 			) : (
-				<Room chatKey={key} held={held} key={key} lock={lock} onAnswered={onAnswered} session={session} />
+				<div className={styles.rows}>
+					<Gate
+						held={held}
+						onStarted={onAnswered && (() => onAnswered(false))}
+						person={person}
+						session={session}
+						stage={stage}
+					/>
+				</div>
 			)}
 		</section>
 	);
 }
 
-type HeldChat = Extract<Chat, { readonly kind: "ready" }>["held"];
-type EntryProps = Pick<Props, "session" | "onAnswered"> & {
-	readonly held: HeldChat;
-	readonly lock: Lock | null;
-	readonly onKey: (kept: { readonly salt: string; readonly key: string }) => void;
-};
-
-/** The chat behind its password, or without one yet. */
-function Entry({ session, held, lock, onKey, onAnswered }: EntryProps) {
-	const action = useAction(held);
-	const { send, configure } = held.can;
-	return (
-		<div className={styles.rows}>
-			<Gate
-				lock={lock}
-				onKey={(salt, key, started) => {
-					onKey({ salt, key });
-					if (started) onAnswered?.(false);
-				}}
-				session={session}
-				start={send && ((made) => action.run((ctx) => send.start({ lock: made }, ctx)))}
-				startOver={
-					configure && lock !== null
-						? () => void action.run((ctx) => configure.startOver({ salt: lock.salt }, ctx))
-						: undefined
-				}
-			/>
-			<ErrorLine text={action.error} />
-		</div>
-	);
+/** How far the reader is; `undefined` while their keys are being opened. */
+function stageOf(held: HeldChat, found: ChatKeys | undefined, mine: string | undefined): Stage | "open" | undefined {
+	const { me, epochs } = held.data;
+	if (me === null || mine !== me.id) return "locked";
+	const newest = epochs[0]?.epoch;
+	if (newest === undefined) return "start";
+	// With the key of a moment ago, what was picked and written stays while the new one is opened.
+	if (found !== undefined && !isCurrent(found, held) && found.keys.has(epochs.at(-1)!.epoch)) return "open";
+	if (!isCurrent(found, held)) return undefined;
+	// With an older key alone, what was written until then can be read.
+	return found !== undefined && found.keys.size > 0 ? "open" : "waiting";
 }
 
 type RoomProps = Pick<Props, "session" | "onAnswered"> & {
 	readonly held: HeldChat;
-	readonly lock: Lock;
-	readonly chatKey: string;
+	readonly found: ChatKeys;
 };
 
-/** The open chat. Mounted anew for each lock: what was opened and picked goes with the key. */
-function Room({ session, held, lock, chatKey: key, onAnswered }: RoomProps) {
+/** The open chat. */
+function Room({ session, held, found, onAnswered }: RoomProps) {
 	const { t } = useMessages(messages);
 	const me = useReader();
 	const action = useAction(held);
@@ -122,7 +134,10 @@ function Room({ session, held, lock, chatKey: key, onAnswered }: RoomProps) {
 	const [picked, setPicked] = useState<ReadonlySet<MessageId> | undefined>(asked ? NONE_PICKED : undefined);
 	const { list } = held.data;
 	const { read, send } = held.can;
-	const texts = useTexts(session, list.rows, key);
+	const texts = useTexts(session, list.rows, found.keys);
+	const settled = isCurrent(found, held);
+	const newest = held.data.epochs[0]?.epoch;
+	const behind = settled && newest !== undefined && !found.keys.has(newest);
 	const room = useRef<HTMLDivElement>(null);
 	// On to the message picked, or back to the messages.
 	useFocusKept(picked !== undefined, room, (root, picking) =>
@@ -132,9 +147,9 @@ function Room({ session, held, lock, chatKey: key, onAnswered }: RoomProps) {
 		const { kind } = await action.run(async (ctx) => {
 			const chosen = list.rows.filter(({ message }) => picked?.has(message));
 			// Each message's own key: the server can open these and no other.
-			const keys = chosen.map(async ({ message, person, box }) => ({
+			const keys = chosen.map(async ({ message, person, epoch, box }) => ({
 				message,
-				key: await messageKey(key, box.nonce, { session, writer: person }),
+				key: await messageKey(found.keys.get(epoch) ?? "", box.nonce, { session, writer: person }),
 			}));
 			await send?.share({ messages: await Promise.all(keys), note, requestId }, ctx);
 		});
@@ -156,18 +171,24 @@ function Room({ session, held, lock, chatKey: key, onAnswered }: RoomProps) {
 				picked={picked}
 				rows={list.rows}
 				session={session}
+				keys={found.keys}
+				settled={settled}
 				texts={texts}
 			/>
 			<ErrorLine text={action.error} />
-			{send === undefined || me === undefined ? (
+			{behind && picked === undefined && me !== undefined ? (
+				<Waiting held={held} person={me} />
+			) : send === undefined || me === undefined ? (
 				<p className={styles.empty}>{t("readOnly")}</p>
 			) : picked === undefined ? (
 				<Writer
 					pending={action.pending}
 					send={(text) =>
 						action.run(async (ctx) => {
+							// The newest key this page has: the server refuses it once the chat has another.
+							const [epoch, key] = [...found.keys][0]!;
 							const box = await seal(key, text.trim(), { session, writer: me });
-							return send.say({ salt: lock.salt, box }, ctx);
+							return send.say({ epoch, box }, ctx);
 						})
 					}
 					session={session}
@@ -209,15 +230,20 @@ type RowsProps = {
 	/** The newest first. */
 	readonly rows: readonly Message[];
 	readonly texts: Texts;
+	/** Whether the page has every key it was given: what isn't open then, never will be. */
+	readonly settled: boolean;
+	readonly keys: ChatKeys["keys"];
 	readonly more: (() => void) | undefined;
 	readonly picked: ReadonlySet<MessageId> | undefined;
 	readonly onPick: ((message: MessageId) => void) | undefined;
 };
 
+const NOTES = { started: "noteStarted", joined: "noteJoined", again: "noteAgain", left: "noteLeft" } as const;
+
 /** This close to the end, in pixels, a new message is scrolled to and counts as seen. */
 const NEAR_END = 40;
 
-function Rows({ session, rows, texts, more, picked, onPick }: RowsProps) {
+function Rows({ session, rows, texts, settled, keys, more, picked, onPick }: RowsProps) {
 	const { t, locale } = useMessages(messages);
 	const me = useReader();
 	const visible = usePageVisible();
@@ -259,49 +285,58 @@ function Rows({ session, rows, texts, more, picked, onPick }: RowsProps) {
 			)}
 			{rows.length === 0 ? <p className={styles.empty}>{t("empty")}</p> : null}
 			<ol aria-live="polite" className={styles.list}>
-				{rows.toReversed().map((row) => (
-					<li
-						className={styles.row}
-						data-mine={row.person === me ? "" : undefined}
-						data-people-chat-message={row.message}
-						key={row.message}
-					>
-						{picked === undefined || onPick === undefined ? null : (
-							<input
-								aria-label={t("pick", row.name, texts.get(row.message)?.slice(0, 80) ?? "")}
-								checked={picked.has(row.message)}
-								disabled={typeof texts.get(row.message) !== "string"}
-								onChange={() => onPick(row.message)}
-								type="checkbox"
-							/>
-						)}
-						<div className={styles.body}>
-							<div className={styles.meta}>
-								<b>{row.name}</b>
-								<time dateTime={new Date(row.at).toISOString()}>{written(row.at)}</time>
-								{picked === undefined && onPick !== undefined ? (
-									<button
-										aria-label={t("sendToPi")}
-										className={styles.pick}
-										onClick={() => onPick(row.message)}
-										title={t("sendToPi")}
-										type="button"
-									>
-										<SmartToyIcon />
-									</button>
-								) : null}
-							</div>
-							<p className={styles.text}>
-								{texts.get(row.message) ?? t(texts.has(row.message) ? "unreadable" : "opening")}
-							</p>
-							{row.sharedBy === "" ? null : (
-								<span className={styles.shared}>
-									<SmartToyIcon /> {t("shared", row.sharedBy)}
-								</span>
+				{rows.toReversed().map((row) =>
+					row.kind !== "said" ? (
+						<li className={styles.note} data-people-chat-note={row.kind} key={row.message}>
+							{t(NOTES[row.kind], row.name)}
+						</li>
+					) : (
+						<li
+							className={styles.row}
+							data-mine={row.person === me ? "" : undefined}
+							data-people-chat-message={row.message}
+							key={row.message}
+						>
+							{picked === undefined || onPick === undefined ? null : (
+								<input
+									aria-label={t("pick", row.name, texts.get(row.message)?.slice(0, 80) ?? "")}
+									checked={picked.has(row.message)}
+									disabled={!picked.has(row.message) && typeof texts.get(row.message) !== "string"}
+									onChange={() => onPick(row.message)}
+									type="checkbox"
+								/>
 							)}
-						</div>
-					</li>
-				))}
+							<div className={styles.body}>
+								<div className={styles.meta}>
+									<b>{row.name}</b>
+									<time dateTime={new Date(row.at).toISOString()}>{written(row.at)}</time>
+									{picked === undefined &&
+									onPick !== undefined &&
+									typeof texts.get(row.message) === "string" ? (
+										<button
+											aria-label={t("sendToPi")}
+											className={styles.pick}
+											onClick={() => onPick(row.message)}
+											title={t("sendToPi")}
+											type="button"
+										>
+											<SmartToyIcon />
+										</button>
+									) : null}
+								</div>
+								<p className={styles.text}>
+									{texts.get(row.message) ??
+										t(texts.has(row.message) || (settled && !keys.has(row.epoch)) ? "unreadable" : "opening")}
+								</p>
+								{row.sharedBy === "" ? null : (
+									<span className={styles.shared}>
+										<SmartToyIcon /> {t("shared", row.sharedBy)}
+									</span>
+								)}
+							</div>
+						</li>
+					),
+				)}
 			</ol>
 		</div>
 	);

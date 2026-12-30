@@ -19,6 +19,7 @@ import { peopleChatPlugin } from "../plugin.ts";
 import styles from "./chat.module.css";
 import { ChatView } from "./chat-view.tsx";
 import { focusField } from "./focus.ts";
+import { Keeper } from "./keeper.tsx";
 import { OpenSlot, unread, useChat, useReader, useSeen } from "./state.ts";
 
 export const ToggleChat: Command = {
@@ -92,6 +93,7 @@ export function Floating({ session, conversation }: SideCommandsProps<undefined>
 	return (
 		<>
 			<template ref={marker} />
+			{chat.kind === "ready" ? <Keeper held={chat.held} session={session} /> : null}
 			<TitleBarItem id={ToggleChat.id}>
 				<span className={styles.toggle}>
 					<IconButton

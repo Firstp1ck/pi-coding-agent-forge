@@ -30,7 +30,7 @@ const cards = {
   },
   'pi-roam-people-chat': {
     icon: 'ask',
-    note: 'Messages are encrypted with a password you share among yourselves. A lost password can’t be recovered, and messages you send to Pi are no longer encrypted.',
+    note: 'Everyone chooses their own password and shares it with nobody. Pi decides who gets the chat’s key, and messages you send to Pi are no longer encrypted.',
     shot: ['window-dark.png', 'A session in Pi Roam with the people chat window at its lower left, above the message box, showing three messages between two people'],
   },
   'pi-roam-questionnaire': {

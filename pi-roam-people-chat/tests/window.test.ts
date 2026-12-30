@@ -1,4 +1,4 @@
-// The window on the page: its password, writing, handing the agent a message in two steps, and the form the agent's
+// The window on the page: one's own password, being let in and letting others in, writing, handing the agent a message in two steps, and the form the agent's
 // tool opens.
 
 import assert from "node:assert/strict";
@@ -6,14 +6,36 @@ import { join } from "node:path";
 import { after, before, it } from "node:test";
 import { BACKGROUND_CONTEXT as ctx, Question, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { raiseAsServer, Things } from "@earendil-works/pi-roam/v1/server";
-import { callAnswer } from "@earendil-works/pi-roam/v1/testing";
+import { callAnswer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
+import type { KeyId } from "../src/contract.ts";
 import { peopleChatPlugin } from "../src/plugin.ts";
-import { ANSWER, asCaller, ask, conversation, idle, PASSWORD, pageWorld, read, say, start, textOf } from "./world.ts";
+import {
+	ANSWER,
+	asCaller,
+	ask,
+	conversation,
+	idle,
+	keysOf,
+	letIn,
+	notes,
+	PASSWORD,
+	pageWorld,
+	read,
+	say,
+	setUp,
+	start,
+	startOver,
+	texts,
+} from "./world.ts";
 
 let w: Awaited<ReturnType<typeof pageWorld>>;
 const TOGGLE = "[data-people-chat-toggle]";
 const WINDOW = "[data-people-chat]";
 const UNLOCK = "[data-people-chat-gate=unlock]";
+const NEW = "[data-people-chat-gate=new]";
+const WAITING = "[data-people-chat-gate=waiting]";
+/** A message in the window: the notes between them are rows too. */
+const ROW = `${WINDOW} li[data-people-chat-message]`;
 const SHEET = "[data-people-chat-ask=sheet]";
 const has = (selector: string, text: string) =>
 	`document.querySelector(${JSON.stringify(selector)})?.innerText.includes(${JSON.stringify(text)})`;
@@ -38,6 +60,12 @@ const enter = async (root: string, password: string) => {
 	await w.page.browser.enter();
 };
 
+/** Types into the two fields of a new password. */
+const choose = async (root: string, password: string) => {
+	for (const at of [1, 2]) await w.page.browser.type(`${root} ${NEW} label:nth-of-type(${at}) input`, password);
+	await w.page.browser.enter();
+};
+
 /** Another request to Ada, which makes her page read the open one again. */
 const other = (key: string) =>
 	w.page.server.host.root(async (own) => {
@@ -55,7 +83,7 @@ it("marks a new message on the button, and opens over the chat without moving it
 	const width = () => browser.evaluate<number>(`document.querySelector("[data-transcript]").clientWidth`);
 	const closed = await width();
 	await browser.click(TOGGLE);
-	await browser.wait(`document.activeElement === document.querySelector("${WINDOW} ${UNLOCK} input")`);
+	await browser.wait(`document.activeElement === document.querySelector("${WINDOW} ${NEW} input")`);
 	assert.equal(await width(), closed);
 	assert.ok(
 		await browser.evaluate(`(() => {
@@ -67,20 +95,58 @@ it("marks a new message on the button, and opens over the chat without moving it
 	);
 });
 
-it("shows nothing until the chat's password is entered", async () => {
-	const { browser } = w.page;
-	await enter(WINDOW, "not the password");
-	await browser.wait(has(WINDOW, "That is not the password"));
+it("takes a password of one's own, and opens the chat once someone in it hands over its key", async () => {
+	const { browser, server } = w.page;
+	const { session, ben } = w.people;
+	const second = `${WINDOW} ${NEW} label:nth-of-type(2) input`;
+	await choose(WINDOW, "too short");
+	await browser.wait(has(WINDOW, "At least 12 characters"));
+	await browser.type(`${WINDOW} ${NEW} label:nth-of-type(1) input`, " no longer");
+	await browser.enter();
+	await browser.wait(has(WINDOW, "not the same"));
+	await browser.type(second, " no longer");
+	await browser.enter();
+	await browser.wait(`document.querySelector("${WINDOW} ${WAITING}")`);
 	assert.equal(await browser.evaluate(`document.body.innerText.includes("lunch order")`), false);
-	assert.equal(await browser.evaluate(`document.querySelector("[data-people-chat-new]") !== null`), true);
-	await enter(WINDOW, PASSWORD);
+	await letIn(server, session, ben);
 	await browser.wait(has(WINDOW, "Is the lunch order in?"));
+	await browser.wait(has(`${WINDOW} [data-people-chat-note=joined]`, "Ada can now read this chat"));
 	await browser.wait(`!document.querySelector("[data-people-chat-new]")`);
 	await browser.wait(focused(`${WINDOW} textarea`));
+});
+
+it("asks for the password again once locked, and takes a new one for a forgotten one", async () => {
+	const { browser, server } = w.page;
+	const { session, ben } = w.people;
 	await browser.click(`${WINDOW} [data-people-chat-lock]`);
 	await browser.wait(focused(`${WINDOW} ${UNLOCK} input`));
-	await enter(WINDOW, PASSWORD);
+	assert.equal(await browser.evaluate(`document.body.innerText.includes("lunch order")`), false);
+	await enter(WINDOW, "not the password");
+	await browser.wait(has(WINDOW, "That is not your"));
+	await enter(WINDOW, "too short no longer");
 	await browser.wait(focused(`${WINDOW} textarea`));
+	await browser.click(`${WINDOW} [data-people-chat-lock]`);
+	await browser.click(`${WINDOW} [data-people-chat-forgot]`);
+	await choose(WINDOW, PASSWORD);
+	await browser.wait(`document.querySelector("${WINDOW} ${WAITING}")`);
+	await letIn(server, session, ben);
+	await browser.wait(has(WINDOW, "Is the lunch order in?"));
+	assert.deepEqual(await notes(server, session, ben), ["Ben started", "Ada joined", "Ada again"]);
+});
+
+it("lets others in without a press, and gives the chat a new key when one of them loses access", async () => {
+	const { browser, server } = w.page;
+	const { session, ben, vic } = w.people;
+	await setUp(server, session, vic);
+	await asCaller(server, session, vic, async (chat, own) => until(chat.grants!, (grants) => grants.length === 1, own));
+	assert.deepEqual(await texts(server, session, vic), ["Is the lunch order in?"]);
+	await browser.wait(has(`${WINDOW} ol`, "Vic can now read this chat"));
+	const store = await thingsStore(server.host, ctx);
+	const workspace = session as string as WorkspaceId;
+	await store.unsetRole({ workspace, party: { kind: "person", person: vic.person } }, ctx);
+	await browser.wait(has(`${WINDOW} ol`, "Vic no longer has access. The chat has a new key."));
+	assert.equal((await keysOf(server, session, ben)).size, 2);
+	await browser.wait(has(WINDOW, "Is the lunch order in?"));
 });
 
 it("sends with Enter to the people, and shows what the others write", async () => {
@@ -90,8 +156,7 @@ it("sends with Enter to the people, and shows what the others write", async () =
 	await browser.wait(
 		`${has(`${WINDOW} ol`, "Yes, pizza at noon")} && !document.querySelector("${WINDOW} textarea").value`,
 	);
-	const last = (await read(server, w.people.session, w.people.ben)).at(-1)!;
-	assert.equal(await textOf(w.people.session, last), "Yes, pizza at noon");
+	assert.equal((await texts(server, w.people.session, w.people.ben)).at(-1), "Yes, pizza at noon");
 	await say(server, w.people.session, w.people.ben, "The importer drops rows");
 	await browser.wait(has(`${WINDOW} ol`, "The importer drops rows"));
 	assert.doesNotMatch(await conversation(server, w.people.session), /pizza|lunch|importer drops/);
@@ -140,7 +205,7 @@ it("lets the agent ask, and gives it what a person picked but never the password
 	await browser.wait(`document.querySelector("${SHEET} ${UNLOCK}")`);
 	await enter(SHEET, PASSWORD);
 	await browser.wait(has(SHEET, "Yes, pizza at noon"));
-	await browser.click(`${SHEET} li:nth-child(2) input`);
+	await browser.evaluate(`document.querySelectorAll("${SHEET} li[data-people-chat-message] input")[1].click()`);
 	await browser.type(`${SHEET} [data-people-chat-sharer] textarea`, "Order it.");
 	// Another request makes the page read this one again: what was picked and written stays.
 	await other("other");
@@ -162,7 +227,7 @@ it("keeps the place of someone reading back, and the badge until they are at the
 	const { browser, server } = w.page;
 	const { session, ben } = w.people;
 	await browser.click(TOGGLE);
-	await browser.wait(`document.querySelectorAll("${WINDOW} li").length === 3`);
+	await browser.wait(`document.querySelectorAll("${ROW}").length === 3`);
 	for (let count = 0; count < 55; count++) await say(server, session, ben, `note ${count}`);
 	await browser.wait(has(`${WINDOW} ol`, "note 54"));
 	const rows = `document.querySelector("${WINDOW} [data-people-chat-rows]")`;
@@ -174,9 +239,9 @@ it("keeps the place of someone reading back, and the badge until they are at the
 	await browser.wait(`document.querySelectorAll("${WINDOW} li").length === 50`);
 	await browser.evaluate(`${rows}.scrollTop = 0`);
 	await browser.click(`${WINDOW} [data-people-chat-rows] > button`);
-	await browser.wait(`document.querySelectorAll("${WINDOW} li").length === 58`);
+	await browser.wait(`document.querySelectorAll("${ROW}").length === 58`);
 	await browser.evaluate(`${rows}.scrollTop = 0`);
-	await browser.wait(`document.querySelector("${WINDOW} li p").innerText !== "…"`);
+	await browser.wait(`document.querySelector("${ROW} p").innerText !== "…"`);
 	await say(server, session, ben, "below the fold");
 	await browser.wait(`document.querySelector("[data-people-chat-new='1']")`);
 	assert.ok(await browser.evaluate(`${rows}.scrollTop < 40`));
@@ -185,56 +250,49 @@ it("keeps the place of someone reading back, and the badge until they are at the
 	await browser.click(TOGGLE);
 });
 
-it("starts over with a new password, and drops what was there", async () => {
+it("starts over once nobody can read it any more, and drops what was there", async () => {
 	const { browser, server } = w.page;
-	const { session, ada } = w.people;
+	const { session, ada, ben } = w.people;
 	await browser.click(TOGGLE);
-	// The sheet's password holds for the page; the lock forgets it.
 	await browser.click(`${WINDOW} [data-people-chat-lock]`);
-	await browser.click(`${WINDOW} summary`);
-	await browser.click(`${WINDOW} details button`);
-	const first = `${WINDOW} [data-people-chat-gate=start] label:nth-of-type(1) input`;
-	const second = `${WINDOW} [data-people-chat-gate=start] label:nth-of-type(2) input`;
-	await browser.type(first, "too short");
-	await browser.type(second, "too short");
-	await browser.enter();
-	await browser.wait(has(WINDOW, "At least 12 characters"));
-	await browser.type(first, " no longer");
-	await browser.enter();
-	await browser.wait(has(WINDOW, "not the same"));
-	await browser.type(second, " no longer");
-	await browser.enter();
+	await browser.click(`${WINDOW} [data-people-chat-forgot]`);
+	await choose(WINDOW, "a third password");
+	await browser.wait(has(`${WINDOW} ${WAITING}`, "Can let you in: Ben"));
+	assert.equal(await browser.evaluate(`document.querySelector("${WINDOW} ${WAITING} button") === null`), true);
+	await setUp(server, session, ben, "Ben's new password");
+	await browser.wait(`document.querySelector("${WINDOW} [data-people-chat-gate=lost] button")`);
+	await browser.click(`${WINDOW} [data-people-chat-gate=lost] button`);
+	await browser.click(`${WINDOW} [data-people-chat-gate=start] button`);
 	await browser.type(`${WINDOW} textarea`, "fresh start");
 	await browser.enter();
 	await browser.wait(has(`${WINDOW} ol`, "fresh start"));
 	assert.equal((await read(server, session, ada)).length, 1);
-	// A page still on the old password can't write into the new chat.
-	await assert.rejects(say(server, session, ada, "sealed with the old key"));
-	await asCaller(server, session, ada, (chat, own) => chat.startOver!({ salt: "an older lock" }, own));
+	// Ben has a key pair already: he is let in without opening anything.
+	await browser.wait(has(`${WINDOW} ol`, "Ben can now read this chat"));
+	assert.deepEqual(await texts(server, session, ben), ["fresh start"]);
+	await asCaller(server, session, ada, (chat, own) =>
+		chat.startOver!({ epoch: "an older key" as KeyId, older: true }, own),
+	);
 	assert.equal((await read(server, session, ada)).length, 1);
 });
 
 it("drops what was picked when someone else starts over, and starts a chat from the agent's request", async () => {
 	const { browser, server } = w.page;
 	const { session, ada, ben } = w.people;
-	await browser.click(`${WINDOW} li:last-child button`);
+	await browser.click(`${ROW} button`);
 	await browser.wait(`document.querySelectorAll("${WINDOW} input:checked").length === 1`);
-	await asCaller(server, session, ada, async (chat, own) => {
-		const lock = await until(chat.lock!, (now) => now !== null, own);
-		await chat.startOver!({ salt: lock!.salt }, own);
-	});
+	// Ada and Ben forgot their passwords on other pages: this one asks her for the new one.
+	await startOver(server, session, ada, ben);
+	await enter(WINDOW, PASSWORD);
 	await browser.wait(`document.querySelector("${WINDOW} [data-people-chat-gate=start]")`);
 	await ask(server, session, ada, "Ask us to set the chat up.");
 	await browser.wait(`document.querySelector("[data-people-chat-ask=card] button:last-child")`);
 	await browser.click("[data-people-chat-ask=card] button:last-child");
-	const field = (at: number) => `${SHEET} [data-people-chat-gate=start] label:nth-of-type(${at}) input`;
-	await browser.type(field(1), "a third password");
-	await browser.type(field(2), "a third password");
-	await browser.enter();
+	await browser.wait(`document.querySelector("${SHEET} [data-people-chat-gate=start] button")`);
+	await browser.click(`${SHEET} [data-people-chat-gate=start] button`);
 	await browser.wait(`!document.querySelector("${SHEET}") && !document.querySelector("[data-people-chat-ask=card]")`);
 	await idle(server, session);
-	assert.doesNotMatch(await conversation(server, session), /a third password/);
-	// The window has the new chat's key from the sheet, and nothing picked.
+	// The window opens the new chat too, with nothing picked.
 	await browser.wait(`document.querySelector("${WINDOW} textarea")`);
 	assert.equal(await browser.evaluate(`document.querySelector("${WINDOW} [data-people-chat-sharer]") === null`), true);
 	assert.deepEqual(await read(server, session, ben), []);
