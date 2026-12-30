@@ -1,0 +1,72 @@
+{
+  "packages": [
+    {
+      "directory": "pi-roam-benchmark-guard",
+      "name": "@firstpick/pi-roam-benchmark-guard",
+      "version": "0.1.2",
+      "previous": "0.1.1",
+      "integrity": "sha512-iKwqsvt1kdCXEUf8pBkm0k2CIHQzhM0IVRJWCLMV4o3OP/OH0HNNETylPajhZ3lGm+WJUCiclE6g3TRe3ywKtg=="
+    },
+    {
+      "directory": "pi-roam-cite",
+      "name": "@firstpick/pi-roam-cite",
+      "version": "0.1.1",
+      "previous": "0.1.0",
+      "integrity": "sha512-1J1+olDpH2SnvZBM82qmtUhmr77s/zBMkmhzhaXvIaWJAszWLhQkJVFWQGYGvZhzjR/KKBFZERqSnxe3vZYN+g=="
+    },
+    {
+      "directory": "pi-roam-message-actions",
+      "name": "@firstpick/pi-roam-message-actions",
+      "version": "0.1.1",
+      "previous": "0.1.0",
+      "integrity": "sha512-yssUlP/4iE4bN8PaCFT+/RDijb/EqDbvdm5lH2fKCl7byZ2YwNJTMqWopivznukusvOs+2CSCSf+gad2+pHV2w=="
+    },
+    {
+      "directory": "pi-roam-overview",
+      "name": "@firstpick/pi-roam-overview",
+      "version": "0.1.2",
+      "previous": "0.1.1",
+      "integrity": "sha512-cK+AAkikDPME7i6ttL8Y7vNHFyzw90FxZv0rtjnQRtoaGkSUuLYb8wo/pl/bd2AcwU15mzBWJ43AURrg6TbMmg=="
+    },
+    {
+      "directory": "pi-roam-people-chat",
+      "name": "@firstpick/pi-roam-people-chat",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-aEg9Vb/iOeKo4/aAe6vpId55OBUUWQ7cTu7IqvhhL69FkRbzxYSyfaxSQJgFTFop03ebX3StADb53v0tS9L/+w=="
+    },
+    {
+      "directory": "pi-roam-questionnaire",
+      "name": "@firstpick/pi-roam-questionnaire",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-/rF4EARBQoDtc9bb1GSUtdUm+tUOxvcBM7w+HH7SrpnvfO7YCpjr3HjEN4VlHt4Cyni07azE4l6LzF5IwQZpmA=="
+    },
+    {
+      "directory": "pi-roam-session-titles",
+      "name": "@firstpick/pi-roam-session-titles",
+      "version": "0.1.2",
+      "previous": "0.1.1",
+      "integrity": "sha512-XmItTGSdnQjX16kLmAENtYabYk1iXx54b4+HAr85Fz+XXBfo2UXuLPxBJeFAnEBXJz69GoYBcEw8Vp9jx15Yew=="
+    },
+    {
+      "directory": "pi-roam-thread-sidebar",
+      "name": "@firstpick/pi-roam-thread-sidebar",
+      "version": "0.4.2",
+      "previous": "0.4.1",
+      "integrity": "sha512-BqPF8pE6LQkwRAQ5wE/yS9ATBskcJIMbd09ANebvPc5mlM5O9HOaOD6BO7ZVHULYqDDCNAxdsSMSVQ5Fp93pHQ=="
+    },
+    {
+      "directory": "pi-roam-usage",
+      "name": "@firstpick/pi-roam-usage",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-HD7YxFU7qsHagKZ8pbHmDFJ2w4sEJHBdClA8u2QBS1+AdjI4qe1J2PjQ/hoGYoluXUq5sAncMx8ad/K3tgQekg=="
+    }
+  ],
+  "changes": [
+    "feat: Add @firstpick/pi-roam-people-chat",
+    "feat: Add @firstpick/pi-roam-questionnaire",
+    "feat: Add @firstpick/pi-roam-usage"
+  ]
+}
