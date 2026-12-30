@@ -1,6 +1,6 @@
-// The title bar's three buttons (the overview, the terminal drawer, the right panel) and the card itself, an overlay inside the transcript at its top
-// end, which moves nothing in the chat. Over a wide transcript it stays open; over a narrow one it opens on the
-// toggle and closes on a press outside.
+// The title bar's three buttons (the overview, the terminal drawer, the right panel) and the card itself, an overlay
+// inside the transcript at its top end, which moves nothing in the chat. Over a wide transcript it stays open; over a
+// narrow one it opens on the toggle and closes on a press outside. A start screen has the overlay too (`start.tsx`).
 
 import { IconButton } from "@earendil-works/elanor-react";
 import {
@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { type SideCommandsProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { messages } from "../messages.ts";
 import { overviewPlugin } from "../plugin.ts";
 import { OverviewCard } from "./card.tsx";
@@ -51,23 +51,55 @@ export const OpenSurface: Command = {
 /** A transcript this wide keeps the card open over it. */
 const WIDE = 880;
 
+/** The conversation's transcript in view, found again as it loads and as panes come and go. */
+const transcriptOf = (marker: Element, conversation: string) =>
+	[
+		...(marker.parentElement?.querySelectorAll<HTMLElement>(`[data-transcript="${CSS.escape(conversation)}"]`) ?? []),
+	].find((each) => each.getClientRects().length > 0);
+
 export function Floating({ session, conversation }: SideCommandsProps<undefined>) {
+	const place = useCallback(
+		(marker: Element) => {
+			const over = transcriptOf(marker, conversation);
+			return over && { over, wide: over.clientWidth >= WIDE };
+		},
+		[conversation],
+	);
+	return (
+		<>
+			<Overlay place={place}>
+				<OverviewCard conversation={conversation} session={session} />
+			</Overlay>
+			<PartButtons session={session} />
+		</>
+	);
+}
+
+/** What the card lies over, and whether it is wide enough to keep it open there. */
+type Placed = { readonly over: HTMLElement; readonly wide: boolean };
+
+/** The card's button, its command and the card itself, over what `place` finds from where this renders. */
+export function Overlay({
+	place,
+	corner = false,
+	children,
+}: {
+	readonly place: (marker: Element) => Placed | undefined;
+	/** The view has no part in the title bar: the button stands in its corner, the card below it. */
+	readonly corner?: boolean;
+	readonly children: ReactNode;
+}) {
 	const { t } = useMessages(messages);
 	const { inline } = usePrefs();
 	const [popped, setPopped] = useState(false);
 	const marker = useRef<HTMLTemplateElement>(null);
-	const [transcript, setTranscript] = useState<HTMLElement>();
+	const [over, setOver] = useState<HTMLElement>();
 	const [wide, setWide] = useState(false);
-	// The conversation's transcript, found again as it loads and as panes come and go.
 	useEffect(() => {
-		const frame = marker.current?.parentElement;
-		if (!frame) return;
 		const look = () => {
-			const found = [...frame.querySelectorAll<HTMLElement>(`[data-transcript="${CSS.escape(conversation)}"]`)].find(
-				(each) => each.getClientRects().length > 0,
-			);
-			setTranscript(found);
-			setWide(found !== undefined && found.clientWidth >= WIDE);
+			const placed = marker.current === null ? undefined : place(marker.current);
+			setOver(placed?.over);
+			setWide(placed?.wide === true);
 		};
 		look();
 		const timer = setInterval(look, 300);
@@ -76,16 +108,16 @@ export function Floating({ session, conversation }: SideCommandsProps<undefined>
 			clearInterval(timer);
 			window.removeEventListener("resize", look);
 		};
-	}, [conversation]);
-	// The card is positioned within the transcript.
+	}, [place]);
+	// The card is positioned within it.
 	useEffect(() => {
-		if (transcript === undefined) return;
-		const before = transcript.style.position;
-		transcript.style.position = "relative";
+		if (over === undefined) return;
+		const before = over.style.position;
+		over.style.position = "relative";
 		return () => {
-			transcript.style.position = before;
+			over.style.position = before;
 		};
-	}, [transcript]);
+	}, [over]);
 	const open = wide ? inline : popped;
 	const toggle = () => (wide ? setPrefs({ inline: !inline }) : setPopped((now) => !now));
 	useCommand(ToggleOverview, toggle);
@@ -108,32 +140,37 @@ export function Floating({ session, conversation }: SideCommandsProps<undefined>
 			document.removeEventListener("keydown", close);
 		};
 	}, [wide, popped]);
+	const button = (
+		<IconButton
+			aria-label={t("toggle")}
+			aria-pressed={open}
+			className={styles.toggle}
+			data-overview-toggle=""
+			onClick={toggle}
+			title={t("toggle")}
+		>
+			<ViewAgendaIcon />
+		</IconButton>
+	);
 	return (
 		<>
 			<template ref={marker} />
-			<TitleBarItem id={overviewPlugin.id("toggle")}>
-				<IconButton
-					aria-label={t("toggle")}
-					aria-pressed={open}
-					className={styles.toggle}
-					data-overview-toggle=""
-					onClick={toggle}
-					title={t("toggle")}
-				>
-					<ViewAgendaIcon />
-				</IconButton>
-			</TitleBarItem>
-			<PartButtons session={session} />
-			{open && transcript !== undefined
+			{corner ? (
+				over && createPortal(<div className={styles.corner}>{button}</div>, over)
+			) : (
+				<TitleBarItem id={overviewPlugin.id("toggle")}>{button}</TitleBarItem>
+			)}
+			{open && over !== undefined
 				? createPortal(
 						<aside
 							aria-label={t("title")}
 							className={styles.float}
+							data-below={corner ? "" : undefined}
 							data-overview-float={wide ? "inline" : "popover"}
 						>
-							<OverviewCard conversation={conversation} session={session} />
+							{children}
 						</aside>,
-						transcript,
+						over,
 					)
 				: null}
 		</>

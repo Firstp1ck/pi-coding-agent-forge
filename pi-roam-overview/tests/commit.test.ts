@@ -101,7 +101,10 @@ test(
 					ctx,
 				);
 				await assert.rejects(
-					viewer.root(async (call) => (await call.get(Overview, { session })).draftCommit(input, call), ctx),
+					viewer.root(
+						async (call) => (await call.get(Overview, { workspace: session })).draftCommit(input, call),
+						ctx,
+					),
 					/needs Configure/,
 				);
 				const own = await server.client(await owner(server, ctx), ctx);
@@ -117,7 +120,8 @@ test(
 				);
 				const draft = (expected = input.expected) =>
 					own.root(
-						async (call) => (await call.get(Overview, { session })).draftCommit({ ...input, expected }, call),
+						async (call) =>
+							(await call.get(Overview, { workspace: session })).draftCommit({ ...input, expected }, call),
 						ctx,
 					);
 				await assert.rejects(draft({ ...input.expected, branch: "stale" }), /checkout changed/);
@@ -245,7 +249,7 @@ test(
 				await assert.rejects(
 					own.root(
 						async (call) =>
-							(await call.get(Overview, { session })).commit(
+							(await call.get(Overview, { workspace: session })).commit(
 								{ at: input.at, message: "Rejected", push: false },
 								call,
 							),

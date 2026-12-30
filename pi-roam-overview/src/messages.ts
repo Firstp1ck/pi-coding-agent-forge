@@ -38,6 +38,7 @@ export const messages = overviewPlugin.messages({
 		noFolder: (folder: string) => `There is no folder ${folder} on this machine.`,
 		noRepository: "This folder is in no git repository.",
 		noLocation: "This conversation works in no folder.",
+		scratch: "The session gets a new, empty folder when you send the first message.",
 		loading: "Loading…",
 		retry: "Retry",
 		refresh: "Refresh",
@@ -111,6 +112,7 @@ export const messages = overviewPlugin.messages({
 		commitModelUnavailable: "The saved model is unavailable in this session. Choose another model.",
 		commitNoLuna: "No GPT Luna is available. Choose a model or write the message yourself.",
 		commitBlank: "Leave blank to generate",
+		commitNoSession: "Write the message yourself. A model can do it once the session has started.",
 		commitBlankSharing:
 			"A blank message sends changed file names and a limited tracked diff to the selected provider. The request may cost money.",
 		commitGenerating: "Generating message…",
@@ -154,6 +156,7 @@ export const messages = overviewPlugin.messages({
 		usageSetUp: "Set up usage limits",
 		usageAsk: (program: string) =>
 			`Pi reads ${program}'s sign-in on this machine and asks its provider for your limits.`,
+		usageRenews: "When the sign-in has expired, it has Claude Code renew it.",
 		allow: "Allow",
 		usageOff: "Stop reading the sign-in",
 		left: (percent: number) => `${percent}% left`,
@@ -218,6 +221,7 @@ export const messages = overviewPlugin.messages({
 		noFolder: (folder: string) => `Den Ordner ${folder} gibt es auf dieser Maschine nicht.`,
 		noRepository: "Dieser Ordner liegt in keinem Git-Repository.",
 		noLocation: "Diese Unterhaltung arbeitet in keinem Ordner.",
+		scratch: "Mit der ersten Nachricht bekommt die Sitzung einen neuen, leeren Ordner.",
 		loading: "Lädt…",
 		retry: "Erneut versuchen",
 		refresh: "Neu laden",
@@ -292,6 +296,7 @@ export const messages = overviewPlugin.messages({
 			"Das gespeicherte Modell ist in dieser Sitzung nicht verfügbar. Wähle ein anderes Modell.",
 		commitNoLuna: "Kein GPT Luna verfügbar. Wähle ein Modell oder schreibe die Nachricht selbst.",
 		commitBlank: "Leer lassen zum Generieren",
+		commitNoSession: "Schreibe die Nachricht selbst. Ein Modell kann das, sobald die Sitzung gestartet ist.",
 		commitBlankSharing:
 			"Bei leerer Nachricht erhält der gewählte Anbieter geänderte Dateinamen und einen begrenzten Diff. Die Anfrage kann Kosten verursachen.",
 		commitGenerating: "Nachricht wird generiert…",
@@ -338,6 +343,7 @@ export const messages = overviewPlugin.messages({
 		usageSetUp: "Nutzungslimits einrichten",
 		usageAsk: (program: string) =>
 			`Pi liest die Anmeldung von ${program} auf dieser Maschine und fragt beim Anbieter deine Limits ab.`,
+		usageRenews: "Ist die Anmeldung abgelaufen, lässt Pi sie von Claude Code erneuern.",
 		allow: "Erlauben",
 		usageOff: "Anmeldung nicht mehr lesen",
 		left: (percent: number) => `${percent} % übrig`,

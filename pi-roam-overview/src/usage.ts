@@ -1,10 +1,11 @@
 // A subscription's usage limits, asked with the sign-in the machine's own `claude` or `codex` keeps, only for a person
-// who allowed it. The token is read on the server, sent from the machine to its issuer alone, and never refreshed
-// (a refresh would end the program's own sign-in), stored or answered to a page.
+// who allowed it. The token is read on the server, sent from the machine to its issuer alone, and never stored or
+// answered to a page. An expired one of Claude's is renewed by `claude` itself (`usage-sign-in.ts`), never here: a
+// refresh would end the program's own sign-in.
 
 import { appendedPath, type Context, type FolderPath } from "@earendil-works/pi-roam/v1";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
-import type { Usage, UsageProvider } from "./contract.ts";
+import type { Usage } from "./contract.ts";
 
 type Window = Extract<Usage, { kind: "ready" }>["windows"][number];
 
@@ -12,29 +13,21 @@ const unavailable = (why: string): Usage => ({ kind: "unavailable", why });
 
 const HOUR = 3600;
 
-export async function readUsage(host: MachineHost, provider: UsageProvider, context: Context): Promise<Usage> {
-	const file = provider === "claude" ? ".claude/.credentials.json" : ".codex/auth.json";
-	const path = appendedPath(host.home as FolderPath, file);
-	const read = path === undefined ? undefined : await host.env.readTextFile(path, context);
-	if (read === undefined || !read.ok)
-		return unavailable(`No ${provider === "claude" ? "Claude Code" : "Codex"} sign-in on this machine`);
+/** Claude's usage with `claudeToken`, else Codex's with the sign-in in its file. */
+export async function readUsage(host: MachineHost, claudeToken: string | undefined, context: Context): Promise<Usage> {
 	try {
-		const signIn = JSON.parse(read.value) as {
-			claudeAiOauth?: { accessToken?: string; expiresAt?: number };
-			tokens?: { access_token?: string; account_id?: string };
-		};
-		if (provider === "claude") {
-			const oauth = signIn.claudeAiOauth;
-			if (!oauth?.accessToken) return unavailable("Claude Code is not signed in with a subscription");
-			if ((oauth.expiresAt ?? 0) < Date.now())
-				return unavailable("The sign-in expired: run claude on the machine to renew it");
+		if (claudeToken !== undefined) {
 			const answer = await host.fetch("https://api.anthropic.com/api/oauth/usage", {
-				headers: { authorization: `Bearer ${oauth.accessToken}`, "anthropic-beta": "oauth-2025-04-20" },
+				headers: { authorization: `Bearer ${claudeToken}`, "anthropic-beta": "oauth-2025-04-20" },
 				signal: AbortSignal.timeout(10_000),
 			});
 			if (!answer.ok) return unavailable(`Anthropic answered ${answer.status}`);
 			return { kind: "ready", windows: claudeWindows(await answer.json()) };
 		}
+		const path = appendedPath(host.home as FolderPath, ".codex/auth.json");
+		const read = path === undefined ? undefined : await host.env.readTextFile(path, context);
+		if (!read?.ok) return unavailable("No Codex sign-in on this machine");
+		const signIn = JSON.parse(read.value) as { tokens?: { access_token?: string; account_id?: string } };
 		const tokens = signIn.tokens;
 		if (!tokens?.access_token) return unavailable("Codex is not signed in with ChatGPT");
 		const answer = await host.fetch("https://chatgpt.com/backend-api/wham/usage", {

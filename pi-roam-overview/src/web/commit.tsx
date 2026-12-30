@@ -11,10 +11,12 @@ const AUTO = "auto";
 const keyOf = (choice: CommitModel) => JSON.stringify([choice.provider, choice.model]);
 
 export function CommitForm({ push, close }: { readonly push: boolean; readonly close: () => void }) {
-	const { session, snapshot, overview, location, act, pending } = useCard();
+	const { of, snapshot, overview, location, act, pending } = useCard();
 	const { t } = useMessages(messages);
 	const { commitModel } = usePrefs();
-	const models = useSessionModels(session, "own");
+	// The session's worker asks the model: before there is a session, the person writes the message.
+	const drafts = of.kind === "session";
+	const models = useSessionModels(drafts ? of.session : undefined, "own");
 	const submitting = useRef(false);
 	const [generating, setGenerating] = useState(false);
 	const [message, setMessage] = useState("");
@@ -63,36 +65,40 @@ export function CommitForm({ push, close }: { readonly push: boolean; readonly c
 				void submit();
 			}}
 		>
-			<label className={styles.commitField}>
-				<span>{t("commitModel")}</span>
-				<select
-					disabled={pending || models.kind !== "ready"}
-					onChange={(event) => {
-						const choice = choices.find((each) => keyOf(each) === event.target.value);
-						setPrefs({ commitModel: choice ? { provider: choice.provider, model: choice.model } : null });
-					}}
-					value={commitModel ? keyOf(commitModel) : AUTO}
-				>
-					<option value={AUTO}>{autoName ? t("commitAutoModel", autoName) : t("commitDefaultModel")}</option>
-					{commitModel && !chosen ? (
-						<option disabled value={keyOf(commitModel)}>
-							{commitModel.model}
-						</option>
-					) : null}
-					{rows.map((row) => (
-						<optgroup key={row.provider} label={row.name}>
-							{row.models.map(({ model, name }) => {
-								const key = keyOf({ provider: row.provider, model });
-								return (
-									<option key={key} value={key}>
-										{name}
-									</option>
-								);
-							})}
-						</optgroup>
-					))}
-				</select>
-			</label>
+			{drafts ? (
+				<label className={styles.commitField}>
+					<span>{t("commitModel")}</span>
+					<select
+						disabled={pending || models.kind !== "ready"}
+						onChange={(event) => {
+							const choice = choices.find((each) => keyOf(each) === event.target.value);
+							setPrefs({ commitModel: choice ? { provider: choice.provider, model: choice.model } : null });
+						}}
+						value={commitModel ? keyOf(commitModel) : AUTO}
+					>
+						<option value={AUTO}>{autoName ? t("commitAutoModel", autoName) : t("commitDefaultModel")}</option>
+						{commitModel && !chosen ? (
+							<option disabled value={keyOf(commitModel)}>
+								{commitModel.model}
+							</option>
+						) : null}
+						{rows.map((row) => (
+							<optgroup key={row.provider} label={row.name}>
+								{row.models.map(({ model, name }) => {
+									const key = keyOf({ provider: row.provider, model });
+									return (
+										<option key={key} value={key}>
+											{name}
+										</option>
+									);
+								})}
+							</optgroup>
+						))}
+					</select>
+				</label>
+			) : (
+				<p className={styles.commitHint}>{t("commitNoSession")}</p>
+			)}
 			{models.kind === "ready" && !chosen ? (
 				<p className={styles.commitHint}>{t(commitModel ? "commitModelUnavailable" : "commitNoLuna")}</p>
 			) : null}

@@ -23,6 +23,10 @@ open until you close it with the title bar's button. Over a narrow one (a phone,
 opens it. It is also a side tab (**+ → Overview**), and ⌘K has
 "Show or hide the overview".
 
+It is there before you send anything, too: on the start screen and on a project's page, it shows the folder the session
+will work in. Switch the branch, or pick or make a worktree, and the session starts there. With no folder chosen, the
+card only tells you that the session gets a new, empty one.
+
 Right-click the card to choose what it shows. Drag a block by its grip (or focus the grip and press Alt+↑/↓) to
 reorder. Both are kept per browser. Everything is on by default except Machine load.
 
@@ -84,6 +88,8 @@ A side chat uses the session's model, so its messages cost money like any other.
 ## Before enabling usage limits
 
 The plugin can run commands on the session machine only if you have **Use** there. **Usage limits** is opt-in: pressing **Allow** lets the plugin use your Claude Code or Codex CLI login to ask its provider for limits. It does not use your Pi Roam login or send the token to the browser.
+
+Claude Code's login expires after some hours. The card then has Claude Code renew it, so the limits keep showing. This sends nothing to a model. On Windows, run `claude` there yourself.
 
 ## Differences from T3 Code
 

@@ -20,7 +20,7 @@ import { useOpenConversation, useSessionSide } from "@earendil-works/pi-roam/v1/
 import { useState } from "react";
 import type { UsageProvider, UsageWindow } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { useCard, useLoaded } from "./context.ts";
+import { type Of, useCard, useLoaded } from "./context.ts";
 import styles from "./overview.module.css";
 import { setPrefs, usePrefs } from "./prefs.ts";
 import { useContextTokens } from "./tokens.ts";
@@ -73,8 +73,14 @@ export function Servers() {
 
 const SUBAGENTS = ["subagents", "archivedSubagents"] as const;
 
+type InSession = Extract<Of, { kind: "session" }>;
+
 export function Lineage() {
-	const { session } = useCard();
+	const { of } = useCard();
+	return of.kind === "session" ? <Subagents {...of} /> : null;
+}
+
+function Subagents({ session }: InSession) {
 	const { t } = useMessages(messages);
 	const agent = useSessionAgent(session, SUBAGENTS);
 	const open = useOpenConversation();
@@ -147,8 +153,7 @@ const stateOf = (row: SubagentRow) => (isRunning(row) ? "running" : row.run.kind
 const CHOICE = ["settings", "model"] as const;
 
 /** The conversation's model, and its context window once the session's models are read. */
-function useModel() {
-	const { session, conversation } = useCard();
+function useModel({ session, conversation }: InSession) {
 	const agent = useSessionAgent(session, CHOICE);
 	const models = useSessionModels(session, "own");
 	const choice =
@@ -172,7 +177,15 @@ export function providerOf(model: string | undefined): UsageProvider | undefined
 }
 
 export function UsageLimits() {
-	const { model } = useModel();
+	const { of } = useCard();
+	return of.kind === "session" ? <SessionUsage {...of} /> : <ModelUsage model={of.model?.model} />;
+}
+
+function SessionUsage(of: InSession) {
+	return <ModelUsage model={useModel(of).model} />;
+}
+
+function ModelUsage({ model }: { readonly model: string | undefined }) {
 	const provider = providerOf(model);
 	return provider === undefined ? null : <ProviderUsage key={provider} provider={provider} />;
 }
@@ -201,7 +214,10 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 				<Row icon={<AutoAwesomeIcon />} muted>
 					{name}
 				</Row>
-				<p>{t("usageAsk", provider === "claude" ? "Claude Code" : "Codex")}</p>
+				<p>
+					{t("usageAsk", provider === "claude" ? "Claude Code" : "Codex")}
+					{provider === "claude" ? ` ${t("usageRenews")}` : null}
+				</p>
 				<button className={styles.quiet} onClick={() => void allow(true)} type="button">
 					{t("allow")}
 				</button>
@@ -287,10 +303,14 @@ function Window({ window }: { readonly window: UsageWindow }) {
 const RESERVE = 16_384;
 
 export function ContextWindow() {
-	const { session, conversation } = useCard();
+	const { of } = useCard();
+	return of.kind === "session" ? <Tokens {...of} /> : null;
+}
+
+function Tokens(of: InSession) {
 	const { t } = useMessages(messages);
-	const { window } = useModel();
-	const used = useContextTokens(session, conversation);
+	const { window } = useModel(of);
+	const used = useContextTokens(of.session, of.conversation);
 	if (used === undefined) return null;
 	const share = window === undefined ? undefined : Math.min(100, (used / window) * 100);
 	const threshold = window === undefined ? undefined : Math.max(0, window - RESERVE);

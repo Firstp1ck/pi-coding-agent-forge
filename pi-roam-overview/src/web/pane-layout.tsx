@@ -2,8 +2,8 @@
 // tree names but its host doesn't list, so this replaces the grid's token with the grid itself, minus the hidden panes.
 // The tree stays as it is: a part comes back with its tabs and sizes.
 
-import { contribute, type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
-import { Components, componentOf, useMe, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { useMe, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import {
 	groupOf,
@@ -17,7 +17,7 @@ import {
 import { TerminalsPane } from "@earendil-works/pi-roam/v1/web/terminals";
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ComponentType, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { overviewPlugin } from "../plugin.ts";
+import { contributeAround } from "./around.ts";
 import {
 	type Controls,
 	HiddenParts,
@@ -34,24 +34,9 @@ import {
 
 type Grid = ComponentType<PaneLayoutProps>;
 
-/** Puts `Hiding` around whatever implements the pane grid. */
+/** Hides parts of whatever implements the pane grid. */
 export function contributePaneLayout(host: FacetHost<PiRoamPrincipal>): void {
-	contribute(host, overviewPlugin.id("pane-layout"), (self) => {
-		const components = self.registry(Components);
-		const ours = self.writable<readonly ReturnType<typeof componentOf>[]>([]);
-		self.contribute(Components, ours);
-		let around: Grid | undefined;
-		let mine: Grid | undefined;
-		const wrap = (value: typeof components.value) => {
-			const found = value?.get(PaneLayout.name)?.value.component as Grid | undefined;
-			if (found === undefined || found === mine || found === around) return;
-			around = found;
-			mine = hiding(found);
-			ours.set([componentOf(PaneLayout, mine, { replaces: true })]);
-		};
-		wrap(components.value);
-		self.on(components, ({ value }) => wrap(value));
-	});
+	contributeAround(host, "pane-layout", PaneLayout, hiding);
 }
 
 /** The grid `BuiltIn`, hiding parts in a session's area alone: any other grid, one nested in it too, is as it was. */

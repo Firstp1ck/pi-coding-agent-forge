@@ -294,7 +294,7 @@ export function GitActions() {
 }
 
 export function Changes() {
-	const { snapshot, conversation } = useCard();
+	const { snapshot, of } = useCard();
 	const { t } = useMessages(messages);
 	const side = useSessionSide();
 	const { git } = snapshot;
@@ -303,7 +303,9 @@ export function Changes() {
 	return (
 		<Row
 			icon={<DescriptionIcon />}
-			onPress={side === undefined ? undefined : () => side.open(ChangesPaneToken, conversation)}
+			onPress={
+				side === undefined || of.kind === "start" ? undefined : () => side.open(ChangesPaneToken, of.conversation)
+			}
 			tooltip={breakdown === undefined ? undefined : <ChangeLines breakdown={breakdown} totals={totals} />}
 			trailing={<Diff additions={totals.additions} deletions={totals.deletions} />}
 		>

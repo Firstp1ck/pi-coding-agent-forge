@@ -1,16 +1,26 @@
-// The card: what it holds for its conversation, then the blocks in the person's order, with the menu that shows and
-// hides them.
+// The card: what it holds for its conversation or its start screen, then the blocks in the person's order, with the menu
+// that shows and hides them.
 
-import type { Context, SessionId } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
+import type { Context, FolderPath, SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey, Location, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import type { LocationChoice, LocationChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
 import { ErrorLine, type Held, NotAvailable, useAction, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { useConversationLocation, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type ComponentType, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import {
+	type ComponentType,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { Overview } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { composeIn } from "./composer.ts";
-import { type Card, CardContext, useLoaded } from "./context.ts";
+import { type Card, CardContext, type Of, useLoaded } from "./context.ts";
 import { BranchBlock, Changes, GitActions, Repositories } from "./git.tsx";
 import styles from "./overview.module.css";
 import { ITEMS, type Item, isShown, moved, orderOf, resetPrefs, setPrefs, usePrefs } from "./prefs.ts";
@@ -25,7 +35,7 @@ export type CardProps = { readonly session: SessionId; readonly conversation: Co
 export function OverviewCard({ session, conversation }: CardProps) {
 	const { t } = useMessages(messages);
 	const where = useConversationLocation(session, conversation);
-	const hold = useHeld(Overview, { session }, NO_READ);
+	const hold = useHeld(Overview, { workspace: session }, NO_READ);
 	if (where.kind === "unavailable" || hold.kind === "unavailable") return <NotAvailable />;
 	if (where.kind === "failed") return <ErrorLine text={where.error} />;
 	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
@@ -33,7 +43,7 @@ export function OverviewCard({ session, conversation }: CardProps) {
 	if (where.chosen === null) return <p className={styles.note}>{t("noLocation")}</p>;
 	// Keyed by the place: nothing one folder showed leaks into another.
 	return (
-		<Loaded
+		<InSession
 			conversation={where.key}
 			held={hold.held}
 			key={`${where.key}\n${where.chosen.machine}\n${where.chosen.folder}`}
@@ -43,25 +53,92 @@ export function OverviewCard({ session, conversation }: CardProps) {
 	);
 }
 
+type Place = { readonly location: Location; readonly held: Held<typeof Overview> };
+
 const RUNS = ["conversations"] as const;
 
-function Loaded({
-	session,
-	conversation,
-	location,
-	held,
-}: CardProps & { readonly location: Location; readonly held: Held<typeof Overview> }) {
-	const { t } = useMessages(messages);
-	const overview = held.plain;
-	const action = useAction(held);
+function InSession({ session, conversation, location, held }: CardProps & Place) {
 	const agent = useSessionAgent(session, RUNS);
-	const machines = useMachines(session);
-	const machineName =
-		(machines.kind === "ready" ? machines.rows.find((row) => row.machine === location.machine)?.name : undefined) ??
-		t("machine");
 	const working =
 		agent.kind === "ready" &&
 		agent.held.data.conversations.rows.some((row) => row.conversation === conversation && row.run.kind === "busy");
+	const of = useMemo<Of>(() => ({ kind: "session", session, conversation }), [session, conversation]);
+	const moveLocation = agent.kind === "ready" ? agent.held.can.configure?.moveLocation : undefined;
+	const { machine } = location;
+	const move = useMemo<Card["move"]>(
+		() => moveLocation && ((folder, ctx) => moveLocation({ conversation, location: { machine, folder } }, ctx)),
+		[moveLocation, conversation, machine],
+	);
+	return <Loaded held={held} location={location} move={move} of={of} working={working} workspace={session} />;
+}
+
+export type StartCardProps = {
+	/** The place the session will be made in. */
+	readonly workspace: WorkspaceId;
+	/** Where it will work (`null`: a scratch folder on this device), and how another folder is picked. */
+	readonly value: LocationChoiceOrNull;
+	readonly onChange: (choice: LocationChoice) => void;
+	readonly model: ModelChoice | undefined;
+};
+
+/** The card of a start screen: the folder picked there, before there is a session. */
+export function StartCard({ workspace, value, onChange, model }: StartCardProps) {
+	const { t } = useMessages(messages);
+	const hold = useHeld(Overview, { workspace }, NO_READ);
+	const of = useMemo<Of>(() => ({ kind: "start", model }), [model]);
+	const location = value?.kind === "folder" ? value.location : undefined;
+	const machine = location?.machine;
+	const place = location && `${workspace}\n${location.machine}\n${location.folder}`;
+	// What the start screen shows now: a worktree that took a while to make must not undo a later choice.
+	const shown = useRef<string>(undefined);
+	useLayoutEffect(() => {
+		shown.current = place;
+		return () => {
+			shown.current = undefined;
+		};
+	}, [place]);
+	const move = useMemo<Card["move"]>(
+		() =>
+			machine &&
+			// Git's own spelling of a folder it just listed or made.
+			((folder) => {
+				if (shown.current === place)
+					onChange({ kind: "folder", location: { machine, folder: folder as FolderPath } });
+			}),
+		[machine, place, onChange],
+	);
+	if (location === undefined) return <p className={styles.note}>{t("scratch")}</p>;
+	if (hold.kind === "unavailable") return <NotAvailable />;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	if (hold.kind === "loading") return <p className={styles.note}>{t("loading")}</p>;
+	return (
+		<Loaded
+			held={hold.held}
+			key={place}
+			location={location}
+			move={move}
+			of={of}
+			working={false}
+			workspace={workspace}
+		/>
+	);
+}
+
+function Loaded({
+	of,
+	workspace,
+	location,
+	held,
+	move,
+	working,
+}: Place & Pick<Card, "of" | "workspace" | "move" | "working">) {
+	const { t } = useMessages(messages);
+	const overview = held.plain;
+	const action = useAction(held);
+	const machines = useMachines(workspace);
+	const machineName =
+		(machines.kind === "ready" ? machines.rows.find((row) => row.machine === location.machine)?.name : undefined) ??
+		t("machine");
 	const [actions, setActions] = useState(0);
 	const [said, setSaid] = useState<string>();
 	const generation = `${working}:${actions}`;
@@ -99,20 +176,21 @@ function Loaded({
 			value === undefined
 				? undefined
 				: {
-						session,
-						conversation,
+						of,
+						workspace,
 						location,
 						machineName,
 						overview,
 						snapshot: value,
 						working,
+						move,
 						act,
 						pending,
 						notice,
-						compose: (text) => composeIn(session, conversation, text),
+						compose: (text) => composeIn(of.kind === "session" ? { workspace, ...of } : { workspace }, text),
 						generation,
 					},
-		[session, conversation, location, machineName, overview, value, working, act, pending, notice, generation],
+		[of, workspace, location, machineName, overview, value, working, move, act, pending, notice, generation],
 	);
 	if (card === undefined)
 		return snapshot.error === undefined ? (

@@ -1,4 +1,4 @@
-// `Overview { session }` on the server: each call reads what the person may do on the location's machine at the session
+// `Overview { workspace }` on the server: each call reads what the person may do on the location's machine at that place
 // (Use, anew), reaches the machine, places the folder and runs there.
 
 import {
@@ -13,9 +13,10 @@ import {
 	forbidden,
 	invalid,
 	type PiRoamPrincipal,
-	type SessionId,
+	sessionOf,
 	uuidv7,
 	type Watchable,
+	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -28,6 +29,7 @@ import {
 	ServerRuntime,
 	SessionAccess,
 	Things,
+	WorkspaceKindOf,
 } from "@earendil-works/pi-roam/v1/server";
 import {
 	MachineConnections,
@@ -36,6 +38,7 @@ import {
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { placeReachNow } from "@earendil-works/pi-roam/v1/server/files";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { CommitDraft } from "./commit-draft.ts";
 import { type Git, Overview, type Usage, type UsageProvider } from "./contract.ts";
 import * as git from "./git.ts";
@@ -46,7 +49,9 @@ import { forgetRun, offeredScripts, readLog, runStates, runsFolder, startRun, st
 import { type Shell, shellIn } from "./shell.ts";
 import { Store } from "./store.ts";
 import { openEditor, readEditors, readLoad, readServers } from "./system.ts";
+import { hidesSomething } from "./terminal.ts";
 import { readUsage } from "./usage.ts";
+import { claudeSignIns } from "./usage-sign-in.ts";
 
 /** How long a usage answer is kept: its endpoint is rate limited. */
 const USAGE_KEPT_MS = 60_000;
@@ -55,24 +60,28 @@ type Found = { readonly host: MachineHost; readonly shell: Shell; readonly thisD
 
 export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 	const usages = new Map<string, { readonly at: number; readonly usage: Usage }>();
+	const claudeSignIn = claudeSignIns();
 	host.serve(
 		Overview,
-		({ session }, principal, _admitted, self) => {
+		({ workspace }, principal, _admitted, self) => {
 			const caller = callerOfPrincipal(principal);
 			const things = self.get(Things, {});
 			const keep = self.registry(MachineConnections);
 			const store = self.get(Store, {});
 			const runtime = self.registry(ServerRuntime);
+			const kind = self.get(WorkspaceKindOf, { workspace }).kind;
+			/** The session here, whose worker opens terminals; none on a start screen. */
+			const sessionHere = () => (kind.value === SessionWorkspace.name ? sessionOf(workspace) : undefined);
 
 			const reach = async ({ machine, folder }: LocationInput, ctx: Ctx): Promise<Found> => {
-				const access = await placeReachNow(things, { workspace: session, machine }, caller, ctx);
+				const access = await placeReachNow(things, { workspace, machine }, caller, ctx);
 				if (access.kind === "none") throw forbidden(access.denial.text, { message: access.denial.message });
 				// Everything here runs commands, or reads beyond the session's folders: Use alone.
 				if (access.kind !== "use")
 					throw forbidden("overview: needs Use on the machine", { message: messages.message("needsUse") });
 				let found: MachineHost | undefined;
 				try {
-					found = await reachMachine(things, keep.value, session, machine, ctx);
+					found = await reachMachine(things, keep.value, workspace, machine, ctx);
 				} catch {
 					ctx.abortSignal?.throwIfAborted();
 				}
@@ -85,7 +94,7 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 					throw invalid("args", `overview: no folder ${folder}`, {
 						message: messages.message("noFolder", folder),
 					});
-				const answer = await machineAnswer(things, session, machine, caller, ctx);
+				const answer = await machineAnswer(things, workspace, machine, caller, ctx);
 				return {
 					host: found,
 					shell: shellIn(found.env, placed.value, ctx),
@@ -115,7 +124,11 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 					throw invalid("args", "overview: no repository", { message: messages.message("noRepository") });
 				return found;
 			};
-			const access = self.get(SessionAccess, { session, callerKey: callerKey(principal) }).answer;
+			// Nobody's where there is no session.
+			const access = self.get(SessionAccess, {
+				session: sessionOf(workspace),
+				callerKey: callerKey(principal),
+			}).answer;
 			const requireDraftAccess = () => {
 				if (principal.kind !== "person" || !access.value?.ticks.includes("configure"))
 					throw forbidden("overview: needs Configure to draft a commit message", {
@@ -193,7 +206,7 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 					try {
 						return await runtime.value.host.root(
 							async (root) => {
-								const draft = await root.get(CommitDraft, { session });
+								const draft = await root.get(CommitDraft, { session: sessionOf(workspace) });
 								return draft.generate({ model, changes }, root);
 							},
 							withAbortSignal(signal, ctx),
@@ -282,13 +295,20 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 				runScript: async ({ at: location, name, command }, ctx) => {
 					const { key, shell, host } = await projectKey(location, ctx);
 					const place = { machine: location.machine, folder: shell.folder as FolderPath };
-					const ran = await runtime.value.host.root(
-						async (root) =>
-							(await root.get(ScriptTerminal, { session })).run!({ location: place, name, command }, root),
-						ctx,
-					);
-					if (ran.kind === "ran") return { terminal: ran.terminal };
-					if (ran.why === "hidden")
+					const session = sessionHere();
+					const ran =
+						session === undefined
+							? undefined
+							: await runtime.value.host.root(
+									async (root) =>
+										(await root.get(ScriptTerminal, { session })).run!(
+											{ location: place, name, command },
+											root,
+										),
+									ctx,
+								);
+					if (ran?.kind === "ran") return { terminal: ran.terminal };
+					if (ran === undefined ? hidesSomething(name + command) : ran.why === "hidden")
 						throw invalid("args", "overview: hidden characters", {
 							message: messages.message("hiddenCharacters"),
 						});
@@ -338,7 +358,10 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 					const cacheKey = `${location.machine}\n${provider}`;
 					const kept = usages.get(cacheKey);
 					if (kept !== undefined && Date.now() - kept.at < USAGE_KEPT_MS) return kept.usage;
-					const usage = await readUsage(found.host, provider, ctx);
+					const signIn = provider === "claude" ? await claudeSignIn(location.machine, found.host, ctx) : undefined;
+					// Not kept: the next read sees a sign-in made or renewed since.
+					if (signIn?.kind === "none") return { kind: "unavailable", why: signIn.why };
+					const usage = await readUsage(found.host, signIn?.token, ctx);
 					usages.set(cacheKey, { at: Date.now(), usage });
 					return usage;
 				},
@@ -358,17 +381,17 @@ async function rootOf(shell: Shell): Promise<string> {
 	return top.code === 0 ? top.stdout.trim() : shell.folder;
 }
 
-const NOT_HERE: Admission<never> = deny("overview: not a person present in this session", messages.message("needsUse"));
+const NOT_HERE: Admission<never> = deny("overview: not a person present here", messages.message("needsUse"));
 const PRESENT: Admission<Record<string, never>> = allow({});
 
-/** A person present in the session: the card is people's, never an agent's. */
+/** A person present at the place: the card is people's, never an agent's. */
 function admitPresent(
-	{ session }: { readonly session: SessionId },
+	{ workspace }: { readonly workspace: WorkspaceId },
 	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
-	const answers = givesTo(self, session, callerOfPrincipal(principal));
+	const answers = givesTo(self, workspace, callerOfPrincipal(principal));
 	return self.derive([answers], ([given]) =>
-		principal.kind === "person" && Object.hasOwn(given, session) ? PRESENT : NOT_HERE,
+		principal.kind === "person" && Object.hasOwn(given, workspace) ? PRESENT : NOT_HERE,
 	);
 }

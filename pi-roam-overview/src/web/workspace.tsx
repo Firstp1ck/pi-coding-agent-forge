@@ -14,7 +14,6 @@ import {
 	useAction,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { TerminalsPane } from "@earendil-works/pi-roam/v1/web/terminals";
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
@@ -33,19 +32,13 @@ export function Environment() {
 	);
 }
 
-const AGENT = [] as const;
-
 export function Workspace() {
-	const { session, conversation, snapshot, overview, location, act, working } = useCard();
+	const { snapshot, overview, location, act, move, working } = useCard();
 	const { t } = useMessages(messages);
-	const agent = useSessionAgent(session, AGENT);
-	const move = agent.kind === "ready" ? agent.held.can.configure?.moveLocation : undefined;
 	const [adding, setAdding] = useState(false);
 	const { git } = snapshot;
 	const current = git?.worktrees.find((tree) => tree.current);
 	const name = current === undefined ? baseName(location.folder) : current.main ? t("checkout") : current.name;
-	const go = (folder: string) =>
-		act((ctx) => move!({ conversation, location: { machine: location.machine, folder } }, ctx));
 	if (git === null || move === undefined)
 		return (
 			<Row icon={<FolderIcon />} label={location.folder} muted>
@@ -68,7 +61,7 @@ export function Workspace() {
 								key={tree.path}
 								onPress={() => {
 									close();
-									if (!tree.current) void go(tree.path);
+									if (!tree.current) void act(async (ctx) => move(tree.path, ctx));
 								}}
 							>
 								{tree.main ? t("checkout") : tree.name}
@@ -98,7 +91,7 @@ export function Workspace() {
 						setAdding(false);
 						void act(async (ctx) => {
 							const made = await overview.addWorktree({ at: location, branch: branch.trim() }, ctx);
-							await move({ conversation, location: { machine: location.machine, folder: made.folder } }, ctx);
+							await move(made.folder, ctx);
 						});
 					}}
 					submit={t("createWorktree")}

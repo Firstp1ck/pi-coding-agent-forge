@@ -26,7 +26,7 @@ export type Facts = {
 export function useFacts(session: SessionId, conversation: ConversationKey, wants: { pullRequest: boolean }): Facts {
 	const shown = usePaneShown();
 	const where = useConversationLocation(session, conversation);
-	const hold = useHeld(Overview, { session }, NO_READ);
+	const hold = useHeld(Overview, { workspace: session }, NO_READ);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const action = useAction(held);
 	const at = where.kind === "ready" ? where.chosen : null;

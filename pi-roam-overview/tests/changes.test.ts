@@ -23,6 +23,8 @@ it(
 			await writeFile(join(folder, "yarn.lock"), "# generated\n");
 			await page.open(`/at/w/${session}?from=pi.coding.app`);
 			await browser.wait(`${row}?.textContent.includes("Changes vs origin/main+26-1")`);
+			// The pull request loads later and moves the row.
+			await browser.wait(`document.querySelector("[data-overview-pr]") !== null`);
 			await browser.evaluate(`${row}.scrollIntoView({block: "nearest"})`);
 			const rect = await browser.box(trigger);
 			await move(rect.x + rect.width / 2, rect.y + rect.height / 2);

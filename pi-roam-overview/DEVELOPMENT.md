@@ -23,7 +23,25 @@ CHROMIUM_BIN=/usr/bin/chromium npm run test:terminal
 
 Browser tests use a throwaway Pi. The overlay finds the transcript by `data-transcript`, which is outside Pi Roam’s plugin API. If that marker changes, the overlay may stop working; the side tab is independent.
 
+## The start screen
+
+`Overview` is held at a workspace: a session, or the place a start screen makes one in. Its server asks the session's worker for a terminal only at a session (`WorkspaceKindOf`); a script started elsewhere runs through `scripts.ts`. A `Card` says which it is by `of`, and moves its folder through `move`.
+
+Pi Roam has no part to add to its start screen, and keeps the picked folder and model to itself. `web/start.tsx` replaces two of its components that draw nothing with themselves plus ours (`web/around.ts`): `LocationCommand`, whose `kind: "start"` props give the place, the folder and the way to pick another, renders the card; `MakeDefaultCommand` gives the model. Models and message boxes are kept by place, so two start screens for the same place on one page would share them; the coding app shows one at a time. Another plugin replacing either conflicts with this one. The card lies over the element marked `data-coding-start` or `data-coding-project` and measures `data-coding-start-composer`. None of this is promised by Pi Roam's docs: if it goes, the card is missing on the start screen and nothing else changes. `start.test.ts` covers it, on Pi Roam 1.10.0 and 1.12.0.
+
+## Commit drafts
+
 For commit drafts, the Overview server checks session Configure and machine Use, reads Git without staging, and calls a server-only object on the session worker. The worker uses the chosen session provider’s revision-bound definition on Pi Roam 1.10 and sends one request without tools or prompt caching. The browser gets the draft, not the patch or provider credentials. Draft collection checks Git attributes before reading a patch when clean filters are configured and rejects configured partial clones. The browser sends a nonblank message directly to the commit action. A blank submission calls the draft action first, then the commit action with the generated message and the original branch and HEAD. A draft error never triggers the commit action. If Git fails after generation, the form keeps the message for review or retry without another model request. The server compares the checkout before and after committing and inspects the porcelain push result for the branch it meant to send. This is a best-effort check, not a lock against another Git client. The browser fixture uses a loopback model endpoint and local bare Git remotes.
+
+## Renewing Claude's sign-in
+
+When `claudeAiOauth.expiresAt` is past, `usage-sign-in.ts` starts `claude auth status --json`, waits for it and reads the file again: the command exits 0 for a failed renewal too, so only the file tells. The plugin never sends the refresh token or writes the file.
+
+Checked with Claude Code 2.1.358 against a stand-in server, in a home of its own without a network: the command sends one request to the token endpoint and one to the profile endpoint, none to a model, starts no hooks, `apiKeyHelper` or MCP servers of user or project settings, and gives up on a silent token endpoint after about 8 seconds. Two at once share one token request through Claude Code's own lock. When the issuer refuses the refresh token, Claude Code empties the sign-in itself. The variables the launch unsets each kept it from the file's sign-in, except the two `ANTHROPIC_` ones, which are unset to be safe. None of this is promised by Claude Code's help, so check it again if renewals start to fail.
+
+**Nothing may kill that `claude`.** Killed between the issuer's answer and its write, it loses the new refresh token, and the person has to sign in again. An environment kills a command that times out or whose connection closes: `NodeExecutionEnv` its process group, a pi-env daemon its whole session, so `nohup` or a process group of its own (`set -m`) is not enough. `claude` therefore gets a session of its own through `setsid`, or perl's `POSIX::setsid` where that is missing (macOS), and isn't started without either. Only the wait for it can end early. A shutdown of the machine can still hit it, as any `claude`, and so can stopping the Pi or pi-env service where systemd stops everything the service started (`KillMode=control-group`).
+
+Readers share an attempt by machine, and it starts only while one of them is still there. Answers about the sign-in never enter the usage cache; the waits after failures are in `usage-sign-in.ts` and end with a valid sign-in in the file. `usage-renewal.test.ts` covers this with a stand-in `claude`, on Node's environment and on a real pi-env daemon.
 
 ## Changes breakdown
 

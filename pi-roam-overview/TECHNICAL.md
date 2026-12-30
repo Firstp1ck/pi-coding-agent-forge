@@ -11,8 +11,40 @@ The machine needs `git`; `gh`, signed in, for pull requests; `ss` and `/proc` (L
 
 **Usage limits** read the sign-in of Claude Code (`~/.claude/.credentials.json`) or Codex (`~/.codex/auth.json`) on
 the machine, not the model provider's login in Pi, and only after you press **Allow**. The token is sent from that
-machine to its own provider and is never stored, refreshed or sent to the page. If that account differs from the
-one Pi uses, the numbers are the other account's.
+machine to its own provider and is never stored or sent to the page. If that account differs from the one Pi uses,
+the numbers are the other account's.
+
+Claude Code's sign-in expires after some hours. The card then runs `claude auth status` on that machine, in
+`~/.claude`, so that Claude Code renews its own sign-in; this sends no prompt to a model. It happens only while the
+card asks for the limits and only when the sign-in has expired. Closing the page or losing the connection to the
+machine doesn't stop a renewal that has begun. Shutting down the machine or stopping the Pi service in that moment
+can, and you may then have to sign in to Claude Code again. After a failed one the card waits 1 minute, then longer
+each time, up to 30 minutes. A sign-in you renew yourself is used at the next look, within a minute.
+
+- **claude was not found:** install Claude Code on the machine, or put it on the `PATH`, `~/.local/bin` or
+  `/usr/local/bin`.
+- **run claude on the machine to renew it:** the card doesn't renew on Windows, nor on a machine that has neither
+  `setsid` nor `perl`. Run `claude` there.
+- **not signed in:** run `claude` there and sign in again.
+
+Codex's sign-in is never renewed.
+
+## Before the first message
+
+The card on the start screen acts on the folder shown above the message box, at once and for real: a branch you switch
+or a commit you make there stays, whether or not you send a message. It needs **Use** on the machine at the place the
+session will be made in.
+
+- Picking or making a worktree changes the folder for the session you are about to start, not the project's own folder.
+- Project scripts run in the background with a log on the card, since there is no session to open a terminal in. They keep
+  running when you send the message.
+- Write commit messages yourself. A model can write them once the session has started.
+- Usage limits follow the model picked under the message box.
+- Lineage, the context window, the terminal drawer and the right panel need a session. Changes shows its line counts but
+  opens nothing.
+
+The card stays open where it fits beside the message box. In a narrower window its button opens it. On a project's page
+that button is at the top right of the page instead of in the title bar.
 
 ## Terminal drawer and right panel
 

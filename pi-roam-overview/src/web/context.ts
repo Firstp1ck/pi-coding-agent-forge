@@ -1,20 +1,28 @@
 // What every block of one card shares, and the hook that reads something on the machine again and again while shown.
 
-import type { Context, SessionId } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
+import type { Context, SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey, Location, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { Action, Held } from "@earendil-works/pi-roam/v1/web";
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useState } from "react";
 import type { Overview, Snapshot } from "../contract.ts";
 
+/** Whose card it is: a conversation's, or a start screen's, whose first message makes a session with `model`. */
+export type Of =
+	| { readonly kind: "session"; readonly session: SessionId; readonly conversation: ConversationKey }
+	| { readonly kind: "start"; readonly model: ModelChoice | undefined };
+
 export type Card = {
-	readonly session: SessionId;
-	readonly conversation: ConversationKey;
+	readonly of: Of;
+	/** The session, or the place the start screen makes one in. */
+	readonly workspace: WorkspaceId;
 	readonly location: Location;
 	readonly machineName: string;
 	readonly overview: Held<typeof Overview>["plain"];
 	readonly snapshot: Snapshot;
 	/** Whether the conversation's run is going. */
 	readonly working: boolean;
+	/** Has the session work in another folder of the machine; `undefined`: the person may not. */
+	readonly move: ((folder: string, ctx: Context) => unknown) | undefined;
 	/** Runs an action on the machine, then reads again; its refusal is said at the card's foot. */
 	readonly act: (call: (ctx: Context) => Promise<unknown>) => Promise<boolean>;
 	readonly pending: boolean;

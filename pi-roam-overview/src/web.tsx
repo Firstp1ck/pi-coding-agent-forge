@@ -1,5 +1,5 @@
 // The overview plugin's web facet: the card as a side entry of a session view (a tab, and the phone's view) whose
-// commands float it beside the transcript, and the invisible composer part it writes tasks through. Also the terminal
+// commands float it beside the transcript, the card on the start screen, and the invisible composer part it writes tasks through. Also the terminal
 // drawer's and the right panel's toggles, the launcher the panel starts with, and the Browser surface.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
@@ -16,6 +16,7 @@ import { browserRoute } from "./web/local-url.ts";
 import styles from "./web/overview.module.css";
 import { contributePaneLayout } from "./web/pane-layout.tsx";
 import { SurfacesPane } from "./web/panels.ts";
+import { contributeStart } from "./web/start.tsx";
 import { Surfaces } from "./web/surfaces.tsx";
 
 /** The Overview pane, a side entry of `SessionParts`. */
@@ -32,6 +33,7 @@ function Pane({ session, conversation }: SidePartProps<undefined>) {
 export default defineFacet((host, self) => {
 	for (const each of [ToggleOverview, ToggleDrawer, TogglePanel, OpenSurface]) command(self, each);
 	contributePaneLayout(host);
+	contributeStart(host);
 	self.contribute(SessionParts, [
 		sidePart({
 			token: OverviewPane,

@@ -1,5 +1,5 @@
-// The overview plugin's contract: `Overview { session }`, the object a session's overview card reads and acts through,
-// and the shapes it answers. Data only: every facet imports it.
+// The overview plugin's contract: `Overview { workspace }`, the object an overview card reads and acts through, and the
+// shapes it answers. Data only: every facet imports it.
 
 import {
 	arr,
@@ -13,10 +13,10 @@ import {
 	oneOf,
 	opt,
 	Server,
-	SessionId,
 	type Static,
 	str,
 	union,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { LocationInput } from "@earendil-works/pi-roam/v1/harness";
 import { TerminalId } from "@earendil-works/pi-roam/v1/terminals";
@@ -178,12 +178,12 @@ const At = { at: LocationInput };
 const CommitBase = obj({ branch: str(), head: str() });
 
 /**
- * A session's overview, for a person present in the session who may use (Use) the machine the location names: every
- * read and action runs on that machine at the folder, anew at each call.
+ * The overview at `workspace`, a session or the place a start screen makes one in, for a person present there who may
+ * use (Use) the machine the location names: every read and action runs on that machine at the folder, anew at each call.
  */
 export const Overview = overviewPlugin.remote("overview", {
-	version: 1,
-	params: { session: SessionId },
+	version: 2,
+	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
@@ -195,6 +195,7 @@ export const Overview = overviewPlugin.remote("overview", {
 		/** A new worktree of the repository on a branch of its own (made when missing); answers its folder. */
 		addWorktree: method(obj({ ...At, branch: str({ min: 1, max: 300 }) }), obj({ folder: str() })),
 		init: method(obj(At), Done),
+		/** Asks a model through the session's worker: refused at any other place. */
 		draftCommit: method(
 			obj({ ...At, model: CommitModel, expected: CommitBase }),
 			str({ min: 1, max: COMMIT_MESSAGE_LIMIT }),
