@@ -24,7 +24,8 @@ If Pi Roam reports that npm is unavailable, see the [folder install option](TECH
 - **Settled** collects the sessions you are done with for now, the last one settled first. It is folded each time you load the page. Open, it shows their number and the first ten.
 - **Drafts** are messages you wrote and haven't sent. See [Drafts](#drafts).
 - **Archive** is Pi's own Archive. The list leaves it out until you turn on **Show Archive** in the sidebar's options.
-- **The filter icon** opens the sidebar's options: one project or all, Show Archive, and Pi's project folders. The layers icon in the foot also opens the folders, with all things shown.
+- **The filter icon** opens the sidebar's options: one project or all, Show Archive, and Pi's project folders. Use the folders to browse what's inside each project, and **Show thread list** to return to your cards.
+- **The layers icon** changes which of Pi's things appear below your cards without switching layouts. It cycles through **Show content**, **Show all things**, and **Hide things**.
 - **The folder icon** opens Pi's New menu, with New project and New thing. **The pen icon** starts a session.
 
 A card's menu is Pi's own: Pin, Rename, Move, Share, Settings, Archive and Delete, as far as your role allows. This plugin adds Settle or Reopen, and Session details.

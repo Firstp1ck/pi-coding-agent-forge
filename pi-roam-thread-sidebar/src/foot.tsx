@@ -3,14 +3,12 @@
 
 import { IconButton, Sidebar, Tooltip } from "@earendil-works/elanor-react";
 import { messages as coding } from "@earendil-works/pi-roam/v1/coding";
-import { homePath, PiMark, useLinkHref, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { homePath, PiMark, useLinkHref, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { RailFootModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { type ReactElement, type ReactNode, useLayoutEffect } from "react";
 import { type Collapse, useCollapse } from "./collapse.ts";
 import styles from "./foot.module.css";
 import { Icon } from "./icon.tsx";
-import { messages } from "./messages.ts";
-import { View } from "./state.ts";
 
 /** The host's turn of its things switch: what a press in each state shows next. */
 const TURN = {
@@ -21,9 +19,7 @@ const TURN = {
 
 export function Foot({ model, collapse }: { readonly model: RailFootModel; readonly collapse: Collapse }) {
 	const { t } = useMessages(coding);
-	const own = useMessages(messages).t;
 	const href = useLinkHref();
-	const [view, setView] = usePageSlot(View);
 	const { frame, settings, inbox, things } = model;
 	const compact = frame.kind === "sidebar" && frame.collapsed;
 	useLayoutEffect(() => {
@@ -79,9 +75,8 @@ export function Foot({ model, collapse }: { readonly model: RailFootModel; reado
 				{home}
 			</div>
 		);
-	// Things show in the project folders: from the thread list, the same button leads there with all of them shown.
-	const flat = view === "threads";
-	const label = flat ? own("showFolders") : t(TURN[things.shown].label);
+	const turn = TURN[things.shown];
+	const label = t(turn.label);
 	return (
 		<div className={styles.foot} data-coding-rail-foot="">
 			{gear}
@@ -92,10 +87,7 @@ export function Foot({ model, collapse }: { readonly model: RailFootModel; reado
 					data-coding-things-switch={things.shown}
 					density="compact"
 					hierarchy="tertiary"
-					onClick={() => {
-						if (flat) setView("folders");
-						things.show(flat ? "all" : TURN[things.shown].next);
-					}}
+					onClick={() => things.show(turn.next)}
 				>
 					<Icon name="layers" />
 				</IconButton>

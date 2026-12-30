@@ -271,25 +271,41 @@
 
 /* ---- The thread list in the tree's place ---------------------------------------------------------------------- */
 
-/* The host's Pinned section and tree stay mounted (Pin needs the one, Archive is in the other) and leave the page, the
- * tab order and the accessibility tree. */
-[data-coding-rail]:has([data-thread-list]) [data-coding-section="pi.coding.pinned-section"],
-[data-coding-rail]:has([data-thread-list]) [data-coding-places] > [data-coding-level] > :not([data-coding-archive]) {
-	display: none;
-}
+/* Pinned and the native workspace rows stay mounted (Pin needs the Pinned section), but the cards stand in for
+ * them. Pi's content rows share the workspace list; its other things use a group below it. Keep both visible
+ * when Pi renders them. The full project tree is available separately from the filter menu. */
+[data-coding-rail]:has([data-thread-list]) {
+	& [data-coding-section="pi.coding.pinned-section"],
+	& [data-coding-places] > [data-coding-level] > ul > [data-coding-item-of],
+	& [data-coding-places] > [data-coding-level] > ul:not(:has(> [data-coding-item]:not([data-coding-item-of]))) {
+		display: none;
+	}
 
-[data-coding-rail]:has([data-thread-list]) [data-coding-section="pi.coding.places"] {
-	flex: 0 0 auto;
+	& [data-coding-section="pi.coding.places"] {
+		display: none;
+		flex: 0 0 auto;
+
+		&:has(
+			[data-coding-places] > [data-coding-level] > ul > [data-coding-item]:not([data-coding-item-of]),
+			[data-coding-places] > [data-coding-level] > [role="group"]
+		) {
+			display: flex;
+		}
+	}
 }
 
 [data-coding-rail] [data-coding-section]:has(> [data-thread-list]) {
 	flex: 1 0 auto;
 }
 
-/* Archive as the last shelf. Pi Roam 1.10 nests it under Places; newer versions give it a section of its own. */
-[data-coding-rail]:has([data-thread-list]) [data-coding-section="pi.coding.places"]:not(:has([data-coding-archive])),
-[data-coding-rail]:has([data-thread-list][data-archive="hidden"]) :is([data-coding-section="pi.coding.places"], [data-coding-section="pi.coding.archive-section"]) {
+/* Pi Roam 1.10 nests Archive under Places; newer versions give it a section of its own. Hide either without
+ * hiding content in the same section. */
+[data-coding-rail]:has([data-thread-list][data-archive="hidden"]) :is([data-coding-archive], [data-coding-section="pi.coding.archive-section"]) {
 	display: none;
+}
+
+[data-coding-rail]:has([data-thread-list][data-archive="shown"]) [data-coding-section="pi.coding.places"]:has([data-coding-archive]) {
+	display: flex;
 }
 
 [data-coding-rail] [data-coding-places] > [data-coding-level] > [data-coding-archive] {

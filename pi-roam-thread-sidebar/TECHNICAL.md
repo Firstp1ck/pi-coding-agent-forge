@@ -17,7 +17,7 @@ Details on hover ask the server for nothing new. They show what the card already
 
 Drafts are read off Pi's composers while they show on the page. The start of a new session's message, up to 120 characters, stays in the page's memory for the signed-in person, and for a session only that there is one. The plugin never reads or writes Pi's saved drafts, stores or sends nothing of them, and changes nothing in the composer. While there is a draft it asks the server where you may start a session, without saying why. A draft has a card only there.
 
-The view, the filter, the Working fold and Show Archive are kept in your browser.
+The view, the filter, the Working fold and Show Archive are kept in your browser. The layers button and Pi's **Show content**, **Show all things**, and **Hide things** commands change the same visibility setting, not the sidebar layout. In the thread view, things from the current sidebar root (usually Global) appear below your cards. The project filter narrows only the cards. To browse things inside nested projects, open **Show project folders and things** from the filter menu. **Show thread list** restores the cards and keeps your project filter.
 
 The plugin keeps one small record per session on the server: whether and when it was settled, and how far its messages were looked through. It holds no text. Each session's own worker reports its new messages, by number only. Settling starts that worker for a moment if it isn't running. A deleted session's record is deleted with it. With the plugin off the records stay and Pi's lists show every session. When it is back, settled sessions that were active meanwhile are checked for messages they got.
 

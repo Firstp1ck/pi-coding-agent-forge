@@ -4,7 +4,9 @@
 import assert from "node:assert/strict";
 import { rename } from "node:fs/promises";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { away, card, closing, fits, hover, link, names, noErrors, openMenu, rail, showArchive, shown, still, style, tab } from "./page.ts";
 import { LONG, type World, world } from "./world.ts";
 
@@ -369,12 +371,14 @@ describe("around the list", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
-	it("leads to the host's project folders with their things, and back", async () => {
+	it("opens the host's project folders from the filter menu, and back", async () => {
 		const w = await rail({ viewport: DESKTOP });
 		const { browser } = w;
-		await browser.click("[data-coding-things-switch]");
+		await browser.click("[data-thread-filter]");
+		await browser.click('[data-thread-choice="folders"]');
 		const fold = `[data-coding-fold="${w.at.get("field-guide")}"]`;
 		await browser.wait(`document.querySelector('${fold}')?.checkVisibility() && !document.querySelector("[data-thread-list]")`);
+		await browser.click('[data-coding-things-switch="content"]');
 		await browser.wait(`document.querySelector("[data-coding-things-label]")?.checkVisibility()`);
 		await browser.wait(`document.querySelector("[data-coding-pinned]")?.checkVisibility()`);
 		await browser.click(`${fold}[aria-expanded="false"]`);
@@ -383,6 +387,66 @@ describe("around the list", { skip: BROWSER_SKIP }, () => {
 		await browser.click("[data-thread-filter]");
 		await browser.click('[data-thread-choice="threads"]');
 		await browser.wait(`document.querySelectorAll("[data-thread-list] [data-thread-card]").length === 7`);
+		noErrors(w);
+	});
+
+	it("keeps filtered thread cards mounted while Pi's commands and the layers button change content", async () => {
+		const w = await rail({ viewport: DESKTOP, language: "de" });
+		const { browser } = w;
+		const store = await thingsStore(w.page.server.host, ctx);
+		const doc = await store.make(
+			{ kind: DocumentKind.name, workspace: w.pi, name: "Project notes", input: {}, by: { kind: "manual" } },
+			ctx,
+		);
+		const content = `[data-coding-rail] [data-coding-thing="${doc}"]`;
+		const switchIs = (state: string) => `document.querySelector('[data-coding-things-switch="${state}"]')`;
+		const command = async (label: string) => {
+			await browser.click("[data-command-menu-button]");
+			await browser.wait(`document.activeElement?.matches('[data-command-menu] input')`);
+			await browser.call("Input.insertText", { text: label });
+			const row = `[data-command-menu] [data-command-row="${label}"]`;
+			await browser.wait(`document.querySelector('${row}')`);
+			await browser.click(row);
+			await browser.wait(`!document.querySelector('[data-command-menu]')`);
+		};
+
+		await browser.click("[data-thread-filter]");
+		await browser.click(`[data-thread-choice="${w.at.get("field-guide")}"]`);
+		await browser.wait(`document.querySelector("[data-thread-scope]")?.textContent === "field-guide"`);
+		const list = `document.querySelector("[data-thread-list]")`;
+		await browser.evaluate(`void (globalThis.testThreadList = ${list})`);
+		const cardNames = ["Release checklist", "Update setup steps", LONG];
+		const assertCards = async () => {
+			assert.equal(await browser.evaluate(`${list} === globalThis.testThreadList && ${list}.checkVisibility()`), true);
+			assert.deepEqual(await names(browser), cardNames);
+			assert.equal(await browser.evaluate(`document.querySelector('[data-coding-fold="${w.at.get("field-guide")}"]')?.checkVisibility()`), false);
+		};
+		const docVisible = `document.querySelector('${content}')?.checkVisibility()`;
+		await command("Dinge ausblenden");
+		await browser.wait(switchIs("none"));
+		await browser.wait(`!(${docVisible})`);
+		await assertCards();
+
+		await command("Inhalte anzeigen");
+		await browser.wait(switchIs("content"));
+		await assertCards();
+		await browser.wait(docVisible);
+		assert.equal(await browser.evaluate(`document.querySelector("[data-coding-archive]")?.checkVisibility()`), false);
+		await showArchive(browser);
+		await browser.wait(`document.querySelector("[data-coding-archive]")?.checkVisibility()`);
+		assert.equal(await browser.evaluate(docVisible), true);
+
+		await command("Alle Dinge anzeigen");
+		await browser.wait(switchIs("all"));
+		await browser.wait(`document.querySelector("[data-coding-things-label]")?.checkVisibility()`);
+		await assertCards();
+		await browser.click('[data-coding-things-switch="all"][aria-label="Dinge ausblenden"]');
+		await browser.wait(switchIs("none"));
+		await browser.wait(`!(${docVisible})`);
+		await assertCards();
+		await browser.click('[data-coding-things-switch="none"][aria-label="Inhalte anzeigen"]');
+		await browser.wait(docVisible);
+		await assertCards();
 		noErrors(w);
 	});
 
