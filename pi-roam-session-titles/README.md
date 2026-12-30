@@ -2,6 +2,8 @@
 
 Generate a title for an existing Coding session without changing its chat model. The plugin runs only when you ask, and it doesn't rename anything until you apply the suggestion.
 
+![A suggested title above the message box, with Regenerate and Apply title](docs/screenshots/suggestion-dark.png)
+
 ## Quick start
 
 Start Pi Roam first. This plugin requires Pi Roam 1.x (1.10.0 or later), not the Pi terminal agent. Once the package is published, run:

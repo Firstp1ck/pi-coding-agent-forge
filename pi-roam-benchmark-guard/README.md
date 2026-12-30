@@ -2,6 +2,8 @@
 
 A Pi Roam plugin for giving a coding model an independent, tool-free reviewer. In a guarded session, every supported tool call needs an explicit `ALLOW` before it runs. A local refusal, `DENY`, missing configuration, a timeout or an invalid response blocks the call. **No request goes to a human.**
 
+![A guarded session: one command ran, the reviewer denied the other](docs/screenshots/denied-dark.png)
+
 This is a Linux prototype, not an OS sandbox. Use it with a disposable workspace and a separate, restricted OS account or container. The plugin is opt-in; merely installing it does not guard a session.
 
 ## Before enabling it

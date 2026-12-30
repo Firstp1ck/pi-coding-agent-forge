@@ -44,13 +44,13 @@ function listing(html, id) {
 }
 
 test('highlight six ranked matches once and preserve all results across views', () => {
-  const matches = ['Skill', 'Extension', 'Skill', 'Extension', 'Extension', 'Skill', 'Package', 'Skill']
+  const matches = ['Skill', 'Extension', 'Skill', 'Extension', 'Extension', 'Skill', 'Package', 'Skill', 'Plugin']
     .map((type, id) => ({id, type, ranked: id < 7}));
   const visible = options => catalogSections(matches, options).filter(group => group.count);
   const groups = visible();
   assert.deepEqual(groups.map(group => group.title),
-    ['Most downloaded on npm', 'Packages', 'More skills']);
-  assert.deepEqual(groups.map(group => group.preview.map(row => row.id)), [[0, 1, 2, 3, 4, 5], [6], [7]]);
+    ['Most downloaded on npm', 'Packages', 'More skills', 'Pi Roam plugins']);
+  assert.deepEqual(groups.map(group => group.preview.map(row => row.id)), [[0, 1, 2, 3, 4, 5], [6], [7], [8]]);
   assert.ok(groups.every(group => group.extra.length === 0));
 
   const skills = matches.filter(row => row.type === 'Skill');
@@ -62,7 +62,7 @@ test('highlight six ranked matches once and preserve all results across views', 
   assert.deepEqual(results.map(group => group.title), ['Search results']);
   assert.deepEqual(results[0].preview, matches.slice(0, 6));
   assert.deepEqual(results[0].extra, matches.slice(6));
-  assert.equal(results[0].showAll, 'Show all 8 results');
+  assert.equal(results[0].showAll, 'Show all 9 results');
   assert.equal(results[0].showFewer, 'Show fewer results');
   assert.ok(catalogSections([], {query: 'absent'}).every(group => !group.count));
 });
@@ -73,7 +73,8 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   const read = file => readFileSync(join(out, file), 'utf8');
   const home = read('index.html');
   assert.match(home, /name="google-site-verification" content="test&quot; data-extra=&quot;invalid"/);
-  const entries = JSON.parse(home.match(/<script type="application\/json" id="index">(.+?)<\/script>/s)[1]);
+  const all = JSON.parse(home.match(/<script type="application\/json" id="index">(.+?)<\/script>/s)[1]);
+  const entries = all.filter(e => e.type !== 'Plugin');
   const ids = new Set(entries.map(e => e.id));
   const skipped = new Set(['pi-extension-gui-testing', 'pi-skill-performance-optimizer', 'pi-skill-refactoring-advisor',
     'pi-skill-tech-deep-dive', 'pi-skill-design-patterns']);
@@ -82,11 +83,11 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.deepEqual(ids, new Set([...packages, 'agent-skills']));
   assert.equal(entries.length, ids.size);
   assert.deepEqual(cards(home).sort(), [...ids].sort());
-  assert.equal((home.match(/<article class="listing"/g) || []).length, ids.size);
+  assert.equal((home.match(/<article class="listing"/g) || []).length, all.length);
   const previews = readdirSync(join(out, 'images'));
   assert.deepEqual(previews.filter(file => file.endsWith('.svg')).sort(), Object.keys(examples).map(id => id + '.svg').sort());
   const roamPreviews = previews.filter(file => file.startsWith('pi-roam-'));
-  assert.deepEqual(roamPreviews, ['pi-roam-cite.png', 'pi-roam-thread-sidebar.png']);
+  assert.deepEqual(roamPreviews, roamIds.map(id => id + '.png').sort());
   assert.equal(previews.length - roamPreviews.length, ids.size - 1); // Web UI shares the featured image.
   assert.match(home, /<dialog class="lightbox" aria-labelledby="preview-title">/);
   for (const {id, name} of entries) {
@@ -461,7 +462,7 @@ test('link the latest complete skills download across unrelated releases', async
   assert.ok(html.includes('href="' + url + '.sha256"'));
 });
 
-test('list the Pi Roam plugins apart from the catalog, linked from the navigation to their guides', async t => {
+test('list the Pi Roam plugins in their own section and in the catalog, linked from the navigation to their guides', async t => {
   const out = await build();
   t.after(() => rmSync(out, {recursive: true, force: true}));
   const home = readFileSync(join(out, 'index.html'), 'utf8');
@@ -478,15 +479,28 @@ test('list the Pi Roam plugins apart from the catalog, linked from the navigatio
     assert.match(card, /class="roam-note">[^<]{20,}</, id);
     assert.ok(existsSync(join(import.meta.dirname, '..', id, 'README.md')), id);
   }
-  // Separate from the terminal catalog, its counts, its search index and its install command.
+  // Counted, searchable and filtered by type or host, but never with the terminal agent's install command.
   const entries = JSON.parse(home.match(/id="index">(.+?)<\/script>/s)[1]);
-  assert.ok(!entries.some(entry => entry.id.startsWith('pi-roam-')));
-  assert.ok(!cards(home).some(id => id.startsWith('pi-roam-')));
+  const plugins = entries.filter(entry => entry.type === 'Plugin');
+  assert.deepEqual(plugins.map(entry => entry.id).sort(), [...roamIds].sort());
+  assert.ok(plugins.every(entry => entry.hosts.join() === 'Pi Roam' && entry.search.includes(entry.title)));
+  assert.match(plugins.find(entry => entry.id === 'pi-roam-fork-edit').search, /worktree/);
+  assert.ok(home.includes(`</i>${roamIds.length} plugins</span>`));
+  assert.ok(home.includes(`Browse ${entries.length} tools`));
+  assert.match(home, /name="type" value="Plugin"/);
+  assert.ok(home.includes('<option>Pi Roam</option>'));
+  const group = home.split('<section data-group="Plugin"')[1].split('</section>')[0];
+  for (const id of roamIds) {
+    const item = listing(group, id);
+    assert.ok(item.includes(`class="entry" href="#${id}"`), id);
+    assert.ok(item.includes(`src="images/${id}.png?v=`), id);
+    assert.ok(item.includes('href="#roam-install">Install from source'), id);
+    assert.ok(!item.includes('pi install npm:') && !item.includes('npmjs.com'), id);
+  }
   assert.ok(home.indexOf('id="guides"') < home.indexOf('id="pi-roam"'));
   assert.ok(!roam.includes('pi install npm:@'));
   assert.ok(roam.includes('<code>pi-roam plugin install npm:&lt;package&gt;</code>'));
   assert.match(home, /class="hero-roam">[^<]*<a href="#pi-roam">/);
-  assert.match(home, /id="empty" hidden>[^<]*<a href="#pi-roam">/);
   for (const [file, root] of [['index.html', './'], ['agents/index.html', '../'], ['packages/pi-package-webui/index.html', '../../']]) {
     const nav = readFileSync(join(out, file), 'utf8').split('aria-label="Main">')[1].split('</nav>')[0];
     assert.ok(nav.includes(`<a href="${root}index.html#pi-roam">Pi Roam</a>`), file);
@@ -498,7 +512,13 @@ test('offer an npm command for a Pi Roam plugin only after the registry confirms
   async function roam(fetcher) {
     const out = await build('', fetcher);
     t.after(() => rmSync(out, {recursive: true, force: true}));
-    return roamSection(readFileSync(join(out, 'index.html'), 'utf8'));
+    const home = readFileSync(join(out, 'index.html'), 'utf8');
+    for (const id of roamIds) {
+      const section = roamCard(roamSection(home), id);
+      const command = `<code>pi-roam plugin install npm:${name(id)}</code>`;
+      assert.equal(listing(home, id).includes(command), section.includes(command), 'both cards agree: ' + id);
+    }
+    return roamSection(home);
   }
   const registry = packages => async () => Response.json({time: '2026-12-29T12:00:00Z', objects: packages.map(pkg => ({package: pkg}))});
   function checkUnconfirmed(html, id) {

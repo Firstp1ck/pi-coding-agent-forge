@@ -17,7 +17,8 @@
 	"scripts": {
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
-		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 tests/*.test.ts"
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 tests/*.test.ts",
+		"screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
 	},
 	"description": "Generate and review a session title with a separate model. Defaults to the newest GPT Luna available to the session.",
 	"license": "MIT",
@@ -42,6 +43,7 @@
 		"src",
 		"plugin.json",
 		"TECHNICAL.md",
-		"DEVELOPMENT.md"
+		"DEVELOPMENT.md",
+		"docs/screenshots"
 	]
 }

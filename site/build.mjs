@@ -68,12 +68,14 @@ function hero(entries, plugins, ranking, assets) {
   const guide = guides.find(g => g.pkg === webUI);
   const count = featured && ranking?.counts.get(featured.name);
   let badge = '';
-  if (count !== undefined && ranking.counts.size === entries.length) {
-    const higher = entries.filter(e => ranking.counts.get(e.name) > count);
+  const ranked = [...entries, ...plugins.filter(plugin => plugin.npm)];
+  if (count !== undefined && ranking.counts.size === ranked.length) {
+    const higher = ranked.filter(e => ranking.counts.get(e.name) > count);
     badge = `#${higher.length + 1} in catalog · ${count.toLocaleString('en-US')} npm ${count === 1 ? 'download' : 'downloads'}/wk`;
   }
-  const inventory = [['Package', 'pkg'], ['Extension', 'ext'], ['Skill', 'skill']].map(([type, key]) => {
-    const total = entries.filter(e => e.type === type).length;
+  const items = [...entries, ...plugins];
+  const inventory = [['Package', 'pkg'], ['Extension', 'ext'], ['Skill', 'skill'], ['Plugin', 'roam']].map(([type, key]) => {
+    const total = items.filter(e => e.type === type).length;
     return `<span><i class="dot-${key}" aria-hidden="true"></i>${total} ${type.toLowerCase()}${total === 1 ? '' : 's'}</span>`;
   });
   return `<div class="mast">
@@ -83,7 +85,7 @@ function hero(entries, plugins, ranking, assets) {
         <h1>Tools for your<br>Pi coding agent<span>.</span></h1>
         <p class="lead">Find Pi extensions, skills and packages by task.<br>Check OMP or portable skill setup, then copy the install command.</p>
         <div class="hero-actions">
-          <a class="btn-primary" href="#catalog">Browse ${entries.length} tools <span aria-hidden="true">↓</span></a>
+          <a class="btn-primary" href="#catalog">Browse ${items.length} tools <span aria-hidden="true">↓</span></a>
           ${guide ? `<a class="btn-secondary" href="guides/${guide.id}/index.html">${escape(guide.title)} <span aria-hidden="true">→</span></a>` : ''}
         </div>
         <p class="hero-roam">Using Pi Roam in the browser? <a href="#pi-roam">See ${plugins.length} plugins for it <span aria-hidden="true">↓</span></a></p>
@@ -204,27 +206,33 @@ function roamSection(plugins) {
   </div></section>`;
 }
 
-function home(entries, plugins, ranking, assets) {
+function home(packages, plugins, ranking, assets) {
+  let entries = [...packages, ...plugins];
+  // Counts exist only for released packages, so an unreleased plugin is not missing data.
+  const released = packages.length + plugins.filter(plugin => plugin.npm).length;
   let summary = '';
   if (ranking) {
     const {counts, date} = ranking;
     const count = entry => counts.get(entry.name) ?? -1;
     entries = [...entries].sort((a, b) => count(b) - count(a) || a.name.localeCompare(b.name, 'en'));
-    summary = `<p class="ranking"><strong id="order">npm downloads</strong> · Weekly totals as of ${date} UTC${counts.size === entries.length ? '' : ' · Data for ' + counts.size + ' of ' + entries.length + ' packages'}</p>`;
+    summary = `<p class="ranking"><strong id="order">npm downloads</strong> · Weekly totals as of ${date} UTC${counts.size === released ? '' : ' · Data for ' + counts.size + ' of ' + released + ' packages'}</p>`;
   } else if (ranking === null) {
     summary = '<p class="ranking">npm downloads unavailable</p>';
   }
   function card(e) {
-    const href = `packages/${e.id}/index.html`;
+    // A plugin's full card, with its warning and source instructions, is further down this page.
+    const plugin = e.type === 'Plugin';
+    const href = plugin ? '#' + e.id : `packages/${e.id}/index.html`;
     const meta = ranking?.metadata.get(e.name);
     const weekly = ranking?.counts.get(e.name);
     const total = weekly === undefined ? 'Downloads unavailable' :
       `<strong>${weekly.toLocaleString('en-US')}</strong> ${weekly === 1 ? 'download' : 'downloads'} / wk`;
     const monthly = meta?.monthly;
     const age = meta?.release;
-    const image = e.id === webUI ? {src: assets.preview, alt: previewAlt} : assets.artwork.get(e.id);
-    const hosts = e.hosts.filter(host => host === 'Pi' || host === 'OMP');
-    if (e.skills.length) hosts.push(`<a href="${href}#portable">Portable skills</a>`);
+    const image = plugin ? e.image : e.id === webUI ? {src: assets.preview, alt: previewAlt} : assets.artwork.get(e.id);
+    const hosts = e.hosts.filter(host => ['Pi', 'OMP', 'Pi Roam'].includes(host));
+    const commands = plugin ? e.npm ? ['pi-roam plugin install npm:' + e.name] : [] : e.commands;
+    if (e.skills?.length) hosts.push(`<a href="${href}#portable">Portable skills</a>`);
     if (e.id === bundle) hosts.push('Portable skills');
     const report = `${repo}/issues/new?title=${encodeURIComponent(e.name + ': ')}`;
     const art = image
@@ -232,14 +240,14 @@ function home(entries, plugins, ranking, assets) {
           <img src="${image.src}${image.illustrated ? '#icon' : ''}" alt="${escape(image.alt)}" loading="lazy">
           <span class="zoom" aria-hidden="true">${glyph('zoom')}</span>
         </a>`
-      : `<div class="art" aria-hidden="true">${packageIcon(e.id)}</div>`;
+      : `<div class="art" aria-hidden="true">${plugin ? glyph(e.icon) : packageIcon(e.id)}</div>`;
     return `<article class="listing" data-type="${e.type}" id="card-${e.id}">
       <div class="thumbnail">
         ${art}
         ${ranking ? `<span class="downloads">${total}</span>` : ''}
       </div>
       <div class="listing-body">
-        <h3><a class="entry" href="${href}" title="${escape(e.name)}">${escape(e.title)}${arrow}</a></h3>
+        <h3><a class="entry" href="${href}" title="${escape(e.name)}">${escape(e.title)}${plugin ? '<span class="arrow" aria-hidden="true">↓</span>' : arrow}</a></h3>
         <p class="description">${escape(e.description)}</p>
         <div class="metadata">
           <span>${escape(meta?.publisher || e.name.split('/')[0])}</span>
@@ -248,15 +256,15 @@ function home(entries, plugins, ranking, assets) {
         </div>
         <div class="compatibility"><span class="kind">${e.type}</span> ${hosts.join(' · ')}</div>
         <div class="resources">
-          <a href="https://www.npmjs.com/package/${e.name}">${glyph('npm')}npm</a>
+          ${plugin && !e.npm ? '' : `<a href="https://www.npmjs.com/package/${e.name}">${glyph('npm')}npm</a>`}
           <a href="${repo}/tree/main/${e.id}">${glyph('repo')}repo</a>
           <a href="${report}">${glyph('flag')}report</a>
-          ${e.commands.length ? `<a class="requirements" href="${href}">Setup &amp; safety</a>` : ''}
+          ${plugin || commands.length ? `<a class="requirements" href="${href}">Setup &amp; safety</a>` : ''}
         </div>
         ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6 or later in the 0.x series and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
         ${e.id === bundle ? '<p class="install-note">Downloads the bundle only. Choose one agent or share a skill in the setup guide.</p>' : ''}
-        ${e.skills.length || e.id === bundle || e.ompVersion ? '<a class="host-setup" hidden></a>' : ''}
-        <div class="quick-install">${e.commands.length ? e.commands.map(command).join('') : `<a href="${href}">Check installation requirements →</a>`}</div>
+        ${e.skills?.length || e.id === bundle || e.ompVersion ? '<a class="host-setup" hidden></a>' : ''}
+        <div class="quick-install">${commands.length ? commands.map(command).join('') : plugin ? '<a href="#roam-install">Install from source ↓</a>' : `<a href="${href}">Check installation requirements →</a>`}</div>
       </div>
     </article>`;
   }
@@ -273,7 +281,7 @@ function home(entries, plugins, ranking, assets) {
         <div class="grid">${group.extra.map(card).join('')}</div>
       </details>
     </section>`).join('');
-  return `${hero(entries, plugins, ranking, assets)}
+  return `${hero(packages, plugins, ranking, assets)}
   <div class="wrap" id="catalog">
     <form id="filters" role="search" hidden>
       <label class="search">
@@ -283,9 +291,9 @@ function home(entries, plugins, ranking, assets) {
         <span class="dock-count" id="dock-count" aria-hidden="true">${entries.length} results</span>
       </label>
       <div class="filter-controls">
-        ${filters('type', 'Type', ['Extension', 'Skill', 'Package'])}
+        ${filters('type', 'Type', ['Extension', 'Skill', 'Package', 'Plugin'])}
         <label class="host-choice">Agent
-          <select name="host"><option value="">All agents</option><option>Pi</option><option>OMP</option>
+          <select name="host"><option value="">All agents</option><option>Pi</option><option>OMP</option><option>Pi Roam</option>
             ${agents.map(agent => `<option data-guide="${agent.id}">${agent.name}</option>`).join('')}
           </select>
         </label>
@@ -295,7 +303,7 @@ function home(entries, plugins, ranking, assets) {
     <noscript>Browse the full catalog below. Enable JavaScript for search and filters.</noscript>
     <div class="results"><div><p role="status" id="count">${entries.length} results</p>${summary}</div><button id="reset" hidden>Clear search and filters</button></div>
     ${sections}
-    <p id="empty" hidden>Try fewer words or clear the filters to browse all packages. Pi Roam plugins are <a href="#pi-roam">listed separately</a>.</p>
+    <p id="empty" hidden>Try fewer words or clear the filters to browse everything.</p>
     <section id="guides" aria-labelledby="guides-heading">
       <h2 id="guides-heading">Practical guides</h2>
       <p class="guides-sub">Pick a task to walk through setup, safety checks and a first run in Pi.</p>
@@ -622,8 +630,8 @@ export async function build(verification = '', fetcher, releaseFetcher) {
   const entries = catalog();
   const roam = roamPlugins();
   const snapshot = fetcher && await registrySnapshot(fetcher);
-  const ranking = snapshot && downloadRanking(entries, snapshot);
   const released = publishedVersions(roam.map(plugin => plugin.name), snapshot);
+  const ranking = snapshot && downloadRanking([...entries, ...roam.filter(plugin => released.has(plugin.name))], snapshot);
   const out = mkdtempSync(join(tmpdir(), 'forge-pages-'));
   writeFileSync(join(out, installer), readFileSync(join(import.meta.dirname, '..', installer)));
   function versionedAsset(file, bytes = readFileSync(join(import.meta.dirname, file))) {
@@ -648,7 +656,7 @@ export async function build(verification = '', fetcher, releaseFetcher) {
     writeFileSync(join(out, path, 'index.html'), page(path, title, description, body, verification, assets));
     paths.push(path);
   }
-  emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills and packages by task. Find install commands and check agent compatibility.', home(entries, plugins, ranking, assets));
+  emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills, packages and Pi Roam plugins by task. Find install commands and check agent compatibility.', home(entries, plugins, ranking, assets));
   for (const entry of entries) {
     emit(`packages/${entry.id}/`, entry.title, entry.description, detail(entry, ranking, assets));
   }

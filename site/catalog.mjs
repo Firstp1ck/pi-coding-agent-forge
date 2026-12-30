@@ -20,7 +20,7 @@ function section(markdown, heading) {
 }
 
 // Present the documented instructions as text, never executable markup.
-function plain(text) {
+export function plain(text) {
   return text.replace(/!?\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/\*\*|`|^> ?|^### /gm, '').replace(/^-(?= )/gm, '•').trim();
 }

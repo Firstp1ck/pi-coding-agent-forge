@@ -18,7 +18,8 @@
   },
   "scripts": {
     "check": "tsc -p . && pi-roam plugin check .",
-    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=90000 'tests/*.test.ts'"
+    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=90000 'tests/*.test.ts'",
+    "screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
   },
   "description": "Opt-in tool checks for coding benchmarks. An independent model reviews permitted tool calls before execution.",
   "license": "MIT",
@@ -44,6 +45,7 @@
     "plugin.json",
     "TECHNICAL.md",
     "reviewer.example.json",
-    "DEVELOPMENT.md"
+    "DEVELOPMENT.md",
+    "docs/screenshots"
   ]
 }

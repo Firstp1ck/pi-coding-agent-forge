@@ -2,7 +2,7 @@
 
 Fork a session from any of the agent's answers, or go back to one of your messages and edit it. It brings T3 Code's "Fork from this response" and "Edit from here" to Pi Roam.
 
-![The dialog of Edit from here](docs/screenshots/dialog-dark.png)
+![The pencil under a message and the fork button under an answer](docs/screenshots/buttons-dark.png)
 
 ## What you can do
 
@@ -31,6 +31,8 @@ Before publication, run `pi-roam plugin install "$PWD"` from this package direct
 - **Revert and keep changes** rewinds the chat and leaves your files alone.
 - **Revert files too** rewinds the chat and the files.
 - **Cancel** changes nothing.
+
+![The dialog of Edit from here](docs/screenshots/dialog-dark.png)
 
 Your message is then in the composer. If you had a draft there, it follows the message. Nothing runs until you send.
 

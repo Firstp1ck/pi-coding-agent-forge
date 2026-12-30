@@ -268,7 +268,7 @@ h1, h2, h3, h4, p { margin: 0 }
   gap: .42rem;
 }
 
-.dot-pkg, .dot-ext, .dot-skill {
+.dot-pkg, .dot-ext, .dot-skill, .dot-roam {
   width: 8px;
   height: 8px;
   border-radius: 2px;
@@ -277,6 +277,7 @@ h1, h2, h3, h4, p { margin: 0 }
 .dot-pkg { background: var(--pkg) }
 .dot-ext { background: var(--ext) }
 .dot-skill { background: var(--skill) }
+.dot-roam { background: var(--roam) }
 
 .hero-specimen {
   position: relative;
@@ -668,6 +669,7 @@ button {
 
 .listing[data-type="Extension"] { --tint: var(--ext) }
 .listing[data-type="Skill"] { --tint: var(--skill) }
+.listing[data-type="Plugin"] { --tint: var(--roam) }
 .listing:focus-within, .listing:hover { border-color: var(--edge-hi); box-shadow: var(--shadow-card) }
 .thumbnail {
   display: flex;
@@ -1805,6 +1807,10 @@ a.roam-shot {
 /* Show the part each plugin changes at a readable size. The preview opens the whole screenshot. */
 .roam-shot img { position: absolute; max-width: none; max-height: none; border-radius: 0; z-index: -1; width: 141%; right: 0; top: -9.4% }
 #pi-roam-thread-sidebar .roam-shot img { width: 200%; right: auto; left: 0; top: 0 }
+#pi-roam-fork-edit .roam-shot img { width: 134.5% }
+#pi-roam-benchmark-guard .roam-shot img { width: 138.2% }
+#pi-roam-overview .roam-shot img { top: -8.2% }
+#pi-roam-session-titles .roam-shot img { top: -37% }
 a.roam-shot .zoom { right: .7rem; bottom: .7rem }
 .roam-body { flex: 1; display: flex; flex-direction: column; gap: .6rem; padding: 1.2rem 1.3rem }
 .roam-body h3 { display: flex; align-items: center; gap: .7rem; font: 720 1.19rem/1.25 var(--font-display); letter-spacing: -.025em }

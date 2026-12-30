@@ -5,9 +5,9 @@ function catalogSections(matches, {query, type} = {}) {
   const popular = query || type ? [] : matches.filter(row => row.ranked).slice(0, previewSize);
   const groups = [
     ['popular', 'Most downloaded on npm', popular],
-    ...['Package', 'Extension', 'Skill'].map(kind => {
+    ...['Package', 'Extension', 'Skill', 'Plugin'].map(kind => {
       const more = popular.some(row => row.type === kind);
-      const title = more ? 'More ' + kind.toLowerCase() + 's' : kind + 's';
+      const title = more ? 'More ' + kind.toLowerCase() + 's' : kind === 'Plugin' ? 'Pi Roam plugins' : kind + 's';
       return [kind, title, query ? [] : matches.filter(row => row.type === kind && !popular.includes(row))];
     }),
     ['search', 'Search results', query ? matches : []],
@@ -38,7 +38,7 @@ function setupFilters(form) {
   const sections = [...document.querySelectorAll('section[data-group]')];
   const rows = JSON.parse(document.getElementById('index').textContent).map(item => ({
     ...item, element: document.getElementById('card-' + item.id), text: tokens(item.search),
-    labels: [item.title, item.id, item.name, item.id.replace(/^pi-(skill|package|extension)-/, '')].map(tokens),
+    labels: [item.title, item.id, item.name, item.id.replace(/^pi-(skill|package|extension|roam)-/, '')].map(tokens),
   }));
   const inputs = form.elements;
 

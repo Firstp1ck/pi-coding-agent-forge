@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { plain } from './catalog.mjs';
 
 const read = name => readFileSync(join(import.meta.dirname, '..', name));
 
@@ -13,8 +14,9 @@ const cards = {
     shot: ['toolbar-dark.png', 'Selected text in an answer in Pi Roam, with the actions Cite and Ask in side chat below it'],
   },
   'pi-roam-fork-edit': {
-    icon: 'pen',
+    icon: 'git',
     note: '“Revert files too” also undoes your own edits since that message. It works only in a separate Git worktree and keeps the state before the revert in Git.',
+    shot: ['buttons-dark.png', 'A chat in Pi Roam with a pencil under the message and the button Fork from this response under the answer'],
   },
   'pi-roam-thread-sidebar': {
     icon: 'list',
@@ -24,14 +26,17 @@ const cards = {
   'pi-roam-overview': {
     icon: 'monitor',
     note: 'Runs Git and other commands on the session’s machine. Usage limits stay off until you allow it to use your Claude Code or Codex sign-in.',
+    shot: ['desktop-dark.png', 'A chat in Pi Roam with the overview card at its top right, showing checkout, branch, pull request, changes and context'],
   },
   'pi-roam-session-titles': {
     icon: 'pen',
     note: 'Generate sends text from across the main conversation to the provider of the model you pick, and may cost money.',
+    shot: ['suggestion-dark.png', 'A panel above the message box in Pi Roam with a suggested session title and the button Apply title'],
   },
   'pi-roam-benchmark-guard': {
     icon: 'shield',
     note: 'A Linux prototype, not a sandbox. It sends each proposed tool call to your reviewer’s model provider. Installing it guards nothing until you add it to a session.',
+    shot: ['denied-dark.png', 'The steps of a guarded session in Pi Roam: one command ran, the independent reviewer denied a download'],
   },
 };
 
@@ -51,7 +56,8 @@ export function roamPlugins() {
     const host = /^\^(1\.\d+\.\d+)$/.exec(peerDependencies['@earendil-works/pi-roam'])?.[1];
     if (!host) throw Error('Check the Pi Roam version for ' + id);
     const {shot, ...card} = cards[id];
-    return {id, name, title, description, host, ...card,
+    const search = [title, description, name, id, 'Pi Roam plugin', card.note, ...keywords, plain(read(id + '/README.md').toString())].join(' ');
+    return {id, name, title, description, host, ...card, type: 'Plugin', hosts: ['Pi Roam'], search,
       shot: shot && {bytes: read(`${id}/docs/screenshots/${shot[0]}`), alt: shot[1]}};
   }).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 }
