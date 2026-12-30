@@ -1,0 +1,19 @@
+{
+  "packages": [
+    {
+      "directory": "pi-extension-small-modal-reliability",
+      "name": "@firstpick/pi-extension-small-modal-reliability",
+      "version": "0.2.5",
+      "previous": "0.2.4",
+      "integrity": "sha512-pfp495BaFbFmlgRWNMJuF4rekmVD+KfwW6zGhCxvPL9Hzg9cCLGoLztRV9WoG7yBhXTTwioMY3coRD51Z5jC3Q=="
+    },
+    {
+      "directory": "pi-roam-thread-sidebar",
+      "name": "@firstpick/pi-roam-thread-sidebar",
+      "version": "0.4.1",
+      "previous": "0.4.0",
+      "integrity": "sha512-80lA0R37W2Cvz3oG8gPbmbu7LvPYX30SCb7iU5WjrX9l5VRswyR3HxUfyQVVOf287Xo4czQbVxdUXfc0MsKXyw=="
+    }
+  ],
+  "changes": []
+}

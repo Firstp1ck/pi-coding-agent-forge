@@ -466,14 +466,14 @@ test('list the Pi Roam plugins apart from the catalog, linked from the navigatio
   t.after(() => rmSync(out, {recursive: true, force: true}));
   const home = readFileSync(join(out, 'index.html'), 'utf8');
   const roam = roamSection(home);
-  assert.equal(roamIds.length, 5);
+  assert.equal(roamIds.length, 6);
   assert.deepEqual([...roam.matchAll(/<article class="roam-card[^"]*" id="([^"]+)"/g)].map(m => m[1]).sort(), [...roamIds].sort());
   assert.match(roam, /^ aria-labelledby="pi-roam-heading">[\s\S]*<h2 id="pi-roam-heading">/);
   assert.equal((roam.match(/<h3/g) || []).length, roamIds.length + 1);
   for (const id of roamIds) {
     const card = roamCard(roam, id);
     const {title} = JSON.parse(readFileSync(join(import.meta.dirname, '..', id, 'plugin.json'), 'utf8'));
-    assert.match(card, new RegExp(`href="https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/${id}/README.md">Set up ${title} `));
+    assert.match(card, new RegExp(`href="https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/${id}/README.md">Set up ${title.replace('&', '&amp;')} `));
     assert.ok(card.includes(`/tree/main/${id}"`), id);
     assert.match(card, /class="roam-note">[^<]{20,}</, id);
     assert.ok(existsSync(join(import.meta.dirname, '..', id, 'README.md')), id);
@@ -532,7 +532,7 @@ test('offer an npm command for a Pi Roam plugin only after the registry confirms
   assert.match(cite, /href="https:\/\/www\.npmjs\.com\/package\/@firstpick\/pi-roam-cite">[\s\S]*npm 0\.1\.1</);
   for (const id of roamIds.filter(id => id !== 'pi-roam-cite')) checkUnconfirmed(mixed, id);
   const pending = mixed.split('id="roam-install"')[1];
-  assert.match(pending, /npm release of Thread Sidebar, Overview, Session Titles and Benchmark Guard yet/);
+  assert.match(pending, /npm release of Fork &amp; Edit, Thread Sidebar, Overview, Session Titles and Benchmark Guard yet/);
   assert.ok(!pending.includes('$PWD/pi-roam-cite'));
 
   const all = await roam(registry(roamIds.map(id => ({name: name(id), version: '1.0.0'}))));

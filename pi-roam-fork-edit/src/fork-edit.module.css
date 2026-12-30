@@ -1,0 +1,91 @@
+/* Fork and Edit's own parts, in Elanor's tokens alone. */
+
+/* The composer's row below the field takes room for parts that draw: not for the unseen markers of this plugin or others. */
+[data-composer-below]:has([data-fork-edit-view]):not(:has(> * > :not([hidden]))) {
+	display: none;
+}
+
+/*
+ * The pencil's line under the reader's own message. Its room is there from the first paint, so nothing moves when the
+ * pencil comes.
+ */
+[data-attach-drop]:has([data-fork-edit-view]) [data-scroll-anchor^="entry:"] [data-transcript-user="own"] {
+	position: relative;
+	padding-block-end: var(--semantic-dimension-size-small);
+}
+
+.edit {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-end: 0;
+	color: var(--semantic-color-icon-secondary);
+	opacity: 0;
+	transition: opacity var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function);
+}
+
+/* Shown at the message, by the keyboard, and while its tooltip or its dialog is open. */
+[data-transcript-user="own"]:is(:hover, :focus-within) > .edit,
+.edit:has([data-popup-open]) {
+	opacity: 1;
+}
+
+.edit > * {
+	min-inline-size: var(--semantic-dimension-size-small);
+	min-block-size: var(--semantic-dimension-size-small);
+	inline-size: auto;
+	block-size: auto;
+	margin: 0;
+}
+
+.edit svg {
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+}
+
+/* Without a pointer to rest on the message it always shows, with a finger's room. */
+@media (pointer: coarse) {
+	[data-attach-drop]:has([data-fork-edit-view]) [data-scroll-anchor^="entry:"] [data-transcript-user="own"] {
+		padding-block-end: var(--semantic-dimension-size-x-large);
+	}
+
+	.edit {
+		opacity: var(--semantic-number-opacity-message-pending);
+	}
+
+	.edit > * {
+		min-inline-size: var(--semantic-dimension-size-x-large);
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
+.busy {
+	animation: working 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes working {
+	to {
+		opacity: 0.3;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.busy {
+		animation: none;
+	}
+}
+
+.dialog {
+	max-inline-size: 32rem;
+}
+
+.files {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.actions {
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}

@@ -12,6 +12,10 @@ const cards = {
     note: 'Don’t send a draft with a citation in it while the plugin is off. The agent would miss the cited text and your comment.',
     shot: ['toolbar-dark.png', 'Selected text in an answer in Pi Roam, with the actions Cite and Ask in side chat below it'],
   },
+  'pi-roam-fork-edit': {
+    icon: 'pen',
+    note: '“Revert files too” also undoes your own edits since that message. It works only in a separate Git worktree and keeps the state before the revert in Git.',
+  },
   'pi-roam-thread-sidebar': {
     icon: 'list',
     note: 'Replaces the sidebar in Coding. Pi’s own sidebar comes back when you turn the plugin off.',

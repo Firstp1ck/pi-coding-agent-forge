@@ -61,6 +61,7 @@ These are for Pi Roam, not the Pi terminal agent. Install them with `pi-roam plu
 
 - **[Benchmark Guard](pi-roam-benchmark-guard/README.md)** — Add an opt-in, model-based approval check for tool calls in a disposable benchmark session.
 - **[Cite](pi-roam-cite/README.md)** — Quote selected text from an answer in your next prompt, or open a side chat about it.
+- **[Fork & Edit](pi-roam-fork-edit/README.md)** — Fork a session from any answer, or go back to one of your messages and edit it.
 - **[Overview](pi-roam-overview/README.md)** — See a Coding session’s workspace, Git state and project actions in an overlay on the chat.
 - **[Session Titles](pi-roam-session-titles/README.md)** — Generate a title you can review before renaming a Coding session.
 - **[Thread Sidebar](pi-roam-thread-sidebar/README.md)** — Switch Coding to a flat thread list with drafts, working and settled sessions.

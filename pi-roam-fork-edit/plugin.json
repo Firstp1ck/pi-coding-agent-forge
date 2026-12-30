@@ -1,0 +1,13 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "firstpick.fork-edit",
+	"version": "0.1.0",
+	"title": "Fork & Edit",
+	"description": "Fork a session from any of the agent's answers, or go back to one of your messages and edit it, with your files put back if you like.",
+	"icon": "call_split",
+	"requires": [
+		"pi.mentions",
+		"pi.sessions",
+		"pi.transcript"
+	]
+}
