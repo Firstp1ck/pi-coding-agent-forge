@@ -2,7 +2,7 @@
 
 Fork a session from any of the agent's answers, go back to one of your messages and edit it, or run a command from an answer. It brings T3 Code's "Fork from this response" and "Edit from here" to Pi Roam.
 
-![The pencil under a message and the fork button under an answer](docs/screenshots/buttons-dark.png)
+![The pencil under a message, the play button on a command and the fork button under the answer](docs/screenshots/buttons-dark.png)
 
 ## What you can do
 

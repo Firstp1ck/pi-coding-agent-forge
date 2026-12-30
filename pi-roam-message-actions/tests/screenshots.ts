@@ -24,9 +24,14 @@ async function rest(browser: Browser, selector: string): Promise<Point> {
 	return at;
 }
 
+/** An answer with a command in it. */
+const ANSWER =
+	"The importer drops rows with more than 200 characters in the name, without a warning. I raised the limit.\n\n" +
+	"To check it:\n\n```sh\nnpm test --silent\ngit status --short\n```";
+
 for (const colorScheme of ["dark", "light"] as const) {
 	const folder = worktree();
-	const w = await world({ viewport: CARD, colorScheme, turns: 1, folder });
+	const w = await world({ viewport: CARD, colorScheme, turns: 1, folder, script: [ANSWER] });
 	for (const name of ["import.ts", "import.test.ts", "limits.ts"]) writeFileSync(join(folder, name), "changed since\n");
 	const { browser } = w;
 	try {
@@ -37,9 +42,9 @@ for (const colorScheme of ["dark", "light"] as const) {
 		await shot(w, `fork-${colorScheme}.png`, near(await rest(browser, "[data-message-actions-fork]")));
 		const pencil = await rest(browser, "[data-message-actions-edit]");
 		await shot(w, `edit-${colorScheme}.png`, { ...near(pencil), x: pencil.x - 330 });
-		// Both buttons at once: the keyboard's focus on the pencil, the pointer on Fork.
+		// All three at once: the keyboard's focus on the pencil, the pointer on Run, and Fork, which always shows.
 		await browser.evaluate(`document.querySelector("[data-message-actions-edit]").focus({ focusVisible: true })`);
-		await rest(browser, "[data-message-actions-fork]");
+		await rest(browser, "[data-message-actions-run]");
 		await shot(w, `buttons-${colorScheme}.png`);
 		await browser.evaluate("document.activeElement.blur()");
 		await rest(browser, "[data-message-actions-edit]");
@@ -57,8 +62,7 @@ for (const colorScheme of ["dark", "light"] as const) {
 for (const colorScheme of ["dark", "light"] as const) {
 	const folder = worktree();
 	writeFileSync(join(folder, "package.json"), JSON.stringify({ scripts: { test: "echo 12 tests passed" } }));
-	const script = ["The limit is raised. To check it:\n\n```sh\nnpm test --silent\ngit status --short\n```"];
-	const w = await world({ viewport: { width: 1100, height: 760, phone: false }, colorScheme, turns: 1, folder, script });
+	const w = await world({ viewport: { width: 1100, height: 760, phone: false }, colorScheme, turns: 1, folder, script: [ANSWER] });
 	try {
 		await w.page.open(`/at/w/${w.session}?from=pi.coding.app`);
 		await w.browser.wait(`document.querySelector("[data-message-actions-run]")`);

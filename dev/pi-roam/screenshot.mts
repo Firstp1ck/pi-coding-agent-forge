@@ -1,4 +1,4 @@
-import { hostname } from "node:os";
+import { hostname, userInfo } from "node:os";
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -26,6 +26,7 @@ export async function publicScreenshot(
 	const names = [
 		[hostname(), "workstation"],
 		[as.name, "Ada"],
+		[userInfo().username, "ada"],
 	];
 	await browser.evaluate(`(() => {
 		const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

@@ -16,7 +16,7 @@ const cards = {
   'pi-roam-message-actions': {
     icon: 'git',
     note: '“Revert files too” also undoes your own edits since that message. It works only in a separate Git worktree and keeps the state before the revert in Git.',
-    shot: ['buttons-dark.png', 'A chat in Pi Roam with a pencil under the message and the button Fork from this response under the answer'],
+    shot: ['buttons-dark.png', 'A chat in Pi Roam with a pencil under the message, the button Run in terminal on a command and a fork button under the answer'],
   },
   'pi-roam-thread-sidebar': {
     icon: 'list',
