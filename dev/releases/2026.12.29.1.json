@@ -1,0 +1,60 @@
+{
+  "packages": [
+    {
+      "directory": "agent-skills",
+      "name": "@firstpick/agent-skills",
+      "version": "0.1.7",
+      "previous": "0.1.6",
+      "integrity": "sha512-bpgacdwaMWBvS0XCJDdkMsDazYgY6eE8zSFW8HJIKnSpxNnxVZHPFok31OrdZujwZuRF3wqObC+iaOttjlH2LA=="
+    },
+    {
+      "directory": "pi-package-writer",
+      "name": "@firstpick/pi-package-writer",
+      "version": "0.1.5",
+      "previous": "0.1.4",
+      "integrity": "sha512-BVLG8iTKgK9gr8Xh6xvAWB89pFzmoYPd5NhRzUBCi8/vCUKqu++lLnyc7sOGFmobbLgg3RASRUnOpu2ZpIJTTQ=="
+    },
+    {
+      "directory": "pi-roam-benchmark-guard",
+      "name": "@firstpick/pi-roam-benchmark-guard",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-D+U0j6AdS0Ja+dxqlnMLsL/op/SavdFal89m9D+z0CmiCBbDW7Qt/0pSVrOTwAgwqPbEwz4QXk0mVsF23f6wEg=="
+    },
+    {
+      "directory": "pi-roam-cite",
+      "name": "@firstpick/pi-roam-cite",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-/ysNeBJsRQ82GZyf0kDS7xm3kRl7mrpR4fvTC0XOkuYYXGOGMdy6CQ1oFJ+O3Rbu4oEm3eZFvWB8j7o0Hm0k5w=="
+    },
+    {
+      "directory": "pi-roam-overview",
+      "name": "@firstpick/pi-roam-overview",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-gukjQgmp7OtFBssCH2ww/FsmExNraSNEjUY3NOmhEIk0vT3yU8ZWWg0TuReTaO6ibjgOTjEMizwGsiFA7gIKlQ=="
+    },
+    {
+      "directory": "pi-roam-session-titles",
+      "name": "@firstpick/pi-roam-session-titles",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-SndJR/bUV05p3LrRPWCYsHihbIlJa0YBSikIahDC4bQlCsOoEWZjQ91IX9UG+IZP+MSpPx2Om0f1PwYW5Hs/RA=="
+    },
+    {
+      "directory": "pi-roam-thread-sidebar",
+      "name": "@firstpick/pi-roam-thread-sidebar",
+      "version": "0.4.0",
+      "previous": null,
+      "integrity": "sha512-qqtBdR78mfVpVdVQeR5S8IIOv8Z9N2XrZ3oWEgCpGvWBUlAaWs3ctXye2knQb6ymQebB2qfrK5TvPTsUOOtKPg=="
+    }
+  ],
+  "changes": [
+    "feat: Add @firstpick/pi-roam-benchmark-guard",
+    "feat: Add @firstpick/pi-roam-cite",
+    "feat: Add @firstpick/pi-roam-overview",
+    "feat: Add @firstpick/pi-roam-session-titles",
+    "feat: Add @firstpick/pi-roam-thread-sidebar"
+  ]
+}
