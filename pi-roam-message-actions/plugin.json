@@ -1,0 +1,15 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "firstpick.message-actions",
+	"version": "0.1.0",
+	"title": "Message Actions",
+	"description": "Fork a session from any of the agent's answers, or go back to one of your messages and edit it, with your files put back if you like. Runs an answer's shell commands in a terminal.",
+	"icon": "call_split",
+	"requires": [
+		"pi.environments",
+		"pi.mentions",
+		"pi.sessions",
+		"pi.terminals",
+		"pi.transcript"
+	]
+}

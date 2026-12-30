@@ -1,0 +1,49 @@
+{
+  "name": "@firstpick/pi-roam-message-actions",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.10.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "1.12.0",
+    "@types/node": "22.19.19",
+    "typescript": "6.0.3"
+  },
+  "scripts": {
+    "check": "tsc -p . && pi-roam plugin check .",
+    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 \"tests/*.test.ts\"",
+    "test:terminal": "PI_ROAM_BROWSER_TESTS=1 SANDBOX_SHELL=/usr/bin/fish ../dev/pi-roam/sandbox.sh npm test",
+    "screenshots": "SANDBOX_WRITES=docs/screenshots ../dev/pi-roam/sandbox.sh node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
+  },
+  "description": "Fork a session from any of the agent's answers, or go back to one of your messages and edit it, with your files put back if you like. Runs an answer's shell commands in a terminal.",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+    "directory": "pi-roam-message-actions"
+  },
+  "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-message-actions#readme",
+  "bugs": {
+    "url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
+  },
+  "keywords": [
+    "pi-roam-plugin",
+    "pi-roam",
+    "fork",
+    "rewind"
+  ],
+  "files": [
+    "src",
+    "plugin.json",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
+    "docs/screenshots"
+  ]
+}

@@ -474,7 +474,7 @@ test('list the Pi Roam plugins in their own section and in the catalog, linked f
   for (const id of roamIds) {
     const card = roamCard(roam, id);
     const {title} = JSON.parse(readFileSync(join(import.meta.dirname, '..', id, 'plugin.json'), 'utf8'));
-    assert.match(card, new RegExp(`href="https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/${id}/README.md">Set up ${title.replace('&', '&amp;')} `));
+    assert.match(card, new RegExp(`href="https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/${id}/README.md">Set up ${title} `));
     assert.ok(card.includes(`/tree/main/${id}"`), id);
     assert.match(card, /class="roam-note">[^<]{20,}</, id);
     assert.ok(existsSync(join(import.meta.dirname, '..', id, 'README.md')), id);
@@ -484,7 +484,7 @@ test('list the Pi Roam plugins in their own section and in the catalog, linked f
   const plugins = entries.filter(entry => entry.type === 'Plugin');
   assert.deepEqual(plugins.map(entry => entry.id).sort(), [...roamIds].sort());
   assert.ok(plugins.every(entry => entry.hosts.join() === 'Pi Roam' && entry.search.includes(entry.title)));
-  assert.match(plugins.find(entry => entry.id === 'pi-roam-fork-edit').search, /worktree/);
+  assert.match(plugins.find(entry => entry.id === 'pi-roam-message-actions').search, /worktree/);
   assert.ok(home.includes(`</i>${roamIds.length} plugins</span>`));
   assert.ok(home.includes(`Browse ${entries.length} tools`));
   assert.match(home, /name="type" value="Plugin"/);
@@ -552,7 +552,7 @@ test('offer an npm command for a Pi Roam plugin only after the registry confirms
   assert.match(cite, /href="https:\/\/www\.npmjs\.com\/package\/@firstpick\/pi-roam-cite">[\s\S]*npm 0\.1\.1</);
   for (const id of roamIds.filter(id => id !== 'pi-roam-cite')) checkUnconfirmed(mixed, id);
   const pending = mixed.split('id="roam-install"')[1];
-  assert.match(pending, /npm release of Fork &amp; Edit, Thread Sidebar, Overview, Session Titles and Benchmark Guard yet/);
+  assert.match(pending, /npm release of Message Actions, Thread Sidebar, Overview, Session Titles and Benchmark Guard yet/);
   assert.ok(!pending.includes('$PWD/pi-roam-cite'));
 
   const all = await roam(registry(roamIds.map(id => ({name: name(id), version: '1.0.0'}))));

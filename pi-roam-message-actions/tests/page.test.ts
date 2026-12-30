@@ -1,0 +1,262 @@
+// Message Actions in a real Pi and Chromium. Needs `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as ctx, type SessionId } from "@earendil-works/pi-roam/v1";
+import { ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
+import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { pause, press, PROMPT } from "./hands.ts";
+import { worktree } from "./worktree.ts";
+import { Runs } from "../src/own.ts";
+import { eventually, FIRST, LATER, QUESTIONS, type World, world } from "./world.ts";
+
+let opened: World | undefined;
+afterEach(async () => {
+	const page = opened?.page;
+	opened = undefined;
+	await page?.close(ctx);
+});
+
+const EDIT = "[data-message-actions-edit]";
+const DIALOG = "[data-message-actions-dialog]";
+const FORK = "[data-message-actions-fork]";
+const there = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
+const count = (browser: Browser, selector: string) => browser.evaluate<number>(`document.querySelectorAll(${JSON.stringify(selector)}).length`);
+const text = (browser: Browser, selector: string) => browser.evaluate<string>(`document.querySelector(${JSON.stringify(selector)})?.innerText.trim() ?? ""`);
+const enabled = (selector: string) => `document.querySelector(${JSON.stringify(selector)})?.matches(":not(:disabled):not([aria-disabled=true])") === true`;
+const click = (browser: Browser, selector: string, nth = 0) =>
+	browser.evaluate(`document.querySelectorAll(${JSON.stringify(selector)})[${nth}].click()`);
+
+async function chat(options: Partial<Parameters<typeof world>[0]> = {}): Promise<World> {
+	const w = await world({ viewport: DESKTOP, turns: 2, ...options });
+	opened = w;
+	await w.page.open(`/at/w/${w.session}?from=pi.coding.app`);
+	await w.browser.wait(`document.querySelectorAll("[data-transcript-answer] time").length === ${options.turns ?? 2}`);
+	await pause(300);
+	return w;
+}
+
+const said = async (w: World, session?: SessionId) => {
+	const conversation = session === undefined ? await w.main() : ROOT_MAIN;
+	return (await w.transcript(conversation, session)).filter(({ kind }) => kind !== "pi.system").map((entry) => entry.text.replace(/<sender [^>]*\/>/, ""));
+};
+const noErrors = (w: World) => {
+	assert.deepEqual(w.browser.errors, []);
+	assert.deepEqual(w.page.server.errors, []);
+};
+
+describe("the fork button", { skip: BROWSER_SKIP }, () => {
+	it("stands between Copy and Quote under each answer, and opens a new session that ends with that answer", async () => {
+		const w = await chat();
+		const { browser } = w;
+		await browser.wait(`document.querySelectorAll("${FORK}").length === 2`);
+		const labels = await browser.evaluate<string[]>(
+			`[...document.querySelector("[data-transcript-answer-foot]").querySelectorAll("button")].map((button) => button.getAttribute("aria-label"))`,
+		);
+		assert.deepEqual(labels.map((label) => label.split(" ")[0]), ["Copy", "Fork", "Quote"]);
+		await click(browser, FORK, 0);
+		await browser.wait(`!location.pathname.includes("${w.session}")`);
+		await browser.wait(`document.querySelectorAll("[data-transcript-answer] time").length === 1`);
+		const fork = (await browser.evaluate<string>("location.pathname")).split("/").findLast((part) => /^[0-9a-f-]{36}$/.test(part)) as SessionId;
+		assert.deepEqual(await said(w, fork), [QUESTIONS[0], FIRST]);
+		assert.deepEqual(await said(w), [QUESTIONS[0], FIRST, QUESTIONS[1], LATER], "the first session is as it was");
+		assert.match(await browser.evaluate("document.body.innerText"), /Nightly import fork/);
+		noErrors(w);
+	});
+
+	it("goes on from there: the new session's agent answers with what was said before", async () => {
+		const w = await chat({ script: [FIRST, "From the fork."], turns: 1 });
+		const { browser } = w;
+		await browser.wait(there(FORK));
+		await click(browser, FORK, 0);
+		await browser.wait(`!location.pathname.includes("${w.session}") && document.querySelectorAll("[data-transcript-answer] time").length === 1`);
+		await pause(500);
+		await browser.wait(there(PROMPT));
+		await browser.evaluate(`document.querySelector("${PROMPT}").focus()`);
+		await browser.call("Input.insertText", { text: "Go on" });
+		await press(browser, "Enter");
+		await browser.wait(`document.querySelectorAll("[data-transcript-answer] time").length === 2`);
+		assert.match(await browser.evaluate("document.body.innerText"), /Go on[\s\S]*From the fork\./);
+		noErrors(w);
+	});
+});
+
+describe("edit from here", { skip: BROWSER_SKIP }, () => {
+	it("goes back to before the message, its words and then the old draft in the composer", async () => {
+		const w = await chat();
+		const { browser } = w;
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 2`);
+		await browser.evaluate(`document.querySelector("${PROMPT}").focus()`);
+		await browser.call("Input.insertText", { text: "A draft" });
+		await click(browser, EDIT, 1);
+		await browser.wait(there(DIALOG));
+		assert.match(await text(browser, DIALOG), /^Edit from here\?/);
+		await browser.wait(there("[data-message-actions-files=none]"));
+		assert.equal(await browser.evaluate(enabled("[data-message-actions-revert]")), false);
+		await browser.wait(enabled("[data-message-actions-keep]"));
+		await click(browser, "[data-message-actions-keep]");
+		await browser.wait(`!${there(DIALOG)} && document.querySelectorAll("${EDIT}").length === 1`);
+		await browser.wait(`document.querySelector("${PROMPT}")?.innerText.includes("A draft")`);
+		assert.equal((await text(browser, PROMPT)).replace(/\n+/g, "\n"), `${QUESTIONS[1]}\nA draft`);
+		assert.notEqual(await w.main(), ROOT_MAIN);
+		assert.deepEqual(await said(w), [QUESTIONS[0], FIRST]);
+		assert.deepEqual((await w.transcript()).length > 3, true, "nothing is deleted");
+		await browser.wait(`document.activeElement?.matches("${PROMPT}")`);
+		await press(browser, "Enter");
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 2`);
+		noErrors(w);
+	});
+
+	it("goes back to the very start from the first message, and again after that", async () => {
+		const w = await chat();
+		const { browser } = w;
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 2`);
+		await click(browser, EDIT, 0);
+		await browser.wait(enabled("[data-message-actions-keep]"));
+		await click(browser, "[data-message-actions-keep]");
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 0 && (document.querySelector("${PROMPT}")?.innerText.trim() ?? "") !== ""`);
+		assert.deepEqual(await said(w), []);
+		await browser.evaluate(`document.querySelector("${PROMPT}").focus()`);
+		await press(browser, "Enter");
+		await browser.wait(`document.querySelectorAll("[data-transcript-answer] time").length === 1`);
+		assert.deepEqual(await said(w), [QUESTIONS[0], FIRST]);
+		await browser.wait(there(EDIT));
+		await click(browser, EDIT, 0);
+		await browser.wait(enabled("[data-message-actions-keep]"));
+		await click(browser, "[data-message-actions-cancel]");
+		await browser.wait(`!${there(DIALOG)}`);
+		assert.deepEqual(await said(w), [QUESTIONS[0], FIRST], "Cancel changes nothing");
+		noErrors(w);
+	});
+
+	it("puts the files back too in a Git worktree, if asked", async () => {
+		const folder = worktree();
+		const w = await chat({ folder, turns: 1 });
+		const { browser } = w;
+		// What an agent's tool would have done after the first message.
+		writeFileSync(join(folder, "a.txt"), "agent\n");
+		writeFileSync(join(folder, "new.txt"), "agent\n");
+		await browser.wait(there(EDIT));
+		await click(browser, EDIT, 0);
+		await browser.wait(there("[data-message-actions-files=ready]"));
+		assert.match(await text(browser, "[data-message-actions-files]"), /^2 files/);
+		await click(browser, "[data-message-actions-revert]");
+		await eventually(async () => (await w.main()) !== ROOT_MAIN || (await browser.evaluate(there("[data-message-actions-problem]"))));
+		assert.equal(await text(browser, "[data-message-actions-problem]"), "");
+		assert.equal(readFileSync(join(folder, "a.txt"), "utf8"), "first\n");
+		assert.throws(() => readFileSync(join(folder, "new.txt")));
+		await eventually(async () => (await text(browser, PROMPT)) === QUESTIONS[0]);
+		noErrors(w);
+	});
+
+	it("is not there for someone who may only take part", async () => {
+		const w = await chat({ role: "participant" });
+		await w.browser.wait(there(PROMPT));
+		await pause(500);
+		assert.deepEqual([await count(w.browser, EDIT), await count(w.browser, FORK)], [0, 0]);
+	});
+
+	it("shows on a phone without hovering, its dialog inside the screen", async () => {
+		const w = await chat({ viewport: PHONE, turns: 1 });
+		const { browser } = w;
+		await browser.wait(there(EDIT));
+		await click(browser, EDIT, 0);
+		await browser.wait(there("[data-message-actions-files=none]"));
+		await pause(300);
+		const box = await browser.box(DIALOG);
+		assert.ok(box.x >= 0 && box.x + box.width <= PHONE.width, JSON.stringify(box));
+		noErrors(w);
+	});
+});
+
+// These type commands into real shells: only where such a shell reaches nothing of the person's (`npm run test:terminal`).
+const TERMINAL_SKIP = BROWSER_SKIP || (process.env.PI_ROAM_SANDBOX === "1" ? false : "terminal tests run only in the sandbox (npm run test:terminal)");
+
+describe("the run button", { skip: TERMINAL_SKIP }, () => {
+	const RUN = "[data-message-actions-run]";
+	const answer = (folder: string) =>
+		`Then:\n\n\`\`\`sh\ncd ${folder}\npwd > where.txt\nread -r line\necho "got $line" > got.txt\n\`\`\`\n\n\`\`\`ts\nrun();\n\`\`\`\n\n` +
+		`\`\`\`bash\nfor name in one two; do\n  echo $name >> ${folder}/loop.txt\ndone\n\`\`\``;
+
+	it("stands before Copy in shell blocks alone, and runs the block in a terminal beside the chat", async () => {
+		const folder = worktree();
+		const w = await chat({ folder, turns: 1, script: [answer(folder)] });
+		const { browser } = w;
+		await browser.wait(`document.querySelectorAll("${RUN}").length === 2`);
+		const order = await browser.evaluate<string[]>(
+			`[...document.querySelector("[data-code-snippet]").querySelectorAll("button")].sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((button) => button.getAttribute("aria-label"))`,
+		);
+		assert.match(order.join(), /^Run in terminal,Copy/);
+		assert.ok(!existsSync(join(folder, "where.txt")), "nothing runs unasked");
+		await click(browser, RUN, 0);
+		await browser.wait(there("[data-terminals-pane]"));
+		await eventually(async () => existsSync(join(folder, "where.txt")));
+		assert.equal(readFileSync(join(folder, "where.txt"), "utf8").trim(), folder);
+		// `read` waits for the person: the block's next line is not its answer, and `line` no program, as it is in fish.
+		await pause(1_000);
+		assert.ok(!existsSync(join(folder, "got.txt")));
+		await click(browser, RUN, 1);
+		await eventually(async () => existsSync(join(folder, "loop.txt")) && readFileSync(join(folder, "loop.txt"), "utf8") === "one\ntwo\n");
+		noErrors(w);
+	});
+
+	it("runs a block in the shell it is written for, whichever the person's is", async () => {
+		const folder = worktree();
+		const w = await chat({ folder, turns: 1 });
+		const link = await w.page.server.client(w.page.as, ctx);
+		const run = (text: string, syntax: "posix" | "fish") =>
+			link.root(async (own) => (await own.get(Runs, { session: w.session })).run!({ conversation: ROOT_MAIN, text, syntax }, own), ctx);
+		const wrote = async (file: string, expected: string) => {
+			await eventually(async () => existsSync(join(folder, file)));
+			await pause(200);
+			assert.equal(readFileSync(join(folder, file), "utf8"), expected);
+		};
+		// In fish `read -r line` starts a program named `line`.
+		const bin = join(folder, "bin");
+		mkdirSync(bin);
+		writeFileSync(join(bin, "line"), `#!/bin/sh\ntouch ${folder}/started\n`, { mode: 0o755 });
+		await run(`PATH=${bin}:$PATH\necho asked > asked.txt\nread -r line\n`, "posix");
+		await wrote("asked.txt", "asked\n");
+		await pause(1_000);
+		assert.ok(!existsSync(join(folder, "started")));
+		await run('x="a!b!!"\necho "$x ${BASH_VERSION:+bash}" > bash.txt', "posix");
+		await wrote("bash.txt", "a!b!! bash\n");
+		await run("set -l x 1 2\necho (count $x) $FISH_VERSION[1] | string match -q '2 *'; and echo fish > fish.txt", "fish");
+		await wrote("fish.txt", "fish\n");
+		noErrors(w);
+	});
+
+	it("makes room at Pi's limit of eight by closing its own oldest terminal that waits at its prompt", async () => {
+		const folder = worktree();
+		const w = await chat({ folder, turns: 1 });
+		const link = await w.page.server.client(w.page.as, ctx);
+		const run = (text: string) =>
+			link.root(async (own) => (await own.get(Runs, { session: w.session })).run!({ conversation: ROOT_MAIN, text, syntax: "posix" }, own), ctx);
+		const opened = [await run("sleep 300")];
+		for (let number = 1; number <= 9; number += 1) {
+			opened.push(await run(`echo ${number} >> count.txt`));
+			await eventually(async () => existsSync(join(folder, "count.txt")) && readFileSync(join(folder, "count.txt"), "utf8").endsWith(`${number}\n`));
+			await pause(300);
+		}
+		assert.equal(new Set(opened.map(({ terminal }) => terminal)).size, 10);
+		noErrors(w);
+	});
+
+	it("is not there for someone who may only watch the machine", async () => {
+		const w = await chat({ role: "participant", turns: 1, script: ["```sh\nls\n```"] });
+		await w.browser.wait(there("[data-code-snippet]"));
+		await pause(800);
+		assert.equal(await count(w.browser, RUN), 0);
+	});
+
+	it("runs nothing with hidden characters in it, and says so", async () => {
+		const folder = worktree();
+		const w = await chat({ folder, turns: 1, script: [`\`\`\`sh\ntouch ${folder}/a\u200b.txt\n\`\`\``] });
+		await w.browser.wait(there(RUN));
+		await click(w.browser, RUN);
+		await w.browser.wait(there("[data-message-actions-error]"));
+		assert.match(await text(w.browser, "[data-message-actions-error]"), /hidden control characters/);
+	});
+});

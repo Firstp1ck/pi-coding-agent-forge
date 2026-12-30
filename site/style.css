@@ -1807,7 +1807,7 @@ a.roam-shot {
 /* Show the part each plugin changes at a readable size. The preview opens the whole screenshot. */
 .roam-shot img { position: absolute; max-width: none; max-height: none; border-radius: 0; z-index: -1; width: 141%; right: 0; top: -9.4% }
 #pi-roam-thread-sidebar .roam-shot img { width: 200%; right: auto; left: 0; top: 0 }
-#pi-roam-fork-edit .roam-shot img { width: 134.5% }
+#pi-roam-message-actions .roam-shot img { width: 134.5% }
 #pi-roam-benchmark-guard .roam-shot img { width: 138.2% }
 #pi-roam-overview .roam-shot img { top: -8.2% }
 #pi-roam-session-titles .roam-shot img { top: -37% }
