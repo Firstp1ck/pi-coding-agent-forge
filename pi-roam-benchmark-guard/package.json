@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-roam-benchmark-guard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "exports": {
     "./contract": "./src/contract.ts"
   },

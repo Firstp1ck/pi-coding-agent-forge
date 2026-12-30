@@ -165,8 +165,8 @@ function roamInstall(plugins) {
       <div><h3 id="roam-install-heading">Install from npm</h3>
         ${caution}</div>
       <ol class="guide-steps">${start}
-        <li>Run the command on the plugin’s card, or open <strong>Plugins → Add plugin</strong> in Pi Roam and enter <code>npm:&lt;package&gt;</code>.</li>
-        <li>Check that <strong>Plugins</strong> in Pi Roam shows it as loaded.</li></ol>
+        <li><div>Run the command on the plugin’s card, or open <strong>Plugins → Add plugin</strong> in Pi Roam and enter <code>npm:&lt;package&gt;</code>.</div></li>
+        <li><div>Check that <strong>Plugins</strong> in Pi Roam shows it as loaded.</div></li></ol>
     </section>`;
   }
   const [example] = pending;

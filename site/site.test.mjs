@@ -559,4 +559,11 @@ test('offer an npm command for a Pi Roam plugin only after the registry confirms
   for (const id of roamIds) assert.ok(roamCard(all, id).includes(`<code>pi-roam plugin install npm:${name(id)}</code>`), id);
   assert.doesNotMatch(all, /git clone|from source|haven’t confirmed/);
   assert.match(all, /id="roam-install-heading">Install from npm</);
+
+  // A step is a grid: words beside bare markup would each become a cell of their own.
+  for (const html of [await roam(), mixed, all]) {
+    const steps = [...html.split('class="guide-steps">')[1].split('</ol>')[0].matchAll(/<li>([\s\S]*?)<\/li>/g)].map(m => m[1].trim());
+    assert.ok(steps.length >= 3);
+    for (const step of steps) assert.match(step, /^(?:[^<]+|<div>[\s\S]*<\/div>)$/);
+  }
 });

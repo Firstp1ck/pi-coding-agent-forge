@@ -1,55 +1,55 @@
 {
-	"name": "@firstpick/pi-roam-overview",
-	"version": "0.1.0",
-	"type": "module",
-	"exports": {
-		"./contract": "./src/contract.ts"
-	},
-	"engines": {
-		"node": ">=26.15.1"
-	},
-	"peerDependencies": {
-		"@earendil-works/pi-roam": "^1.10.0"
-	},
-	"devDependencies": {
-		"@biomejs/biome": "2.3.5",
-		"@earendil-works/pi-roam": "1.12.0",
-		"@types/node": "22.19.19",
-		"typescript": "6.0.3"
-	},
-	"scripts": {
-		"format": "biome check --write .",
-		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
-		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 --test-timeout=180000 --test-force-exit \"tests/*.test.ts\"",
-		"screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts",
-		"test:terminal": "PI_ROAM_BROWSER_TESTS=1 ../dev/pi-roam/sandbox.sh node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 --test-force-exit tests/terminal.test.ts"
-	},
-	"description": "A session's overview card: machine, worktree, editor, project scripts, branch, pull request, git actions, changes, servers, lineage, usage limits, context and machine load.",
-	"license": "MIT",
-	"publishConfig": {
-		"access": "public"
-	},
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
-		"directory": "pi-roam-overview"
-	},
-	"homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-overview#readme",
-	"bugs": {
-		"url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
-	},
-	"keywords": [
-		"pi-roam-plugin",
-		"pi-roam",
-		"overview"
-	],
-	"files": [
-		"src",
-		"plugin.json",
-		"CHANGELOG.md",
-		"tsconfig.json",
-		"TECHNICAL.md",
-		"docs/screenshots",
-		"DEVELOPMENT.md"
-	]
+  "name": "@firstpick/pi-roam-overview",
+  "version": "0.1.1",
+  "type": "module",
+  "exports": {
+    "./contract": "./src/contract.ts"
+  },
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.10.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.3.5",
+    "@earendil-works/pi-roam": "1.12.0",
+    "@types/node": "22.19.19",
+    "typescript": "6.0.3"
+  },
+  "scripts": {
+    "format": "biome check --write .",
+    "check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 --test-timeout=180000 --test-force-exit \"tests/*.test.ts\"",
+    "screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts",
+    "test:terminal": "PI_ROAM_BROWSER_TESTS=1 ../dev/pi-roam/sandbox.sh node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 --test-force-exit tests/terminal.test.ts"
+  },
+  "description": "A session's overview card: machine, worktree, editor, project scripts, branch, pull request, git actions, changes, servers, lineage, usage limits, context and machine load.",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+    "directory": "pi-roam-overview"
+  },
+  "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-overview#readme",
+  "bugs": {
+    "url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
+  },
+  "keywords": [
+    "pi-roam-plugin",
+    "pi-roam",
+    "overview"
+  ],
+  "files": [
+    "src",
+    "plugin.json",
+    "CHANGELOG.md",
+    "tsconfig.json",
+    "TECHNICAL.md",
+    "docs/screenshots",
+    "DEVELOPMENT.md"
+  ]
 }

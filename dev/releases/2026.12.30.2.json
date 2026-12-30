@@ -1,0 +1,35 @@
+{
+  "packages": [
+    {
+      "directory": "pi-roam-benchmark-guard",
+      "name": "@firstpick/pi-roam-benchmark-guard",
+      "version": "0.1.1",
+      "previous": "0.1.0",
+      "integrity": "sha512-v2yQKo28HRYk/xPX9Ax5tiiAjB9NkyD51eYMwVLFzjw+dJt8U4jHM5OQfF94jmF8x+C0HDnoB0fI3EcMmJ9+3A=="
+    },
+    {
+      "directory": "pi-roam-message-actions",
+      "name": "@firstpick/pi-roam-message-actions",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-RVynemfyh5WH5BodPyRYfLttwl4LJUr+MSEfa7cER559ScWCW6vB9+Xi5Lxb/1TIt6FzeFsjhlPDQ9LnfxlwMw=="
+    },
+    {
+      "directory": "pi-roam-overview",
+      "name": "@firstpick/pi-roam-overview",
+      "version": "0.1.1",
+      "previous": "0.1.0",
+      "integrity": "sha512-3NF5owA4kqiLvDwOe8jUYomO5nklG2lIvlCuXgN6QqVZldW+BFHVl1Q4CtpLXR0PWy1zXSP5+Hpsei67hjUL+w=="
+    },
+    {
+      "directory": "pi-roam-session-titles",
+      "name": "@firstpick/pi-roam-session-titles",
+      "version": "0.1.1",
+      "previous": "0.1.0",
+      "integrity": "sha512-nNsPHtJsbbSdIk9mWOET8pC0RD9EPsgx6HDiEGwLOg2X+O8fqzOKS9a0ErllJpU2ql5S8RP6cEbxuYJUji6vKQ=="
+    }
+  ],
+  "changes": [
+    "feat: Add @firstpick/pi-roam-message-actions"
+  ]
+}
