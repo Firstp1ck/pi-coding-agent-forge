@@ -19,6 +19,7 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { LocationInput } from "@earendil-works/pi-roam/v1/harness";
+import { TerminalId } from "@earendil-works/pi-roam/v1/terminals";
 import { COMMIT_MESSAGE_LIMIT, CommitModel } from "./commit-draft.ts";
 import { overviewPlugin } from "./plugin.ts";
 
@@ -155,6 +156,9 @@ export const Usage = union([
 ]);
 export type Usage = Static<typeof Usage>;
 
+/** A script started in `terminal`; without one it runs in the background, with a log (`Run`). */
+export const Started = obj({ terminal: opt(TerminalId) });
+
 /** What a command that changed something said. */
 export const Done = obj({ output: str() });
 
@@ -199,7 +203,7 @@ export const Overview = overviewPlugin.remote("overview", {
 			obj({ ...At, id: str({ max: 64 }), name: str({ min: 1, max: 100 }), command: str({ min: 1, max: 4000 }) }),
 		),
 		removeScript: method(obj({ ...At, id: str({ max: 64 }) })),
-		runScript: method(obj({ ...At, name: str({ min: 1, max: 100 }), command: str({ min: 1, max: 4000 }) }), Done),
+		runScript: method(obj({ ...At, name: str({ min: 1, max: 100 }), command: str({ min: 1, max: 4000 }) }), Started),
 		stopRun: method(obj({ ...At, run: str({ max: 64 }) })),
 		forgetRun: method(obj({ ...At, run: str({ max: 64 }) })),
 		runLog: method(obj({ ...At, run: str({ max: 64 }) }), Done),

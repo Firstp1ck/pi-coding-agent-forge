@@ -1,5 +1,6 @@
 // The card's first blocks: the machine, the checkout or worktree, "Open in <editor>" and the project scripts.
 
+import type { TerminalId } from "@earendil-works/pi-roam/v1/terminals";
 import {
 	AddIcon,
 	CloseSmallIcon,
@@ -14,6 +15,8 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { TerminalsPane } from "@earendil-works/pi-roam/v1/web/terminals";
+import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import type { Run, Script } from "../contract.ts";
 import { messages } from "../messages.ts";
@@ -144,13 +147,21 @@ export function OpenIn() {
 }
 
 export function Scripts() {
-	const { snapshot, overview, location, act } = useCard();
+	const { snapshot, overview, location, act, notice } = useCard();
 	const { t } = useMessages(messages);
 	const [editing, setEditing] = useState<Pick<Script, "id" | "name" | "command">>();
 	const { scripts, runs, platform } = snapshot;
+	const side = useSessionSide();
 	if (platform === "windows") return null;
-	const run = (script: Script) =>
-		act((ctx) => overview.runScript({ at: location, name: script.name, command: script.command }, ctx));
+	const run = async ({ name, command }: Script) => {
+		let terminal: TerminalId | undefined;
+		const ran = await act(async (ctx) => {
+			terminal = (await overview.runScript({ at: location, name, command }, ctx)).terminal;
+		});
+		if (!ran || terminal === undefined) return;
+		if (side === undefined) notice(t("inTerminal", name));
+		else side.open(TerminalsPane, terminal);
+	};
 	const save = ({ id, name, command }: Pick<Script, "id" | "name" | "command">) =>
 		act((ctx) => overview.saveScript({ at: location, id, name, command }, ctx));
 	const saved = scripts.filter((script) => script.source === "saved");
@@ -280,6 +291,7 @@ export function Scripts() {
 	);
 }
 
+/** A script that runs or ran in the background, where no terminal was to be had. */
 function ScriptRun({ run }: { readonly run: Run }) {
 	const { overview, location, act, generation } = useCard();
 	const { t } = useMessages(messages);

@@ -54,6 +54,11 @@ export async function world(options: {
 	colorScheme?: "light" | "dark";
 	/** The stand-in model's answers. */
 	script?: readonly string[];
+	/**
+	 * Whether the machine has a shell scripts can run in a terminal with. Only in the sandbox (`npm run test:terminal`):
+	 * a test's terminal is a real one, and what it starts is real too.
+	 */
+	shells?: boolean;
 	/** Local test endpoint serving configurable commit message models. */
 	commitEndpoint?: string;
 }): Promise<World> {
@@ -61,6 +66,10 @@ export async function world(options: {
 	process.once("exit", () => rmSync(bin, { recursive: true, force: true }));
 	await writeFile(join(bin, "gh"), GH);
 	await chmod(join(bin, "gh"), 0o755);
+	if (options.shells === true && process.env.PI_ROAM_SANDBOX !== "1")
+		throw new Error("terminals in tests need the sandbox: npm run test:terminal");
+	if (options.shells !== true)
+		for (const shell of ["bash", "zsh"]) await writeFile(join(bin, shell), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
 	process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 	const page = await openPage(
 		{

@@ -1,8 +1,10 @@
 // The commands in an answer: its code blocks written for a shell, as its Markdown says it. The page draws a block
 // without its language, so a drawn block is found again by its text.
 
+import type { Syntax } from "./terminal.ts";
+
 /** What Run runs: a block's text, and the kind of shell it is written for. */
-export type Command = { readonly text: string; readonly syntax: "posix" | "zsh" | "fish" };
+export type Command = { readonly text: string; readonly syntax: Syntax };
 
 /** The languages of a shell's block. A session's record (`console`) shows its commands after a prompt. */
 const SHELLS = new Set(["sh", "bash", "shell", "zsh", "fish", "console", "shellscript", "shellsession", "shell-session"]);
@@ -42,6 +44,3 @@ function commandOf(lines: readonly string[]): string | undefined {
 	const run = prompted.length > 0 ? prompted : lines;
 	return run.some((line) => /^\s*[^\s#]/.test(line)) ? run.join("\n").trim() : undefined;
 }
-
-/** Whether `text` holds characters that don't show, or reorder what does: they could type what nobody saw. */
-export const hidesSomething = (text: string): boolean => /[^\P{Cc}\n\t]|[\p{Bidi_Control}\u200b-\u200d\u2060\ufeff]/u.test(text);

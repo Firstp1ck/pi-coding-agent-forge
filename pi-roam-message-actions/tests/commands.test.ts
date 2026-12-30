@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { blockKey, commandsIn, hidesSomething } from "../src/commands.ts";
+import { blockKey, commandsIn } from "../src/commands.ts";
+import { hidesSomething } from "../src/terminal.ts";
 
 const run = (markdown: string) => [...commandsIn(markdown)].map(([shown, { text }]) => [shown, text]);
 

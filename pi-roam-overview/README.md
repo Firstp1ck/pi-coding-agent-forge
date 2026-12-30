@@ -33,7 +33,7 @@ reorder. Both are kept per browser. Everything is on by default except Machine l
 | Machine | The host the conversation works on. |
 | Checkout or worktree | Which one; move the session to another, or make a new one (`<repo>-worktrees/<branch>`). |
 | Open in editor | Zed, VS Code, VSCodium, Cursor, Windsurf, IntelliJ or the file manager. This device only. |
-| Project scripts | Saved per project; offered from `t3.json` and `package.json`. Runs keep a log and can be stopped. |
+| Project scripts | Saved per project; offered from `t3.json` and `package.json`. Each run opens a terminal beside the chat. |
 | Branch | Switch or create. The pull request below it: checks, and **Fix**, **Resolve**, **Ready** or **Merge**. |
 | Git actions | Commit and Push, Commit only, Push, Pull, create a pull request, `git init`. |
 | Changes | Lines added and removed against the default branch; opens the Changes pane. |
@@ -61,7 +61,6 @@ The plugin can run commands on the session machine only if you have **Use** ther
 
 - No automations, side chats or agent task list: Pi Roam has none to show.
 - No linked issues, script keybindings, scripts run on worktree creation, or preview URLs.
-- Script output shows as a log, not in a terminal.
 - A short card scrolls instead of folding into a compact form.
 
 See the [technical reference](TECHNICAL.md) for configuration, privacy and limitations.

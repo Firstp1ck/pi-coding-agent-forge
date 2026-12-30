@@ -14,6 +14,15 @@ the machine, not the model provider's login in Pi, and only after you press **Al
 machine to its own provider and is never stored, refreshed or sent to the page. If that account differs from the
 one Pi uses, the numbers are the other account's.
 
+## Project scripts
+
+A script runs in a new terminal of the session, in Pi Roam's Terminals pane, in the folder the session works in. It starts at once. You can type into the terminal, stop the script with Ctrl+C and close the terminal there.
+
+- It runs in bash 5.1 or later, else in zsh, whichever shell is your own. bash starts without your `.bashrc`, so your aliases don't apply. It has the environment of your own shell.
+- Pi Roam counts the terminal as opened by the agent, which can read what it shows. Pi allows eight of those per session. At the limit, Overview closes its own oldest terminal that waits at a prompt.
+- A script with hidden control or reordering characters isn't run.
+- Where no such shell is there, or a later Pi Roam changes its terminals, the script runs in the background as in version 0.1.0. The card then lists it with **Log** and **Stop**. Runs started before the update stay listed the same way.
+
 ## Commit messages and pushing
 
 When you submit **Commit and Push** or **Commit only** with an empty message, Overview generates the message and uses it for the commit without a separate preview. Generating needs **Configure** on the session and **Use** on its machine. It sends names of changed files and a limited patch of tracked changes to the selected model provider and may cost money. It does not send untracked file contents or binary diffs. Before the first commit, only changed paths are sent. **Latest GPT Luna** tracks the newest general-purpose Luna the session can use; Overview never replaces an unavailable saved model automatically.

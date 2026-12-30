@@ -21,7 +21,8 @@
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 --test-timeout=180000 --test-force-exit \"tests/*.test.ts\"",
-		"screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
+		"screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts",
+		"test:terminal": "PI_ROAM_BROWSER_TESTS=1 ../dev/pi-roam/sandbox.sh node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 --test-force-exit tests/terminal.test.ts"
 	},
 	"description": "A session's overview card: machine, worktree, editor, project scripts, branch, pull request, git actions, changes, servers, lineage, usage limits, context and machine load.",
 	"license": "MIT",

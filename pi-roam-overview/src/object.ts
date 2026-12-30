@@ -9,6 +9,7 @@ import {
 	type Ctx,
 	deny,
 	type FacetHost,
+	type FolderPath,
 	forbidden,
 	invalid,
 	type PiRoamPrincipal,
@@ -40,6 +41,7 @@ import { type Git, Overview, type Usage, type UsageProvider } from "./contract.t
 import * as git from "./git.ts";
 import { gh, readPullRequest } from "./github.ts";
 import { messages } from "./messages.ts";
+import { ScriptTerminal } from "./script-terminal.ts";
 import { forgetRun, offeredScripts, readLog, runStates, runsFolder, startRun, stopRun } from "./scripts.ts";
 import { type Shell, shellIn } from "./shell.ts";
 import { Store } from "./store.ts";
@@ -279,10 +281,22 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				runScript: async ({ at: location, name, command }, ctx) => {
 					const { key, shell, host } = await projectKey(location, ctx);
+					const place = { machine: location.machine, folder: shell.folder as FolderPath };
+					const ran = await runtime.value.host.root(
+						async (root) =>
+							(await root.get(ScriptTerminal, { session })).run!({ location: place, name, command }, root),
+						ctx,
+					);
+					if (ran.kind === "ran") return { terminal: ran.terminal };
+					if (ran.why === "hidden")
+						throw invalid("args", "overview: hidden characters", {
+							message: messages.message("hiddenCharacters"),
+						});
+					// No terminal to be had here: in the background, with a log.
 					const run = uuidv7();
 					const pid = await startRun(shell, runsFolder(host.uploads), run, command);
 					await store.addRun({ ...key, run, name, command, pid, at: Date.now() }, ctx);
-					return done(run);
+					return {};
 				},
 				stopRun: async ({ at: location, run }, ctx) => {
 					const { key, shell } = await projectKey(location, ctx);

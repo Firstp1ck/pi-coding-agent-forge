@@ -13,6 +13,7 @@
 		"pi.sessions",
 		"pi.sign-in",
 		"pi.subagents",
+		"pi.terminals",
 		"pi.transcript",
 		"pi.vcs"
 	]

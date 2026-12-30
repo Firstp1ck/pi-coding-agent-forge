@@ -32,7 +32,7 @@ A shell in a test is a real login shell, and what it starts is real too: `read -
 | `History` | `history.ts`, session worker | reads and appends entries, for the server alone |
 | Snapshots | `snapshots.ts`, `files.ts`, `scripts.ts` | hooks on each model request and run end, shell scripts run through Pi's execution environment |
 | Run button | `run-buttons.tsx`, `offer-run.tsx`, `commands.ts` | finds the shell blocks from the answer's Markdown, as the page draws a block without its language |
-| `Runs`, `Shell` | `run-server.ts`, `shell.ts` | the server checks the person's Use of the machine, the session's worker opens the terminal |
+| `Runs`, `Shell` | `run-server.ts`, `shell.ts`, `terminal.ts` | the server checks the person's Use of the machine, the session's worker opens the terminal |
 | Fork button | `foot.tsx` | replaces the `AnswerFoot` token and hands `BuiltIn` one more button |
 | Pencil and dialog | `view-part.tsx`, `edit-dialog.tsx` | a composer part in slot `below`, with a portal into each own message |
 
@@ -40,7 +40,7 @@ A shell in a test is a real login shell, and what it starts is real too: `read -
 
 **The message on its way.** The new main conversation has a new composer, and the old one may be gone before the call answers. So `draft.ts` keeps the message in the page before the call, and the new composer takes it as it mounts.
 
-**Run.** Pi has no public way to open a terminal with a command, so `terminal-tools.ts` mirrors the contract its own agent tools use. Pi binds a contract only when it is the same to the last field. The mirror is the same in 1.10.0 and 1.12.0. When it isn't any more, the call times out with a message.
+**Run.** Pi has no public way to open a terminal with a command, so `terminal.ts` mirrors the contract its own agent tools use. Pi binds a contract only when it is the same to the last field. The mirror is the same in 1.10.0 and 1.12.0. When it isn't any more, the call times out with a message. Overview has the same `terminal.ts`; change both.
 
 **Fork.** Pi has no fork of a whole session, so entries are replayed. `copy.ts` leaves `pi.system` entries behind, because the new session's agent writes its own prompt before its first request. It also gives `head` and `edits` their new ids.
 
@@ -56,7 +56,7 @@ Most of it uses documented extension points. It also relies on these, which Pi's
 | What | Where | If it goes |
 | --- | --- | --- |
 | `data-attach-drop`, `data-transcript-user="own"` and `data-scroll-anchor="entry:<id>"` in the transcript's markup | `views.ts`, `message-actions.module.css` | no buttons |
-| `TerminalTools` in Pi's `plugins/terminals/own.ts` | `terminal-tools.ts` | Run says that the terminals don't answer |
+| `TerminalTools` in Pi's `plugins/terminals/own.ts` | `terminal.ts` | Run says that the terminals don't answer |
 | `[data-code-snippet]` with a `button[data-copy-state]` | `views.ts` | no Run button |
 | `data-composer-below` | `message-actions.module.css` | a small gap under the composer |
 | Chips in a draft are mention chips by `kind: "mention"`, uploads by `kind: "upload"` | `draft.ts` | attachments come back as words |

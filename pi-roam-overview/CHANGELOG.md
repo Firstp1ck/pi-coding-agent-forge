@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Project scripts run in a terminal beside the chat instead of in the background with a log.
+
 ## [0.1.0]
 
 First version: a session's overview card, after T3 Code's thread details.
