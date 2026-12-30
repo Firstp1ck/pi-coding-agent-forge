@@ -1,7 +1,8 @@
 // The card's pieces: rows, split rows, menus, bars and small inline forms.
 
+import { Tooltip } from "@earendil-works/elanor-react";
 import { ExpandMoreIcon, Popover, usePopup } from "@earendil-works/pi-roam/v1/web";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import styles from "./overview.module.css";
 
 export function Row({
@@ -11,15 +12,18 @@ export function Row({
 	onPress,
 	label,
 	muted,
+	tooltip,
 }: {
 	readonly icon?: ReactNode;
 	readonly children: ReactNode;
 	readonly trailing?: ReactNode;
 	readonly onPress?: (() => void) | undefined;
+	readonly tooltip?: ReactNode;
 	/** The row's name where its content doesn't say it. */
 	readonly label?: string;
 	readonly muted?: boolean;
 }) {
+	const tooltipId = useId();
 	const content = (
 		<>
 			<span className={styles.icon}>{icon}</span>
@@ -27,21 +31,41 @@ export function Row({
 			{trailing}
 		</>
 	);
-	return onPress === undefined ? (
-		<div className={styles.row} data-muted={muted ? "" : undefined} title={label}>
-			{content}
-		</div>
+	const row =
+		onPress === undefined ? (
+			<div
+				className={styles.row}
+				data-muted={muted ? "" : undefined}
+				tabIndex={tooltip ? 0 : undefined}
+				title={label}
+			>
+				{content}
+			</div>
+		) : (
+			<button
+				aria-label={label}
+				className={styles.row}
+				data-muted={muted ? "" : undefined}
+				onClick={onPress}
+				title={label}
+				type="button"
+			>
+				{content}
+			</button>
+		);
+	return !tooltip ? (
+		row
 	) : (
-		<button
-			aria-label={label}
-			className={styles.row}
-			data-muted={muted ? "" : undefined}
-			onClick={onPress}
-			title={label}
-			type="button"
-		>
-			{content}
-		</button>
+		<Tooltip.Root>
+			<Tooltip.Trigger aria-describedby={tooltipId} delay={250} render={row} />
+			<Tooltip.Portal>
+				<Tooltip.Positioner align="end" className={styles.positioner} side="bottom">
+					<Tooltip.Popup className={styles.rowTooltip} id={tooltipId} role="tooltip">
+						{tooltip}
+					</Tooltip.Popup>
+				</Tooltip.Positioner>
+			</Tooltip.Portal>
+		</Tooltip.Root>
 	);
 }
 

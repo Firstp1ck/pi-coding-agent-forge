@@ -9,8 +9,8 @@ import {
 	fauxAssistantMessage,
 	fauxProvider,
 } from "@earendil-works/pi-roam/v1/worker";
-import { requestTitle } from "../src/provider.ts";
-import { cleanTitle, defaultTitleModel, titleContext } from "../src/title.ts";
+import { requestRoute, requestTitle } from "../src/provider.ts";
+import { cleanTitle, defaultTitleModel, firstMessage, firstMessageName, titleContext } from "../src/title.ts";
 
 function rows(provider: string, ...models: string[]) {
 	return { provider, models: models.map((model) => ({ model })) } as ProviderRows;
@@ -51,6 +51,26 @@ function history(records: EntryRecord[]) {
 	};
 	return { queries, entries };
 }
+
+test("first message is the oldest input's own text, and names a session as Pi Roam does", async () => {
+	const input = (kind: string, said: string) =>
+		({
+			kind: INPUT_ENTRY,
+			data: { author: { kind }, mentions: [{ blocks: 1 }] },
+			model: [{ role: "user", timestamp: 7, content: [text("sender"), text(said), text("mention expansion")] }],
+		}) as unknown as EntryRecord;
+	const read = (...records: EntryRecord[]) =>
+		firstMessage({ entries: async () => ({ items: records, next: undefined }) }, BACKGROUND_CONTEXT);
+	assert.equal(await read(), undefined);
+	assert.deepEqual(await read(input("person", "Fix the login"), input("person", "Again")), {
+		person: true,
+		at: 7,
+		said: "Fix the login",
+	});
+	assert.equal((await read(input("agent", "Hello")))?.person, false);
+	assert.equal(firstMessageName("  Fix\n\tthe login "), "Fix the login");
+	assert.equal(firstMessageName(`${"X".repeat(99)}🪴 rest`), "X".repeat(99));
+});
 
 const context = (records: EntryRecord[], window = 128_000) =>
 	titleContext(history(records), BACKGROUND_CONTEXT, window);
@@ -135,4 +155,15 @@ test("one-shot request sends no tools and rejects provider failure or echoed cre
 	assert.equal(await run(), "Comparing Basil Varieties");
 	assert.equal(await run(), "");
 	assert.equal(await run(), "");
+});
+
+test("two requests share a route only with the same address, key, headers and environment", () => {
+	const model = { ...fauxProvider().provider.getModels()[0]!, baseUrl: "http://127.0.0.1/v1" };
+	const route = (auth: object, headers?: Record<string, string>) =>
+		requestRoute({ ...model, headers } as typeof model, { auth } as Parameters<typeof requestRoute>[1]);
+	assert.equal(route({ headers: { "X-A": "1", b: "2" } }), route({ headers: { b: "2", "x-a": "1" } }));
+	assert.notEqual(route({}), route({ baseUrl: "http://127.0.0.2/v1" }));
+	assert.notEqual(route({}), route({ headers: { "x-route": "other" } }));
+	assert.notEqual(route({}), route({}, { "x-route": "other" }));
+	assert.notEqual(route({ apiKey: "a" }), route({ apiKey: "b" }));
 });

@@ -13,7 +13,7 @@ const MAX_CONTEXT = 24_000;
 const MIN_LINE_BUDGET = 64;
 
 /** Prefer the highest numeric release of general-purpose GPT Luna, not specialist variants. */
-export function defaultTitleModel(rows: readonly ProviderRows[]): TitleModel | undefined {
+export function defaultTitleModel(rows: readonly Pick<ProviderRows, "provider" | "models">[]): TitleModel | undefined {
 	let latest: { choice: TitleModel; version: number[] } | undefined;
 	for (const { provider, models } of rows) {
 		for (const { model } of models) {
@@ -34,15 +34,56 @@ function compareVersions(a: number[], b: number[]): number {
 	return 0;
 }
 
+/** The main conversation's first input: whether a person sent it, when, and its text. */
+export async function firstMessage(
+	conversation: Pick<Conversation, "entries">,
+	ctx: Context,
+): Promise<{ person: boolean; at: number; said: string } | undefined> {
+	let cursor: Parameters<Conversation["entries"]>[2];
+	do {
+		const page = await conversation.entries({ order: "ascending" }, HISTORY_PAGE, cursor, ctx);
+		for (const entry of page.items) {
+			const author = inputAuthor(entry);
+			const message = entry.model?.[0];
+			if (!author || !message || typeof message.content === "string") continue;
+			const [part] = saidParts<{ readonly type: string; readonly text?: string }>(message.content, entry);
+			return {
+				person: author.kind === "person",
+				at: message.timestamp,
+				said: part?.text ?? "",
+			};
+		}
+		cursor = page.next;
+	} while (cursor !== undefined);
+	return undefined;
+}
+
+/** The name Pi Roam 1.x gives a new session from its first message (`nameFrom` in its sessions plugin). */
+export function firstMessageName(said: string): string {
+	return clipped(said.replace(/[\s\p{Cc}]+/gu, " ").trim(), TITLE_LIMIT).trimEnd();
+}
+
+/** The context of an automatic title: the first prompt and nothing else. */
+export function promptContext(said: string, contextWindow: number): string {
+	const line = `User: ${said.trim()}`;
+	const budget = contextBudget(contextWindow);
+	return line.length <= budget ? line : `${clipped(line, budget - 1)}…`;
+}
+
+function contextBudget(contextWindow: number): number {
+	// Reserve room for the prompt and answer, and allow up to three UTF-8 bytes per character unit.
+	const budget = Math.min(MAX_CONTEXT, Math.floor((contextWindow - 1024) / 3));
+	if (!(budget >= 4 * MIN_LINE_BUDGET)) throw new Error("Title model context window is too small.");
+	return budget;
+}
+
 /** Read the full fork-aware history, not the latest page or the chat model's compacted context. */
 export async function titleContext(
 	conversation: Pick<Conversation, "entries">,
 	ctx: Context,
 	contextWindow: number,
 ): Promise<string> {
-	// Reserve room for the prompt and answer, and allow up to three UTF-8 bytes per character unit.
-	const budget = Math.min(MAX_CONTEXT, Math.floor((contextWindow - 1024) / 3));
-	if (!(budget >= 4 * MIN_LINE_BUDGET)) throw new Error("Title model context window is too small.");
+	const budget = contextBudget(contextWindow);
 	const turns: { line: string; user: boolean }[] = [];
 	let cursor: Parameters<Conversation["entries"]>[2];
 	do {

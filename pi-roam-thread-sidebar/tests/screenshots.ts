@@ -2,9 +2,11 @@
 // session's details on hover and in their sheet, over the tests' made-up rows. Names after the command write those alone
 // (`npm run screenshots -- hover-dark hover-light`).
 
+import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx, sessionOf } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
+import { publicScreenshot } from "../../dev/pi-roam/screenshot.mts";
 import { SettlementStore } from "../src/settlement-store.ts";
 import { world } from "./world.ts";
 
@@ -15,7 +17,7 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const LOOKED_AT = "Require login for uploads";
 const only = process.argv.slice(2);
 
-type Look = "list" | "folders" | "hover" | "details" | "settled";
+type Look = "list" | "folders" | "hover" | "details" | "settled" | "snoozed" | "snooze-custom" | "snooze-options";
 
 const LOOKS: readonly {
 	readonly file: string;
@@ -28,6 +30,10 @@ const LOOKS: readonly {
 	{ file: "desktop-light", viewport: DESKTOP, colorScheme: "light", look: "list" },
 	{ file: "settled-dark", viewport: DESKTOP, colorScheme: "dark", look: "settled" },
 	{ file: "settled-light", viewport: DESKTOP, colorScheme: "light", look: "settled" },
+	{ file: "snoozed-dark", viewport: DESKTOP, colorScheme: "dark", look: "snoozed" },
+	{ file: "snoozed-light", viewport: DESKTOP, colorScheme: "light", look: "snoozed" },
+	{ file: "snooze-custom-dark", viewport: DESKTOP, colorScheme: "dark", look: "snooze-custom" },
+	{ file: "snooze-options-dark", viewport: DESKTOP, colorScheme: "dark", look: "snooze-options" },
 	{ file: "phone-drawer-dark", viewport: PHONE, colorScheme: "dark", look: "list" },
 	{ file: "project-folders-dark", viewport: DESKTOP, colorScheme: "dark", look: "folders" },
 	{ file: "host-default-dark", viewport: DESKTOP, colorScheme: "dark", look: "list", plugin: false },
@@ -82,6 +88,33 @@ for (const { file, viewport, colorScheme, look, plugin = true } of LOOKS) {
 			const { x, y } = await browser.box(`[data-thread-card="${at.get("Disk and memory check")}"]`);
 			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + 60, y: y + 30 });
 		}
+		if (look === "snoozed" || look === "snooze-custom" || look === "snooze-options") {
+			const press = async (name: string, choice: string) => {
+				const card = `[data-thread-card="${at.get(name)}"]`;
+				await browser.wait(`document.querySelector('${card} [data-thread-snooze]')`);
+				const { x, y } = await browser.box(card);
+				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: x + 60, y: y + 30 });
+				await browser.click(`${card} [data-thread-snooze]`);
+				await browser.wait(`document.querySelector("[data-thread-snooze-menu]")`);
+				await pause(500);
+				if (choice === "") return;
+				await browser.click(`[data-thread-snooze-choice="${choice}"]`);
+				await browser.wait(`!document.querySelector("[data-thread-snooze-menu]")`);
+				if (choice !== "custom") await browser.wait(`!document.querySelector('[data-thread-list] > ul ${card}')`);
+			};
+			if (look === "snooze-custom") await press("Disk and memory check", "custom");
+			else if (look === "snooze-options") {
+				await press("Disk and memory check", "custom");
+				await browser.wait(`document.querySelector("[data-thread-snooze-edit]")`);
+				await pause(500);
+				await browser.click("[data-thread-snooze-edit]");
+			} else {
+				await press("Refactor product grid", "after-180");
+				await press("Update setup steps", "forever");
+				await browser.click('[data-thread-shelf="snoozed"] > button');
+				await press("Disk and memory check", "");
+			}
+		}
 		if (look === "folders") {
 			await browser.click("[data-thread-filter]");
 			await browser.click('[data-thread-choice="folders"]');
@@ -89,7 +122,7 @@ for (const { file, viewport, colorScheme, look, plugin = true } of LOOKS) {
 			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 500 });
 		}
 		await pause(2000);
-		await browser.screenshot(`${SHOTS}${file}.png`);
+		await publicScreenshot(page, (png) => writeFileSync(`${SHOTS}${file}.png`, png));
 	} finally {
 		await page.close(ctx);
 	}

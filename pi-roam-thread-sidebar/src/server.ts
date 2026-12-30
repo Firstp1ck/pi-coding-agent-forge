@@ -5,27 +5,36 @@ import {
 	contribute,
 	defineFacet,
 	deny,
+	type EpochMs,
 	type FacetHost,
 	type PiRoamPrincipal,
 	reportError,
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
-import { callerKey, serveSelections, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
+import { callerKey, PersonsRemoved, serveMarks, serveSelections, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { Every, Threads, Working } from "./own.ts";
+import { Every, Snoozed, Threads, Working } from "./own.ts";
 import { threadSidebar } from "./plugin.ts";
 import { InputCheck, InputFeed, MAY_SETTLE, Reopening } from "./settlement.ts";
 import { serveSettlementStore, SettlementStore } from "./settlement-store.ts";
 import { serveShelves } from "./shelves.ts";
+import { SNOOZED } from "./snooze.ts";
+import { serveSnoozes } from "./snoozed.ts";
 
 export default defineFacet((host, self) => {
-	serveSelections(host, [Threads, Working, Every]);
+	serveMarks(host, [SNOOZED]);
+	serveSelections(host, [Threads, Working, Snoozed, Every]);
 	serveSettlementStore(host);
 	serveShelves(host);
+	serveSnoozes(host);
 	serveChanges(host);
 	serveCatchUp(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(SettlementStore, {})).forget({ session }, ctx);
+	});
+	contribute(host, threadSidebar.id("removed-persons"), (own) => {
+		const store = own.get(SettlementStore, {});
+		own.contribute(PersonsRemoved, async (persons, ctx) => void (await store.forgetPersons({ persons: [...persons] }, ctx)));
 	});
 });
 
@@ -45,6 +54,8 @@ function serveChanges(host: FacetHost<PiRoamPrincipal>): void {
 				constant(
 					principal.kind === "worker" ? allow({ session: principal.session }) : deny("thread-sidebar: a session's worker's"),
 				),
+			// A worker still running the old code can't tell messages apart: any input counts, as too early beats never.
+			accepts: { 1: { methods: { report: { args: (old) => ({ ...old, message: old.input }) } } } },
 		},
 	);
 	host.serve(
@@ -68,7 +79,7 @@ function serveChanges(host: FacetHost<PiRoamPrincipal>): void {
 const AT_ONCE = 4;
 
 /**
- * As the plugin starts: a settled session active since may have got its input while the plugin was off, when nothing
+ * As the plugin starts: a settled or snoozed session active since may have got its input while the plugin was off, when nothing
  * reported it. Its activity only says to look; whether there was an input, its worker reads in its own store.
  */
 function serveCatchUp(host: FacetHost<PiRoamPrincipal>): void {
@@ -77,15 +88,26 @@ function serveCatchUp(host: FacetHost<PiRoamPrincipal>): void {
 		const store = self.get(SettlementStore, {});
 		const things = self.get(Things, {});
 		self.onLive(async (ctx) => {
-			const suspects: SessionId[] = [];
-			let after: Parameters<typeof store.settlements.settled.page>[3];
+			const found = new Set<SessionId>();
+			/** Notes the sessions active since they were put away; several people may have snoozed one. */
+			const suspect = async (away: readonly { readonly session: SessionId; readonly since: EpochMs }[]) => {
+				const facts = await things.factsOf({ rows: [...new Set(away.map(({ session }) => session))] }, ctx);
+				const touched = new Map<string, EpochMs>(facts.map(({ row, touchedAt }) => [row, touchedAt]));
+				for (const { session, since } of away) if ((touched.get(session) ?? 0) > since) found.add(session);
+			};
+			let settled: Parameters<typeof store.settlements.settled.page>[3];
 			do {
-				const page = await store.settlements.settled.page({}, 200, ctx, after);
-				const at = new Map(page.items.map(({ session, settledAt }) => [session as string, settledAt]));
-				for (const { row, touchedAt } of await things.factsOf({ rows: page.items.map(({ session }) => session) }, ctx))
-					if (touchedAt > at.get(row)!) suspects.push(row as SessionId);
-				after = page.next === undefined ? undefined : { after: page.next };
-			} while (after !== undefined);
+				const page = await store.settlements.settled.page({}, 200, ctx, settled);
+				await suspect(page.items.map(({ session, settledAt }) => ({ session, since: settledAt })));
+				settled = page.next === undefined ? undefined : { after: page.next };
+			} while (settled !== undefined);
+			let snoozed: Parameters<typeof store.snoozes.all.page>[3];
+			do {
+				const page = await store.snoozes.all.page({}, 200, ctx, snoozed);
+				await suspect(page.items.map(({ session, at }) => ({ session, since: at })));
+				snoozed = page.next === undefined ? undefined : { after: page.next };
+			} while (snoozed !== undefined);
+			const suspects = [...found];
 			const check = async (context: Context): Promise<void> => {
 				for (let session = suspects.pop(); session !== undefined; session = suspects.pop()) {
 					const asked = session;

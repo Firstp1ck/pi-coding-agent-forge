@@ -1,7 +1,7 @@
 // Settled: a session put away as done, for everyone who sees it, until it gets new work. The record is the server's; what
 // counts as new work, and whether a session may be settled now, only its worker knows, in the order of its own store.
 
-import { bool, EpochMs, int, method, obj, Server, Session, SessionId, type Static } from "@earendil-works/pi-roam/v1";
+import { bool, EpochMs, evolve, int, method, obj, Server, Session, SessionId, type Static } from "@earendil-works/pi-roam/v1";
 import { threadSidebar } from "./plugin.ts";
 
 /** A place in a session's order: its store numbers every input and entry from one rising counter. */
@@ -30,7 +30,7 @@ export const Reopening = threadSidebar.remote("reopening", {
 });
 
 /** What a session's worker reads and reports. The session is the caller's own, never an argument. */
-export const InputFeed = threadSidebar.remote("input-feed", {
+const InputFeedV1 = threadSidebar.remote("input-feed", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -44,6 +44,12 @@ export const InputFeed = threadSidebar.remote("input-feed", {
 		settle: method(obj({ through: Place }), bool()),
 	},
 });
+
+/**
+ * Version 2: a report tells of messages apart, which end a snooze: the newest one from a person, another session's agent
+ * or a plugin was accepted at `message` (0: none since). A session's own agents writing to each other are inputs only.
+ */
+export const InputFeed = evolve(InputFeedV1, (e) => e.args("report", obj({ input: Place, read: Place, message: Place })));
 
 /** Has a session's worker report what it accepted, for the server: a session used while the plugin was off. */
 export const InputCheck = threadSidebar.remote("input-check", {

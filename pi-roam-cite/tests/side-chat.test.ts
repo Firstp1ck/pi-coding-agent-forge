@@ -28,7 +28,7 @@ import {
 	testServer,
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
-import { AgentDoc, LiveDoc, type Context as ModelContext, fauxAssistantMessage, type TaskId } from "@earendil-works/pi-roam/v1/worker";
+import { AgentDoc, LiveDoc, type Context as ModelContext, fauxAssistantMessage, fauxToolCall, type TaskId } from "@earendil-works/pi-roam/v1/worker";
 import { SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { ModelId } from "@earendil-works/pi-roam/v1/providers";
 import { Expansion } from "@earendil-works/pi-roam/v1/worker/mentions";
@@ -323,6 +323,28 @@ describe("a side chat", () => {
 		await change((agent, own) => withTicks(agent, "archive")!.archiveAgent({ conversation: side, archived: false }, own));
 		assert.equal((await settings()).conversations.get(side)?.archived, undefined);
 		assert.deepEqual((await toolsOf(side)).filter((tool) => !ALWAYS.includes(tool)), []);
+	});
+
+	it("runs tools once it is open, and never where it was refused, even if it is given tools again", async () => {
+		const call = () => fauxAssistantMessage([fauxToolCall("codemode", { code: "return 6 * 7" })], { stopReason: "toolUse" });
+		h.respond([said("One."), call, said("Two."), call, said("Three.")]);
+		await h.ask("First?", ctx);
+		const results = async (conversation: ConversationKey) => {
+			await submit(conversation, ["Work it out"]);
+			while (!["Two.", "Three."].includes((await words(conversation)).at(-1) ?? "")) await new Promise((done) => setTimeout(done, 20));
+			return (await words(conversation)).at(-2) ?? "";
+		};
+		assert.match(await results(await open(me)), /42/);
+
+		await narrow([]);
+		await refused(open(me), "forbidden", "sideChatTools");
+		const [side] = [...(await settings()).conversations].find(([, { archived }]) => archived === true)!;
+		await change((agent, own) => withTicks(agent, "archive")!.archiveAgent({ conversation: side, archived: false }, own));
+		await change((agent, own) => withTicks(agent, "spawn")!.setTools({ conversation: side, tools: null }, own));
+		assert.ok((await toolsOf(side)).includes("codemode"));
+		const result = await results(side);
+		assert.match(result, /tools are not checked yet/);
+		assert.doesNotMatch(result, /42/);
 	});
 
 	it("whose opening is cut off once it is registered has no tools its source lacks either", async () => {

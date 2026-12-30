@@ -1,6 +1,6 @@
 # Overview
 
-A session's overview card for Pi Roam, after the "thread details" window of [T3 Code](https://github.com/pingdotgg/t3code).
+A session's overview card for Pi Roam, with buttons for a terminal drawer and a right panel, after [T3 Code](https://github.com/pingdotgg/t3code).
 
 ![The card beside a session](docs/screenshots/desktop-dark.png)
 
@@ -36,7 +36,7 @@ reorder. Both are kept per browser. Everything is on by default except Machine l
 | Project scripts | Saved per project; offered from `t3.json` and `package.json`. Each run opens a terminal beside the chat. |
 | Branch | Switch or create. The pull request below it: checks, and **Fix**, **Resolve**, **Ready** or **Merge**. |
 | Git actions | Commit and Push, Commit only, Push, Pull, create a pull request, `git init`. |
-| Changes | Lines added and removed against the default branch; opens the Changes pane. |
+| Changes | Lines added and removed against the default branch. Hover or tab to the row for Code, Tests, Generated, Docs and Total; click to open the Changes pane. |
 | Repositories | Submodules, or the repositories in a folder that is none. |
 | Servers | Programs listening from below the folder; open (on the machine itself) or stop them. |
 | Lineage | The session's subagents, the finished ones under **Previous agents**. |
@@ -45,6 +45,34 @@ reorder. Both are kept per browser. Everything is on by default except Machine l
 | Machine load | CPU, memory and disk. |
 
 **Fix** and **Resolve** put a task into the message box; you read it and send it.
+
+![The card with the lines behind Changes, by category](docs/screenshots/changes-dark.png)
+
+## Terminal drawer and right panel
+
+Two buttons beside the overview's in the title bar show and hide what is open around the chat. Your tabs stay as they were.
+
+- **Terminal drawer** (Ctrl+J, ⌘J on a Mac): the session's terminals, under the chat.
+- **Right panel** (Ctrl+Alt+B, ⌘⌥B on a Mac): everything else beside the chat. With nothing open, it offers **Open a surface**.
+
+![The right panel with the list of surfaces to open](docs/screenshots/surfaces-dark.png)
+
+Press a row or its letter:
+
+| Surface | Key | What opens |
+| --- | --- | --- |
+| Browser | B | A web page from a server on this device. The arrow lists the servers running in the session's folder. |
+| Terminal | T | The terminal drawer. |
+| Files | F | The session's files. |
+| Diff | D | The Changes pane. |
+| Pull request | P | The branch's pull request on GitHub, in a new browser tab. |
+| Linked items | L | Documents, boards and other things in this session. |
+| Subagents | A | The latest subagent's conversation. The arrow lists the others. |
+| Side chat | S | A copy of the conversation so far, to ask something while the agent keeps working. |
+
+A grayed-out row tells you why when you point at it.
+
+A side chat uses the session's model, so its messages cost money like any other. It works in the same folder and can change the same files as the main chat.
 
 ## Commit and Push
 
@@ -59,7 +87,9 @@ The plugin can run commands on the session machine only if you have **Use** ther
 
 ## Differences from T3 Code
 
-- No automations, side chats or agent task list: Pi Roam has none to show.
+- No automations or agent task list: Pi Roam has none to show.
+- No Device surface: Pi Roam can't show a simulator or an emulator.
+- The Browser shows pages of this device only and has no profiles. **Linked items** are the session's own things, not issues.
 - No linked issues, script keybindings, scripts run on worktree creation, or preview URLs.
 - A short card scrolls instead of folding into a compact form.
 

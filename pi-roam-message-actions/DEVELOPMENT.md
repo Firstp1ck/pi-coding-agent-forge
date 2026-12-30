@@ -34,9 +34,11 @@ A shell in a test is a real login shell, and what it starts is real too: `read -
 | Run button | `run-buttons.tsx`, `offer-run.tsx`, `commands.ts` | finds the shell blocks from the answer's Markdown, as the page draws a block without its language |
 | `Runs`, `Shell` | `run-server.ts`, `shell.ts`, `terminal.ts` | the server checks the person's Use of the machine, the session's worker opens the terminal |
 | Fork button | `foot.tsx` | replaces the `AnswerFoot` token and hands `BuiltIn` one more button |
-| Pencil and dialog | `view-part.tsx`, `edit-dialog.tsx` | a composer part in slot `below`, with a portal into each own message |
+| Copy, pencil and dialog | `view-part.tsx`, `copy-message.tsx`, `edit-dialog.tsx` | a composer part in slot `below`, with a portal into each person's message |
 
 **Rewind.** One Durable commit checks that the conversation is idle and ends where the dialog saw it end. It forks at the entry before the message as an ownerless conversation. A first message gets an empty conversation. The fork takes the current `AgentDoc`. Then `AgentKind.setMain` makes it the main one, as Pi's `target-api.md`, "Who is main", describes for an edit and resend. Files go back before the commit, and are put back again if the conversation didn't move.
+
+**Copy.** The words come from the message's entry, read through Pi's `AgentConversation.entries` on the press. The page's own text isn't enough: Pi draws a quote without its Markdown and cuts it. `said.ts` takes the words out of the entry, for a rewind too. The clipboard gets a promise within the press, because Safari refuses a write that starts after a call. In a test, press Copy with the mouse: a scripted `click()` is no user gesture, and Chromium refuses it.
 
 **The message on its way.** The new main conversation has a new composer, and the old one may be gone before the call answers. So `draft.ts` keeps the message in the page before the call, and the new composer takes it as it mounts.
 
@@ -55,7 +57,7 @@ Most of it uses documented extension points. It also relies on these, which Pi's
 
 | What | Where | If it goes |
 | --- | --- | --- |
-| `data-attach-drop`, `data-transcript-user="own"` and `data-scroll-anchor="entry:<id>"` in the transcript's markup | `views.ts`, `message-actions.module.css` | no buttons |
+| `data-attach-drop`, `data-transcript-user="own"` and `"person"`, and `data-scroll-anchor="entry:<id>"` in the transcript's markup | `views.ts`, `message-actions.module.css` | no buttons |
 | `TerminalTools` in Pi's `plugins/terminals/own.ts` | `terminal.ts` | Run says that the terminals don't answer |
 | `[data-code-snippet]` with a `button[data-copy-state]` | `views.ts` | no Run button |
 | `data-composer-below` | `message-actions.module.css` | a small gap under the composer |

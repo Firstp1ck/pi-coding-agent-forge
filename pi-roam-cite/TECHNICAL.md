@@ -22,7 +22,8 @@ It starts from everything said up to the last finished turn. Its model, thinking
 
 - In Pi it is a conversation like a subagent's: listed under Subagents above the composer, archived there, and visible to everyone who can read the session. The main agent sees it in its list of subagents.
 - **The main agent can write to it**, as to each subagent. Pi reports the answer to such a message back to the main agent. A plugin can't prevent that. The side chat's agent is told the difference, and to message other agents only if you ask.
-- It opens with no more tools than the conversation it came from has at that moment. Where that can't be made sure, it isn't opened: it goes to the archived subagents without tools, so restoring it gives it only what every subagent has.
+- It opens with no more tools than the conversation it came from has at that moment. Where that can't be made sure, it isn't opened: it goes to the archived subagents without tools. You can restore it to read it, but it never runs a tool.
+- Until its tools are checked, no tool runs in it, whoever writes there. That takes a moment after it appears in the list.
 - From then on it has its own settings, as a subagent does. Tools taken from the first conversation later stay in the side chat.
 - If opening one fails half-way, a record of it can stay in the session's store. It is in no list and runs nothing.
 - It can't start subagents of its own, as no subagent can.

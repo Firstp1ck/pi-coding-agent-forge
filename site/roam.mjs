@@ -16,7 +16,7 @@ const cards = {
   'pi-roam-message-actions': {
     icon: 'git',
     note: '“Revert files too” also undoes your own edits since that message. It works only in a separate Git worktree and keeps the state before the revert in Git.',
-    shot: ['buttons-dark.png', 'A chat in Pi Roam with a pencil under the message, the button Run in terminal on a command and a fork button under the answer'],
+    shot: ['buttons-dark.png', 'A chat in Pi Roam with Copy and a pencil under the message, the button Run in terminal on a command and a fork button under the answer'],
   },
   'pi-roam-thread-sidebar': {
     icon: 'list',
@@ -28,9 +28,19 @@ const cards = {
     note: 'Runs Git and other commands on the session’s machine. Usage limits stay off until you allow it to use your Claude Code or Codex sign-in.',
     shot: ['desktop-dark.png', 'A chat in Pi Roam with the overview card at its top right, showing checkout, branch, pull request, changes and context'],
   },
+  'pi-roam-people-chat': {
+    icon: 'ask',
+    note: 'Messages are encrypted with a password you share among yourselves. A lost password can’t be recovered, and messages you send to Pi are no longer encrypted.',
+    shot: ['window-dark.png', 'A session in Pi Roam with the people chat window at its lower left, above the message box, showing three messages between two people'],
+  },
+  'pi-roam-questionnaire': {
+    icon: 'ask',
+    note: 'Don’t enter passwords or keys. Your answers are stored with the session and go to the agent’s model provider.',
+    shot: ['single-dark.png', 'A chat in Pi Roam with a question and three options in a panel above the message box, one marked as recommended'],
+  },
   'pi-roam-session-titles': {
     icon: 'pen',
-    note: 'Generate sends text from across the main conversation to the provider of the model you pick, and may cost money.',
+    note: 'Each new session’s first prompt goes to its model provider for a title. Generate sends text from the whole main conversation to the provider of the model you pick. Both may cost money.',
     shot: ['suggestion-dark.png', 'A panel above the message box in Pi Roam with a suggested session title and the button Apply title'],
   },
   'pi-roam-benchmark-guard': {

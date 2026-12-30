@@ -61,10 +61,12 @@ These are for Pi Roam, not the Pi terminal agent. Install them with `pi-roam plu
 
 - **[Benchmark Guard](pi-roam-benchmark-guard/README.md)** — Add an opt-in, model-based approval check for tool calls in a disposable benchmark session.
 - **[Cite](pi-roam-cite/README.md)** — Quote selected text from an answer in your next prompt, or open a side chat about it.
-- **[Message Actions](pi-roam-message-actions/README.md)** — Fork a session from any answer, go back to one of your messages and edit it, or run an answer’s shell commands in a terminal.
-- **[Overview](pi-roam-overview/README.md)** — See a Coding session’s workspace, Git state and project actions in an overlay on the chat.
-- **[Session Titles](pi-roam-session-titles/README.md)** — Generate a title you can review before renaming a Coding session.
-- **[Thread Sidebar](pi-roam-thread-sidebar/README.md)** — Switch Coding to a flat thread list with drafts, working and settled sessions.
+- **[Message Actions](pi-roam-message-actions/README.md)** — Fork a session from any answer, go back to one of your messages and edit it, copy a prompt, or run an answer’s shell commands in a terminal.
+- **[Overview](pi-roam-overview/README.md)** — See a Coding session’s workspace, Git state and project actions in an overlay on the chat, and show or hide a terminal drawer and a right panel.
+- **[People Chat](pi-roam-people-chat/README.md)** — Chat with the other people in a session in an encrypted window the agent doesn’t read, and send it only the messages you pick.
+- **[Questionnaire](pi-roam-questionnaire/README.md)** — Let agents ask you several questions at once in a panel above the message field, and wait for your answers.
+- **[Session Titles](pi-roam-session-titles/README.md)** — Title a new Coding session automatically after its first prompt, and regenerate the title when you want.
+- **[Thread Sidebar](pi-roam-thread-sidebar/README.md)** — Switch Coding to a flat thread list with drafts, working, snoozed and settled sessions.
 
 ### Packages
 

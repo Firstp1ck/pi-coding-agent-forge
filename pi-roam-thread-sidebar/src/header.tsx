@@ -42,10 +42,10 @@ export function Header({ root, collapse }: { readonly root: WorkspaceId; readonl
 	);
 }
 
-/** Collapses the sidebar; the foot's Expand takes the focus, as this one goes out of view. */
+/** Collapses the sidebar; the compact rail's Expand takes the focus and the place, as this one goes out of view. */
 function CollapseButton({ collapse }: { readonly collapse: Collapse }) {
 	const { t } = useMessages(coding);
-	const ref = useCollapse(collapse, "top");
+	const ref = useCollapse(collapse, "open");
 	return (
 		<Sidebar.Trigger
 			aria-expanded
@@ -53,7 +53,7 @@ function CollapseButton({ collapse }: { readonly collapse: Collapse }) {
 			aria-pressed={undefined}
 			className={styles.collapse}
 			data-coding-rail-collapse=""
-			onClick={() => collapse.pass("foot")}
+			onClick={() => collapse.pass("collapsed")}
 			ref={ref}
 		>
 			<Icon name="panel" />

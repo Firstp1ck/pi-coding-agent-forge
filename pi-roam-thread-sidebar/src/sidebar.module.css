@@ -68,6 +68,26 @@
 	background: transparent;
 }
 
+/* Collapsed, Expand stands where the open sidebar's header line has its collapse control: the host's gap above the
+ * compact rail is the line's own space over the button, and where the rail takes the title row's room the open rail starts
+ * a little lower (the host's `.railContent`, none in a shell). New and Search follow where the header line ends, which
+ * is below a session's tabs too, so they need no more room for those. */
+[data-thread-sidebar-expand] {
+	display: flex;
+	flex: none;
+	justify-content: center;
+	padding-block-end: 0.5rem;
+}
+
+[data-coding-sidebar][data-row-free] > [data-thread-sidebar-expand] {
+	--thread-host-gap: calc(0 * var(--titlebar-area-height));
+	padding-block-start: var(--thread-host-gap, var(--semantic-dimension-space-padding-x-small));
+}
+
+[data-coding-sidebar][data-collapsed][data-collapsed][data-collapsed] > [data-thread-sidebar-expand] + [data-coding-compact-top] {
+	margin-block-start: 0;
+}
+
 /* A short list still fills the height, so the shelves stand at its end. */
 :is([data-coding-sidebar], [data-coding-drawer-kept]) [data-coding-rail-scroll] {
 	display: flex;

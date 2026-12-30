@@ -2,7 +2,12 @@
 
 ## [Unreleased]
 
+- Buttons and keys for a terminal drawer (Ctrl+J) and a right panel (Ctrl+Alt+B). Hidden tabs come back as they were.
+- **Open a surface** in an empty right panel: Browser, Terminal, Files, Diff, Pull request, Linked items, Subagents and Side chat.
+- A Browser tab for servers on this device. Pi Roam's page may now embed pages from `localhost` and `127.0.0.1`.
+- Side chats: ask something beside the conversation while the agent works.
 - Project scripts run in a terminal beside the chat instead of in the background with a log.
+- Hover or focus the Changes row to see added and removed lines by category.
 
 ## [0.1.0]
 

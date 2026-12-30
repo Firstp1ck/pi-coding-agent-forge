@@ -20,6 +20,7 @@ const NAMES = {
 	clock: styles.clock,
 	settle: styles.settle,
 	reopen: styles.reopen,
+	wake: styles.wake,
 	draft: styles.draft,
 } as const;
 

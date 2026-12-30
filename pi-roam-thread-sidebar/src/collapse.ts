@@ -1,15 +1,16 @@
-// The sidebar's collapse control stands at the top while it is open and in the foot while it is collapsed. Whoever was
-// pressed passes the focus to the other, so the keyboard stays on the same action.
+// The sidebar's collapse control is one button to the person, in one place, but two elements: the header's while the
+// sidebar is open and the compact rail's while it is collapsed. Whoever was pressed passes the focus to the other, so the
+// keyboard stays on the same action.
 
 import { type RefObject, useLayoutEffect, useRef } from "react";
 
-type Side = "top" | "foot";
+type Side = "open" | "collapsed";
 
 export type Collapse = {
 	/** The next layout gives the focus to `side`'s control. */
 	pass(side: Side): void;
 	readonly controls: Map<Side, RefObject<HTMLButtonElement | null>>;
-	/** Called once the sidebar was laid out anew. */
+	/** Called once the sidebar was laid out anew; the focus waits for a control still to be drawn. */
 	settle(): void;
 };
 
@@ -22,9 +23,10 @@ export function makeCollapse(): Collapse {
 			next = side;
 		},
 		settle: () => {
-			const side = next;
+			const control = next === undefined ? undefined : controls.get(next)?.current;
+			if (control === undefined || control === null) return;
 			next = undefined;
-			if (side !== undefined) controls.get(side)?.current?.focus();
+			control.focus();
 		},
 	};
 }

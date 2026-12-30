@@ -1,5 +1,6 @@
 // The thread list's session details: which card shows them on hover or focus (`hover-intent.ts` over the page's events)
-// and which one in a sheet, asked for in its row menu, and what that menu offers for settling. The cards draw both themselves, from their own session's holds.
+// and which one in a sheet, asked for in its row menu, what that menu offers for settling
+// and snoozing, and the open snooze dialog. The cards draw their details themselves, from their own session's holds.
 
 import type { Context, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { createContext, type RefObject, useContext, useEffect, useSyncExternalStore } from "react";
@@ -7,6 +8,18 @@ import { HoverIntent, onTheWay, type Point, type Shown } from "./hover-intent.ts
 
 /** Settling a card's session or reopening it, as the person. */
 export type Offered = { readonly act: "settle" | "reopen"; readonly run: (context: Context) => Promise<null> };
+
+/** What the row menu may do on a card's session now. */
+export type Acts = {
+	readonly settling?: Offered | undefined;
+	readonly snooze: boolean;
+	/** For one that is snoozed or just woken. */
+	readonly wake?: ((context: Context) => Promise<null>) | undefined;
+};
+
+/** Where the snooze dialog starts: at the times offered, or at one of the person's own. */
+export type SnoozeStep = "choices" | "custom";
+type SnoozeOpen = { readonly id: WorkspaceId; readonly step: SnoozeStep };
 
 export class SessionDetails {
 	readonly hover = new HoverIntent(
@@ -20,8 +33,10 @@ export class SessionDetails {
 		(id) => this.#free(id),
 	);
 	readonly #cards = new Map<WorkspaceId, HTMLElement>();
-	readonly #offered = new Map<WorkspaceId, Offered>();
+	readonly #acts = new Map<WorkspaceId, Acts>();
 	#sheet: WorkspaceId | undefined;
+	#snoozing: SnoozeOpen | undefined;
+	#root: WorkspaceId | undefined;
 	readonly #listeners = new Set<() => void>();
 
 	/** A card is in the list while its element is; what this returns takes it out. */
@@ -35,16 +50,45 @@ export class SessionDetails {
 		};
 	}
 
-	/** What settling can do on `id` now, as its card says while it shows; what this returns takes it back. */
-	offer(id: WorkspaceId, offered: Offered): () => void {
-		this.#offered.set(id, offered);
+	/** What can be done on `id` now, as its card says while it shows; what this returns takes it back. */
+	offer(id: WorkspaceId, acts: Acts): () => void {
+		this.#acts.set(id, acts);
 		return () => {
-			if (this.#offered.get(id) === offered) this.#offered.delete(id);
+			if (this.#acts.get(id) === acts) this.#acts.delete(id);
 		};
 	}
 
-	offered(id: WorkspaceId): Offered | undefined {
-		return this.#offered.get(id);
+	acts(id: WorkspaceId): Acts | undefined {
+		return this.#acts.get(id);
+	}
+
+	/** The place the sidebar starts from, once it was drawn: kept while a phone's drawer is closed. */
+	readonly root = (): WorkspaceId | undefined => this.#root;
+
+	noteRoot(root: WorkspaceId): void {
+		if (this.#root === root) return;
+		this.#root = root;
+		for (const changed of this.#listeners) changed();
+	}
+
+	readonly snoozing = (): SnoozeOpen | undefined => this.#snoozing;
+
+	/** Opens the snooze dialog for `id`, once the menu that asked has closed, as `openSheet` does. */
+	openSnooze(id: WorkspaceId, step: SnoozeStep): void {
+		this.hover.dismiss();
+		setTimeout(() => {
+			if (this.has(id)) this.#setSnoozing({ id, step });
+		});
+	}
+
+	closeSnooze(): void {
+		this.#setSnoozing(undefined);
+	}
+
+	#setSnoozing(open: SnoozeOpen | undefined): void {
+		if (this.#snoozing === open) return;
+		this.#snoozing = open;
+		for (const changed of this.#listeners) changed();
 	}
 
 	/** Whether the list shows `id` as a card: only then its menu offers the details. */
@@ -110,6 +154,10 @@ export function useHovered(details: SessionDetails, id: WorkspaceId): Shown["by"
 
 export function useInSheet(details: SessionDetails, id: WorkspaceId): boolean {
 	return useSyncExternalStore(details.subscribe, () => details.sheet() === id);
+}
+
+export function useSnoozing(details: SessionDetails): SnoozeOpen | undefined {
+	return useSyncExternalStore(details.subscribe, details.snoozing);
 }
 
 /** Marks the details' own popup, which the pointer may move into. */

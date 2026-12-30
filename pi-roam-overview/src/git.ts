@@ -3,8 +3,9 @@
 // hooks.
 
 import { invalid } from "@earendil-works/pi-roam/v1";
+import { changesOf } from "./change-counts.ts";
 import { COMMIT_CONTEXT_LIMIT } from "./commit-draft.ts";
-import type { Branch, Git, Repository, Totals, Worktree } from "./contract.ts";
+import type { Branch, Git, Repository, Worktree } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Shell } from "./shell.ts";
 
@@ -21,8 +22,6 @@ const READ = [
 	"color.ui=false",
 ];
 
-const NONE: Totals = { files: 0, additions: 0, deletions: 0 };
-
 const BASES = ["origin/main", "origin/master", "main", "master"];
 
 /** The trimmed stdout of a read, `""` when it failed. */
@@ -31,51 +30,42 @@ async function read(shell: Shell, ...args: string[]): Promise<string> {
 	return out.code === 0 ? out.stdout.trim() : "";
 }
 
-/** `--numstat` output as totals (a binary file counts as a file with no lines). */
-export function totalsOf(numstat: string): Totals {
-	let files = 0;
-	let additions = 0;
-	let deletions = 0;
-	for (const line of numstat.split("\n")) {
-		const [added, removed] = line.split("\t");
-		if (removed === undefined) continue;
-		files++;
-		additions += Number(added) || 0;
-		deletions += Number(removed) || 0;
-	}
-	return { files, additions, deletions };
+/** Emit numstat records for up to 500 untracked paths, never printing their contents. */
+const UNTRACKED = String.raw`
+cd "$1" || exit 1
+git --no-optional-locks -c core.fsmonitor=false ls-files -z --others --exclude-standard |
+	LC_ALL=C awk 'BEGIN { RS = ORS = sprintf("%c", 0) } { print } NR == 500 { exit }' |
+	xargs -0 sh -c '
+		for file do
+			count=0
+			if [ ! -L "$file" ] && [ -f "$file" ]; then
+				count=$(grep -Ic "" -- "$file" 2>/dev/null) || count=0
+			fi
+			printf "%s\t0\t%s\000" "$count" "$file"
+		done
+	' sh`;
+
+/** Keep the NUL separators and literal paths Git emits with `-z`. */
+async function trackedOf(shell: Shell, from: string, folder?: string): Promise<string> {
+	const place = folder === undefined ? [] : ["-C", folder];
+	const out = await shell.run([
+		...READ,
+		...place,
+		"diff",
+		"--no-ext-diff",
+		"--no-textconv",
+		"--no-relative",
+		"--numstat",
+		"-z",
+		from,
+		"--",
+	]);
+	return out.code === 0 ? out.stdout : "";
 }
 
-/** The untracked text files' count and lines: the first 500, binaries counted as files only. */
-const UNTRACKED = `
-cd "$(git rev-parse --show-toplevel)" || exit 1
-list=$(git --no-optional-locks -c core.fsmonitor=false -c core.quotepath=off ls-files --others --exclude-standard | head -n 500)
-[ -z "$list" ] && { echo "0 0"; exit 0; }
-printf '%s\\n' "$list" | {
-	files=0; lines=0
-	while IFS= read -r file; do
-		files=$((files + 1))
-		if [ -f "$file" ] && [ ! -L "$file" ]; then
-			count=$(grep -Ic '' -- "$file" 2>/dev/null) && lines=$((lines + count))
-		fi
-	done
-	echo "$files $lines"
-}`;
-
-/** Every change of the working tree against `from`, untracked files as added. */
-async function changes(shell: Shell, from: string, untracked: Totals): Promise<Totals> {
-	const tracked = totalsOf(await read(shell, "diff", "--no-ext-diff", "--no-textconv", "--numstat", from, "--"));
-	return {
-		files: tracked.files + untracked.files,
-		additions: tracked.additions + untracked.additions,
-		deletions: tracked.deletions,
-	};
-}
-
-async function untrackedOf(shell: Shell): Promise<Totals> {
-	const out = await shell.sh(UNTRACKED);
-	const [files, additions] = out.stdout.trim().split(" ").map(Number);
-	return { files: files || 0, additions: additions || 0, deletions: 0 };
+async function untrackedOf(shell: Shell, root: string): Promise<string> {
+	const out = await shell.sh(UNTRACKED, [root]);
+	return out.code === 0 ? out.stdout : "";
 }
 
 export function worktreesOf(porcelain: string, root: string): Worktree[] {
@@ -124,19 +114,19 @@ export async function readGit(shell: Shell): Promise<Git | null> {
 		read(shell, "worktree", "list", "--porcelain"),
 		read(shell, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", "refs/heads", "refs/remotes"),
 		read(shell, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"),
-		untrackedOf(shell),
+		untrackedOf(shell, root),
 	]);
 	const counts =
 		upstream === "" ? "0\t0" : await read(shell, "rev-list", "--left-right", "--count", "HEAD...@{upstream}");
 	const [ahead, behind] = counts.split(/\s+/).map(Number);
-	const dirty = head === "" ? untracked : await changes(shell, "HEAD", untracked);
-	let base = { name: "", totals: dirty };
+	const dirty = changesOf(head === "" ? "" : await trackedOf(shell, "HEAD"), untracked);
+	let base = { name: "", ...dirty };
 	for (const name of [originHead, ...BASES]) {
 		// The branch is no base of itself.
 		if (head === "" || name === "" || name === branch) continue;
 		const merge = await read(shell, "merge-base", "HEAD", name);
 		if (merge === "") continue;
-		base = { name, totals: await changes(shell, merge, untracked) };
+		base = { name, ...changesOf(await trackedOf(shell, merge), untracked) };
 		break;
 	}
 	return {
@@ -149,7 +139,7 @@ export async function readGit(shell: Shell): Promise<Git | null> {
 		hasRemote: remotes !== "",
 		worktrees: worktreesOf(worktrees, root),
 		branches: branchesOf(refs, branch),
-		dirty,
+		dirty: dirty.totals,
 		base,
 	};
 }
@@ -172,9 +162,9 @@ export async function readRepositories(shell: Shell, git: Git | null): Promise<R
 			const path = `${base}/${name}`;
 			const [branch, stat] = await Promise.all([
 				read(shell, "-C", path, "symbolic-ref", "--quiet", "--short", "HEAD"),
-				read(shell, "-C", path, "diff", "--no-ext-diff", "--no-textconv", "--numstat", "HEAD", "--"),
+				trackedOf(shell, "HEAD", path),
 			]);
-			return { name, path, branch, totals: stat === "" ? NONE : totalsOf(stat) };
+			return { name, path, branch, totals: changesOf(stat).totals };
 		}),
 	);
 }

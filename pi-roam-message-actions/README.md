@@ -1,13 +1,14 @@
 # Message Actions
 
-Fork a session from any of the agent's answers, go back to one of your messages and edit it, or run a command from an answer. It brings T3 Code's "Fork from this response" and "Edit from here" to Pi Roam.
+Fork a session from any of the agent's answers, go back to one of your messages and edit it, copy a prompt, or run a command from an answer. It brings T3 Code's "Fork from this response" and "Edit from here" to Pi Roam.
 
-![The pencil under a message, the play button on a command and the fork button under the answer](docs/screenshots/buttons-dark.png)
+![Copy and the pencil under a message, the play button on a command and the fork button under the answer](docs/screenshots/buttons-dark.png)
 
 ## What you can do
 
 - **Fork from this response:** open a new session that holds the conversation up to that answer. The old session stays as it is.
 - **Edit from here:** rewind the chat to before one of your messages. Your words and attachments return to the composer.
+- **Copy message:** copy a prompt, yours or another person's, exactly as it was sent.
 - **Revert files too:** in a separate Git worktree, also put the files back to how they were before that message.
 - **Run in terminal:** press play beside Copy on a shell command, and it runs in Pi Roam's Terminals pane.
 
@@ -37,7 +38,9 @@ Before publication, run `pi-roam plugin install "$PWD"` from this package direct
 
 Your message is then in the composer. If you had a draft there, it follows the message. Nothing runs until you send.
 
-![The pencil](docs/screenshots/edit-dark.png)
+![Copy and the pencil under a message](docs/screenshots/edit-dark.png)
+
+**To copy a prompt,** point at it and press the copy icon under it. You get the whole text, also when the chat shows only its first lines. On a touch screen the icon always shows.
 
 **To run a command,** press play at the top right of a `bash`, `sh`, `zsh`, `fish` or `console` block in a finished answer. A new terminal opens beside the chat and starts the block at once. It stays open afterwards, so you can answer a question or type more.
 

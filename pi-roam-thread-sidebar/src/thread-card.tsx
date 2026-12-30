@@ -9,7 +9,7 @@ import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-ro
 import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
 import { markOf, reasonOf, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { memo, type RefObject, useEffect, useMemo, useRef, useState } from "react";
-import { useDetails, useHovered, useInSheet } from "./details.ts";
+import { type Acts, useDetails, useHovered, useInSheet } from "./details.ts";
 import { useUnsent } from "./drafts.ts";
 import { useFacts } from "./facts.ts";
 import { DetailsSheet, HoverCard } from "./hover-card.tsx";
@@ -18,6 +18,7 @@ import { messages } from "./messages.ts";
 import { PINNED } from "./own.ts";
 import { ProjectBadge } from "./project-badge.tsx";
 import { SettleButton, useOffered } from "./settle.tsx";
+import { SnoozeButton, TimeLeft, useWake, WakeButton } from "./snooze.tsx";
 import styles from "./threads.module.css";
 
 /** What a card reads of its session's row. */
@@ -38,12 +39,17 @@ export type CardProps = {
 	/** On the Settled shelf: since when, and which settlement. Such a card is one line. */
 	readonly settledAt?: EpochMs | undefined;
 	readonly revision?: number | undefined;
+	/** The reader's snooze of it: when it was made, and until when. Asleep, such a card is one line too. */
+	readonly snoozedAt?: EpochMs | undefined;
+	readonly snoozedUntil?: EpochMs | undefined;
+	/** That snooze is over, and the reader wasn't here since. */
+	readonly woken?: boolean | undefined;
 };
 
 /** The host's own words for its statuses. Unread is a read marker: the answer may as well ask something of the reader. */
 const STATUS = { unread: "markUnread", working: "markWorking", failed: "markFailed" } as const;
 
-export const ThreadCard = memo(function ThreadCard({ row, place, placeName, model, settledAt, revision }: CardProps) {
+export const ThreadCard = memo(function ThreadCard({ row, place, placeName, model, settledAt, revision, snoozedAt, snoozedUntil, woken = false }: CardProps) {
 	const { t } = useMessages(messages);
 	const status = markOf(row);
 	const host = useMessages(sessions).t;
@@ -65,13 +71,20 @@ export const ThreadCard = memo(function ThreadCard({ row, place, placeName, mode
 	);
 	const [maySettle, setMaySettle] = useState(false);
 	const offered = useOffered(row.row, revision);
-	useEffect(() => (maySettle ? details.offer(row.row, offered) : undefined), [details, row.row, maySettle, offered]);
+	const wake = useWake(row.row, snoozedAt);
+	const acts = useMemo<Acts>(
+		() => ({ settling: maySettle ? offered : undefined, snooze: settledAt === undefined, wake: woken ? undefined : wake }),
+		[maySettle, offered, settledAt, woken, wake],
+	);
+	useEffect(() => details.offer(row.row, acts), [details, row.row, acts]);
+	const asleep = snoozedUntil !== undefined && !woken;
 	return (
 		<li
 			className={styles.card}
-			data-lines={settledAt !== undefined ? "1" : place === "none" ? "2" : "3"}
+			data-lines={settledAt !== undefined || asleep ? "1" : place === "none" ? "2" : "3"}
 			data-selected={selected ? "" : undefined}
 			data-settled={settledAt === undefined ? undefined : ""}
+			data-snoozed={asleep ? "" : undefined}
 			data-status={status}
 			data-thread-card={row.row}
 			ref={card}
@@ -104,10 +117,18 @@ export const ThreadCard = memo(function ThreadCard({ row, place, placeName, mode
 					</span>
 				) : null}
 				<span className={styles.slot} data-thread-status={status}>
+					{woken && !selected ? (
+						<span className={styles.woke} data-thread-woke="">
+							<Icon name="wake" />
+							<span className={status === "idle" ? undefined : styles.said}>{t("woke")}</span>
+						</span>
+					) : null}
 					{settledAt !== undefined ? (
 						<TimeAgo at={settledAt} />
+					) : asleep ? (
+						<TimeLeft until={snoozedUntil} />
 					) : status === "idle" ? (
-						<TimeAgo at={row.touchedAt} />
+						woken && !selected ? null : <TimeAgo at={row.touchedAt} />
 					) : (
 						<>
 							<Icon name={status} />
@@ -118,9 +139,16 @@ export const ThreadCard = memo(function ThreadCard({ row, place, placeName, mode
 			</div>
 			<RailRowView model={model} row={railRow} />
 			<div className={styles.meta} title={status === "failed" ? reasonOf(row) : undefined}>
-				{seen ? <Below onMaySettle={setMaySettle} place={known} row={row} /> : null}
+				{seen ? <Below onMaySettle={setMaySettle} place={known} row={row} snoozedUntil={asleep ? snoozedUntil : undefined} /> : null}
 			</div>
-			{maySettle ? <SettleButton offered={offered} /> : null}
+			{asleep ? (
+				wake === undefined ? null : <WakeButton wake={wake} />
+			) : (
+				<>
+					{seen && settledAt === undefined ? <SnoozeButton details={details} id={row.row} /> : null}
+					{maySettle ? <SettleButton offered={offered} /> : null}
+				</>
+			)}
 		</li>
 	);
 });
@@ -154,9 +182,11 @@ function railRowOf({ row, kind, name, parent, touchedAt, attention, summary, mar
 function Below({
 	row,
 	place,
+	snoozedUntil,
 	onMaySettle,
 }: {
 	readonly row: ThreadRow;
+	readonly snoozedUntil: EpochMs | undefined;
 	readonly place: Place | undefined;
 	/** Told whether the reader may settle the session: the card's to offer, its holds are here. */
 	readonly onMaySettle: (may: boolean) => void;
@@ -183,8 +213,8 @@ function Below({
 					<ProviderMark kind={provider.kind} labelled name={provider.name} size="0.875rem" />
 				</span>
 			)}
-			{hovered === undefined ? null : <HoverCard facts={facts} place={place} row={row} />}
-			{inSheet ? <DetailsSheet facts={facts} place={place} row={row} /> : null}
+			{hovered === undefined ? null : <HoverCard facts={facts} place={place} row={row} snoozedUntil={snoozedUntil} />}
+			{inSheet ? <DetailsSheet facts={facts} place={place} row={row} snoozedUntil={snoozedUntil} /> : null}
 		</>
 	);
 }

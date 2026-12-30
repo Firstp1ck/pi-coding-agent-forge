@@ -23,9 +23,21 @@ import { TerminalId } from "@earendil-works/pi-roam/v1/terminals";
 import { COMMIT_MESSAGE_LIMIT, CommitModel } from "./commit-draft.ts";
 import { overviewPlugin } from "./plugin.ts";
 
+const LineCounts = { additions: int({ min: 0 }), deletions: int({ min: 0 }) };
+
 /** Added and removed lines, and the files they are in. */
-export const Totals = obj({ files: int({ min: 0 }), additions: int({ min: 0 }), deletions: int({ min: 0 }) });
+export const Totals = obj({ files: int({ min: 0 }), ...LineCounts });
 export type Totals = Static<typeof Totals>;
+
+export const CHANGE_KINDS = ["code", "tests", "generated", "docs"] as const;
+const CategoryLines = obj(LineCounts);
+export const ChangeBreakdown = obj({
+	code: CategoryLines,
+	tests: CategoryLines,
+	generated: CategoryLines,
+	docs: CategoryLines,
+});
+export type ChangeBreakdown = Static<typeof ChangeBreakdown>;
 
 export const Branch = obj({ name: str(), current: bool(), remote: bool() });
 export type Branch = Static<typeof Branch>;
@@ -51,7 +63,7 @@ export const Git = obj({
 	/** What is not committed. */
 	dirty: Totals,
 	/** Every change since the branch left the default branch (`name` `""`: none found, so the uncommitted ones). */
-	base: obj({ name: str(), totals: Totals }),
+	base: obj({ name: str(), totals: Totals, breakdown: opt(ChangeBreakdown) }),
 });
 export type Git = Static<typeof Git>;
 

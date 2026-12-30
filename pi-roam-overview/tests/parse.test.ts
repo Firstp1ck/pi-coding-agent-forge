@@ -3,15 +3,40 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { changesOf } from "../src/change-counts.ts";
 import { COMMIT_CONTEXT_LIMIT, latestLuna } from "../src/commit-draft.ts";
-import { branchesOf, commitContext, confirmsPush, totalsOf, worktreesOf } from "../src/git.ts";
+import { branchesOf, commitContext, confirmsPush, worktreesOf } from "../src/git.ts";
 import { checksOf } from "../src/github.ts";
 import { scriptsOfPackage, scriptsOfT3 } from "../src/scripts.ts";
 import { loadOf, serversOf } from "../src/system.ts";
 import { claudeWindows, codexWindows } from "../src/usage.ts";
 
-it("sums numstat lines, a binary file counting as a file", () => {
-	assert.deepEqual(totalsOf("3\t1\ta.ts\n-\t-\ta.png\n"), { files: 2, additions: 3, deletions: 1 });
+it("breaks down tracked and untracked line counts, including a renamed test and a binary", () => {
+	const tracked = [
+		"3\t1\tsrc/a.ts",
+		"-\t-\tpicture.png",
+		"2\t3\t",
+		"lib/runner.ts",
+		"tests/runner\tnew\nname.ts",
+		"7\t2\tpackages/app/pnpm-lock.yaml",
+		"1\t1\tgenerated/tests/bundle.test.ts",
+		"",
+	].join("\0");
+	const untracked = ["4\t0\tdocs/CLI", "1\t0\tREADME.MD", "1\t0\tsrc/a.spec.ts", ""].join("\0");
+	assert.deepEqual(changesOf(tracked, untracked), {
+		totals: { files: 8, additions: 19, deletions: 7 },
+		breakdown: {
+			code: { additions: 3, deletions: 1 },
+			tests: { additions: 3, deletions: 3 },
+			generated: { additions: 8, deletions: 3 },
+			docs: { additions: 5, deletions: 0 },
+		},
+	});
+});
+
+it("ignores incomplete paths or renames at the shell output limit", () => {
+	assert.deepEqual(changesOf("2\t1\ta.ts\0" + "7\t0\tREADME.m").totals, { files: 1, additions: 2, deletions: 1 });
+	assert.deepEqual(changesOf(["7\t0\t", "old.ts", "new"].join("\0")).totals, { files: 0, additions: 0, deletions: 0 });
 });
 
 it("reads worktrees, leaving out prunable ones", () => {

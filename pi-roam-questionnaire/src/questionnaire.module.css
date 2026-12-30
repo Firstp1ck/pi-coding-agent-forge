@@ -1,0 +1,194 @@
+/* The questionnaire's own parts, in Elanor's tokens alone. */
+
+/* The composer's row below the field takes room for parts that draw: not for the unseen markers of this plugin or others. */
+[data-composer-below]:has([data-questionnaire-marker]):not(:has(> * > :not([hidden]))) {
+	display: none;
+}
+
+.panel,
+.docked {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+/* Above the field, as wide as it and with its corners. */
+.docked {
+	box-sizing: border-box;
+	margin-block-end: var(--semantic-dimension-space-gap-small);
+	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-canvas);
+}
+
+.head {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.label {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.progress {
+	font-variant-numeric: tabular-nums;
+}
+
+.prompt,
+.promptHidden,
+.note,
+.problem {
+	margin: 0;
+}
+
+.prompt {
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.promptHidden {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A long list scrolls here, so the conversation stays in view and the buttons in reach. */
+.options {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-block-size: 0;
+	overscroll-behavior: contain;
+}
+
+.docked .options {
+	overflow-y: auto;
+	max-block-size: min(20rem, 38dvh);
+	/* Room for the focus ring, which the scroll would cut. */
+	margin: calc(-1 * var(--semantic-dimension-space-padding-xx-small));
+	padding: var(--semantic-dimension-space-padding-xx-small);
+}
+
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+}
+
+.option {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-inline: calc(-1 * var(--semantic-dimension-space-padding-x-small));
+	padding: var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-small);
+	cursor: pointer;
+}
+
+.docked .option {
+	margin-inline: 0;
+}
+
+@media (hover: hover) {
+	.option:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.words {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+}
+
+.name {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0 var(--semantic-dimension-space-gap-x-small);
+}
+
+.description {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.keys {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	white-space: nowrap;
+}
+
+.note {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.problem {
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.note:empty {
+	display: none;
+}
+
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.dismiss {
+	margin-inline-end: auto;
+}
+
+.answers {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.answers dt {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.answers dd {
+	margin: 0;
+	white-space: pre-wrap;
+}
+
+/* No keyboard, no keys; and a finger's room for each option. */
+@media (pointer: coarse) {
+	.option {
+		padding-block: var(--semantic-dimension-space-padding-small);
+	}
+}
+
+@media (pointer: coarse) and (not (any-pointer: fine)) {
+	.keys {
+		display: none;
+	}
+}

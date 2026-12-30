@@ -110,7 +110,7 @@ describe("what a shelf tells of sessions its reader may not see", () => {
 				told = 0;
 				await k.asServer(async (own) => {
 					const records = await own.get(SettlementStore, {});
-					for (const session of hidden) await records.report({ session, input: 5, read: 5 }, own);
+					for (const session of hidden) await records.report({ session, input: 5, read: 5, message: 0 }, own);
 					await pause(100);
 					for (const session of hidden) await records.settle({ session, through: 9 }, own);
 				});

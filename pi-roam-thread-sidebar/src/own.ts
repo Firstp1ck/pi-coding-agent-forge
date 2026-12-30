@@ -26,6 +26,7 @@ import {
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { threadSidebar } from "./plugin.ts";
 import { Settlement, SettlementFields } from "./settlement.ts";
+import { SNOOZED } from "./snooze.ts";
 
 /** The Coding app's own pin, by its documented name: its row menu sets it, these lists only read it. */
 export const PINNED = { name: "pi.coding.pinned" } as const;
@@ -49,6 +50,14 @@ export const Working = threadSidebar.selection("working", {
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
 
+/** The sessions the reader snoozed, whatever they do now. */
+export const Snoozed = threadSidebar.selection("snoozed", {
+	kinds: [SessionWorkspace],
+	depth: "below",
+	where: marked(SNOOZED, true),
+	sort: [{ by: "touchedAt", dir: "desc" }],
+});
+
 /** Every session: what the open Settled shelf is found in. Pi can't select by what a plugin knows. */
 export const Every = threadSidebar.selection("every", {
 	kinds: [SessionWorkspace],
@@ -60,7 +69,7 @@ const PARAMS = { screen: str({ max: 200 }), workspace: WorkspaceId };
 
 /**
  * The active sessions under `workspace`, or the working ones, as the person holding it sees them: Pi's own list without
- * the settled sessions. `count` are those found so far; `counted`: the whole list was looked through. `moreAfter` is
+ * the settled sessions and the reader's snoozed ones, woken ones among them (`SnoozedShelf`). `count` are those found so far; `counted`: the whole list was looked through. `moreAfter` is
  * true until then, also where a page stays short because many settled sessions came first. `settledPins`: the reader's
  * pinned sessions that are settled, which another shelf draws.
  */

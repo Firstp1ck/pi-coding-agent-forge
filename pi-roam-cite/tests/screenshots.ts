@@ -1,19 +1,21 @@
 // Writes `docs/screenshots/`: the toolbar, the comment, a chip being edited, the side chat and a sent citation, light
-// and dark, and the toolbar and the comment on a phone, over the tests' made-up session.
+// and dark, and the toolbar and the comment on a phone, over the tests' made-up session. They are published, so the
+// machine's and the account's names are replaced.
 
+import { writeFileSync } from "node:fs";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { CARD, publicScreenshot } from "../../dev/pi-roam/screenshot.mts";
 import { ANSWERS, CHIP, FIELD, PROMPT, pause, press, select, TOOLBAR, write } from "./hands.ts";
 import { type World, world } from "./world.ts";
 
 const SHOTS = fileURLToPath(new URL("../docs/screenshots/", import.meta.url));
 // Copied there at the end: Pi marks a plugin whose folder changes while it runs.
 const made = await mkdtemp(join(tmpdir(), "cite-shots-"));
-const SMALL = { width: 1100, height: 640, phone: false } as const;
 
 async function on(options: Parameters<typeof world>[0], shoot: (w: World, shot: (name: string) => Promise<void>) => Promise<void>) {
 	const w = await world(options);
@@ -24,7 +26,7 @@ async function on(options: Parameters<typeof world>[0], shoot: (w: World, shot: 
 		await pause(1500);
 		await shoot(w, async (name) => {
 			await pause(500);
-			await browser.screenshot(join(made, `${name}-${options.colorScheme}.png`));
+			await publicScreenshot(w.page, (png) => writeFileSync(join(made, `${name}-${options.colorScheme}.png`), png));
 		});
 	} finally {
 		await w.page.close(ctx);
@@ -35,7 +37,7 @@ const PENCIL = `${CHIP} [data-cite-edit]`;
 const field = (w: World) => w.browser.wait(`document.activeElement === document.querySelector("${FIELD}")`);
 
 for (const colorScheme of ["light", "dark"] as const) {
-	await on({ viewport: SMALL, colorScheme }, async (w, shot) => {
+	await on({ viewport: CARD, colorScheme }, async (w, shot) => {
 		const { browser } = w;
 		await browser.click(PROMPT);
 		await write(browser, "Let's fix this first: ");
@@ -51,6 +53,8 @@ for (const colorScheme of ["light", "dark"] as const) {
 		await write(browser, "Then the limit.");
 		await browser.click(PENCIL);
 		await field(w);
+		// Off the chip, whose tooltip would cover the field.
+		await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 400 });
 		await shot("edit");
 		await press(browser, "Enter", "ctrl");
 		await browser.wait(`document.querySelectorAll("${ANSWERS} time").length === 2`);

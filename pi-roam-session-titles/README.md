@@ -1,6 +1,12 @@
 # Session Titles
 
-Generate a title for an existing Coding session without changing its chat model. The plugin runs only when you ask, and it doesn't rename anything until you apply the suggestion.
+Give every new Coding session a short, descriptive title as soon as you send the first prompt. You can generate a new title whenever the conversation moves on.
+
+## What you can do
+
+- Get a title automatically from the first prompt, without waiting for the answer.
+- Keep a name you or an agent chose. Only the name Pi Roam copies from your first message is replaced; if you type that same name yourself within a minute of sending, it is replaced too.
+- Regenerate the title later from the whole conversation, with a model you pick, and review it before it is applied.
 
 ![A suggested title above the message box, with Regenerate and Apply title](docs/screenshots/suggestion-dark.png)
 
@@ -16,13 +22,23 @@ If Pi Roam reports that npm is unavailable, see the [folder install option](TECH
 
 It uses your Pi’s configured model providers, so it does not need a separate API key.
 
-1. In **Coding**, open a session where you can rename it. It needs at least one text message in its main conversation.
-2. Click the sparkle icon (**Generate session title**) below the message box. **Latest GPT Luna** selects the newest general-purpose Luna model available to the session. You can also pick another chat model; Pi Roam remembers the choice in this browser.
+### Automatic titles
+
+Start a session in **Coding** and send your first prompt. Pi Roam first shows the message itself as the name; a moment later the generated title replaces it.
+
+This sends the text of that first prompt, and nothing else, to **the provider and address your session already chats with**. It may incur a small model charge. The plugin uses that provider’s newest GPT Luna if it is reached the same way as the chat model, otherwise the chat model itself. If the request fails, the session keeps its first-message name.
+
+Existing sessions are not renamed when you install the plugin or open them.
+
+### Regenerate a title
+
+1. Open a session where you can rename it. It needs at least one text message in its main conversation.
+2. Click the sparkle icon (**Generate session title**) below the message box. **Latest GPT Luna** selects the newest general-purpose Luna model available to the session. You can also pick another chat model; Pi Roam remembers the choice in this browser, for regenerated titles only.
 3. Click **Generate**. The title uses text from the whole main conversation, not just the latest message. Long conversations are shortened across their length. This sends text to the selected provider and may incur a model charge. It excludes attachments, tool results, and hidden prompts.
 4. Click **Apply title** to rename the session. Close the panel to keep the current title, or use Pi Roam's regular rename action to undo a change.
 
-If no GPT Luna model is available, pick a different model explicitly. The plugin never silently sends conversation text to a fallback provider.
+If no GPT Luna model is available in the panel, pick a different model explicitly. The plugin never silently sends conversation text to a provider you did not choose for the session or the title.
 
-Run `pi-roam plugin off firstpick.titles` to remove the generator without undoing titles you applied.
+Run `pi-roam plugin off firstpick.titles` to stop automatic titles and remove the generator. Titles already given stay.
 
 See the [technical reference](TECHNICAL.md) for configuration, privacy and limitations.

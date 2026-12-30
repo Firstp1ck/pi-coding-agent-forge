@@ -453,7 +453,7 @@ describe("the hover details", { skip: BROWSER_SKIP }, () => {
 		await browser.evaluate(`document.querySelector("[data-thread-sidebar-brand] [data-coding-rail-collapse]").click()`);
 		await browser.wait(`document.querySelector("[data-coding-sidebar][data-collapsed]")`);
 		await gone(w);
-		await browser.click("[data-coding-rail-foot] [data-coding-rail-collapse]");
+		await browser.click("[data-thread-sidebar-expand] [data-coding-rail-collapse]");
 		await browser.click("[data-thread-filter]");
 		await browser.click('[data-thread-choice="folders"]');
 		await browser.click(`[data-coding-fold="${w.at.get("webshop")}"]`);

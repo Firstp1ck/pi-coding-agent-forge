@@ -20,7 +20,7 @@
     "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 tests/*.test.ts",
     "screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
   },
-  "description": "Generate and review a session title with a separate model. Defaults to the newest GPT Luna available to the session.",
+  "description": "Name a new session automatically after its first prompt, and regenerate the title on demand with a model you choose.",
   "license": "MIT",
   "publishConfig": {
     "access": "public"

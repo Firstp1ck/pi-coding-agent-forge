@@ -17,9 +17,9 @@
     "check": "tsc -p . && pi-roam plugin check .",
     "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 \"tests/*.test.ts\"",
     "test:terminal": "PI_ROAM_BROWSER_TESTS=1 SANDBOX_SHELL=/usr/bin/fish ../dev/pi-roam/sandbox.sh npm test",
-    "screenshots": "SANDBOX_WRITES=docs/screenshots ../dev/pi-roam/sandbox.sh node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
+    "screenshots": "SANDBOX_SHELL=/usr/bin/fish SANDBOX_WRITES=docs/screenshots ../dev/pi-roam/sandbox.sh node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
   },
-  "description": "Fork a session from any of the agent's answers, or go back to one of your messages and edit it, with your files put back if you like. Runs an answer's shell commands in a terminal.",
+  "description": "Fork a session from any of the agent's answers, or go back to one of your messages and edit it, with your files put back if you like. Runs an answer's shell commands in a terminal. Copies a prompt as it was sent.",
   "license": "MIT",
   "publishConfig": {
     "access": "public"

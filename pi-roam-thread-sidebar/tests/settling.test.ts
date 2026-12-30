@@ -133,15 +133,15 @@ describe("settling", () => {
 		await k.asServer(async (ctx) => {
 			const store = await ctx.get(SettlementStore, {});
 			const isSettled = async () => (await k.settlement(session)) !== undefined;
-			await store.report({ session, input: 20, read: 22 }, ctx);
+			await store.report({ session, input: 20, read: 22, message: 0 }, ctx);
 			assert.equal(await store.settle({ session, through: 19 }, ctx), false, "an input came since the look");
 			assert.equal(await isSettled(), false);
 			assert.equal(await store.settle({ session, through: 24 }, ctx), true);
 			for (const late of [{ input: 20, read: 22 }, { input: 23, read: 23 }, { input: 0, read: 40 }]) {
-				await store.report({ session, ...late }, ctx);
+				await store.report({ session, ...late, message: 0 }, ctx);
 				assert.equal(await isSettled(), true, `${JSON.stringify(late)} says nothing new`);
 			}
-			await store.report({ session, input: 41, read: 41 }, ctx);
+			await store.report({ session, input: 41, read: 41, message: 0 }, ctx);
 			assert.equal(await isSettled(), false);
 		});
 	});

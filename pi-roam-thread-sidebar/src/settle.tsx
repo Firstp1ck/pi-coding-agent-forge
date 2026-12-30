@@ -40,9 +40,9 @@ export function settleActions(details: SessionDetails): readonly RailAction[] {
 		title: messages.message(act),
 		icon: () => <Icon name={act} />,
 		order: 80,
-		appliesTo: (row) => row.kind === "workspace" && details.offered(row.workspace)?.act === act,
+		appliesTo: (row) => row.kind === "workspace" && details.acts(row.workspace)?.settling?.act === act,
 		run: async (row, context) => {
-			const offered = row.kind === "workspace" ? details.offered(row.workspace) : undefined;
+			const offered = row.kind === "workspace" ? details.acts(row.workspace)?.settling : undefined;
 			if (offered?.act === act) await offered.run(context);
 		},
 	});

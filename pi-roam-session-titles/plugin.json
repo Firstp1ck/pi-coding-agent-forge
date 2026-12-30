@@ -1,8 +1,8 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "firstpick.titles",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Session Titles",
-	"description": "Generate and review a session title with a separate model. Defaults to the newest GPT Luna available to the session.",
+	"description": "Name a new session automatically after its first prompt, and regenerate the title on demand with a model you choose.",
 	"requires": ["pi.coding", "pi.harness", "pi.providers", "pi.sessions", "pi.transcript"]
 }

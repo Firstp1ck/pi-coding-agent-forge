@@ -4,6 +4,7 @@
 import { bool, nullable, oneOf, str, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { plugin } from "@earendil-works/pi-roam/v1/web";
 import { threadSidebar } from "./plugin.ts";
+import { DEFAULTS, type Option, Options } from "./snooze-times.ts";
 
 const web = plugin("firstpick.thread-sidebar");
 
@@ -22,6 +23,17 @@ export const Scope = web.pageSlot<WorkspaceId | null>("scope", {
 export const WorkingOpen = web.pageSlot<boolean>("working-open", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
+});
+
+export const SnoozedOpen = web.pageSlot<boolean>("snoozed-open", {
+	initial: false,
+	stored: { version: 1, schema: bool() },
+});
+
+/** The times the snooze menu offers. */
+export const SnoozeOptions = web.pageSlot<readonly Option[]>("snooze-options", {
+	initial: DEFAULTS,
+	stored: { version: 1, schema: Options },
 });
 
 /**

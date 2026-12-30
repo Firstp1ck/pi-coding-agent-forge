@@ -14,7 +14,7 @@ import {
 import { useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { ChangesPaneToken } from "@earendil-works/pi-roam/v1/web/vcs";
 import { useState } from "react";
-import type { PullRequest } from "../contract.ts";
+import { CHANGE_KINDS, type ChangeBreakdown, type PullRequest, type Totals } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { CommitForm } from "./commit.tsx";
 import { useCard, useLoaded } from "./context.ts";
@@ -299,16 +299,41 @@ export function Changes() {
 	const side = useSessionSide();
 	const { git } = snapshot;
 	if (git === null) return null;
-	const { name, totals } = git.base;
+	const { name, totals, breakdown } = git.base;
 	return (
 		<Row
 			icon={<DescriptionIcon />}
 			onPress={side === undefined ? undefined : () => side.open(ChangesPaneToken, conversation)}
+			tooltip={breakdown === undefined ? undefined : <ChangeLines breakdown={breakdown} totals={totals} />}
 			trailing={<Diff additions={totals.additions} deletions={totals.deletions} />}
 		>
 			{t("changes")}
 			{name === "" ? null : <span className={styles.versus}> {t("versus", name)}</span>}
 		</Row>
+	);
+}
+
+function ChangeLines({ breakdown, totals }: { readonly breakdown: ChangeBreakdown; readonly totals: Totals }) {
+	const { t } = useMessages(messages);
+	const labels = {
+		code: t("changeCode"),
+		tests: t("changeTests"),
+		generated: t("changeGenerated"),
+		docs: t("changeDocs"),
+	};
+	return (
+		<div className={styles.changeLines} data-overview-change-lines="">
+			{CHANGE_KINDS.map((kind) => (
+				<div className={styles.changeLine} key={kind}>
+					<span>{labels[kind]}</span>
+					<Diff {...breakdown[kind]} />
+				</div>
+			))}
+			<div className={styles.changeLine} data-total="">
+				<span>{t("changeTotal")}</span>
+				<Diff additions={totals.additions} deletions={totals.deletions} />
+			</div>
+		</div>
 	);
 }
 

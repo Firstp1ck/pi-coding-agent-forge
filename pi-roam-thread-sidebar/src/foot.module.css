@@ -42,6 +42,8 @@
 .compact {
 	flex-direction: column;
 	gap: 0.5rem;
+	/* The compact rail is as wide as this column: its middle is the collapse control's in the open sidebar (28 px). */
+	padding-inline: 0.75rem;
 
 	& .home {
 		margin-inline-start: 0;
@@ -54,8 +56,15 @@
 }
 
 .expand.expand {
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
 	margin: 0;
-	border-radius: var(--semantic-dimension-radius-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	color: var(--semantic-color-icon-secondary);
+
+	&:is(:hover, :focus-visible) {
+		color: var(--semantic-color-icon-primary);
+	}
 }
 
 .dot {

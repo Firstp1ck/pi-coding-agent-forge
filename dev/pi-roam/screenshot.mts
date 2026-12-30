@@ -34,7 +34,8 @@ export async function publicScreenshot(
 			const node = texts.currentNode;
 			if (node.nodeValue.includes(real)) node.nodeValue = node.nodeValue.replaceAll(real, shown);
 		}
-		for (const each of document.querySelectorAll("body *"))
+		// The account's initial stands alone in its mark; a key's letter (kbd) is no initial.
+		for (const each of document.querySelectorAll("body *:not(kbd)"))
 			if (each.children.length === 0 && each.textContent === ${JSON.stringify(as.name.slice(0, 1))}) each.textContent = "A";
 	})()`);
 	await pause(100);

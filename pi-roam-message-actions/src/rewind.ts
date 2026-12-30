@@ -15,7 +15,7 @@ import {
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { conversationId, conversationKey, inputAuthor, inputMentions, saidParts } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId, conversationKey, inputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AgentDoc,
@@ -32,7 +32,8 @@ import {
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { checkFiles, type Place, revertFiles } from "./files.ts";
 import { messages } from "./messages.ts";
-import { type Look, type NoFiles, Rewind, type Target } from "./own.ts";
+import { type NoFiles, Rewind, type Target } from "./own.ts";
+import { said } from "./said.ts";
 import { entryBefore, entryIn, opened, registriesOf } from "./session.ts";
 
 /** Serves `Rewind` on the session's worker. */
@@ -150,18 +151,6 @@ async function own(tx: Tx, conversation: ConversationId, id: EntryId, person: Pe
 	const author = ChatEntry.is(entry) ? entry.data.author : inputAuthor(entry);
 	if (entry === undefined || author?.kind !== "person" || author.person !== person) throw refusal("notYours");
 	return entry;
-}
-
-/** The words of a person's message and its mentions (an attached file is one), as they go back into a draft. */
-function said(entry: EntryRecord): Pick<Look, "said" | "mentions"> {
-	if (ChatEntry.is(entry))
-		return {
-			said: entry.data.said,
-			mentions: entry.data.mentions.map((mention) => ({ ...mention, blocks: 0, outcome: "expanded" as const })),
-		};
-	const content = entry.model?.[0]?.content;
-	const [first] = saidParts(Array.isArray(content) ? (content as { readonly text?: string }[]) : [], entry);
-	return { said: first?.text ?? "", mentions: [...inputMentions(entry)] };
 }
 
 /**

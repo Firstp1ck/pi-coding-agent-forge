@@ -6,7 +6,7 @@ export const TITLE_LIMIT = 100;
 export const TitleModel = obj({ provider: ProviderId, model: ModelId });
 export type TitleModel = import("@earendil-works/pi-roam/v1").Static<typeof TitleModel>;
 
-/** A suggestion only. Applying one is a separate Workspace.Rename operation by the person. */
+/** A suggestion a person asked for. Applying one is a separate Workspace.Rename operation by the person. */
 export const SuggestTitle = sessionTitles.remote("suggest", {
 	version: 1,
 	params: { session: SessionId },

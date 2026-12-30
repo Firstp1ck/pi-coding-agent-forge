@@ -8,9 +8,10 @@
 | --- | --- |
 | Fork from this response | Send in the session, and a role that may make sessions in the place it is in (Editor) |
 | Run in terminal | Send, and Use of the machine the conversation works on (Editor) |
+| Copy message | Send in the session. A viewer has no message box, and so no button |
 | Edit from here | Send and Configure on the session's agents (Editor), and only for your own messages |
 
-Someone without these rights doesn't see the buttons. Fork and Edit are offered in a session's main conversation. Run is also offered in a subagent's or a side chat.
+Someone without these rights doesn't see the buttons. Fork and Edit are offered in a session's main conversation. Run and Copy are also offered in a subagent's or a side chat.
 
 ## What a fork contains
 
@@ -31,6 +32,17 @@ Pi never changes or deletes messages. The session goes on in a copy that ends be
 - Subagents keep running. What they report goes to the rewound conversation.
 - A rewind is refused while the agent works, while messages wait for it, and when something was said after you opened the dialog.
 - Wait for files in the composer to finish uploading first.
+
+## Copying a message
+
+Copy is under every message a person wrote, not under those of agents or plugins. It copies plain text:
+
+- Markdown stays as it was typed, quotes with their `>` too.
+- A mention or an attached file is copied as `@` and its name. Pictures and file contents are not copied.
+- What Pi adds for the agent, such as the sender's name or an attached file's text, is left out.
+- A message that hasn't reached the conversation yet has no button.
+
+The icon turns into a check mark once the text is copied. If it turns into a warning, the browser refused. Browsers allow copying only on a page opened over HTTPS or on the device itself (`localhost`).
 
 ## Files
 
@@ -93,7 +105,7 @@ A terminal opens with your own shell in the conversation's folder. Run starts th
 
 ## Other plugins
 
-Pi Roam lets one plugin draw the row under an answer. If another plugin replaces that row too, only one of them shows. The Edit pencil is not affected.
+Pi Roam lets one plugin draw the row under an answer. If another plugin replaces that row too, only one of them shows. Copy and Edit under your messages are not affected.
 
 ## Turning it off and updating
 

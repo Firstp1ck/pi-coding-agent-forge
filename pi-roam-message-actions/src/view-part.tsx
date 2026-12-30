@@ -1,11 +1,12 @@
-// The composer's part of the plugin, in each conversation: it offers running commands and, in a session's main
-// conversation, forking to the answers of its view, puts the pencil under the reader's own messages, and takes an edited message into the composer. It draws nothing in
-// the composer itself: it stands in the row below the field, the one place a phone keeps every part mounted.
+// The composer's part of the plugin, in each conversation: it offers running commands to the answers of its view and
+// puts Copy under people's messages. In a session's main conversation it also offers forking, puts the pencil under the
+// reader's own messages, and takes an edited message into the composer. It draws nothing in the composer itself: it
+// stands in the row below the field, the one place a phone keeps every part mounted.
 
 import { Composer, type ComposerChip, IconButton } from "@earendil-works/elanor-react";
 import { mayMake, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	createPortal,
 	EditIcon,
@@ -20,6 +21,7 @@ import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { EntryId } from "@earendil-works/pi-roam/v1/worker";
 import { useCallback, useEffect, useState } from "react";
+import { CopyMessage } from "./copy-message.tsx";
 import { take } from "./draft.ts";
 import { EditDialog } from "./edit-dialog.tsx";
 import styles from "./message-actions.module.css";
@@ -27,7 +29,7 @@ import { messages } from "./messages.ts";
 import { Forks, Rewind } from "./own.ts";
 import { Tip } from "./tip.tsx";
 import { OfferRun } from "./offer-run.tsx";
-import { offer, ownMessages, viewOf } from "./views.ts";
+import { offer, type Said, saidIn, viewOf } from "./views.ts";
 
 /** The part; nothing outside a session, and Run alone beside a subagent's conversation. */
 export function ViewPart({ where }: ComposerButtonProps) {
@@ -48,6 +50,7 @@ function InView(here: Here) {
 		<>
 			<span data-message-actions-view={isMain ? "main" : "other"} hidden ref={find} />
 			{view === undefined ? null : <OfferRun {...here} view={view} />}
+			{view === undefined ? null : <MessageButtons {...here} isMain={isMain} view={view} />}
 			{view === undefined || !isMain ? null : <Main {...here} view={view} />}
 		</>
 	);
@@ -62,12 +65,7 @@ function Main({ session, conversation, view }: InView) {
 	useEffect(() => {
 		if (take(session, conversation, actions) && !matchMedia("(pointer: coarse)").matches) actions.focus({ at: "end" });
 	}, [session, conversation, actions]);
-	return (
-		<>
-			<OfferFork conversation={conversation} session={session} view={view} />
-			<Edits conversation={conversation} session={session} view={view} />
-		</>
-	);
+	return <OfferFork conversation={conversation} session={session} view={view} />;
 }
 
 export type InView = Here & { readonly view: Element };
@@ -96,39 +94,43 @@ function OfferFork({ session, conversation, view }: InView) {
 
 const DIALOG = "edit";
 
-/** The pencil under each of the reader's own messages in `view`, and its dialog. */
-function Edits({ session, conversation, view }: InView) {
+/** Copy under each message a person wrote in `view`, the pencil under the reader's own, and its dialog. */
+function MessageButtons({ session, conversation, view, isMain }: InView & { readonly isMain: boolean }) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(Rewind, { session }, NO_READ);
+	const feed = useHeld(AgentConversation, { session, conversation }, NO_READ);
+	const reader = feed.kind === "ready" ? feed.held.can.read : undefined;
+	const hold = useHeld(Rewind, isMain ? { session } : undefined, NO_READ);
 	const can = hold.kind === "ready" ? hold.held.can : undefined;
 	const rewind = can?.send === undefined ? undefined : can.configure;
-	const own = useOwnMessages(rewind === undefined ? undefined : view);
+	const said = useSaid(view);
 	const sheet = useSheet();
 	const [editing, setEditing] = useState<EntryId>();
-	if (rewind === undefined) return null;
 	return (
 		<>
-			{[...own].map(([message, entry]) =>
+			{[...said].map(([message, { entry, own }]) =>
 				createPortal(
-					<div className={styles.edit} data-message-actions-slot="">
-						<Tip label={t("edit")}>
-							<IconButton
-								aria-label={t("edit")}
-								data-message-actions-edit={entry}
-								onClick={() => {
-									setEditing(entry);
-									sheet.open(DIALOG);
-								}}
-							>
-								<EditIcon />
-							</IconButton>
-						</Tip>
+					<div className={styles.buttons} data-message-actions-slot="">
+						{reader === undefined ? null : <CopyMessage entry={entry} reader={reader} />}
+						{rewind === undefined || !own ? null : (
+							<Tip label={t("edit")}>
+								<IconButton
+									aria-label={t("edit")}
+									data-message-actions-edit={entry}
+									onClick={() => {
+										setEditing(entry);
+										sheet.open(DIALOG);
+									}}
+								>
+									<EditIcon />
+								</IconButton>
+							</Tip>
+						)}
 					</div>,
 					message,
 					String(entry),
 				),
 			)}
-			{editing === undefined ? null : (
+			{editing === undefined || rewind === undefined ? null : (
 				<EditDialog
 					key={editing}
 					onClose={sheet.close}
@@ -142,17 +144,21 @@ function Edits({ session, conversation, view }: InView) {
 	);
 }
 
-const NONE: ReadonlyMap<Element, EntryId> = new Map();
+const NONE: ReadonlyMap<Element, Said> = new Map();
 
-/** The reader's own messages `view` draws now, each with its entry. */
-function useOwnMessages(view: Element | undefined): ReadonlyMap<Element, EntryId> {
-	const [own, setOwn] = useState(NONE);
+/** The messages of people `view` draws now. */
+function useSaid(view: Element): ReadonlyMap<Element, Said> {
+	const [said, setSaid] = useState(NONE);
 	useEffect(() => {
-		if (view === undefined) return setOwn(NONE);
 		const look = () =>
-			setOwn((before) => {
-				const now = ownMessages(view);
-				const same = now.size === before.size && [...now].every(([message, entry]) => before.get(message) === entry);
+			setSaid((before) => {
+				const now = saidIn(view);
+				const same =
+					now.size === before.size &&
+					[...now].every(([message, { entry, own }]) => {
+						const was = before.get(message);
+						return was?.entry === entry && was.own === own;
+					});
 				return same ? before : now;
 			});
 		look();
@@ -171,5 +177,5 @@ function useOwnMessages(view: Element | undefined): ReadonlyMap<Element, EntryId
 			cancelAnimationFrame(frame);
 		};
 	}, [view]);
-	return own;
+	return said;
 }

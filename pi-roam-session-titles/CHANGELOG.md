@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- New sessions are titled automatically after their first prompt, using the provider the session already chats with. Names chosen by a person or an agent are kept. Regenerating and reviewing a title works as before.
+
 ## [0.1.0]
 
 - Added on-demand session title suggestions, a separate model preference, and preview-before-rename.

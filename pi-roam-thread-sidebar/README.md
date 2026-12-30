@@ -21,6 +21,7 @@ If Pi Roam reports that npm is unavailable, see the [folder install option](TECH
 - **Cards**, newest activity first, pinned ones on top. The status is Pi's own: Working, Failed or Unread. Otherwise the card shows the session's age.
 - **The third line** is the git branch of the session's folder on this device. Where there is none, or you may not read it, it is the machine. A session without a project has no third line unless its folder has a branch.
 - **Working** collects running sessions on a shelf at the bottom. Folded, it still shows the one you are reading.
+- **Snoozed** collects the sessions you put off, each with the time left until it comes back. It shows while you have any. See [Snooze](#snooze).
 - **Settled** collects the sessions you are done with for now, the last one settled first. It is folded each time you load the page. Open, it shows their number and the first ten.
 - **Drafts** are messages you wrote and haven't sent. See [Drafts](#drafts).
 - **Archive** is Pi's own Archive. The list leaves it out until you turn on **Show Archive** in the sidebar's options.
@@ -28,7 +29,21 @@ If Pi Roam reports that npm is unavailable, see the [folder install option](TECH
 - **The layers icon** changes which of Pi's things appear below your cards without switching layouts. It cycles through **Show content**, **Show all things**, and **Hide things**.
 - **The folder icon** opens Pi's New menu, with New project and New thing. **The pen icon** starts a session.
 
-A card's menu is Pi's own: Pin, Rename, Move, Share, Settings, Archive and Delete, as far as your role allows. This plugin adds Settle or Reopen, and Session details.
+A card's menu is Pi's own: Pin, Rename, Move, Share, Settings, Archive and Delete, as far as your role allows. This plugin adds Snooze, Wake, Settle or Reopen, and Session details.
+
+## Snooze
+
+![The snooze menu on a card, and two snoozed sessions at the bottom](docs/screenshots/snoozed-dark.png)
+
+**Snooze** a session to take it out of your list until later. Use the clock that shows while the pointer is on its card, or **Snooze…** in its ⋯ menu. Choose a time from the menu, **Indefinitely**, or **Custom…** for a date and time or a duration of your own.
+
+- **It comes back on top at its time**, marked **Woke** until you have opened it and moved on to another session.
+- **It comes back early** when its agent gets a message, when a run fails, and while it has a new question or approval that you can answer. A question or failure that was there when you snoozed it doesn't count, nor does chat between people. While a message has it working, it is under Working like any other session.
+- **Its work goes on.** You can snooze a running session. An answer alone doesn't bring it back.
+- **Wake** brings it back by hand: the alarm on its card in Snoozed, or its ⋯ menu.
+- **Snoozes are yours alone.** Nobody else's list changes, and anyone who sees a session can snooze it. Settling a session ends every snooze of it.
+
+To change the times in the menu, open **Custom…** and choose **Edit snooze options**. They are kept in this browser.
 
 ## Settled and Archive
 
@@ -72,7 +87,8 @@ They show the full title, project, machine, branch, working folder, model, provi
 
 - **Settling is by hand only.** T3 Code also settles after a week without activity or once a pull request is merged, closes idle terminals, runs cleanup actions, settles by dragging and queues the change while offline. This plugin does none of that and has no Undo. Reopen takes its place.
 - **Pins and Settled don't change each other.** T3 Code unpins a thread as it settles and reopens it when pinned. In Pi a pin belongs to one person and Settled to everyone.
-- **No snooze and no dragging to reorder.**
+- **Snoozing has no Undo**, no snooze until a usage limit resets, and its times are kept per browser. **Wake** takes the place of Undo.
+- **No dragging to reorder.**
 - **Settled has no number while it is folded** and doesn't stay open over a reload. T3 Code shows the number always and remembers the fold. Here both would mean reading every session on each page load.
 - **Unread instead of Done.** Pi marks answers you haven't seen. It doesn't say whether a task is finished, and an unread answer may need your reply.
 - **No running time beside Working.** Pi's lists don't carry when a run started.
@@ -80,6 +96,7 @@ They show the full title, project, machine, branch, working folder, model, provi
 - **Details have no pull requests, terminals, handoffs or branch warnings.** The model shows by its id, because looking up its title could make Pi contact the provider. T3 Code also loads a thread ahead while you hover. This list doesn't.
 - **Search opens Pi's command menu** instead of filtering the list in place.
 - **The foot has Pi's destinations:** Settings, Inbox, things and Home.
+- **The collapse button stays at the top left.** Collapse the sidebar and press the same spot to open it again.
 - Only the sidebar changes. The rest of Pi keeps its colours and type.
 
 In a browser without CSS `reading-flow`, New and its menu come before the filter and Search, so the Tab key always follows what you see.

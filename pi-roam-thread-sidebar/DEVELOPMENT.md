@@ -13,11 +13,20 @@ PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=/usr/bin/chromium npm run screenshots
 
 The development lockfile uses the public Pi Roam 1.12.0 SDK. Runtime Pi Roam supplies its own host packages. To live-link the checkout rather than install a copy, follow the [Forge development sync instructions](../DEVELOPMENT.md#pi-roam-plugin-development). To inspect exactly what npm will ship, run `npm pack --dry-run` from the package directory.
 
+## Snoozing
+
+- `src/snooze.ts` has the contracts, `src/snoozed.ts` the server side, `src/snooze-times.ts` the menu's and typed times, and `src/snooze.tsx` the button, menu and dialog. The records are a table of `SettlementStore`, so a message, a settle and a snooze are ordered by the same transactions.
+- A Selection can't filter by a plugin's own table. The person's mark `firstpick.thread-sidebar.snoozed` finds the sessions, the record decides. The record is written before its mark. A list leaves a session out only with both, so either alone hides nothing. `SnoozedShelf` clears marks without a record.
+- Whether a snooze is over is derived in `SnoozedShelf` from its time, the row's attention and `RequestInbox`. A new failure is also written to the record (`failing`), as the row forgets it with the next run. A record that is over stays until `FollowWoken`, which holds the shelf of the whole sidebar for the page's life and follows the address, not the card, says that the reader moved on (`wake` with the snooze's `at`), or until a message ends it. A request counts for the session that raised it, not for its target place.
+- `InputFeed` version 2 has reports tell the newest `message` apart. A worker still running version 1 can't, so all its inputs count as messages. The worker reports a placed message by its submission's place, not its entry's, so one that was queued before the snooze stays before it. The submissions are kept in memory from the commits; after a worker restart in between, such a message ends the snooze early. At its start the plugin asks the workers of settled and snoozed sessions that were active since for what they got.
+
 ## Upgrading Pi Roam
 
 The list, the foot, the lists' data and settling use documented extension points. The styling and the hidden project folders rely on `data-coding-*` markers in the sidebar's markup, which Pi's docs don't promise. The lists also read Pi's own pin mark, `pi.coding.pinned`.
 
 The footer's layers button writes the same host visibility setting as Pi's commands and leaves the plugin's view unchanged. In the flat layout, CSS hides native workspace rows (`data-coding-item-of`) but keeps the root's content items and things group in the Places section. Archive has an independent visibility rule because Pi Roam 1.10 nests it there and newer Pi Roam gives it a separate section. The German browser regression checks that the commands and button reveal real content without remounting the filtered thread list.
+
+Pi has no extension point at the top of the collapsed sidebar. The foot therefore places the expand button through a portal, in an element it adds before `data-coding-compact-top`, and `sidebar.module.css` lines that element up with the open sidebar's button. If Pi drops the marker, the button goes back to the foot. The browser test compares both positions, on the start screen and beside a session's tabs.
 
 Drafts depend on Pi's markup most of all, as Pi has no contract for them. They were made for 1.10.0: `data-composer-field`, `data-message`, `data-coding-start-composer`, `data-coding-session`, `data-coding-view` and the editor's `data-chip-*`, and the address `~new/<place>`. If Pi renames the first four, drafts stop showing and the rest of the sidebar goes on. Run the tests after an upgrade.
 

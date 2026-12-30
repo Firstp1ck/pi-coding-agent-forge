@@ -6,31 +6,37 @@
 }
 
 /*
- * The pencil's line under the reader's own message. Its room is there from the first paint, so nothing moves when the
- * pencil comes.
+ * The line of Copy and the pencil under a person's message. Its room is there from the first paint, so nothing moves
+ * when the buttons come.
  */
-[data-attach-drop]:has([data-message-actions-view="main"]) [data-scroll-anchor^="entry:"] [data-transcript-user="own"] {
+[data-attach-drop]:has([data-message-actions-view]) [data-scroll-anchor^="entry:"] :is([data-transcript-user="own"], [data-transcript-user="person"]) {
 	position: relative;
 	padding-block-end: var(--semantic-dimension-size-small);
 }
 
-.edit {
+.buttons {
 	position: absolute;
 	inset-block-end: 0;
 	inset-inline-end: 0;
+	display: flex;
 	color: var(--semantic-color-icon-secondary);
 	opacity: 0;
 	transition: opacity var(--semantic-transition-fade-content-duration)
 		var(--semantic-transition-fade-content-timing-function);
 }
 
-/* Shown at the message, by the keyboard, and while its tooltip or its dialog is open. */
-[data-transcript-user="own"]:is(:hover, :focus-within) > .edit,
-.edit:has([data-popup-open]) {
+/* Another person's message stands at the start side. */
+[data-transcript-user="person"] > .buttons {
+	inset-inline: 0 auto;
+}
+
+/* Shown at the message, by the keyboard, and while a tooltip or the dialog is open. */
+[data-transcript-user]:is(:hover, :focus-within) > .buttons,
+.buttons:has([data-popup-open]) {
 	opacity: 1;
 }
 
-.edit > * {
+.buttons > * {
 	min-inline-size: var(--semantic-dimension-size-small);
 	min-block-size: var(--semantic-dimension-size-small);
 	inline-size: auto;
@@ -38,22 +44,22 @@
 	margin: 0;
 }
 
-.edit svg {
+.buttons svg {
 	inline-size: var(--semantic-dimension-size-x-small);
 	block-size: var(--semantic-dimension-size-x-small);
 }
 
 /* Without a pointer to rest on the message it always shows, with a finger's room. */
 @media (pointer: coarse) {
-	[data-attach-drop]:has([data-message-actions-view="main"]) [data-scroll-anchor^="entry:"] [data-transcript-user="own"] {
+	[data-attach-drop]:has([data-message-actions-view]) [data-scroll-anchor^="entry:"] :is([data-transcript-user="own"], [data-transcript-user="person"]) {
 		padding-block-end: var(--semantic-dimension-size-x-large);
 	}
 
-	.edit {
+	.buttons {
 		opacity: var(--semantic-number-opacity-message-pending);
 	}
 
-	.edit > * {
+	.buttons > * {
 		min-inline-size: var(--semantic-dimension-size-x-large);
 		min-block-size: var(--semantic-dimension-size-x-large);
 	}

@@ -3,7 +3,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Ctx, BACKGROUND_CONTEXT as context, idOf, type JsonValue, type PiRoamPrincipal, type SessionId, sessionOf, ThingsList, until, uuidv7, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
+import { type Ctx, type EpochMs, BACKGROUND_CONTEXT as context, idOf, type JsonValue, type PiRoamPrincipal, type SessionId, sessionOf, ThingsList, until, uuidv7, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
@@ -11,6 +11,7 @@ import { AgentConversation, AgentKind, SessionControl, SessionWorkspace } from "
 import { ids, owner as machineOwner, type PagePerson, TEST_MODEL_PROVIDER, type TestServer, testModelProvider, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { MAY_SETTLE, Reopening, Settling } from "../src/settlement.ts";
 import { SettlementStore } from "../src/settlement-store.ts";
+import { SnoozedShelf, Snoozing } from "../src/snooze.ts";
 import { testPluginFrom } from "../../dev/pi-roam/test-fixture.mts";
 
 export const PLUGIN = testPluginFrom(new URL("..", import.meta.url));
@@ -101,6 +102,23 @@ export async function kit(more: readonly string[] = []) {
 				const may = withTicks(await ctx.get(Settling, { session }), MAY_SETTLE);
 				if (may === undefined) throw new Error("may not settle");
 				return may.settle(ctx);
+			}),
+		snooze: (session: SessionId, ms: number, who: PagePerson = owner) =>
+			as(who, async (ctx) => (await ctx.get(Snoozing, { session })).snooze({ until: (Date.now() + ms) as EpochMs }, ctx)),
+		/** Where the person's snoozed shelf has the session: `asleep`, `woken`, or nowhere. */
+		snoozed: (session: SessionId, who: PagePerson = owner) =>
+			as(who, async (ctx) => {
+				const shelf = await ctx.get(SnoozedShelf, { screen: "test", workspace: home });
+				const { rows, woken } = await until(shelf.page, () => true, within("the shelf", ctx));
+				const has = (list: typeof rows) => list.find(({ row }) => sessionOf(row.row as WorkspaceId) === session);
+				return has(rows) ? "asleep" : has(woken) ? "woken" : undefined;
+			}),
+		wake: (session: SessionId, who: PagePerson = owner) =>
+			as(who, async (ctx) => {
+				const shelf = await ctx.get(SnoozedShelf, { screen: "test", workspace: home });
+				const { rows, woken } = await until(shelf.page, ({ rows, woken }) => rows.length + woken.length > 0, within("the shelf", ctx));
+				const { at } = [...rows, ...woken].find(({ row }) => sessionOf(row.row as WorkspaceId) === session)!;
+				return (await ctx.get(Snoozing, { session })).wake({ at }, ctx);
 			}),
 		/** Settle and a server's send `after` ms later (before it, when negative), both through references held already. */
 		race: async (session: SessionId, after: number) => {

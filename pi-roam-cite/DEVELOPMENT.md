@@ -25,6 +25,7 @@ Most of it uses documented extension points: a mention type of its own, a compos
 | The composer's `below` row keeps its parts mounted on a phone, and `data-composer-below` names it | `citing.tsx`, `cite.module.css` | no toolbar, or a small gap under the composer |
 | Chips stand in the prompt in the draft's order | `chip.tsx` | the pencil does nothing |
 | Pi reads 20 mentions per message | `own.ts` | a citation past the limit reaches the agent as its words alone |
+| `beforeTool` hooks run for a script's calls too, and a throw blocks the call | `side-chat.ts` | a side chat could run a tool before its tools are checked |
 | A fork owned by a finished background task keeps working, as Pi's own subagents do | `side-chat.ts` | no side chats |
 
 The citation's data is stored in drafts and messages, so its schema may only grow by optional fields.

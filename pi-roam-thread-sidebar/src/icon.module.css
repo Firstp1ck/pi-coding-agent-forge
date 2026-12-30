@@ -77,6 +77,10 @@
 	mask-image: url("./icons/reopen.svg");
 }
 
+.wake {
+	mask-image: url("./icons/wake.svg");
+}
+
 .draft {
 	mask-image: url("./icons/draft.svg");
 }

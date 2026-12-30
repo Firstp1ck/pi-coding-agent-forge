@@ -350,7 +350,7 @@
 
 /* ---- Settling ------------------------------------------------------------------------------------------------- */
 
-/* A settled session on one line: its project's badge, its name, since when. Its project's name and its branch are in its
+/* A settled or snoozed session on one line: its project's badge, its name, since or until when. Its project's name and its branch are in its
  * details. */
 .card[data-lines="1"] {
 	--card-head: 0.5rem;
@@ -428,7 +428,7 @@
 	}
 }
 
-.card[data-settled]:not([data-selected], :hover, :focus-within) {
+.card:is([data-settled], [data-snoozed]):not([data-selected], :hover, :focus-within) {
 	& [data-coding-row-name] {
 		color: var(--thread-meta);
 	}
@@ -439,7 +439,7 @@
 	}
 }
 
-.card.card[data-settled]:not([data-selected]) [data-coding-row-name] {
+.card.card:is([data-settled], [data-snoozed]):not([data-selected]) [data-coding-row-name] {
 	font-weight: 400;
 }
 
@@ -457,7 +457,7 @@
 }
 
 /* Beside the row's menu button, for a pointer over the card: a phone has the menu alone. */
-.card > .settle {
+.card > :is(.settle, .snooze) {
 	z-index: 1;
 	align-self: start;
 	justify-self: end;
@@ -474,7 +474,7 @@
 	color: var(--thread-meta);
 	cursor: pointer;
 
-	&:hover {
+	&:is(:hover, [data-popup-open]) {
 		background: var(--thread-hover);
 		color: var(--thread-ink);
 	}
@@ -489,9 +489,45 @@
 	}
 }
 
+/* Before Settle, and there from the start: Settle comes a moment later, and must not push it from under the pointer. */
+.card > .snooze {
+	margin-inline-end: 3.75rem;
+}
+
+/* How long a snooze lasts, and that it is over. */
+.card .slot > :is(.left, .woke) {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25rem;
+	color: var(--semantic-color-text-information);
+
+	& > [aria-hidden]:first-child {
+		inline-size: 0.875rem;
+		block-size: 0.875rem;
+	}
+}
+
+.woke {
+	font-weight: 500;
+}
+
+.said {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 @media (hover: hover) and (width >= 48rem) {
-	.card:is(:hover, :has([data-popup-open])) > .settle {
+	.card:is(:hover, :has([data-popup-open])) > :is(.settle, .snooze) {
 		display: grid;
+	}
+
+	/* A long project name ends before the buttons. */
+	.card:not([data-lines="1"]):is(:hover, :has([data-popup-open])) .slot {
+		min-inline-size: 5rem;
 	}
 
 	.card[data-lines="1"]:hover [data-coding-row-name] {

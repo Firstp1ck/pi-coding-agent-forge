@@ -59,6 +59,20 @@ export function compatibleStreams(api: Api): ProviderStreams | undefined {
 	return COMPATIBLE.get(api)?.();
 }
 
+/** Where a request of `model` with `auth` goes: two with the same text reach the same server in the same way. */
+export function requestRoute(model: Model<Api>, auth: RequestAuth): string {
+	const sorted = (record: Readonly<Record<string, string | null | undefined>> | undefined) =>
+		Object.entries(record ?? {})
+			.map(([name, value]) => [name.toLowerCase(), value])
+			.sort(([a], [b]) => (a! < b! ? -1 : 1));
+	return JSON.stringify([
+		auth.auth.baseUrl ?? model.baseUrl,
+		auth.auth.apiKey,
+		sorted(mergeHeaders(model.headers, auth.auth.headers)),
+		sorted(auth.env),
+	]);
+}
+
 export async function requestTitle(
 	streams: ProviderStreams,
 	definition: Model<Api>,
@@ -87,7 +101,8 @@ export async function requestTitle(
 				headers: mergeHeaders(headers, auth.auth.headers),
 				env: auth.env,
 				signal,
-				maxTokens: Math.min(512, model.maxTokens),
+				// A ceiling with room for the short thinking some chat models always do before they answer.
+				maxTokens: Math.min(2048, model.maxTokens),
 				cacheRetention: "none",
 				disableContinuation: true,
 				...(model.reasoning ? { reasoning: "minimal" as const } : {}),

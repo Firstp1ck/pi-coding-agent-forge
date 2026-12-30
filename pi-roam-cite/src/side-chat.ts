@@ -33,8 +33,10 @@ import {
 	defineExtension,
 	defineTask,
 	type EntryId,
+	hook,
 	LiveDoc,
 	section,
+	ToolTask,
 	type Tx,
 	WorkerRuntime,
 } from "@earendil-works/pi-roam/v1/worker";
@@ -62,8 +64,11 @@ const Anchor = defineTask<null, { phase: "done" }, null>({
 		runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
 });
 
-/** Whether a conversation is a side chat: what its agent is told so by. */
-const SideChatDoc = defineDoc<{ side: boolean }>({
+/**
+ * Whether a conversation is a side chat: what its agent is told so by. `opening` stands from its first commit until its
+ * tools are checked, and for good where the check fails or is cut off.
+ */
+const SideChatDoc = defineDoc<{ side: boolean; opening?: true }>({
 	kind: citePlugin.id("side-chat"),
 	version: 1,
 	scope: "conversation",
@@ -83,7 +88,15 @@ const SIDE_CHAT_TEXT =
 	"here: no agent gets that answer. When the main agent or another agent writes here, your final answer to that " +
 	"message is reported to that agent. Message an agent yourself only if the person asks you to.";
 
-/** What every conversation of the session gets: the anchors' task, and the section a side chat alone shows. */
+/** What a call in a side chat still opening answers its agent. */
+const OPENING_TEXT =
+	"This side chat's tools are not checked yet, so none runs here. Try again once; if the answer is the same, the side " +
+	"chat could not be opened: ask the person to open another one.";
+
+/**
+ * What every conversation of the session gets: the anchors' task, the section a side chat alone shows, and the gate
+ * that runs no tool in one still opening. (It is listed before its tools can be checked, so someone may write there.)
+ */
 export const SIDE_CHATS = defineExtension({
 	name: citePlugin.id("side-chats"),
 	tasks: [Anchor],
@@ -91,6 +104,15 @@ export const SIDE_CHATS = defineExtension({
 		section("side-chat", async ({ read, conversationId }, context) =>
 			(await read.snapshot(SideChatDoc, conversationId, context))?.side === true ? SIDE_CHAT_TEXT : undefined,
 		),
+	],
+	hooks: [
+		hook(ToolTask, {
+			// For a script's calls too. A read that fails blocks the call, as any throw here.
+			beforeTool: async (_call, api, context) =>
+				(await api.snapshot(SideChatDoc, api.conversationId, context))?.opening === true
+					? { block: OPENING_TEXT }
+					: undefined,
+		}),
 	],
 });
 
@@ -150,6 +172,9 @@ export function serveSideChats(host: FacetHost<PiRoamPrincipal>): void {
 								const message = messages.message("sideChatTools");
 								throw forbidden("cite: the side chat would have tools its source does not have now", { message });
 							}
+							await open.durable.commit(async (tx) => {
+								delete (await tx.doc(SideChatDoc, fork)).opening;
+							}, ctx);
 						} catch (error) {
 							await putAway(open.objects, key, runtime.value.host);
 							throw error;
@@ -195,7 +220,7 @@ async function forked({ durable }: OpenHarness, source: ConversationId, context:
 		const own = await tx.doc(AgentDoc, fork.id);
 		for (const field of Object.keys(own) as (keyof AgentState)[]) delete own[field];
 		Object.assign(own, agent);
-		(await tx.doc(SideChatDoc, fork.id)).side = true;
+		Object.assign(await tx.doc(SideChatDoc, fork.id), { side: true, opening: true });
 		return { fork: fork.id, at, model: choiceOf(agent) };
 	}, context);
 }
@@ -229,7 +254,7 @@ async function hasMoreTools(
 /**
  * Puts a registered side chat away that isn't opened after all, as the session's agents, whatever became of the page
  * that asked. Its tools go first: a person can restore an archived one, which then has no more than Pi gives every
- * subagent. (What the harness makes of the settings can be read only once they are registered.) A step that fails is
+ * subagent, and runs none of them (`opening` stands). (What the harness makes of the settings can be read only once they are registered.) A step that fails is
  * reported, and the other still taken: the call is refused either way.
  */
 async function putAway(

@@ -450,18 +450,25 @@ describe("around the list", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
-	it("keeps Settings, Inbox and Home in the foot, and the focus on the collapse control as it moves", async () => {
+	it("keeps Settings, Inbox and Home in the foot, and the collapse control and its focus in place", async () => {
 		const w = await rail({ viewport: DESKTOP });
 		const { browser } = w;
 		await browser.click("[data-coding-pi-settings]");
 		await browser.wait(`document.querySelector('[data-coding-pi-settings="on"]')`);
 		await browser.click("[data-coding-inbox-entry]");
 		await browser.wait(`document.querySelector('[data-coding-inbox-entry][aria-pressed="true"]')`);
+		const before = await browser.box("[data-thread-sidebar-brand] [data-coding-rail-collapse]");
 		await browser.click("[data-coding-rail-collapse]");
 		await browser.wait(`document.querySelector("[data-coding-sidebar][data-collapsed]")`);
+		assert.deepEqual(await browser.box("[data-thread-sidebar-expand] [data-coding-rail-collapse]"), before);
+		assert.equal(await browser.evaluate(`document.querySelectorAll("[data-coding-rail-foot] [data-coding-rail-collapse]").length`), 0);
+		// Tab follows what is drawn: New and Search come after it.
+		await tab(browser);
+		assert.equal(await browser.evaluate(`document.activeElement.closest("[data-coding-compact-top]") !== null`), true);
+		await tab(browser, true);
 		assert.ok((await browser.box("[data-coding-sidebar]")).width < 80);
 		assert.equal(
-			await browser.evaluate(`document.activeElement.matches('[data-coding-rail-foot] [data-coding-rail-collapse][aria-expanded="false"]')`),
+			await browser.evaluate(`document.activeElement.matches('[data-thread-sidebar-expand] [data-coding-rail-collapse][aria-expanded="false"]')`),
 			true,
 		);
 		await browser.enter();
@@ -470,7 +477,16 @@ describe("around the list", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(`document.activeElement.matches('[data-thread-sidebar-brand] [data-coding-rail-collapse]')`),
 			true,
 		);
+		assert.equal(await browser.evaluate(`document.querySelector("[data-thread-sidebar-expand]")`), null);
 		assert.equal((await browser.box("[data-coding-sidebar]")).width, 256);
+		// Beside a session, whose tabs go up into the title row, it keeps its place too.
+		await browser.click(link(w, "Refactor product grid"));
+		await browser.wait(`document.querySelector('[data-title-row="up"]')`);
+		await browser.click("[data-thread-sidebar-brand] [data-coding-rail-collapse]");
+		await browser.wait(`document.querySelector("[data-thread-sidebar-expand] button")`);
+		assert.deepEqual(await browser.box("[data-thread-sidebar-expand] [data-coding-rail-collapse]"), before);
+		await browser.click("[data-thread-sidebar-expand] [data-coding-rail-collapse]");
+		await browser.wait(`document.querySelector("[data-coding-sidebar]:not([data-collapsed])")`);
 		await browser.click("[data-coding-pi-mark]");
 		await browser.wait(`location.pathname === "/" && !document.querySelector("[data-coding-sidebar]")`);
 		noErrors(w);

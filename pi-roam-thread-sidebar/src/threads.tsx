@@ -1,5 +1,6 @@
 // The flat thread list: every session the reader is present in below the rail's root, as cards, pinned ones first, then
-// the shelves of the working and the settled ones, each session in one of the three. The settled ones are read only while
+// the ones just woken from a snooze, then the shelves of the working, the snoozed and the settled ones, each session in one
+// place. The settled ones are read only while
 // their shelf is open: folded, it has no number and draws the open session alone.
 //
 // The host's Pinned section and tree stay mounted under it, hidden (sidebar.module.css): the row menu offers Pin only
@@ -7,7 +8,7 @@
 // and the host's tree shows.
 
 import { Button } from "@earendil-works/elanor-react";
-import { type Context, Pi, sessionOf, Workspace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type Context, type EpochMs, Pi, sessionOf, Workspace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	useAction,
@@ -16,16 +17,17 @@ import {
 	usePageSlot,
 	useTargetNames,
 } from "@earendil-works/pi-roam/v1/web";
-import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import type { RailModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { type ComponentType, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { useDetails, useHoverEvents } from "./details.ts";
+import { useDetails, useHoverEvents, useSnoozing } from "./details.ts";
 import { DraftCards } from "./draft-cards.tsx";
 import { Icon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { PINNED, SettledOne, SettledShelf, Shelf } from "./own.ts";
 import type { Settlement } from "./settlement.ts";
-import { SCREEN, Scope, SettledOpen, ShowArchive, View, WorkingOpen } from "./state.ts";
+import { SnoozedShelf } from "./snooze.ts";
+import { SnoozeDialog, useReading } from "./snooze.tsx";
+import { SCREEN, Scope, SettledOpen, ShowArchive, SnoozedOpen, View, WorkingOpen } from "./state.ts";
 import { type CardProps, type Place, ShelvedCard, ThreadCard, type ThreadRow } from "./thread-card.tsx";
 import styles from "./threads.module.css";
 
@@ -74,6 +76,26 @@ function useShelf(
 	}, [hold]);
 }
 
+type SnoozedThread = { readonly until: EpochMs; readonly at: EpochMs; readonly row: ThreadRow };
+type SnoozedThreads = { readonly rows: readonly SnoozedThread[]; readonly woken: readonly SnoozedThread[]; readonly error?: string };
+const NONE_SNOOZED: SnoozedThreads = { rows: NONE, woken: NONE };
+
+/** The reader's snoozed sessions, all of them: there are few, and the ones that wake must show wherever they are. */
+function useSnoozed(workspace: WorkspaceId, done: readonly SettledThread[]): SnoozedThreads {
+	const hold = useHeld(SnoozedShelf, { ...SCREEN, workspace }, PAGE);
+	const read = useMemo<SnoozedThreads>(() => {
+		if (hold.kind === "failed") return { ...NONE_SNOOZED, error: hold.error };
+		// The list selects sessions only, whose rows are workspaces.
+		return hold.kind === "ready" ? (hold.held.data.page as SnoozedThreads) : NONE_SNOOZED;
+	}, [hold]);
+	// Settled just now: the two shelves are told apart.
+	return useMemo(() => {
+		const taken = new Set(done.map(({ row }) => row.row));
+		const left = ({ row }: SnoozedThread) => !taken.has(row.row);
+		return [...read.rows, ...read.woken].every(left) ? read : { ...read, rows: read.rows.filter(left), woken: read.woken.filter(left) };
+	}, [read, done]);
+}
+
 type SettledThread = Settlement & { readonly row: ThreadRow };
 
 /** The Settled shelf, held only while it is `open`. */
@@ -101,8 +123,7 @@ function useSettled(open: boolean, workspace: WorkspaceId): Read<SettledThread> 
  * known here: only Pi's lists say it.
  */
 function useSettledReading(workspace: WorkspaceId, pins: readonly WorkspaceId[]): SettledThread | undefined {
-	const route = useRoute();
-	const session = route.kind === "target" || route.kind === "at" ? sessionOf(route.target.workspace) : undefined;
+	const session = useReading();
 	const asked = useHeld(SettledOne, session === undefined ? undefined : { workspace, session }, SETTLEMENT);
 	const settlement = asked.kind === "ready" ? (asked.held.data.settlement ?? undefined) : undefined;
 	const place = useHeld(Workspace, settlement === undefined ? undefined : { workspace: settlement.session }, FACTS);
@@ -135,15 +156,26 @@ function ThreadList({ root, model }: { readonly root: WorkspaceId; readonly mode
 	const threads = useShelf("active", workspace);
 	const working = useShelf("working", workspace);
 	const settled = useSettled(settledOpen, workspace);
-	const [rows, busy] = [rowsOf(threads), rowsOf(working)];
 	const done = useDrawn(settled, useSettledReading(workspace, threads.settledPins));
-	const placeOf = usePlaces(rows, busy, done);
+	const snoozed = useSnoozed(workspace, done);
+	const { woken } = snoozed;
+	const [rows, busy] = [useOthers(rowsOf(threads), snoozed), useOthers(rowsOf(working), snoozed)];
+	const [pinned, others] = useMemo(() => {
+		const isPinned = (row: ThreadRow) => row.marks[PINNED.name] === true;
+		return [rows.filter(isPinned), rows.filter((row) => !isPinned(row))];
+	}, [rows]);
+	const placeOf = usePlaces(rows, busy, woken, snoozed.rows, done);
 	const list = useRef<HTMLDivElement>(null);
-	useFocusKept(list, useIds(rows, busy), useIds(done));
+	const details = useDetails();
+	useFocusKept(
+		list,
+		useShelved(useIds(pinned, woken, others, busy), useIds(snoozed.rows), useIds(done)),
+		useSnoozing(details) !== undefined,
+	);
 	const refused = scope === null && threads.kind === "refused";
-	useHoverEvents(useDetails(), list, !refused);
+	useHoverEvents(details, list, !refused);
 	if (refused) return null;
-	const card = (Card: ComponentType<CardProps>, row: ThreadRow, settlement?: Settlement) => {
+	const card = (Card: ComponentType<CardProps>, row: ThreadRow, put: Put = {}) => {
 		const place = placeOf(row.parent);
 		return (
 			<Card
@@ -151,13 +183,14 @@ function ThreadList({ root, model }: { readonly root: WorkspaceId; readonly mode
 				model={model}
 				place={place?.kind}
 				placeName={place?.kind === "project" ? place.name : undefined}
-				revision={settlement?.revision}
 				row={row}
-				settledAt={settlement?.settledAt}
+				{...put}
 			/>
 		);
 	};
-	const none = [threads, working].every((read) => read.kind === "ready" && read.rows.length === 0 && !read.moreAfter);
+	const asleep = (Card: ComponentType<CardProps>, { row, until, at }: SnoozedThread, over: boolean) =>
+		card(Card, row, { snoozedAt: at, snoozedUntil: until, woken: over });
+	const none = woken.length === 0 && [threads, working].every((read) => read.kind === "ready" && read.rows.length === 0 && !read.moreAfter);
 	return (
 		<div className={styles.threads} data-archive={archiveShown ? "shown" : "hidden"} data-thread-list="" ref={list}>
 			{scope === null ? null : <ScopeChip onClear={() => setScope(null)} scope={scope} />}
@@ -167,11 +200,14 @@ function ThreadList({ root, model }: { readonly root: WorkspaceId; readonly mode
 			{none ? <p className={styles.note}>{t("empty")}</p> : null}
 			<DraftCards workspace={workspace} />
 			<ul aria-label={t("threads")} className={styles.cards}>
-				{rows.map((row) => card(ThreadCard, row))}
+				{pinned.map((row) => card(ThreadCard, row))}
+				{woken.map((item) => asleep(ThreadCard, item, true))}
+				{others.map((row) => card(ThreadCard, row))}
 			</ul>
 			{threads.kind === "ready" ? <More read={threads} /> : null}
 			<div className={styles.shelves}>
-				{working.kind !== "ready" || busy.length === 0 ? null : (
+				{/* Also with none found yet: snoozed ones may stand before them in Pi's list. */}
+				{working.kind !== "ready" || (busy.length === 0 && !working.moreAfter) ? null : (
 					<ShelfFold count={working.count} name="working" slot={WorkingOpen}>
 						{(open) => (
 							<>
@@ -183,6 +219,16 @@ function ThreadList({ root, model }: { readonly root: WorkspaceId; readonly mode
 						)}
 					</ShelfFold>
 				)}
+				{snoozed.rows.length === 0 ? null : (
+					<ShelfFold count={String(snoozed.rows.length)} name="snoozed" slot={SnoozedOpen}>
+						{(open) => (
+							<ul aria-label={t("snoozed")} className={styles.cards}>
+								{snoozed.rows.map((item) => asleep(open ? ThreadCard : ShelvedCard, item, false))}
+							</ul>
+						)}
+					</ShelfFold>
+				)}
+				{snoozed.error === undefined ? null : <ErrorLine text={snoozed.error} />}
 				{/* Always there, empty too: it is where a settled session goes. Its count is known only while it is open. */}
 				<ShelfFold count={settled.kind === "ready" ? settled.count : ""} name="settled" slot={SettledOpen}>
 					{(open) => (
@@ -192,13 +238,14 @@ function ThreadList({ root, model }: { readonly root: WorkspaceId; readonly mode
 								aria-label={t("settled")}
 								className={styles.cards}
 							>
-								{done.map(({ row, ...settlement }) => card(open ? ThreadCard : ShelvedCard, row, settlement))}
+								{done.map(({ row, settledAt, revision }) => card(open ? ThreadCard : ShelvedCard, row, { settledAt, revision }))}
 							</ul>
 							{open ? <SettledState read={settled} /> : null}
 						</>
 					)}
 				</ShelfFold>
 			</div>
+			<SnoozeDialog details={details} />
 		</div>
 	);
 }
@@ -224,8 +271,20 @@ function rowsOf<T>(read: Read<T>): readonly T[] {
 	return read.kind === "ready" ? read.rows : NONE;
 }
 
-type WithRow = ThreadRow | SettledThread;
-const rowOf = (item: WithRow): ThreadRow => ("session" in item ? item.row : item);
+/** What a card says of its session's settlement or snooze. */
+type Put = Pick<CardProps, "settledAt" | "revision" | "snoozedAt" | "snoozedUntil" | "woken">;
+
+type WithRow = ThreadRow | SettledThread | SnoozedThread;
+const rowOf = (item: WithRow): ThreadRow => ("until" in item || "session" in item ? item.row : item);
+
+/** The rows no snoozed list has: the two come from the server apart, so a session may be in both for a moment. */
+function useOthers(rows: readonly ThreadRow[], { rows: asleep, woken }: SnoozedThreads): readonly ThreadRow[] {
+	return useMemo(() => {
+		if (asleep.length === 0 && woken.length === 0) return rows;
+		const taken = new Set([...asleep, ...woken].map(({ row }) => row.row));
+		return rows.filter(({ row }) => !taken.has(row));
+	}, [rows, asleep, woken]);
+}
 
 /** The rows' ids, the same array while they are the same. */
 function useIds(...lists: readonly (readonly WithRow[])[]): readonly WorkspaceId[] {
@@ -250,7 +309,7 @@ function ShelfFold({
 	count,
 	children,
 }: {
-	readonly name: "working" | "settled";
+	readonly name: "working" | "snoozed" | "settled";
 	readonly slot: typeof WorkingOpen;
 	readonly count: string;
 	readonly children: (open: boolean) => ReactNode;
@@ -297,13 +356,20 @@ function More({ read }: { readonly read: Paged & { readonly rows: readonly unkno
 	);
 }
 
+/** The ids of the cards by the part of the list they are in. */
+type Shelved = { readonly [part in "active" | "snoozed" | "settled"]: readonly WorkspaceId[] };
+
+function useShelved(active: readonly WorkspaceId[], snoozed: readonly WorkspaceId[], settled: readonly WorkspaceId[]): Shelved {
+	return useMemo(() => ({ active, snoozed, settled }), [active, snoozed, settled]);
+}
+
 /**
- * Keeps the keyboard's place when a row leaves or moves: an archived or settled session's neighbour takes the focus, in
- * the part of the list it was in, else that shelf's head, else Settled's. The host hands focus on within its own
- * sections only, which are hidden here.
+ * Keeps the keyboard's place when a row leaves or moves: an archived, snoozed or settled session's neighbour takes the
+ * focus, in the part of the list it was in, else that shelf's head, else Settled's. The host hands focus on within its
+ * own sections only, which are hidden here. `waiting`: the list's own dialog has the focus and gives it back as it goes.
  */
-function useFocusKept(list: RefObject<HTMLElement | null>, active: readonly WorkspaceId[], settled: readonly WorkspaceId[]): void {
-	const shown = useRef({ active, settled });
+function useFocusKept(list: RefObject<HTMLElement | null>, now: Shelved, waiting: boolean): void {
+	const shown = useRef(now);
 	// The card the person is on: focused, or behind the menu or dialog it opened. Any other focus or press ends it, so a
 	// list changing by itself never takes the focus.
 	const on = useRef<WorkspaceId | undefined>(undefined);
@@ -322,16 +388,18 @@ function useFocusKept(list: RefObject<HTMLElement | null>, active: readonly Work
 		};
 	}, [list]);
 	useLayoutEffect(() => {
+		if (waiting) return;
 		const before = shown.current;
-		shown.current = { active, settled };
+		shown.current = now;
 		const id = on.current;
 		if (id === undefined || document.activeElement !== document.body) return;
-		const part = before.settled.includes(id) ? "settled" : "active";
-		const [old, now] = [before[part], shown.current[part]];
-		if (old === now) return;
+		const part = before.settled.includes(id) ? "settled" : before.snoozed.includes(id) ? "snoozed" : "active";
+		const [old, left] = [before[part], now[part]];
+		if (old === left) return;
 		const at = old.indexOf(id);
-		const next = [id, ...old.slice(at + 1), ...old.slice(0, Math.max(at, 0)).reverse()].find((other) => now.includes(other));
-		const link = next === undefined ? null : list.current?.querySelector<HTMLElement>(`[data-thread-card="${CSS.escape(next)}"] a`);
-		(link ?? list.current?.querySelector<HTMLElement>('[data-thread-shelf="settled"] > button'))?.focus();
-	}, [active, settled, list]);
+		const next = [id, ...old.slice(at + 1), ...old.slice(0, Math.max(at, 0)).reverse()].find((other) => left.includes(other));
+		const find = (selector: string) => list.current?.querySelector<HTMLElement>(selector);
+		const link = next === undefined ? undefined : find(`[data-thread-card="${CSS.escape(next)}"] a`);
+		(link ?? find(`[data-thread-shelf="${part}"] > button`) ?? find('[data-thread-shelf="settled"] > button'))?.focus();
+	}, [now, list, waiting]);
 }

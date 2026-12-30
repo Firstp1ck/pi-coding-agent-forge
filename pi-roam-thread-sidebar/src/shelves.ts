@@ -21,6 +21,7 @@ import { callerKey, Gives } from "@earendil-works/pi-roam/v1/server";
 import { Every, PINNED, SettledOne, SettledShelf, Shelf, Threads, Working } from "./own.ts";
 import { threadSidebar } from "./plugin.ts";
 import { SettlementStore } from "./settlement-store.ts";
+import { SNOOZED } from "./snooze.ts";
 
 const LISTS = { active: Threads, working: Working };
 
@@ -67,19 +68,27 @@ export function serveShelves(host: FacetHost<PiRoamPrincipal>): void {
 function serveShelf(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		Shelf,
-		({ screen, workspace, shelf }, _principal, _admitted, self) => {
+		({ screen, workspace, shelf }, principal, _admitted, self) => {
+			// Admitted as one.
+			if (principal.kind !== "person") throw new Error("thread-sidebar: a shelf is a person's");
 			const list = self.get(SelectionList, {
 				screen: `${threadSidebar.id("shelf")}:${shelf}:${screen}`,
 				selection: LISTS[shelf].name,
 				workspace,
 			});
 			const settlements = self.list("settlements", [[self.get(SettlementStore, {}).settlements.settled, {}]]);
+			const snoozes = self.list("snoozes", [[self.get(SettlementStore, {}).snoozes.of, { person: principal.person }]]);
 			const asked = self.writable({ rows: PAGE, read: LIST_BUDGET });
-			const found = self.derive([list.list, settlements.value, asked], ([held, settled, ask]) => {
+			const found = self.derive([list.list, settlements.value, snoozes.value, asked], ([held, settled, snoozed, ask]) => {
+				const isSnoozed = new Set<SessionId>(snoozed.rows.map(({ session }) => session));
 				const isSettled = new Set<SessionId>(settled.rows.map(({ session }) => session));
 				// The Selections' kinds are sessions, whose rows are workspaces.
 				const ids = (row: (typeof held.rows)[number]) => row.row as WorkspaceId;
-				const rows = held.rows.filter((row) => !isSettled.has(sessionOf(ids(row))));
+				const rows = held.rows.filter((row) => {
+					const session = sessionOf(ids(row));
+					// Both the record and the mark, as the shelf that draws it needs both.
+					return !isSettled.has(session) && !(row.marks[SNOOZED.name] === true && isSnoozed.has(session));
+				});
 				const settledPins = held.rows
 					.filter((row) => row.marks[PINNED.name] === true && isSettled.has(sessionOf(ids(row))))
 					.map(ids);

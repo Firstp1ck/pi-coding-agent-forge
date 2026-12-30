@@ -29,10 +29,16 @@ import {
 	openAIResponsesApi,
 	type ProviderStreams,
 } from "@earendil-works/pi-roam/v1/worker";
-import { type InterfaceHeld, SessionHarness, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	HarnessPlugins,
+	type InterfaceHeld,
+	SessionHarness,
+	thingHarness,
+} from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
 import { COMMIT_MESSAGE_LIMIT, CommitDraft } from "./commit-draft.ts";
 import { serveScriptTerminal } from "./run-script.ts";
+import { SIDE_CHATS, serveSideChats } from "./side-chat.ts";
 
 // Pi Roam 1.10: use the worker's revision-bound definition, as Session Titles does. The host checks
 // the model is offered to this session. Don't retry an account provider without its revision.
@@ -67,6 +73,8 @@ const PROMPT =
 
 export default defineFacet((host, facet) => {
 	serveScriptTerminal(host);
+	serveSideChats(host);
+	facet.contribute(HarnessPlugins, [SIDE_CHATS]);
 	let providers: readonly InterfaceHeld<typeof ModelProvider>[] = [];
 	let busy = false;
 	thingHarness(facet, ModelProvider, (held) => {

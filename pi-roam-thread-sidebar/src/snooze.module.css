@@ -1,0 +1,111 @@
+/* The snooze menu's times and its dialog, in the host's tokens: both are drawn outside the sidebar. */
+
+.menu {
+	inline-size: max-content;
+	min-inline-size: 12rem;
+}
+
+.choice {
+	display: flex;
+	flex: 1;
+	gap: 1.5rem;
+	justify-content: space-between;
+	inline-size: 100%;
+	white-space: nowrap;
+}
+
+.when {
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	padding-block-start: 0.5rem;
+	font: var(--semantic-typography-ui-primary);
+}
+
+.modes.modes {
+	display: grid;
+	inline-size: 100%;
+	grid-template-columns: 1fr 1fr;
+}
+
+.fields {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.75rem;
+
+	& > label {
+		display: flex;
+		flex-direction: column;
+		gap: 0.375rem;
+		min-inline-size: 0;
+	}
+
+	& :is(input, select) {
+		box-sizing: border-box;
+		inline-size: 100%;
+		min-block-size: 2.25rem;
+		padding-inline: 0.625rem;
+		border: 1px solid var(--semantic-color-border-primary);
+		border-radius: var(--semantic-dimension-radius-medium);
+		background: var(--semantic-color-background-surface);
+		color: var(--semantic-color-text-primary);
+		font: inherit;
+
+		&:focus-visible {
+			outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+		}
+	}
+}
+
+.foot {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	justify-content: flex-end;
+	padding-block-start: 0.75rem;
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+}
+
+.lead {
+	margin-inline-end: auto;
+}
+
+.options {
+	display: flex;
+	flex-direction: column;
+	max-block-size: 14rem;
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	list-style: none;
+
+	& > li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		min-block-size: 2.25rem;
+	}
+}
+
+.none {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+@media (width < 48rem) {
+	.fields :is(input, select) {
+		min-block-size: 2.75rem;
+
+		/* A phone's browser zooms into a smaller one. */
+		font-size: 1rem;
+	}
+
+	.options > li {
+		min-block-size: 2.75rem;
+	}
+}

@@ -1,22 +1,51 @@
-// The card over the chat: the title bar's toggle, and the card itself, an overlay inside the transcript at its top
+// The title bar's three buttons (the overview, the terminal drawer, the right panel) and the card itself, an overlay inside the transcript at its top
 // end, which moves nothing in the chat. Over a wide transcript it stays open; over a narrow one it opens on the
 // toggle and closes on a press outside.
 
 import { IconButton } from "@earendil-works/elanor-react";
-import { type Command, createPortal, useCommand, useMessages, ViewAgendaIcon } from "@earendil-works/pi-roam/v1/web";
+import {
+	type Command,
+	createPortal,
+	useCommand,
+	useCommandKeys,
+	useMessages,
+	ViewAgendaIcon,
+} from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
-import type { SideCommandsProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useEffect, useRef, useState } from "react";
+import { type SideCommandsProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { messages } from "../messages.ts";
 import { overviewPlugin } from "../plugin.ts";
 import { OverviewCard } from "./card.tsx";
+import { DrawerIcon, PanelIcon } from "./icons.tsx";
 import styles from "./overview.module.css";
+import { type Part, tell, useArea } from "./panels.ts";
 import { setPrefs, usePrefs } from "./prefs.ts";
 
 export const ToggleOverview: Command = {
 	id: overviewPlugin.id("toggle"),
 	title: messages.message("toggle"),
 	icon: ViewAgendaIcon,
+};
+
+export const ToggleDrawer: Command = {
+	id: overviewPlugin.id("toggle-drawer"),
+	title: messages.message("toggleDrawer"),
+	icon: DrawerIcon,
+	keys: ["mod+j"],
+};
+
+export const TogglePanel: Command = {
+	id: overviewPlugin.id("toggle-panel"),
+	title: messages.message("togglePanel"),
+	icon: PanelIcon,
+	keys: ["mod+alt+b"],
+};
+
+export const OpenSurface: Command = {
+	id: overviewPlugin.id("open-surface"),
+	title: messages.message("openSurface"),
+	icon: PanelIcon,
 };
 
 /** A transcript this wide keeps the card open over it. */
@@ -86,6 +115,7 @@ export function Floating({ session, conversation }: SideCommandsProps<undefined>
 				<IconButton
 					aria-label={t("toggle")}
 					aria-pressed={open}
+					className={styles.toggle}
 					data-overview-toggle=""
 					onClick={toggle}
 					title={t("toggle")}
@@ -93,6 +123,7 @@ export function Floating({ session, conversation }: SideCommandsProps<undefined>
 					<ViewAgendaIcon />
 				</IconButton>
 			</TitleBarItem>
+			<PartButtons session={session} />
 			{open && transcript !== undefined
 				? createPortal(
 						<aside
@@ -106,5 +137,62 @@ export function Floating({ session, conversation }: SideCommandsProps<undefined>
 					)
 				: null}
 		</>
+	);
+}
+
+/** The drawer's and the panel's buttons and commands, where the session's area is a pane grid (not on a phone). */
+function PartButtons({ session }: Pick<SideCommandsProps<undefined>, "session">) {
+	const side = useSessionSide();
+	const key = side?.area;
+	const controls = useArea(key)?.controls;
+	useLayoutEffect(() => {
+		if (key === undefined) return;
+		tell(key, { session });
+		return () => tell(key, { session: undefined });
+	}, [key, session]);
+	useCommand(ToggleDrawer, controls && (() => controls.toggle("drawer")));
+	useCommand(TogglePanel, controls && (() => controls.toggle("panel")));
+	useCommand(OpenSurface, controls && (() => controls.openLauncher()));
+	if (controls === undefined) return null;
+	const button = (part: Part, command: Command, icon: ReactNode) => (
+		<TitleBarItem id={command.id}>
+			<PartButton command={command} on={controls.shown[part]} onPress={() => controls.toggle(part)}>
+				{icon}
+			</PartButton>
+		</TitleBarItem>
+	);
+	return (
+		<>
+			{button("drawer", ToggleDrawer, <DrawerIcon />)}
+			{button("panel", TogglePanel, <PanelIcon />)}
+		</>
+	);
+}
+
+function PartButton({
+	command,
+	on,
+	onPress,
+	children,
+}: {
+	readonly command: Command;
+	readonly on: boolean;
+	readonly onPress: () => void;
+	readonly children: ReactNode;
+}) {
+	const { t } = useMessages(messages);
+	const keys = useCommandKeys(command);
+	const name = t(command === ToggleDrawer ? "toggleDrawer" : "togglePanel");
+	return (
+		<IconButton
+			aria-label={name}
+			aria-pressed={on}
+			className={styles.toggle}
+			data-overview-part={command === ToggleDrawer ? "drawer" : "panel"}
+			onClick={onPress}
+			title={keys === null ? name : `${name} (${keys})`}
+		>
+			{children}
+		</IconButton>
 	);
 }

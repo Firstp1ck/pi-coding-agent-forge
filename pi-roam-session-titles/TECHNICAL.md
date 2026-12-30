@@ -2,7 +2,24 @@
 
 [Back to README](README.md)
 
-## Model choice and privacy
+## Automatic titles
+
+A new session is titled once, when all of these hold:
+
+- Its first message comes from a person and contains text. Sessions opened by another agent or a plugin are left alone.
+- The session still has the name Pi Roam copied from that message. Any other name that you or an agent chose is kept, also when you rename the session while the title is being generated.
+- The first message is less than a minute old when that name appears. Older sessions keep their names when you install the plugin or open them.
+- The session’s agents may rename it, which they can by default.
+
+The request contains only the text of the first message, shortened if it is very long. It goes only to the provider of the session’s chat model: its newest general-purpose GPT Luna if that uses the same address, key and headers as the chat model, otherwise the chat model itself. The title model you pick in the panel is stored in your browser and does not affect automatic titles. If you click **Generate** while the automatic title is still being made, your request replaces it.
+
+A failed or timed-out request (35 seconds) is not retried, unless Pi Roam or the plugin restarts within a minute of the first message. The first-message name remains and the reason is in the Pi Roam log. You can then generate a title by hand.
+
+The plugin recognizes Pi Roam’s name by its text: the first message on one line, cut at 100 characters. If you give a session that same name yourself within a minute of sending the message, it counts as Pi Roam’s and is replaced. A session whose first message is the same as its placeholder name, such as “Session”, may keep that name.
+
+There is no separate switch for automatic titles. To stop them, turn the plugin off, which also removes the panel.
+
+## Model choice and privacy for regenerated titles
 
 Choose a configured model available to the session. **Latest GPT Luna** is a model selector, not a fallback to a different provider. If it finds no suitable model, select a model explicitly. The last choice is stored in your browser, not applied to the session’s chat model.
 

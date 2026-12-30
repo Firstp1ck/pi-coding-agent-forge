@@ -13,8 +13,9 @@ const VIEW = "[data-attach-drop]";
 /** A row of the transcript, and the entry it shows. */
 const ROW = "data-scroll-anchor";
 
-/** The reader's own message in a row; one on its way has no entry yet. */
-const OWN = `[${ROW}^="entry:"] [data-transcript-user="own"]`;
+/** A person's message in a row, the reader's own or another's; one on its way has no entry yet. */
+const OWN = '[data-transcript-user="own"]';
+const SAID = `[${ROW}^="entry:"] :is(${OWN}, [data-transcript-user="person"])`;
 
 /** What a conversation's view offers its answers. Each answers why it failed, nothing once it is done. */
 export type Offers = {
@@ -62,12 +63,15 @@ export function useOffer<Name extends keyof Offers>(view: Element | undefined, n
 	return useSyncExternalStore(subscribe, () => (view === undefined ? undefined : offers.get(view)?.[name]));
 }
 
-/** The reader's own messages in `view`, each with its entry. */
-export function ownMessages(view: Element): ReadonlyMap<Element, EntryId> {
-	const found = new Map<Element, EntryId>();
-	for (const message of view.querySelectorAll(OWN)) {
+/** A person's message on the page: its entry, and whether the reader wrote it. */
+export type Said = { readonly entry: EntryId; readonly own: boolean };
+
+/** The messages people wrote in `view`. */
+export function saidIn(view: Element): ReadonlyMap<Element, Said> {
+	const found = new Map<Element, Said>();
+	for (const message of view.querySelectorAll(SAID)) {
 		const entry = entryOf(message);
-		if (entry !== undefined) found.set(message, entry);
+		if (entry !== undefined) found.set(message, { entry, own: message.matches(OWN) });
 	}
 	return found;
 }

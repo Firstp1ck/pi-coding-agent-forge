@@ -7,7 +7,7 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as ctx, type SessionId } from "@earendil-works/pi-roam/v1";
 import { ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { pause, press, PROMPT } from "./hands.ts";
+import { mouse, pause, press, PROMPT } from "./hands.ts";
 import { worktree } from "./worktree.ts";
 import { Runs } from "../src/own.ts";
 import { eventually, FIRST, LATER, QUESTIONS, type World, world } from "./world.ts";
@@ -80,6 +80,72 @@ describe("the fork button", { skip: BROWSER_SKIP }, () => {
 		await browser.wait(`document.querySelectorAll("[data-transcript-answer] time").length === 2`);
 		assert.match(await browser.evaluate("document.body.innerText"), /Go on[\s\S]*From the fork\./);
 		noErrors(w);
+	});
+});
+
+describe("copy", { skip: BROWSER_SKIP }, () => {
+	const COPY = "[data-message-actions-copy]";
+	/** Lets the test read the clipboard. Chromium denies what such a grant leaves out: a press's write is in it too. */
+	const allow = ({ browser }: World) =>
+		browser.callBrowser("Browser.grantPermissions", {
+			permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+			browserContextId: browser.context,
+		});
+	const pressCopy = async ({ browser }: World, message: string) => {
+		const { x, y, width, height } = await browser.box(`${message} ${COPY}`);
+		const at = { x: x + width / 2, y: y + height / 2 };
+		await mouse(browser, "Pressed", at);
+		await mouse(browser, "Released", at);
+		await browser.wait(there(`${message} [data-message-actions-copy=copied]`));
+	};
+	const clipboard = ({ browser }: World) => browser.evaluate<string>("navigator.clipboard.readText()");
+
+	it("copies the message as it was sent, its quote and line breaks too", async () => {
+		const w = await chat({ turns: 1 });
+		const { browser } = w;
+		await allow(w);
+		const words = "> It checks the **header** first\n\nWhy?\n\n1. One  two\n2. `a`\n3. b\n4. c\n5. d\n6. e\n7. f\n8. g";
+		await w.say(words);
+		await browser.wait(`document.querySelectorAll("${COPY}").length === 2`);
+		await pause(300);
+		const second = await browser.evaluate<string>(
+			`"[data-scroll-anchor='" + [...document.querySelectorAll("[data-transcript-user=own]")].at(-1).closest("[data-scroll-anchor]").dataset.scrollAnchor + "']"`,
+		);
+		await browser.evaluate(`document.querySelector(${JSON.stringify(`${second} ${COPY}`)}).scrollIntoView({ block: "center" })`);
+		await pause(300);
+		await pressCopy(w, second);
+		assert.equal(await clipboard(w), words);
+		await browser.wait(`document.querySelectorAll("[data-message-actions-copy=idle]").length === 2`);
+		noErrors(w);
+	});
+
+	it("stands before the pencil, which stays at the message's end", async () => {
+		const { browser } = await chat({ turns: 1 });
+		await browser.wait(there(EDIT));
+		const [copy, edit, message] = [await browser.box(COPY), await browser.box(EDIT), await browser.box("[data-transcript-user=own]")];
+		assert.ok(copy.x + copy.width <= edit.x, JSON.stringify({ copy, edit }));
+		assert.ok(Math.abs(edit.x + edit.width - message.x - message.width) < 1, JSON.stringify({ edit, message }));
+	});
+
+	it("is there under another person's messages, for someone who may not edit", async () => {
+		const w = await chat({ role: "participant", turns: 1 });
+		const { browser } = w;
+		await allow(w);
+		await browser.wait(there(`[data-transcript-user=person] ${COPY}`));
+		const [copy, message] = [await browser.box(COPY), await browser.box("[data-transcript-user=person]")];
+		assert.ok(Math.abs(copy.x - message.x) < 1, JSON.stringify({ copy, message }));
+		await pressCopy(w, "[data-transcript-user=person]");
+		assert.equal(await clipboard(w), QUESTIONS[0]);
+		assert.equal(await count(browser, EDIT), 0);
+	});
+
+	it("says so when the browser refuses", async () => {
+		const { browser } = await chat({ turns: 1 });
+		await browser.wait(there(COPY));
+		await browser.evaluate(`navigator.clipboard.write = () => Promise.reject(new Error("refused"))`);
+		await click(browser, COPY);
+		await browser.wait(there("[data-message-actions-copy=failed]"));
+		assert.equal(await browser.evaluate(`document.querySelector("${COPY}").getAttribute("aria-label")`), "Couldn't copy");
 	});
 });
 

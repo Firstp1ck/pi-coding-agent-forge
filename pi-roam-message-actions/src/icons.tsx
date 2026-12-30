@@ -11,6 +11,16 @@ export function ForkIcon() {
 	);
 }
 
+/** Two sheets, as Pi Roam's own Copy under an answer: the plugin API doesn't export that icon. */
+export function CopyIcon() {
+	return (
+		<svg aria-hidden="true" fill="none" height="1em" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24" width="1em">
+			<rect height="13.8" rx="0.9" width="11.4" x="8.1" y="3.3" />
+			<path d="M4.5 6v13.8c0 .5.4.9.9.9h11.4" />
+		</svg>
+	);
+}
+
 export function RunIcon() {
 	return (
 		<svg aria-hidden="true" fill="currentColor" height="20" viewBox="0 0 24 24" width="20">

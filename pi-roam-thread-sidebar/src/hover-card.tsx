@@ -2,6 +2,7 @@
 // holds say now (`Facts`); a line without a fact isn't there. Nothing in them can be pressed.
 
 import { Tooltip } from "@earendil-works/elanor-react";
+import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import { messages as sessions } from "@earendil-works/pi-roam/v1/sessions";
 import { CloudIcon, ComputerIcon, InfoIcon, RowSheet, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
@@ -13,9 +14,16 @@ import styles from "./hover-card.module.css";
 import { Icon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { ProjectBadge } from "./project-badge.tsx";
+import { FOREVER } from "./snooze.ts";
 import type { Place, ThreadRow } from "./thread-card.tsx";
 
-type Props = { readonly row: ThreadRow; readonly place: Place | undefined; readonly facts: Facts };
+type Props = {
+	readonly row: ThreadRow;
+	readonly place: Place | undefined;
+	readonly facts: Facts;
+	/** Until when the reader snoozed it, while it is asleep. */
+	readonly snoozedUntil: EpochMs | undefined;
+};
 
 /** Beside the card, its top at the card's, the window's edges kept clear. */
 export function HoverCard(props: Props) {
@@ -86,7 +94,7 @@ export function DetailsSheet(props: Props) {
 	);
 }
 
-function Lines({ row, place, facts }: Props) {
+function Lines({ row, place, facts, snoozedUntil }: Props) {
 	const { t } = useMessages(messages);
 	const host = useMessages(sessions).t;
 	const { machine, folder, branch, model, provider } = facts;
@@ -151,6 +159,11 @@ function Lines({ row, place, facts }: Props) {
 							: null}
 				{status === "idle" ? <TimeAgo at={row.touchedAt} /> : null}
 			</Line>
+			{snoozedUntil === undefined ? null : (
+				<Line fact="snoozed" icon={<Icon name="wake" />} name={t("snoozed")}>
+					{snoozedUntil === FOREVER ? t("wakesNever") : t("wakesAt", snoozedUntil)}
+				</Line>
+			)}
 		</dl>
 	);
 }
