@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "firstpick.people-chat",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "People Chat",
 	"description": "An encrypted chat window for the people in a session. The agent gets a message only when someone sends it to Pi.",
 	"icon": "group",

@@ -1,6 +1,6 @@
 {
 	"name": "@firstpick/pi-roam-questionnaire",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"engines": {
 		"node": ">=26.15.1"

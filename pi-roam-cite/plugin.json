@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "firstpick.cite",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"title": "Cite",
 	"description": "Select text in an agent's answer to cite it in your next message, with a comment if you like, or to ask about it in a side chat.",
 	"icon": "reply",

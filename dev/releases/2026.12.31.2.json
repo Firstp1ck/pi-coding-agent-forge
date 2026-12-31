@@ -1,0 +1,82 @@
+{
+  "packages": [
+    {
+      "directory": "pi-extension-release-npm",
+      "name": "@firstpick/pi-extension-release-npm",
+      "version": "0.6.2",
+      "previous": "0.6.1",
+      "integrity": "sha512-eP0mpD+d1IFfKpioLeimQn2PiDjmkd2Ur3HpC0GZZrysA01CIpURm+wHxIfCwbU9jAPDAGR3dXevMnUNhsuQ6g=="
+    },
+    {
+      "directory": "pi-roam-benchmark-guard",
+      "name": "@firstpick/pi-roam-benchmark-guard",
+      "version": "0.1.3",
+      "previous": "0.1.2",
+      "integrity": "sha512-MLgv3KTDzHPqnwQg0g+/DbRR15jZU5qOKtJk83paCs1YK9b/kX2D25+TylNH4W55cY/Ms1dwTEmtVu1q4WP2Kw=="
+    },
+    {
+      "directory": "pi-roam-cite",
+      "name": "@firstpick/pi-roam-cite",
+      "version": "0.1.2",
+      "previous": "0.1.1",
+      "integrity": "sha512-rIqm1twuUtY5wFbN0B7ytNxdZDPdI5JFyCEK9SYnTauo5LK/Mm/iw5efTIY10KY/GaXACNBRE/j2vY//C9M9CA=="
+    },
+    {
+      "directory": "pi-roam-message-actions",
+      "name": "@firstpick/pi-roam-message-actions",
+      "version": "0.1.3",
+      "previous": "0.1.2",
+      "integrity": "sha512-kjVJ/YAc3clhpDK4LjrtnrI8344RVGTjq3yI8NpCUi1GiGN3f6WtjeG23Xxp7/aYFUyzS3/ukeNBhgtxnMPOhg=="
+    },
+    {
+      "directory": "pi-roam-overview",
+      "name": "@firstpick/pi-roam-overview",
+      "version": "0.1.4",
+      "previous": "0.1.3",
+      "integrity": "sha512-ksyeLnYm4nxLrqCZBBpjBqGCH8RE14TxdcPeSgRJNE9/DXkrG5NHuxvZpH29ojUDNbtaIvSW57opuXPqXzqiCQ=="
+    },
+    {
+      "directory": "pi-roam-people-chat",
+      "name": "@firstpick/pi-roam-people-chat",
+      "version": "0.1.1",
+      "previous": "0.1.0",
+      "integrity": "sha512-si1XFq1xkVdoje0wiJxwH9+Ei5/8bGlGn/8nHUx6UGUmfZXNjcy8zJu8rFMh8GUecbeIj0ywfGs+7klQY6sFrg=="
+    },
+    {
+      "directory": "pi-roam-questionnaire",
+      "name": "@firstpick/pi-roam-questionnaire",
+      "version": "0.1.1",
+      "previous": "0.1.0",
+      "integrity": "sha512-dEogDm89fGYJXdPjceMz/2W25wOuVoPr/E8yZ+WwC6OfEp69aSMKyMVRM+ky1EsnaZMC1To7YtDFvEkQxXTiOw=="
+    },
+    {
+      "directory": "pi-roam-session-titles",
+      "name": "@firstpick/pi-roam-session-titles",
+      "version": "0.1.3",
+      "previous": "0.1.2",
+      "integrity": "sha512-1qyW5XDxlevhgSgkSBRiuy9lUMX7ZKnJ7N3lerkwkxpGd8oDYcTEMZdDTIQX8YXyi9CNvbT8Ydvp/qMY/bvy8Q=="
+    },
+    {
+      "directory": "pi-roam-themes",
+      "name": "@firstpick/pi-roam-themes",
+      "version": "0.1.1",
+      "previous": "0.1.0",
+      "integrity": "sha512-XxJ8uTzYXC2g2F8ygjC+hhgLRtzXnTutMeRlQoY8YgUEhNd8sJUu8L0g/bOnKcZUVDkodh34lYwfLfhWkRDTwA=="
+    },
+    {
+      "directory": "pi-roam-thread-sidebar",
+      "name": "@firstpick/pi-roam-thread-sidebar",
+      "version": "0.4.3",
+      "previous": "0.4.2",
+      "integrity": "sha512-ETytiFEV+imx0lz5F75Hr5hNRRNZunBmQYS1RLOLKzxZnDd2APNfeBw6JKFlM/Hd2l89faqW6adr9hVUuht2+g=="
+    },
+    {
+      "directory": "pi-roam-usage",
+      "name": "@firstpick/pi-roam-usage",
+      "version": "0.1.1",
+      "previous": "0.1.0",
+      "integrity": "sha512-50SoSrM6k7JJxUIyzECDum9DdyPl0HRx/WxkWSpQmXWLaXcEz/LyKx2ZCYLW3GcNtWIRt87t3I+CpypvwtRd/g=="
+    }
+  ],
+  "changes": []
+}

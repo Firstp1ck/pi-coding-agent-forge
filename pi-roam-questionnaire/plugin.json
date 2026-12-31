@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "firstpick.questionnaire",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Questionnaire",
 	"description": "Gives the agents a tool that asks you up to 20 questions at once in a panel above the message field, waits, and gets your answers back.",
 	"icon": "chat_bubble",
