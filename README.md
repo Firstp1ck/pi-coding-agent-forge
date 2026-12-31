@@ -66,6 +66,7 @@ These are for Pi Roam, not the Pi terminal agent. Install them with `pi-roam plu
 - **[People Chat](pi-roam-people-chat/README.md)** — Chat with the other people in a session in an encrypted window the agent doesn’t read, and send it only the messages you pick.
 - **[Questionnaire](pi-roam-questionnaire/README.md)** — Let agents ask you several questions at once in a panel above the message field, and wait for your answers.
 - **[Session Titles](pi-roam-session-titles/README.md)** — Title a new Coding session automatically after its first prompt, and regenerate the title when you want.
+- **[Themes](pi-roam-themes/README.md)** — Use the Forge themes in Pi Roam, one for light mode and one for dark mode, make your own, and set contrast and fonts.
 - **[Thread Sidebar](pi-roam-thread-sidebar/README.md)** — Switch Coding to a flat thread list with drafts, working, snoozed and settled sessions.
 - **[Usage](pi-roam-usage/README.md)** — See what Codex, Claude Code, Antigravity, Pi and Pi Roam used, what it would cost at API prices, and what is left of your subscriptions’ limits.
 

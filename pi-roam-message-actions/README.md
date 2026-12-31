@@ -10,6 +10,7 @@ Fork a session from any of the agent's answers, go back to one of your messages 
 - **Edit from here:** rewind the chat to before one of your messages. Your words and attachments return to the composer.
 - **Copy message:** copy a prompt, yours or another person's, exactly as it was sent.
 - **Revert files too:** in a separate Git worktree, also put the files back to how they were before that message.
+- **See what a skill does:** press a skill in your message to read its description and open its instructions.
 - **Run in terminal:** press play beside Copy on a shell command, and it runs in Pi Roam's Terminals pane.
 
 ## Install
@@ -45,6 +46,10 @@ Your message is then in the composer. If you had a draft there, it follows the m
 **To run a command,** press play at the top right of a `bash`, `sh`, `zsh`, `fish` or `console` block in a finished answer. A new terminal opens beside the chat and starts the block at once. It stays open afterwards, so you can answer a question or type more.
 
 ![The play button, and the terminal it opened](docs/screenshots/run-dark.png)
+
+**To look up a skill,** press its chip, in the message you are writing or in one you sent. **View instructions** opens the skill's file beside the chat. Press the chip again or Escape to close the card.
+
+![A skill's description over its chip](docs/screenshots/skill-dark.png)
 
 ## Before you start
 

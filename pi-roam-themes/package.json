@@ -1,0 +1,56 @@
+{
+	"name": "@firstpick/pi-roam-themes",
+	"version": "0.1.0",
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.12.0",
+		"@types/node": "22.19.19",
+		"typescript": "6.0.3"
+	},
+	"scripts": {
+		"generate": "node scripts/generate-palettes.mjs",
+		"format": "biome check --write .",
+		"check": "node scripts/generate-palettes.mjs --check && tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 --test-timeout=180000 --test-force-exit \"tests/*.test.ts\"",
+		"test:terminal": "PI_ROAM_BROWSER_TESTS=1 ../dev/pi-roam/sandbox.sh node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=90000 --test-force-exit tests/terminal.test.ts",
+		"screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
+	},
+	"description": "Color themes, contrast and fonts for Pi Roam: pick one theme for light and one for dark, make your own, or add a Pi theme file.",
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+		"directory": "pi-roam-themes"
+	},
+	"homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-themes#readme",
+	"bugs": {
+		"url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
+	},
+	"keywords": [
+		"pi-roam-plugin",
+		"pi-roam",
+		"theme",
+		"themes",
+		"appearance",
+		"fonts"
+	],
+	"files": [
+		"src",
+		"plugin.json",
+		"CHANGELOG.md",
+		"tsconfig.json",
+		"TECHNICAL.md",
+		"DEVELOPMENT.md",
+		"docs/screenshots"
+	]
+}

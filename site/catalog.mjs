@@ -25,6 +25,14 @@ export function plain(text) {
     .replace(/\*\*|`|^> ?|^### /gm, '').replace(/^-(?= )/gm, '•').trim();
 }
 
+export function summary(readme) {
+  return {
+    notes: plain(section(readme, /^(Before you start|Keep in mind|Keep it private)$/)),
+    features: section(readme, /^(What you can do|Helpful when)$/)
+      .split('\n').filter(line => line.startsWith('- ')).slice(0, 5).map(line => plain(line.slice(2))),
+  };
+}
+
 function installSteps(id, name, readme) {
   if (id === bundle) return [installBundle];
   if (/Once published|After publication/.test(readme)) return [];
@@ -76,12 +84,9 @@ export function catalog() {
       const hosts = id === bundle ? [...portableHosts] : ['Pi'];
       if (omp.has(name)) hosts.push('OMP');
       if (skills.length) hosts.push(...portableHosts);
-      const notes = section(readme, /^(Before you start|Keep in mind|Keep it private)$/);
-      const features = section(readme, /^(What you can do|Helpful when)$/)
-        .split('\n').filter(line => line.startsWith('- ')).slice(0, 5).map(line => plain(line.slice(2)));
       const search = [entry.title, entry.description, name, id, ...hosts, ...skills, ...(keywords || []), plain(readme.split(/^## Related packages$/m)[0])].join(' ');
       const imageAlt = [...readme.matchAll(/^!\[([^\]]+)\]\(([^)]+)\)/gm)]
         .find(([, , path]) => path === pi?.image || pi?.image?.endsWith('/' + path))?.[1] ?? entry.title;
-      return {...entry, name, version, ompVersion: omp.get(name), image: pi?.image, imageAlt, hosts, skills, tasks, features, notes: plain(notes), search, commands: installSteps(id, name, readme)};
+      return {...entry, name, version, ompVersion: omp.get(name), image: pi?.image, imageAlt, hosts, skills, tasks, ...summary(readme), search, commands: installSteps(id, name, readme)};
     });
 }

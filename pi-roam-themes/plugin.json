@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "firstpick.themes",
+	"version": "0.1.0",
+	"title": "Themes",
+	"description": "Color themes, contrast and fonts for Pi Roam: pick one theme for light and one for dark, make your own, or add a Pi theme file.",
+	"requires": ["pi.chrome", "pi.preferences"]
+}

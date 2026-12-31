@@ -111,7 +111,10 @@ function setupFilters(form) {
   }
 
   function restore() {
-    const state = new URLSearchParams(location.hash.slice(1));
+    // The navigation links to the plugin section, which also works without JavaScript.
+    const roam = location.hash === '#pi-roam';
+    const scroll = roam || /^#host=(Pi|OMP)$/.test(location.hash);
+    const state = new URLSearchParams(roam ? 'type=Plugin' : location.hash.slice(1));
     form.reset();
     inputs.q.value = state.get('q') || '';
     for (const key of ['type', 'host']) {
@@ -120,6 +123,7 @@ function setupFilters(form) {
       }
     }
     render(state.getAll('open'));
+    if (scroll) form.scrollIntoView({behavior: 'instant'});
   }
 
   form.hidden = false;
@@ -146,12 +150,9 @@ function setupFilters(form) {
     inputs.q.select();
   });
 
-  if (location.hash.includes('=')) {
-    restore();
-    if (/^#host=(Pi|OMP)$/.test(location.hash)) form.scrollIntoView({behavior: 'instant'});
-  }
+  if (location.hash.includes('=') || location.hash === '#pi-roam') restore();
   window.addEventListener('hashchange', () => {
-    if (location.hash.includes('=') || location.hash === '#catalog' || !location.hash) restore();
+    if (location.hash.includes('=') || ['', '#catalog', '#pi-roam'].includes(location.hash)) restore();
   });
 }
 

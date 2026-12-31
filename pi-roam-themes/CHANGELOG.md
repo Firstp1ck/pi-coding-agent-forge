@@ -1,0 +1,10 @@
+# Changelog
+
+## [0.1.0]
+
+First version: an Appearance page in your settings.
+
+- The 16 themes of the Forge theme bundle, one for light mode and one for dark mode.
+- An editor for your own themes, with the page as the preview.
+- Pi theme files can be added and saved.
+- Contrast, interface font, monospace font and its size.

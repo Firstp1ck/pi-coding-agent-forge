@@ -131,81 +131,6 @@ function guideCard(guide) {
   </a>`;
 }
 
-function roamCard(plugin) {
-  const {id, name, title, description, icon, note, image, npm} = plugin;
-  return `<article class="roam-card${image ? ' has-shot' : ''}" id="${id}">
-    ${image ? `<div class="roam-window">
-      ${specimenBar('', '127.0.0.1:8799')}
-      <a class="art roam-shot" href="${image.src}" data-preview="${escape(title)}" aria-label="Enlarge ${escape(title)} preview">
-        <img src="${image.src}" alt="${escape(image.alt)}" loading="lazy">
-        <span class="zoom" aria-hidden="true">${glyph('zoom')}</span>
-      </a>
-    </div>` : ''}
-    <div class="roam-body">
-      <h3><span class="roam-icon">${glyph(icon)}</span>${escape(title)}</h3>
-      <p>${escape(description)}</p>
-      <p class="roam-note">${escape(note)}</p>
-      <div class="roam-links">
-        <a class="roam-setup" href="${repo}/blob/main/${id}/README.md">Set up ${escape(title)} ${arrow}</a>
-        <a href="${repo}/tree/main/${id}">${glyph('repo')}${id}</a>
-        ${npm ? `<a href="https://www.npmjs.com/package/${name}">${glyph('npm')}npm ${npm}</a>` : ''}
-      </div>
-      ${npm ? command('pi-roam plugin install npm:' + name) : ''}
-    </div>
-  </article>`;
-}
-
-function roamInstall(plugins) {
-  const pending = plugins.filter(plugin => !plugin.npm);
-  const host = plugins.map(plugin => plugin.host).sort((a, b) => a.localeCompare(b, 'en', {numeric: true})).at(-1);
-  const start = `<li>Start Pi Roam ${host} or a later 1.x version. You need to be an owner of that Pi to add plugins.</li>`;
-  const caution = `<p class="roam-caution">A plugin’s server code runs on your machine with access to all data in that Pi. Read the setup guide and the source before you install.</p>`;
-  if (!pending.length) {
-    return `<section class="roam-install" id="roam-install" aria-labelledby="roam-install-heading">
-      <div><h3 id="roam-install-heading">Install from npm</h3>
-        ${caution}</div>
-      <ol class="guide-steps">${start}
-        <li><div>Run the command on the plugin’s card, or open <strong>Plugins → Add plugin</strong> in Pi Roam and enter <code>npm:&lt;package&gt;</code>.</div></li>
-        <li><div>Check that <strong>Plugins</strong> in Pi Roam shows it as loaded.</div></li></ol>
-    </section>`;
-  }
-  const [example] = pending;
-  const some = pending.length < plugins.length;
-  return `<section class="roam-install" id="roam-install" aria-labelledby="roam-install-heading">
-    <div><h3 id="roam-install-heading">Install from source</h3>
-    <p>${some ? `We haven’t confirmed an npm release of ${new Intl.ListFormat('en-GB').format(pending.map(plugin => escape(plugin.title)))} yet. The other cards show their npm command.`
-      : 'We haven’t confirmed an npm release of these plugins yet, so install them from the Forge repository.'}</p>
-    ${caution}
-    <p>Use one source per plugin. Before you switch to an npm release later, remove the folder source in <strong>Plugins</strong>.</p></div>
-    <ol class="guide-steps">${start}
-      <li><div>On the machine that runs Pi Roam, clone the Forge. Keep the folder, because Pi Roam loads the plugin from there.
-        ${command(`git clone ${repo}.git && cd pi-coding-agent-forge`)}</div></li>
-      <li><div>Install one plugin by its folder. This example installs ${escape(example.title)}. For another plugin, use the folder name on its card.
-        ${command(`pi-roam plugin install "$PWD/${example.id}"`)}</div></li>
-      <li><div>Check that <strong>Plugins</strong> in Pi Roam shows it as loaded. You can also add the folder there with <strong>Add plugin</strong>.</div></li>
-    </ol>
-  </section>`;
-}
-
-function roamSection(plugins) {
-  const pending = plugins.some(plugin => !plugin.npm);
-  return `<section class="roam" id="pi-roam" aria-labelledby="pi-roam-heading"><div class="wrap">
-    <div class="roam-head">
-      <div>
-        <h2 id="pi-roam-heading">Plugins for Pi Roam</h2>
-        <p><a href="https://www.npmjs.com/package/@earendil-works/pi-roam">Pi Roam</a> runs as a server on your machine, and you work in it from a browser. It is separate from the Pi terminal agent and from Pi Web UI. These ${plugins.length} plugins load only in Pi Roam, not in Pi or OMP.</p>
-      </div>
-      <dl class="roam-commands">
-        <div><dt>Pi terminal agent</dt><dd><code>pi install npm:&lt;package&gt;</code></dd></div>
-        <div class="current"><dt>Pi Roam</dt><dd><code>pi-roam plugin install npm:&lt;package&gt;</code></dd></div>
-        ${pending ? '<div class="when"><dt>Before an npm release</dt><dd><a href="#roam-install">Install from source <span aria-hidden="true">↓</span></a></dd></div>' : ''}
-      </dl>
-    </div>
-    <div class="roam-grid">${plugins.map(roamCard).join('')}</div>
-    ${roamInstall(plugins)}
-  </div></section>`;
-}
-
 function home(packages, plugins, ranking, assets) {
   let entries = [...packages, ...plugins];
   // Counts exist only for released packages, so an unreleased plugin is not missing data.
@@ -220,9 +145,8 @@ function home(packages, plugins, ranking, assets) {
     summary = '<p class="ranking">npm downloads unavailable</p>';
   }
   function card(e) {
-    // A plugin's full card, with its warning and source instructions, is further down this page.
     const plugin = e.type === 'Plugin';
-    const href = plugin ? '#' + e.id : `packages/${e.id}/index.html`;
+    const href = `packages/${e.id}/index.html`;
     const meta = ranking?.metadata.get(e.name);
     const weekly = ranking?.counts.get(e.name);
     const total = weekly === undefined ? 'Downloads unavailable' :
@@ -231,7 +155,6 @@ function home(packages, plugins, ranking, assets) {
     const age = meta?.release;
     const image = plugin ? e.image : e.id === webUI ? {src: assets.preview, alt: previewAlt} : assets.artwork.get(e.id);
     const hosts = e.hosts.filter(host => ['Pi', 'OMP', 'Pi Roam'].includes(host));
-    const commands = plugin ? e.npm ? ['pi-roam plugin install npm:' + e.name] : [] : e.commands;
     if (e.skills?.length) hosts.push(`<a href="${href}#portable">Portable skills</a>`);
     if (e.id === bundle) hosts.push('Portable skills');
     const report = `${repo}/issues/new?title=${encodeURIComponent(e.name + ': ')}`;
@@ -247,7 +170,7 @@ function home(packages, plugins, ranking, assets) {
         ${ranking ? `<span class="downloads">${total}</span>` : ''}
       </div>
       <div class="listing-body">
-        <h3><a class="entry" href="${href}" title="${escape(e.name)}">${escape(e.title)}${plugin ? '<span class="arrow" aria-hidden="true">↓</span>' : arrow}</a></h3>
+        <h3><a class="entry" href="${href}" title="${escape(e.name)}">${escape(e.title)}${arrow}</a></h3>
         <p class="description">${escape(e.description)}</p>
         <div class="metadata">
           <span>${escape(meta?.publisher || e.name.split('/')[0])}</span>
@@ -259,19 +182,19 @@ function home(packages, plugins, ranking, assets) {
           ${plugin && !e.npm ? '' : `<a href="https://www.npmjs.com/package/${e.name}">${glyph('npm')}npm</a>`}
           <a href="${repo}/tree/main/${e.id}">${glyph('repo')}repo</a>
           <a href="${report}">${glyph('flag')}report</a>
-          ${plugin || commands.length ? `<a class="requirements" href="${href}">Setup &amp; safety</a>` : ''}
+          ${plugin || e.commands.length ? `<a class="requirements" href="${href}">Setup &amp; safety</a>` : ''}
         </div>
         ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6 or later in the 0.x series and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
         ${e.id === bundle ? '<p class="install-note">Downloads the bundle only. Choose one agent or share a skill in the setup guide.</p>' : ''}
         ${e.skills?.length || e.id === bundle || e.ompVersion ? '<a class="host-setup" hidden></a>' : ''}
-        <div class="quick-install">${commands.length ? commands.map(command).join('') : plugin ? '<a href="#roam-install">Install from source ↓</a>' : `<a href="${href}">Check installation requirements →</a>`}</div>
+        <div class="quick-install">${e.commands.length ? e.commands.map(command).join('') : `<a href="${href}${plugin ? '#install">Install from source' : '">Check installation requirements'} →</a>`}</div>
       </div>
     </article>`;
   }
   entries = entries.map(entry => ({...entry, ranked: ranking?.counts.has(entry.name)}));
   const index = entries.map(({title, id, name, type, hosts, search, ranked}) => ({title, id, name, type, hosts, search, ranked}));
   const sections = catalogSections(entries).map(group => `
-    <section data-group="${group.id}" aria-labelledby="title-${group.id}"${group.count ? '' : ' hidden'}>
+    <section data-group="${group.id}"${group.id === 'Plugin' ? ' id="pi-roam"' : ''} aria-labelledby="title-${group.id}"${group.count ? '' : ' hidden'}>
       <h2 class="section-title" id="title-${group.id}">
         <span class="group-name">${group.title}</span>${group.id === 'popular' ? '' : ` <span class="total">${group.count}</span>`}
       </h2>
@@ -310,7 +233,6 @@ function home(packages, plugins, ranking, assets) {
       <div class="guides-grid">${guides.map(guideCard).join('')}</div>
     </section>
   </div>
-  ${roamSection(plugins)}
   <dialog class="lightbox" aria-labelledby="preview-title">
     <form method="dialog">
       <h2 id="preview-title"></h2>
@@ -475,7 +397,25 @@ function agentPage(agent, entries) {
   </article>`;
 }
 
+function roamSetup({id, name, title, host, npm, commands}) {
+  return `<section class="rail-card" id="install">
+    <h2>Install in Pi Roam</h2>
+    <p><a href="https://www.npmjs.com/package/@earendil-works/pi-roam">Pi Roam</a> runs as a server on your machine, and you work in it from a browser. This plugin doesn’t load in the Pi terminal agent or OMP.</p>
+    <p>Start Pi Roam ${host} or a later 1.x version. You need to be an owner of that Pi to add plugins.
+    Read the <a href="${repo}/blob/main/${id}/README.md">setup instructions and limitations ${arrow}</a> before running commands.</p>
+    ${npm ? `${commands.map(command).join('')}
+    <p>You can also open <strong>Plugins → Add plugin</strong> in Pi Roam and enter <code>npm:${name}</code>.</p>`
+    : `<p>We haven’t confirmed an npm release of ${escape(title)} yet, so install it from the Forge repository. On the machine that runs Pi Roam, clone the Forge. Keep the folder, because Pi Roam loads the plugin from there.</p>
+    ${command(`git clone ${repo}.git && cd pi-coding-agent-forge`)}
+    <p>Then install the plugin by its folder.</p>
+    ${command(`pi-roam plugin install "$PWD/${id}"`)}
+    <p>Use one source per plugin. Before you switch to an npm release later, remove the folder source in <strong>Plugins</strong>.</p>`}
+    <p>Check that <strong>Plugins</strong> in Pi Roam shows it as loaded.</p>
+  </section>`;
+}
+
 function setup(entry) {
+  if (entry.type === 'Plugin') return roamSetup(entry);
   const isBundle = entry.id === bundle;
   const url = `${repo}/blob/main/${entry.id}/README.md`;
   return `<section class="rail-card" id="install">
@@ -489,16 +429,16 @@ function setup(entry) {
   </section>`;
 }
 
-function screenshot(assets) {
+function screenshot({src, alt}, badge, address) {
   return `<figure class="preview-frame">
-    ${specimenBar('Local workspace')}
-    <img class="preview" src="../../${assets.preview}" alt="${previewAlt}" loading="lazy">
-    <figcaption>${previewAlt}</figcaption>
+    ${specimenBar(badge, address)}
+    <img class="preview" src="../../${src}" alt="${escape(alt)}" loading="lazy">
+    <figcaption>${escape(alt)}</figcaption>
   </figure>`;
 }
 
 function safety(entry, guide) {
-  const {notes, id} = entry;
+  const {notes, id, type} = entry;
   if (!notes && !guide) return '';
   return `<section class="safety-card">
     <h2><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -506,6 +446,7 @@ function safety(entry, guide) {
     </svg>Before you start</h2>
     ${guide && (!notes || id === webUI) ? `<p>${escape(guide.caution)}</p>` : ''}
     ${notes ? `<p class="notes">${escape(notes)}</p>` : ''}
+    ${type === 'Plugin' ? '<p>A plugin’s server code runs on your machine with access to all data in that Pi. Read the setup guide and the source before you install.</p>' : ''}
   </section>`;
 }
 
@@ -560,13 +501,14 @@ function detail(entry, ranking, assets) {
       <h1>${escape(title)}</h1><p class="intro">${escape(description)}</p>
       <div class="meta-strip">
         <code class="pkg-slug">${escape(name)}</code>
-        <p class="compat-line">${id === bundle ? hosts.join(' · ') : 'Pi'}${entry.ompVersion ? ' · <a href="#omp">OMP setup and limits ↓</a>' : ''}</p>
+        <p class="compat-line">${type === 'Plugin' ? `Pi Roam ${entry.host} or a later 1.x version` : id === bundle ? hosts.join(' · ') : 'Pi'}${entry.ompVersion ? ' · <a href="#omp">OMP setup and limits ↓</a>' : ''}</p>
       </div>
     </div></div>
     <div class="wrap detail-body detail-layout">
       ${safety(entry, guide)}
       <div class="detail-main">
-        ${id === webUI ? screenshot(assets) : ''}
+        ${id === webUI ? screenshot({src: assets.preview, alt: previewAlt}, 'Local workspace') : ''}
+        ${type === 'Plugin' && entry.image ? screenshot(entry.image, 'Pi Roam', '127.0.0.1:8799') : ''}
         ${id === bundle ? agentLinks('../../') : ''}
         ${id === bundle ? portableDownload(assets.download) : ''}
         ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
@@ -610,7 +552,7 @@ function tutorial(guide, entry, assets) {
       <aside class="safety-banner">${escape(guide.caution)}</aside>
       ${setup(entry)}
       <div class="guide-main">
-        ${entry.id === webUI ? screenshot(assets) : ''}
+        ${entry.id === webUI ? screenshot({src: assets.preview, alt: previewAlt}, 'Local workspace') : ''}
         <section class="panel-card">
           <h2>Try it in Pi</h2>
           <ol class="guide-steps">${guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>
@@ -647,7 +589,8 @@ export async function build(verification = '', fetcher, releaseFetcher) {
     preview: versionedAsset('web-ui.png', source('pi-package-webui/images/compact/main-window.png')),
   };
   const plugins = roam.map(({shot, ...plugin}) => ({
-    ...plugin, npm: released.get(plugin.name),
+    ...plugin, npm: released.get(plugin.name), skills: [],
+    commands: released.has(plugin.name) ? ['pi-roam plugin install npm:' + plugin.name] : [],
     image: shot && {src: versionedAsset('images/' + plugin.id + '.png', shot.bytes), alt: shot.alt},
   }));
   const paths = [];
@@ -657,7 +600,7 @@ export async function build(verification = '', fetcher, releaseFetcher) {
     paths.push(path);
   }
   emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills, packages and Pi Roam plugins by task. Find install commands and check agent compatibility.', home(entries, plugins, ranking, assets));
-  for (const entry of entries) {
+  for (const entry of [...entries, ...plugins]) {
     emit(`packages/${entry.id}/`, entry.title, entry.description, detail(entry, ranking, assets));
   }
   emit('agents/', 'Agent compatibility', 'Compare Pi, Oh My Pi and portable skill setup for ' + agents.map(a => a.name).join(', ') + '.', compatibilityPage());

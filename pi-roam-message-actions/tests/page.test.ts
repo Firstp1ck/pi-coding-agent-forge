@@ -237,6 +237,124 @@ describe("edit from here", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
+describe("a skill's chip", { skip: BROWSER_SKIP }, () => {
+	const CARD = "[data-message-actions-skill]";
+	const SKILL = '[data-mention-type="pi.prompt.skill"]';
+	const DRAFTED = `${PROMPT} ${SKILL}`;
+	const SENT = `[data-transcript-user] ${SKILL}`;
+	const VIEW = "[data-message-actions-skill-open]";
+	const DESCRIPTION = "Review a diff for wrong results and lost data.";
+
+	/** A folder with the skill `review`, in a folder of another name: the name is the file's to say, and `@review` finds no folder. */
+	const withSkill = (folder = worktree()) => {
+		mkdirSync(join(folder, ".pi/skills/diff-check"), { recursive: true });
+		writeFileSync(
+			join(folder, ".pi/skills/diff-check/SKILL.md"),
+			`---\nname: review\ndescription: ${DESCRIPTION}\n---\n\nStart with the verdict.\n`,
+		);
+		return folder;
+	};
+	const pick = async ({ browser }: World) => {
+		await browser.wait(there(PROMPT));
+		await browser.evaluate(`document.querySelector("${PROMPT}").focus()`);
+		await browser.call("Input.insertText", { text: "Use @review" });
+		await browser.wait(`document.querySelector("[role=listbox]")?.innerText.includes("Review a diff")`);
+		await press(browser, "Enter");
+		await browser.wait(there(DRAFTED));
+		await pause(200);
+	};
+	const pressAt = async (browser: Browser, selector: string) => {
+		const { x, y, width, height } = await browser.box(selector);
+		const at = { x: x + width / 2, y: y + height / 2 };
+		await mouse(browser, "Pressed", at);
+		await mouse(browser, "Released", at);
+	};
+	const read = (browser: Browser) => browser.wait(there("[data-message-actions-skill-text=read]"));
+
+	it("shows in the composer what the skill does, and opens its file beside the chat", async () => {
+		const w = await chat({ folder: withSkill(), turns: 1 });
+		const { browser } = w;
+		await pick(w);
+		const row = await browser.box(PROMPT);
+		await pressAt(browser, DRAFTED);
+		await read(browser);
+		assert.equal((await text(browser, CARD)).replace(/\n+/g, "\n"), `review\n${DESCRIPTION}\nView instructions`);
+		// The card has the focus, no part of it: its description would show a ring.
+		await browser.wait(`document.activeElement?.matches("${CARD}")`);
+		assert.deepEqual(await browser.box(PROMPT), row, "the composer stands still");
+		await pressAt(browser, DRAFTED);
+		await browser.wait(`!${there(CARD)}`);
+		await pause(300);
+		assert.equal(await count(browser, CARD), 0, "a second press closes it");
+		await pressAt(browser, DRAFTED);
+		await browser.wait(enabled(VIEW));
+		await pressAt(browser, VIEW);
+		await browser.wait(`!${there(CARD)} && document.body.innerText.includes("Start with the verdict.")`);
+		assert.match(await browser.evaluate("decodeURIComponent(location.href)"), /pi\.files\.file.*diff-check\/SKILL\.md/);
+		assert.equal(await count(browser, DRAFTED), 1, "the draft is as it was");
+		noErrors(w);
+	});
+
+	it("goes by keyboard in the composer, and the focus returns to the text", async () => {
+		const w = await chat({ folder: withSkill(), turns: 1 });
+		const { browser } = w;
+		await pick(w);
+		for (let step = 0; step < 3 && !(await browser.evaluate(there(`${PROMPT} [data-selected]`))); step += 1) await press(browser, "ArrowLeft");
+		await browser.call("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40, modifiers: 1 });
+		await read(browser);
+		await press(browser, "Escape");
+		await browser.wait(`!${there(CARD)} && document.activeElement?.matches("${PROMPT}")`);
+		noErrors(w);
+	});
+
+	it("shows it in a sent message too, also by keyboard", async () => {
+		const w = await chat({ folder: withSkill(), turns: 1 });
+		const { browser } = w;
+		await pick(w);
+		await press(browser, "Enter");
+		await browser.wait(there(SENT));
+		await browser.wait(`document.querySelectorAll("[data-transcript-answer] time").length === 2`);
+		await pause(300);
+		await pressAt(browser, SENT);
+		await read(browser);
+		assert.match(await text(browser, CARD), new RegExp(DESCRIPTION));
+		await press(browser, "Escape");
+		await browser.wait(`!${there(CARD)}`);
+		assert.equal(await browser.evaluate(`document.activeElement?.getAttribute("role") + document.activeElement?.textContent.trim()`), "button@review");
+		await press(browser, "Enter");
+		await browser.wait(enabled(VIEW));
+		await click(browser, VIEW);
+		await browser.wait(`document.body.innerText.includes("Start with the verdict.")`);
+		noErrors(w);
+	});
+
+	it("says so when the skill is gone", async () => {
+		const folder = withSkill();
+		const w = await chat({ folder, turns: 1 });
+		const { browser } = w;
+		await pick(w);
+		writeFileSync(join(folder, ".pi/skills/diff-check/SKILL.md"), "---\nname: other\ndescription: Another.\n---\n");
+		await pause(1_500);
+		await pressAt(browser, DRAFTED);
+		await browser.wait(enabled(VIEW));
+		await click(browser, VIEW);
+		await browser.wait(`document.querySelector("${CARD}")?.innerText.includes("The agent finds no skill")`);
+		assert.match(await text(browser, CARD), /No description is available/);
+	});
+
+	it("shows the description before a session exists, without a file to open", async () => {
+		const w = await chat({ turns: 1 });
+		const { browser } = w;
+		withSkill(w.page.server.home);
+		await w.page.open("/?app=pi.coding.app");
+		await pick(w);
+		await pressAt(browser, DRAFTED);
+		await read(browser);
+		assert.equal((await text(browser, CARD)).replace(/\n+/g, "\n"), `review\n${DESCRIPTION}`);
+		noErrors(w);
+	});
+});
+
 // These type commands into real shells: only where such a shell reaches nothing of the person's (`npm run test:terminal`).
 const TERMINAL_SKIP = BROWSER_SKIP || (process.env.PI_ROAM_SANDBOX === "1" ? false : "terminal tests run only in the sandbox (npm run test:terminal)");
 

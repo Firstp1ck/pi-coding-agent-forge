@@ -28,14 +28,6 @@ function cards(html) {
   return [...html.matchAll(/class="entry" href="packages\/([^/]+)\//g)].map(m => m[1]);
 }
 
-function roamSection(html) {
-  return html.split('<section class="roam" id="pi-roam"')[1].split('<dialog')[0];
-}
-
-function roamCard(html, id) {
-  return html.split(`<article class="roam-card`).find(part => part.includes(`id="${id}">`)).split('</article>')[0];
-}
-
 // Every plugin directory in the checkout, so a new one can't be forgotten. Snapshots live under dev/.
 const roamIds = readdirSync(join(import.meta.dirname, '..')).filter(id => id.startsWith('pi-roam-'));
 
@@ -82,7 +74,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
     .filter(id => /^pi-(skill|package|extension)-/.test(id) && !skipped.has(id));
   assert.deepEqual(ids, new Set([...packages, 'agent-skills']));
   assert.equal(entries.length, ids.size);
-  assert.deepEqual(cards(home).sort(), [...ids].sort());
+  assert.deepEqual(cards(home).sort(), [...ids, ...roamIds].sort());
   assert.equal((home.match(/<article class="listing"/g) || []).length, all.length);
   const previews = readdirSync(join(out, 'images'));
   assert.deepEqual(previews.filter(file => file.endsWith('.svg')).sort(), Object.keys(examples).map(id => id + '.svg').sort());
@@ -203,7 +195,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
 
   const sitemap = read('sitemap.xml');
   const pages = readdirSync(out, {recursive: true}).filter(f => f.endsWith('index.html'));
-  assert.equal(pages.length, ids.size + guides.length + agentGuides.length + 2);
+  assert.equal(pages.length, ids.size + roamIds.length + guides.length + agentGuides.length + 2);
   assert.equal((sitemap.match(/<loc>/g) || []).length, pages.length);
   const version = file => createHash('sha256').update(readFileSync(join(out, file))).digest('hex').slice(0, 12);
   const css = version('style.css');
@@ -462,23 +454,15 @@ test('link the latest complete skills download across unrelated releases', async
   assert.ok(html.includes('href="' + url + '.sha256"'));
 });
 
-test('list the Pi Roam plugins in their own section and in the catalog, linked from the navigation to their guides', async t => {
+test('list the Pi Roam plugins in the catalog only and give each one its own page', async t => {
   const out = await build();
   t.after(() => rmSync(out, {recursive: true, force: true}));
-  const home = readFileSync(join(out, 'index.html'), 'utf8');
-  const roam = roamSection(home);
-  assert.equal(roamIds.length, 9);
-  assert.deepEqual([...roam.matchAll(/<article class="roam-card[^"]*" id="([^"]+)"/g)].map(m => m[1]).sort(), [...roamIds].sort());
-  assert.match(roam, /^ aria-labelledby="pi-roam-heading">[\s\S]*<h2 id="pi-roam-heading">/);
-  assert.equal((roam.match(/<h3/g) || []).length, roamIds.length + 1);
-  for (const id of roamIds) {
-    const card = roamCard(roam, id);
-    const {title} = JSON.parse(readFileSync(join(import.meta.dirname, '..', id, 'plugin.json'), 'utf8'));
-    assert.match(card, new RegExp(`href="https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/${id}/README.md">Set up ${title} `));
-    assert.ok(card.includes(`/tree/main/${id}"`), id);
-    assert.match(card, /class="roam-note">[^<]{20,}</, id);
-    assert.ok(existsSync(join(import.meta.dirname, '..', id, 'README.md')), id);
-  }
+  const read = file => readFileSync(join(out, file), 'utf8');
+  const home = read('index.html');
+  assert.equal(roamIds.length, 10);
+  assert.doesNotMatch(home, /roam-card|roam-install/);
+  const group = home.split('<section data-group="Plugin" id="pi-roam"')[1].split('</section>')[0];
+  assert.deepEqual(cards(group).sort(), [...roamIds].sort());
   // Counted, searchable and filtered by type or host, but never with the terminal agent's install command.
   const entries = JSON.parse(home.match(/id="index">(.+?)<\/script>/s)[1]);
   const plugins = entries.filter(entry => entry.type === 'Plugin');
@@ -489,20 +473,27 @@ test('list the Pi Roam plugins in their own section and in the catalog, linked f
   assert.ok(home.includes(`Browse ${entries.length} tools`));
   assert.match(home, /name="type" value="Plugin"/);
   assert.ok(home.includes('<option>Pi Roam</option>'));
-  const group = home.split('<section data-group="Plugin"')[1].split('</section>')[0];
   for (const id of roamIds) {
+    const {title} = JSON.parse(readFileSync(join(import.meta.dirname, '..', id, 'plugin.json'), 'utf8'));
     const item = listing(group, id);
-    assert.ok(item.includes(`class="entry" href="#${id}"`), id);
     assert.ok(item.includes(`src="images/${id}.png?v=`), id);
-    assert.ok(item.includes('href="#roam-install">Install from source'), id);
-    assert.ok(!item.includes('pi install npm:') && !item.includes('npmjs.com'), id);
+    assert.ok(item.includes(`href="packages/${id}/index.html#install">Install from source`), id);
+
+    const page = read(`packages/${id}/index.html`);
+    assert.ok(page.includes(`<h1>${title}</h1>`), id);
+    assert.match(page, /class="type-pill"><i class="Plugin"/, id);
+    assert.match(page, /Before you start<\/h2>\s*<p class="notes">[^<]{20,}<\/p>\s*<p>[^<]*access to all data in that Pi/, id);
+    assert.ok(page.includes(`src="../../images/${id}.png?v=`), id);
+    assert.ok(page.split('class="cap-list">')[1].split('</ul>')[0].match(/<li>[^<]+<\/li>/g).length >= 3, id);
+    for (const doc of ['README', 'TECHNICAL']) {
+      assert.ok(page.includes(`/blob/main/${id}/${doc}.md"`), id);
+      assert.ok(existsSync(join(import.meta.dirname, '..', id, doc + '.md')), id);
+    }
+    for (const html of [item, page]) assert.ok(!html.includes('pi install npm:') && !html.includes('npmjs.com/package/@firstpick'), id);
   }
-  assert.ok(home.indexOf('id="guides"') < home.indexOf('id="pi-roam"'));
-  assert.ok(!roam.includes('pi install npm:@'));
-  assert.ok(roam.includes('<code>pi-roam plugin install npm:&lt;package&gt;</code>'));
   assert.match(home, /class="hero-roam">[^<]*<a href="#pi-roam">/);
   for (const [file, root] of [['index.html', './'], ['agents/index.html', '../'], ['packages/pi-package-webui/index.html', '../../']]) {
-    const nav = readFileSync(join(out, file), 'utf8').split('aria-label="Main">')[1].split('</nav>')[0];
+    const nav = read(file).split('aria-label="Main">')[1].split('</nav>')[0];
     assert.ok(nav.includes(`<a href="${root}index.html#pi-roam">Pi Roam</a>`), file);
   }
 });
@@ -513,17 +504,26 @@ test('offer an npm command for a Pi Roam plugin only after the registry confirms
     const out = await build('', fetcher);
     t.after(() => rmSync(out, {recursive: true, force: true}));
     const home = readFileSync(join(out, 'index.html'), 'utf8');
-    for (const id of roamIds) {
-      const section = roamCard(roamSection(home), id);
-      const command = `<code>pi-roam plugin install npm:${name(id)}</code>`;
-      assert.equal(listing(home, id).includes(command), section.includes(command), 'both cards agree: ' + id);
-    }
-    return roamSection(home);
+    return id => ({
+      card: listing(home, id),
+      install: readFileSync(join(out, 'packages', id, 'index.html'), 'utf8').split('id="install">')[1].split('</section>')[0],
+    });
   }
   const registry = packages => async () => Response.json({time: '2026-12-29T12:00:00Z', objects: packages.map(pkg => ({package: pkg}))});
-  function checkUnconfirmed(html, id) {
-    assert.ok(!html.includes('npmjs.com/package/' + name(id)), id);
-    assert.ok(!html.includes('npm:' + name(id)), id);
+  function checkUnconfirmed({card, install}, id) {
+    for (const html of [card, install]) {
+      assert.ok(!html.includes('npmjs.com/package/' + name(id)), id);
+      assert.ok(!html.includes('npm:' + name(id)), id);
+    }
+    assert.match(card, /#install">Install from source/, id);
+    assert.match(install, /Pi Roam 1\.10\.0 or a later 1\.x[\s\S]*haven’t confirmed an npm release[\s\S]*<code>git clone https:\/\/github\.com\/Firstp1ck\/pi-coding-agent-forge\.git/, id);
+    assert.ok(install.includes(`<code>pi-roam plugin install &quot;$PWD/${id}&quot;</code>`), id);
+  }
+  function checkReleased({card, install}, id) {
+    const command = `<code>pi-roam plugin install npm:${name(id)}</code>`;
+    assert.ok(card.includes(command) && install.includes(command), id);
+    assert.ok(card.includes(`href="https://www.npmjs.com/package/${name(id)}"`), id);
+    assert.doesNotMatch(card + install, /git clone|from source|haven’t confirmed/, id);
   }
 
   // Offline, unreachable, without a row, and with rows that prove no usable release.
@@ -536,34 +536,14 @@ test('offer an npm command for a Pi Roam plugin only after the registry confirms
     registry([{name: name(first)}, {name: name(second), version: '0.0.0'}, {name: name(third), version: '1.0.0-rc.1'},
       {name: '@other/' + fourth, version: '1.0.0'}, {name: name(fifth) + '-x', version: '1.0.0'}]),
   ]) {
-    const html = await roam(fetcher);
-    for (const id of roamIds) checkUnconfirmed(html, id);
-    assert.match(html, /href="#roam-install">Install from source/);
-    const install = html.split('id="roam-install"')[1];
-    assert.match(install, /haven’t confirmed an npm release/);
-    assert.match(install, /access to all data in that Pi[\s\S]*Pi Roam 1\.10\.0 or a later 1\.x[\s\S]*<code>git clone https:\/\/github\.com\/Firstp1ck\/pi-coding-agent-forge\.git/);
-    assert.match(install, /<code>pi-roam plugin install &quot;\$PWD\/pi-roam-[a-z-]+&quot;<\/code>/);
+    const plugin = await roam(fetcher);
+    for (const id of roamIds) checkUnconfirmed(plugin(id), id);
   }
 
-  // One release, without download counts, changes that card only.
+  // One release, without download counts, changes that plugin only.
   const mixed = await roam(registry([{name: name('pi-roam-cite'), version: '0.1.1'}]));
-  const cite = roamCard(mixed, 'pi-roam-cite');
-  assert.ok(cite.includes('<code>pi-roam plugin install npm:@firstpick/pi-roam-cite</code>'));
-  assert.match(cite, /href="https:\/\/www\.npmjs\.com\/package\/@firstpick\/pi-roam-cite">[\s\S]*npm 0\.1\.1</);
-  for (const id of roamIds.filter(id => id !== 'pi-roam-cite')) checkUnconfirmed(mixed, id);
-  const pending = mixed.split('id="roam-install"')[1];
-  assert.match(pending, /npm release of Message Actions, Thread Sidebar, Overview, Usage, People Chat, Questionnaire, Session Titles and Benchmark Guard yet/);
-  assert.ok(!pending.includes('$PWD/pi-roam-cite'));
+  for (const id of roamIds) (id === 'pi-roam-cite' ? checkReleased : checkUnconfirmed)(mixed(id), id);
 
   const all = await roam(registry(roamIds.map(id => ({name: name(id), version: '1.0.0'}))));
-  for (const id of roamIds) assert.ok(roamCard(all, id).includes(`<code>pi-roam plugin install npm:${name(id)}</code>`), id);
-  assert.doesNotMatch(all, /git clone|from source|haven’t confirmed/);
-  assert.match(all, /id="roam-install-heading">Install from npm</);
-
-  // A step is a grid: words beside bare markup would each become a cell of their own.
-  for (const html of [await roam(), mixed, all]) {
-    const steps = [...html.split('class="guide-steps">')[1].split('</ol>')[0].matchAll(/<li>([\s\S]*?)<\/li>/g)].map(m => m[1].trim());
-    assert.ok(steps.length >= 3);
-    for (const step of steps) assert.match(step, /^(?:[^<]+|<div>[\s\S]*<\/div>)$/);
-  }
+  for (const id of roamIds) checkReleased(all(id), id);
 });

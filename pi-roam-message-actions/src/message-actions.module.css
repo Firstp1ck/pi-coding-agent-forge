@@ -65,6 +65,32 @@
 	}
 }
 
+/* A skill's chip opens its card. */
+[data-attach-drop]:has([data-message-actions-view]) [data-mention-type="pi.prompt.skill"] {
+	cursor: pointer;
+}
+
+.skill {
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: max-content;
+	max-inline-size: min(26rem, calc(100vw - 2 * var(--semantic-dimension-space-padding-x-small)));
+}
+
+.skillName {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+}
+
+.skillText {
+	overflow-y: auto;
+	max-block-size: 40vh;
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+}
+
 /* Before the code block's Copy, which stands in the same row. */
 .run {
 	display: inline-flex;

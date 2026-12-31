@@ -1,5 +1,5 @@
 // What the page, the server and the sessions' workers share: `Rewind` on a session's worker (go back to before a
-// message), `Forks` on the server (a new session from an answer), and `History` on a session's worker, through which the
+// message), `Skills` there (where a skill's file is), `Forks` on the server (a new session from an answer), and `History` on a session's worker, through which the
 // server alone reads one session's entries and writes them into another.
 
 import {
@@ -19,6 +19,7 @@ import {
 	union,
 	unknown,
 } from "@earendil-works/pi-roam/v1";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { ConversationKey, Location, SentMention } from "@earendil-works/pi-roam/v1/harness";
 import { TerminalId } from "@earendil-works/pi-roam/v1/terminals";
 import type { EntryId } from "@earendil-works/pi-roam/v1/worker";
@@ -92,6 +93,26 @@ export const Forks = messageActionsPlugin.remote("forks", {
 	admission: obj({}),
 	state: {},
 	methods: { fork: method(Target, obj({ session: SessionId })) },
+});
+
+/** The mention type of a skill, Pi's own: its subject is `{ name }`, its label the name. */
+export const SKILL = "pi.prompt.skill";
+
+/** Finds the file of a skill as the agents of a conversation get it. The tick is named as the agent thing's. */
+export const Skills = messageActionsPlugin.remote("skills", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	methods: {
+		/** Where skill `name`'s instructions are; `null`: no such skill where the conversation works. */
+		file: method(
+			obj({ conversation: ConversationKey, name: str({ min: 1, max: 200 }) }),
+			union([obj({ machine: MachineId, path: str() }), nul()]),
+		),
+	},
+	ticks: { send: { gives: ["file"] } },
 });
 
 /** The shell a command's block is written for: bash or sh (`posix`), zsh or fish. */

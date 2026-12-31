@@ -9,9 +9,11 @@
 | Fork from this response | Send in the session, and a role that may make sessions in the place it is in (Editor) |
 | Run in terminal | Send, and Use of the machine the conversation works on (Editor) |
 | Copy message | Send in the session. A viewer has no message box, and so no button |
+| Skill description | Use of the machine the conversation works on, or Read where the skill is in the place's folders |
+| View instructions | Send in the session. The file itself shows only if you may read it on that machine |
 | Edit from here | Send and Configure on the session's agents (Editor), and only for your own messages |
 
-Someone without these rights doesn't see the buttons. Fork and Edit are offered in a session's main conversation. Run and Copy are also offered in a subagent's or a side chat.
+Someone without these rights doesn't see the buttons. Fork and Edit are offered in a session's main conversation. Run, Copy and the skill card are also offered in a subagent's or a side chat.
 
 ## What a fork contains
 
@@ -43,6 +45,16 @@ Copy is under every message a person wrote, not under those of agents or plugins
 - A message that hasn't reached the conversation yet has no button.
 
 The icon turns into a check mark once the text is copied. If it turns into a warning, the browser refused. Browsers allow copying only on a page opened over HTTPS or on the device itself (`localhost`).
+
+## Looking up a skill
+
+A skill you mention with `@` is a chip. Pressing it shows the skill's name and description.
+
+- **View instructions** opens the file the agent would read for that name now. If a project and your home folder both have a skill of that name, the project's is used. An older message may have been sent with an earlier version of the file.
+- The file opens as a preview tab, which the next file you open replaces.
+- By keyboard: move onto the chip in the composer with the arrow keys and press Alt+Down. In a sent message, go to the chip with Tab and press Enter or Space.
+- Before a session exists you see the description, but there is no pane to open the file in. The skills are those of the place's default folder, so a skill of another folder you picked may have no description there.
+- "No description is available" means that the skill was removed or renamed, or that you may not look at the machine it is on.
 
 ## Files
 

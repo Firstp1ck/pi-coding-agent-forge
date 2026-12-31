@@ -34,11 +34,14 @@ A shell in a test is a real login shell, and what it starts is real too: `read -
 | Run button | `run-buttons.tsx`, `offer-run.tsx`, `commands.ts` | finds the shell blocks from the answer's Markdown, as the page draws a block without its language |
 | `Runs`, `Shell` | `run-server.ts`, `shell.ts`, `terminal.ts` | the server checks the person's Use of the machine, the session's worker opens the terminal |
 | Fork button | `foot.tsx` | replaces the `AnswerFoot` token and hands `BuiltIn` one more button |
+| Skill card | `skill-chips.tsx`, `skills.ts` | hears presses on skill chips in the view; the `Skills` object on the session worker finds the file |
 | Copy, pencil and dialog | `view-part.tsx`, `copy-message.tsx`, `edit-dialog.tsx` | a composer part in slot `below`, with a portal into each person's message |
 
 **Rewind.** One Durable commit checks that the conversation is idle and ends where the dialog saw it end. It forks at the entry before the message as an ownerless conversation. A first message gets an empty conversation. The fork takes the current `AgentDoc`. Then `AgentKind.setMain` makes it the main one, as Pi's `target-api.md`, "Who is main", describes for an edit and resend. Files go back before the commit, and are put back again if the conversation didn't move.
 
 **Copy.** The words come from the message's entry, read through Pi's `AgentConversation.entries` on the press. The page's own text isn't enough: Pi draws a quote without its Markdown and cuts it. `said.ts` takes the words out of the entry, for a rewind too. The clipboard gets a promise within the press, because Safari refuses a write that starts after a call. In a test, press Copy with the mouse: a scripted `click()` is no user gesture, and Chromium refuses it.
+
+**Skills.** Pi's prompt plugin registers the skill's mention type, and a second registration of it would be reported, so the card listens for presses on its chips instead. The description is the `hint` of the type's own `source` from `MentionTypes`, which also works on a start screen. The path is what the type's expander in `MentionExpanders` answers as its `path` attribute. Pi's `SkillsList` has both, but it is internal and changed between 1.10.0 and 1.12.0.
 
 **The message on its way.** The new main conversation has a new composer, and the old one may be gone before the call answers. So `draft.ts` keeps the message in the page before the call, and the new composer takes it as it mounts.
 
@@ -60,6 +63,8 @@ Most of it uses documented extension points. It also relies on these, which Pi's
 | `data-attach-drop`, `data-transcript-user="own"` and `"person"`, and `data-scroll-anchor="entry:<id>"` in the transcript's markup | `views.ts`, `message-actions.module.css` | no buttons |
 | `TerminalTools` in Pi's `plugins/terminals/own.ts` | `terminal.ts` | Run says that the terminals don't answer |
 | `[data-code-snippet]` with a `button[data-copy-state]` | `views.ts` | no Run button |
+| `data-mention-type` on a chip, `data-mention-copy` around a sent one, `data-chip-id` and `data-selected` in the composer | `views.ts`, `message-actions.module.css` | a skill's chip opens nothing |
+| The type name `pi.prompt.skill`, its subject `{ name }`, the `hint` of its suggestions and the `path` attribute of its expansion | `skill-chips.tsx`, `skills.ts` | no description, or View instructions finds no file |
 | `data-composer-below` | `message-actions.module.css` | a small gap under the composer |
 | Chips in a draft are mention chips by `kind: "mention"`, uploads by `kind: "upload"` | `draft.ts` | attachments come back as words |
 | Durable's `AgentDoc`, `InboxDoc`, `LiveDoc` and raw `appendEntry` | `rewind.ts`, `history.ts` | rewind or fork fails |

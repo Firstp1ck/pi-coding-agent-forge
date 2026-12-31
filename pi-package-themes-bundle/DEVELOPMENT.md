@@ -16,6 +16,10 @@ The additional OMP colors preserve semantic roles: Python input uses warning, as
 
 `scripts/install-omp-themes.mjs` is the published `firstpick-omp-themes` executable. It preflights every destination, accepts identical regular files, refuses different files and all symlinks, and copies missing files with exclusive creation. It never writes host settings. A failure during the copy phase may leave some palettes installed; retry is idempotent. There are no runtime or first-party dependencies to update.
 
+## Pi Roam copy
+
+`pi-roam-themes/src/palettes.ts` is generated from `themes/`. After a change here, run `npm run generate` in `pi-roam-themes`. Its check fails while the two differ.
+
 ## WebUI metadata
 
 Native Pi `export` fields remain limited to `pageBg`, `cardBg`, and `infoBg`. `webui-backgrounds.json` stores Catppuccin Mocha and Matrix background-image metadata outside native theme directories. WebUI merges only its supported background fields; native theme files remain schema-only.

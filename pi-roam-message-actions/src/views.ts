@@ -6,6 +6,7 @@
 import type { EntryId } from "@earendil-works/pi-roam/v1/worker";
 import { useCallback, useSyncExternalStore } from "react";
 import type { Command } from "./commands.ts";
+import { SKILL } from "./own.ts";
 
 /** A conversation's view: its transcript and its composer. */
 const VIEW = "[data-attach-drop]";
@@ -83,4 +84,95 @@ export function codeBlocks(element: Element): readonly { readonly code: string; 
 		const actions = block.querySelector("button[data-copy-state]")?.parentElement;
 		return actions ? [{ code: block.querySelector("pre")?.textContent ?? "", actions }] : [];
 	});
+}
+
+/** A skill's chip in a view: what the card stands at, the skill's name, and what has the focus again after it. */
+export type SkillChip = { readonly element: Element; readonly name: string; readonly focus: HTMLElement | null };
+
+const SKILL_CHIP = `[data-mention-type="${SKILL}"]`;
+
+/** What Pi draws a sent mention in that opens nothing by itself. */
+const SENT = "span[data-mention-copy]";
+
+/** The text field of a composer. */
+const FIELD = "[contenteditable=true], [contenteditable=plaintext-only]";
+
+/** What makes a sent skill's chip a button for the keyboard and a screen reader. */
+const AS_BUTTON = { role: "button", tabindex: "0", "aria-haspopup": "dialog" } as const;
+
+/**
+ * Calls `press` for each press on a skill's chip in `view`: by pointer; by Enter or Space on a sent one, which becomes
+ * a button for it; by Alt+Down on one selected in the composer. A press on the chip `shown` stands at closes that card,
+ * as any press outside it does, and opens none. Answers how to stop.
+ */
+export function followSkillChips(
+	view: Element,
+	shown: () => Element | undefined,
+	press: (chip: SkillChip) => void,
+): () => void {
+	const on = new AbortController();
+	const chipAt = (target: EventTarget | null) => (target instanceof Element ? target.closest(SKILL_CHIP) : null);
+	let closing: Element | null = null;
+	// Ahead of the card's own listener, at the document: the card is gone by the click.
+	const started = ({ target }: Event) => {
+		const chip = chipAt(target);
+		closing = chip !== null && chip === shown() ? chip : null;
+	};
+	window.addEventListener("pointerdown", started, { capture: true, signal: on.signal });
+	const listen = (type: "click" | "keydown", heard: (event: Event) => void) =>
+		view.addEventListener(type, heard, { signal: on.signal });
+	const open = (element: Element) => {
+		const name = element.textContent.trim().replace(/^@/, "");
+		if (name !== "") press({ element, name, focus: element.closest<HTMLElement>(`${FIELD}, ${SENT}`) });
+	};
+	listen("click", ({ target }) => {
+		const chip = chipAt(target);
+		if (chip !== null && chip !== closing) open(chip);
+		closing = null;
+	});
+	listen("keydown", (event) => {
+		const { key, altKey, target } = event as KeyboardEvent;
+		if (!(target instanceof Element)) return;
+		const chip =
+			key === "Enter" || key === " "
+				? target.matches(SENT) && target.querySelector(SKILL_CHIP)
+				: key === "ArrowDown" && altKey && target.matches(FIELD) && target.querySelector(`[data-chip-id][data-selected] ${SKILL_CHIP}`);
+		if (!chip) return;
+		event.preventDefault();
+		open(chip);
+	});
+	const buttons = new Set<Element>();
+	const mark = () => {
+		for (const button of buttons) if (!button.isConnected) buttons.delete(button);
+		for (const chip of view.querySelectorAll(`${SENT} ${SKILL_CHIP}`)) {
+			const sent = chip.closest(SENT)!;
+			if (buttons.has(sent)) continue;
+			buttons.add(sent);
+			for (const [name, value] of Object.entries(AS_BUTTON)) sent.setAttribute(name, value);
+		}
+	};
+	mark();
+	const unwatch = watchView(view, mark);
+	return () => {
+		on.abort();
+		unwatch();
+		for (const button of buttons) for (const name of Object.keys(AS_BUTTON)) button.removeAttribute(name);
+	};
+}
+
+/** Calls `look` after `view`'s markup changed: once per frame at most, as an answer being written changes it often. */
+export function watchView(view: Element, look: () => void): () => void {
+	let frame = 0;
+	const observer = new MutationObserver(() => {
+		if (frame !== 0) return;
+		frame = requestAnimationFrame(() => {
+			frame = 0;
+			look();
+		});
+	});
+	observer.observe(view, { childList: true, subtree: true });
+	return () => {
+		observer.disconnect();
+		cancelAnimationFrame(frame);
+	};
 }

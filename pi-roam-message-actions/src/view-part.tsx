@@ -1,5 +1,5 @@
-// The composer's part of the plugin, in each conversation: it offers running commands to the answers of its view and
-// puts Copy under people's messages. In a session's main conversation it also offers forking, puts the pencil under the
+// The composer's part of the plugin, in each conversation: it offers running commands to the answers of its view, puts
+// Copy under people's messages and shows what a skill's chip names, which it does on a start screen too. In a session's main conversation it also offers forking, puts the pencil under the
 // reader's own messages, and takes an edited message into the composer. It draws nothing in the composer itself: it
 // stands in the row below the field, the one place a phone keeps every part mounted.
 
@@ -29,13 +29,30 @@ import { messages } from "./messages.ts";
 import { Forks, Rewind } from "./own.ts";
 import { Tip } from "./tip.tsx";
 import { OfferRun } from "./offer-run.tsx";
-import { offer, type Said, saidIn, viewOf } from "./views.ts";
+import { SkillChips } from "./skill-chips.tsx";
+import { offer, type Said, saidIn, viewOf, watchView } from "./views.ts";
 
-/** The part; nothing outside a session, and Run alone beside a subagent's conversation. */
+/** The part; outside a session its skills alone. */
 export function ViewPart({ where }: ComposerButtonProps) {
 	const { session, conversation } = where;
-	return session === undefined || conversation === undefined ? null : (
-		<InView conversation={conversation} key={conversation} session={session} />
+	return (
+		<>
+			<Skills where={where} />
+			{session === undefined || conversation === undefined ? null : (
+				<InView conversation={conversation} key={conversation} session={session} />
+			)}
+		</>
+	);
+}
+
+function Skills({ where }: Pick<ComposerButtonProps, "where">) {
+	const [view, setView] = useState<Element>();
+	const find = useCallback((marker: HTMLElement | null) => setView(viewOf(marker)), []);
+	return (
+		<>
+			<span data-message-actions-view="skills" hidden ref={find} />
+			{view === undefined ? null : <SkillChips view={view} where={where} />}
+		</>
 	);
 }
 
@@ -162,20 +179,7 @@ function useSaid(view: Element): ReadonlyMap<Element, Said> {
 				return same ? before : now;
 			});
 		look();
-		// An answer being written changes the page many times a second: looked at once per frame at most.
-		let frame = 0;
-		const observer = new MutationObserver(() => {
-			if (frame !== 0) return;
-			frame = requestAnimationFrame(() => {
-				frame = 0;
-				look();
-			});
-		});
-		observer.observe(view, { childList: true, subtree: true });
-		return () => {
-			observer.disconnect();
-			cancelAnimationFrame(frame);
-		};
+		return watchView(view, look);
 	}, [view]);
 	return said;
 }

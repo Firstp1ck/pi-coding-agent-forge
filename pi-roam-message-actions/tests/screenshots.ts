@@ -5,12 +5,18 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
 import { type Browser, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { CARD, publicScreenshot } from "../../dev/pi-roam/screenshot.mts";
-import { mouse, pause, type Point } from "./hands.ts";
+import { mouse, pause, press, type Point, PROMPT } from "./hands.ts";
 import { type World, world } from "./world.ts";
 import { worktree } from "./worktree.ts";
 
 const OUT = new URL("../docs/screenshots/", import.meta.url);
 mkdirSync(OUT, { recursive: true });
+
+// `browser.wait` waits without an end: a picture that never comes must not keep the run going.
+setTimeout(() => {
+	console.error("screenshots: not done after 5 minutes");
+	process.exit(1);
+}, 5 * 60_000).unref();
 
 const shot = (w: World, name: string, clip?: Parameters<typeof publicScreenshot>[2]) =>
 	publicScreenshot(w.page, (png) => writeFileSync(new URL(name, OUT), png), clip);
@@ -74,6 +80,39 @@ for (const colorScheme of ["dark", "light"] as const) {
 		await pause(3000);
 		await rest(w.browser, "[data-message-actions-run]");
 		await shot(w, `run-${colorScheme}.png`);
+	} finally {
+		await w.page.close(ctx);
+	}
+}
+
+for (const colorScheme of ["dark", "light"] as const) {
+	const folder = worktree();
+	// Not named as the skill: `@review` would find the folder too, and Enter might take that.
+	const skill = join(folder, ".pi/skills/diff-check");
+	mkdirSync(skill, { recursive: true });
+	writeFileSync(
+		join(skill, "SKILL.md"),
+		"---\nname: review\ndescription: Review selected code or files for correctness, security, performance, and maintainability.\n---\n\n" +
+			"Review the files or the diff the user names. Do not edit anything.\n\nStart with the verdict in one sentence. Then the findings, worst first.\n",
+	);
+	const w = await world({ viewport: { width: 1100, height: 640, phone: false }, colorScheme, turns: 1, folder, script: [ANSWER] });
+	const { browser } = w;
+	try {
+		await w.page.open(`/at/w/${w.session}?from=pi.coding.app`);
+		await browser.wait(`document.querySelector("${PROMPT}")`);
+		await pause(800);
+		await browser.evaluate(`document.querySelector("${PROMPT}").focus()`);
+		await browser.call("Input.insertText", { text: "Check limits.ts with @review" });
+		await browser.wait(`document.querySelector("[role=listbox]")?.innerText.includes("Review selected")`);
+		await press(browser, "Enter");
+		const chip = `${PROMPT} [data-mention-type="pi.prompt.skill"]`;
+		await browser.wait(`document.querySelector(${JSON.stringify(chip)})`);
+		const at = await rest(browser, chip);
+		await mouse(browser, "Pressed", at);
+		await mouse(browser, "Released", at);
+		await browser.wait(`document.querySelector("[data-message-actions-skill-open]:not(:disabled)")`);
+		await pause(900);
+		await shot(w, `skill-${colorScheme}.png`);
 	} finally {
 		await w.page.close(ctx);
 	}

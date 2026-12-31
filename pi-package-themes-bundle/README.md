@@ -31,6 +31,10 @@ Restart your agent after installing, run `/settings`, and choose a theme. Pi use
 
 OMP's plugin installer does not discover theme-only packages in 19.2.1. Use the palette installer above; `omp plugin install` or `omp plugin link` alone does not install these themes.
 
+## Pi Roam
+
+These themes don't install into Pi Roam. Its [Themes plugin](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-roam-themes/README.md) has the same sixteen.
+
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for the full theme list, installation locations, updates, compatibility, and troubleshooting.

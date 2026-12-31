@@ -6,12 +6,14 @@ import { messageActionsPlugin } from "./plugin.ts";
 import { serveRewind } from "./rewind.ts";
 import { registriesOf } from "./session.ts";
 import { serveShell } from "./shell.ts";
+import { serveSkills } from "./skills.ts";
 import { snapshots } from "./snapshots.ts";
 
 export default defineFacet((host) => {
 	serveRewind(host);
 	serveHistory(host);
 	serveShell(host);
+	serveSkills(host);
 	contribute(host, messageActionsPlugin.id("snapshots"), (self) => {
 		const { harness, settings } = registriesOf(self);
 		const runtime = self.registry(WorkerRuntime);

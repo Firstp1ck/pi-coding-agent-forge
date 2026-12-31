@@ -1,0 +1,626 @@
+/* Appearance in the person's settings, and the theme editor. Elanor's tokens, but for the pictures of themes, which are
+ * drawn in the theme's own colors. */
+
+.body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-large);
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	padding-block: var(--semantic-dimension-space-padding-medium);
+	container-type: inline-size;
+}
+
+.part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.heading {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.headingRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.headingRow .heading {
+	flex: 1;
+}
+
+/* The color schemes, and the page in miniature. */
+
+.schemes {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.scheme,
+.card {
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+	transition: background-color var(--semantic-transition-feedback);
+}
+
+.scheme {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	text-align: center;
+}
+
+.scheme[aria-pressed="true"] {
+	border-color: var(--semantic-color-focus-ring);
+	box-shadow: inset 0 0 0 1px var(--semantic-color-focus-ring);
+	color: var(--semantic-color-text-primary);
+}
+
+@media (hover: hover) {
+	.scheme:hover,
+	.card:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.scheme:focus-visible,
+.pick:focus-visible,
+.cardName:focus-visible,
+.field:focus-visible,
+.slider:focus-visible,
+.swatch:focus-visible,
+.colorCode:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+.wireframe {
+	position: relative;
+	display: block;
+	overflow: hidden;
+	block-size: 8rem;
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.pane {
+	--pane-line: rgb(127 127 127 / 0.28);
+	position: absolute;
+	inset: 0;
+	display: flex;
+	background: var(--pane-canvas);
+}
+
+.pane[data-half="start"] {
+	clip-path: inset(0 50% 0 0);
+}
+
+.pane[data-half="end"] {
+	clip-path: inset(0 0 0 50%);
+}
+
+.pane i {
+	display: block;
+	border-radius: 0.25rem;
+}
+
+.paneSide {
+	display: flex;
+	flex: 0 0 22%;
+	flex-direction: column;
+	gap: 5%;
+	padding: 4%;
+	border-inline-end: 1px solid var(--pane-line);
+	background: var(--pane-side);
+}
+
+.paneSide i {
+	block-size: 8%;
+	background: var(--pane-line);
+}
+
+.paneSide i:nth-child(2) {
+	background: var(--pane-accent);
+}
+
+.paneMain {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 6%;
+	padding: 4% 6%;
+}
+
+.paneMain .paneAsk {
+	align-self: end;
+	inline-size: 30%;
+	block-size: 10%;
+	margin-inline-end: 34%;
+	background: var(--pane-fill);
+}
+
+.paneMain .paneLine {
+	inline-size: 48%;
+	block-size: 5%;
+	background: color-mix(in oklab, var(--pane-text) 45%, transparent);
+}
+
+.paneMain .paneLine + .paneLine {
+	inline-size: 36%;
+}
+
+.paneField {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	block-size: 17%;
+	margin-block-start: auto;
+	padding-inline: 4%;
+	border: 1px solid var(--pane-line);
+	border-radius: 0.375rem;
+	background: var(--pane-side);
+}
+
+.paneField i:first-child {
+	inline-size: 40%;
+	block-size: 22%;
+	background: var(--pane-line);
+}
+
+.paneField i:last-child {
+	block-size: 60%;
+	aspect-ratio: 1;
+	border-radius: 50%;
+	background: var(--pane-accent);
+}
+
+.paneCard {
+	position: absolute;
+	inset-block-start: 9%;
+	inset-inline-end: 5%;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-evenly;
+	inline-size: 19%;
+	block-size: 44%;
+	padding-inline: 2.5%;
+	border: 1px solid var(--pane-line);
+	border-radius: 0.375rem;
+	background: var(--pane-side);
+}
+
+.paneCard i {
+	inline-size: 80%;
+	block-size: 8%;
+	background: var(--pane-accent);
+}
+
+.paneCard i:first-child {
+	background: var(--pane-success);
+}
+
+.paneCard i:last-child {
+	background: var(--pane-warning);
+}
+
+/* The themes. */
+
+.cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.card {
+	min-inline-size: 0;
+	padding: var(--semantic-dimension-space-padding-medium);
+}
+
+.balls {
+	display: flex;
+	justify-content: center;
+	gap: 0.625rem;
+	min-block-size: 4.25rem;
+}
+
+.pick {
+	position: relative;
+	display: grid;
+	place-items: center;
+	inline-size: 4.25rem;
+	block-size: 4.25rem;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.pick[aria-pressed="true"] {
+	box-shadow: inset 0 0 0 2px var(--semantic-color-focus-ring);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+	.pick {
+		transition: transform var(--semantic-transition-feedback);
+	}
+
+	.pick[aria-pressed="false"]:hover {
+		transform: scale(1.05);
+	}
+}
+
+.badge {
+	position: absolute;
+	inset-block-end: 0;
+	inset-inline-end: 0;
+	display: grid;
+	place-items: center;
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 50%;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font-size: 0.75rem;
+}
+
+.ball {
+	position: relative;
+	display: block;
+	flex: none;
+	overflow: hidden;
+	inline-size: 3.25rem;
+	block-size: 3.25rem;
+	border-radius: 50%;
+}
+
+.ball::after {
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14);
+	content: "";
+}
+
+.ball[data-mode="dark"]::after {
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+
+.ballFill {
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	filter: blur(3px);
+	transform: scale(1.1);
+}
+
+.cardFoot {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-small);
+	margin-block-start: var(--semantic-dimension-space-gap-x-small);
+}
+
+.cardName {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	text-align: start;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+/* An own theme has four buttons: its name gets a line to itself. */
+.cardFoot[data-own] {
+	flex-wrap: wrap;
+}
+
+.cardFoot[data-own] .cardName {
+	flex-basis: 100%;
+}
+
+/* The settings' rows. */
+
+.rows {
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-large);
+}
+
+.row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small) var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-medium);
+}
+
+.row + .row {
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.rowLabel {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-block-size: var(--semantic-dimension-size-x-small);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.rowText {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.rowControl {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.rowSample {
+	grid-column: 1 / -1;
+	min-inline-size: 0;
+}
+
+@container (max-width: 34rem) {
+	.schemes .wireframe {
+		block-size: 5rem;
+	}
+
+	.row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.rowControl .field,
+	.rowControl .slider {
+		flex: 1;
+		min-inline-size: 0;
+	}
+}
+
+.field,
+.colorCode {
+	box-sizing: border-box;
+	block-size: var(--semantic-dimension-size-medium);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.field::placeholder {
+	color: var(--semantic-color-text-secondary);
+	opacity: 1;
+}
+
+.percent {
+	min-inline-size: 3.25rem;
+	padding: var(--semantic-dimension-space-padding-xx-small) var(--semantic-dimension-space-padding-x-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-on-secondary-fill);
+	font: var(--semantic-typography-ui-secondary);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.slider {
+	inline-size: 9.5rem;
+	margin: 0;
+	accent-color: var(--semantic-color-background-fill-selected);
+}
+
+.sample,
+.code {
+	margin: 0;
+	padding: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+}
+
+.sample {
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.sampleLink {
+	color: var(--semantic-color-text-link);
+	text-decoration: underline;
+}
+
+.code {
+	overflow-x: auto;
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-code);
+	font: var(--semantic-typography-code-secondary);
+}
+
+.codeLine {
+	display: block;
+	min-inline-size: max-content;
+	padding-inline: var(--semantic-dimension-space-padding-x-small);
+}
+
+.codeLine[data-change="added"] {
+	background: var(--semantic-color-background-fill-secondary-positive);
+}
+
+.codeLine[data-change="removed"] {
+	background: var(--semantic-color-background-fill-secondary-negative);
+}
+
+.code [data-role="comment"] {
+	color: var(--semantic-color-text-code-comment);
+}
+
+.code [data-role="punctuation"] {
+	color: var(--semantic-color-text-code-punctuation);
+}
+
+.code [data-role="keyword"] {
+	color: var(--semantic-color-text-code-keyword);
+}
+
+.code [data-role="function"] {
+	color: var(--semantic-color-text-code-function);
+}
+
+.code [data-role="variable"] {
+	color: var(--semantic-color-text-code-variable);
+}
+
+.code [data-role="string"] {
+	color: var(--semantic-color-text-code-string);
+}
+
+.code [data-role="number"] {
+	color: var(--semantic-color-text-code-number);
+}
+
+.code [data-role="type"] {
+	color: var(--semantic-color-text-code-type);
+}
+
+/* The editor. */
+
+.drafted {
+	padding: var(--semantic-dimension-space-padding-small);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-canvas);
+}
+
+.editorHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.named {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+label.named {
+	flex: 1 1 12rem;
+}
+
+.editorPreview {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.editorPreview .wireframe {
+	block-size: auto;
+	min-block-size: 10rem;
+}
+
+.editorPreview .code {
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+
+.colors {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+}
+
+.color {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 0;
+}
+
+.colorName {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.colorCode {
+	inline-size: 5.5rem;
+	font: var(--semantic-typography-code-secondary);
+}
+
+.colorCode[aria-invalid="true"] {
+	border-color: var(--semantic-color-border-negative);
+}
+
+.swatch {
+	flex: none;
+	inline-size: 2rem;
+	block-size: 2rem;
+	padding: 0;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: none;
+	cursor: pointer;
+}
+
+.swatch::-webkit-color-swatch-wrapper {
+	padding: 0;
+}
+
+.swatch::-webkit-color-swatch,
+.swatch::-moz-color-swatch {
+	border: 0;
+	border-radius: inherit;
+}
+
+.editorFoot {
+	display: flex;
+	justify-content: end;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+@media (pointer: coarse) {
+	/* Below 16px, iOS zooms the page as a field is focused. */
+	.field,
+	.colorCode {
+		font-size: 1rem;
+	}
+}
