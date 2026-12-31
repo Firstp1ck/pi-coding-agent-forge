@@ -1,7 +1,7 @@
 {
   "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
   "name": "firstpick.benchmarkguard",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "title": "Benchmark Guard",
   "description": "Opt-in tool checks for coding benchmarks. An independent model reviews permitted tool calls before execution.",
   "icon": "lock"
