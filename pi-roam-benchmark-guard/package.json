@@ -1,51 +1,84 @@
 {
-  "name": "@firstpick/pi-roam-benchmark-guard",
-  "version": "0.1.2",
-  "exports": {
-    "./contract": "./src/contract.ts"
-  },
-  "type": "module",
-  "engines": {
-    "node": ">=26.15.1"
-  },
-  "peerDependencies": {
-    "@earendil-works/pi-roam": "^1.10.0"
-  },
-  "devDependencies": {
-    "@earendil-works/pi-roam": "1.12.0",
-    "@types/node": "22.19.19",
-    "typescript": "6.0.3"
-  },
-  "scripts": {
-    "check": "tsc -p . && pi-roam plugin check .",
-    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=90000 'tests/*.test.ts'",
-    "screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
-  },
-  "description": "Opt-in tool checks for coding benchmarks. An independent model reviews permitted tool calls before execution.",
-  "license": "MIT",
-  "publishConfig": {
-    "access": "public"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
-    "directory": "pi-roam-benchmark-guard"
-  },
-  "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-benchmark-guard#readme",
-  "bugs": {
-    "url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
-  },
-  "keywords": [
-    "pi-roam-plugin",
-    "pi-roam",
-    "benchmark-guard"
-  ],
-  "files": [
-    "src",
-    "plugin.json",
-    "TECHNICAL.md",
-    "reviewer.example.json",
-    "DEVELOPMENT.md",
-    "docs/screenshots"
-  ]
+	"name": "@firstpick/pi-roam-benchmark-guard",
+	"version": "0.1.2",
+	"exports": {
+		"./contract": "./src/contract.ts"
+	},
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.12.0",
+		"@types/node": "22.19.19",
+		"typescript": "6.0.3"
+	},
+	"scripts": {
+		"check": "tsc -p . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=90000 'tests/*.test.ts'",
+		"screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
+	},
+	"description": "Opt-in tool checks for coding benchmarks. An independent model reviews permitted tool calls before execution.",
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+		"directory": "pi-roam-benchmark-guard"
+	},
+	"homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-benchmark-guard#readme",
+	"bugs": {
+		"url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
+	},
+	"keywords": [
+		"pi-roam-plugin",
+		"pi-roam",
+		"benchmark-guard"
+	],
+	"files": [
+		"src",
+		"plugin.json",
+		"TECHNICAL.md",
+		"reviewer.example.json",
+		"DEVELOPMENT.md",
+		"docs/screenshots",
+		"!**/__pycache__",
+		"!**/*.py[cod]",
+		"!**/*$py.class",
+		"!**/.pytest_cache",
+		"!**/.mypy_cache",
+		"!**/.ruff_cache",
+		"!**/.cache",
+		"!**/.eslintcache",
+		"!**/*.tsbuildinfo",
+		"!**/.nyc_output",
+		"!**/.coverage",
+		"!**/.coverage.*",
+		"!**/coverage",
+		"!**/coverage.xml",
+		"!**/test-results",
+		"!**/playwright-report",
+		"!**/*.bak",
+		"!**/*.tmp",
+		"!**/*~",
+		"!**/.*.swo",
+		"!**/*.rej",
+		"!**/*.log",
+		"!**/Thumbs.db",
+		"!**/desktop.ini",
+		"!**/.idea",
+		"!**/.vscode",
+		"!**/.venv",
+		"!**/.tox",
+		"!**/.env",
+		"!**/.env.local",
+		"!**/.env.*.local",
+		"!**/handoffs",
+		"!**/plans/archive"
+	]
 }

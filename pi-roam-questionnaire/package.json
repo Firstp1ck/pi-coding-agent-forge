@@ -1,47 +1,80 @@
 {
-  "name": "@firstpick/pi-roam-questionnaire",
-  "version": "0.1.0",
-  "type": "module",
-  "engines": {
-    "node": ">=26.15.1"
-  },
-  "peerDependencies": {
-    "@earendil-works/pi-roam": "^1.10.0"
-  },
-  "devDependencies": {
-    "@earendil-works/pi-roam": "1.12.0",
-    "@types/node": "22.19.19",
-    "typescript": "6.0.3"
-  },
-  "scripts": {
-    "check": "tsc -p . && pi-roam plugin check .",
-    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 \"tests/*.test.ts\"",
-    "screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
-  },
-  "description": "Gives the agents a tool that asks you up to 20 questions at once in a panel above the message field, waits, and gets your answers back.",
-  "license": "MIT",
-  "publishConfig": {
-    "access": "public"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
-    "directory": "pi-roam-questionnaire"
-  },
-  "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-questionnaire#readme",
-  "bugs": {
-    "url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
-  },
-  "keywords": [
-    "pi-roam-plugin",
-    "pi-roam",
-    "questionnaire"
-  ],
-  "files": [
-    "src",
-    "plugin.json",
-    "TECHNICAL.md",
-    "docs/screenshots",
-    "DEVELOPMENT.md"
-  ]
+	"name": "@firstpick/pi-roam-questionnaire",
+	"version": "0.1.0",
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.12.0",
+		"@types/node": "22.19.19",
+		"typescript": "6.0.3"
+	},
+	"scripts": {
+		"check": "tsc -p . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=180000 \"tests/*.test.ts\"",
+		"screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
+	},
+	"description": "Gives the agents a tool that asks you up to 20 questions at once in a panel above the message field, waits, and gets your answers back.",
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+		"directory": "pi-roam-questionnaire"
+	},
+	"homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-questionnaire#readme",
+	"bugs": {
+		"url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
+	},
+	"keywords": [
+		"pi-roam-plugin",
+		"pi-roam",
+		"questionnaire"
+	],
+	"files": [
+		"src",
+		"plugin.json",
+		"TECHNICAL.md",
+		"docs/screenshots",
+		"DEVELOPMENT.md",
+		"!**/__pycache__",
+		"!**/*.py[cod]",
+		"!**/*$py.class",
+		"!**/.pytest_cache",
+		"!**/.mypy_cache",
+		"!**/.ruff_cache",
+		"!**/.cache",
+		"!**/.eslintcache",
+		"!**/*.tsbuildinfo",
+		"!**/.nyc_output",
+		"!**/.coverage",
+		"!**/.coverage.*",
+		"!**/coverage",
+		"!**/coverage.xml",
+		"!**/test-results",
+		"!**/playwright-report",
+		"!**/*.bak",
+		"!**/*.tmp",
+		"!**/*~",
+		"!**/.*.swo",
+		"!**/*.rej",
+		"!**/*.log",
+		"!**/Thumbs.db",
+		"!**/desktop.ini",
+		"!**/.idea",
+		"!**/.vscode",
+		"!**/.venv",
+		"!**/.tox",
+		"!**/.env",
+		"!**/.env.local",
+		"!**/.env.*.local",
+		"!**/handoffs",
+		"!**/plans/archive"
+	]
 }
