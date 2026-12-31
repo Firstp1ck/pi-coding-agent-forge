@@ -21,7 +21,7 @@ Options:
   --targets-file <path>          Process package dirs listed one per line
   --candidate-targets-file <path> Write publish candidate dir names discovered during planning
   --all                          Same as --target all
-  --apply                        Write bumped versions to package.json (default: plan only)
+  --apply                        Write bumped versions to package.json and a Pi Roam plugin.json (default: plan only)
   -h, --help                     Show help
 
 Rules:
@@ -201,19 +201,10 @@ console.log(`${major}.${minor}.${patch}`);
 ' "$version"
 }
 
+# Also a Pi Roam plugin's plugin.json, whose version has to be the same.
 set_package_version() {
-  local pkg_json="$1"
-  local next_version="$2"
-  node -e '
-const fs = require("fs");
-const file = process.argv[1];
-const nextVersion = process.argv[2];
-const data = JSON.parse(fs.readFileSync(file, "utf8"));
-data.version = nextVersion;
-fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`, "utf8");
-' "$pkg_json" "$next_version"
+  node "$SCRIPT_DIR/release/manifests.mjs" "$1" "$2"
 }
-
 
 mapfile -t PACKAGE_DIRS < <(gather_packages)
 if [[ ${#PACKAGE_DIRS[@]} -eq 0 ]]; then
@@ -318,6 +309,9 @@ for pkg_dir in "${PACKAGE_DIRS[@]}"; do
   echo "  - enforced target when changed: $target_version (patch +1, rolls patch 9 to next minor .0)"
 
   if [[ "$target_cmp" == "0" ]]; then
+    if [[ $APPLY -eq 1 ]]; then
+      set_package_version "$pkg_dir" "$target_version"
+    fi
     echo "  - action: unchanged (already at enforced target)"
     UNCHANGED=$((UNCHANGED+1))
     echo
@@ -326,7 +320,7 @@ for pkg_dir in "${PACKAGE_DIRS[@]}"; do
 
   if [[ "$target_cmp" == "-1" ]]; then
     if [[ $APPLY -eq 1 ]]; then
-      set_package_version "$pkg_json" "$target_version"
+      set_package_version "$pkg_dir" "$target_version"
       echo "  - action: bumped up -> $target_version"
       UPDATED_UP=$((UPDATED_UP+1))
     else
@@ -339,7 +333,7 @@ for pkg_dir in "${PACKAGE_DIRS[@]}"; do
 
   if [[ "$target_cmp" == "1" ]]; then
     if [[ $APPLY -eq 1 ]]; then
-      set_package_version "$pkg_json" "$target_version"
+      set_package_version "$pkg_dir" "$target_version"
       echo "  - action: reduced down -> $target_version (local was too high)"
       UPDATED_DOWN=$((UPDATED_DOWN+1))
     else

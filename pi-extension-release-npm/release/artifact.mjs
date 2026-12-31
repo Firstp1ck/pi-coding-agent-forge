@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
+import { isPiRoamPlugin } from './manifests.mjs';
 
 export function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
@@ -53,6 +54,13 @@ export function artifactFromBuffer(compressed) {
       manifest = JSON.parse(body.toString());
       const { version, ...normalized } = manifest;
       content = Buffer.from(JSON.stringify(stable(normalized)));
+    } else if (relative === 'plugin.json') {
+      let plugin;
+      try { plugin = JSON.parse(body.toString()); } catch { /* Not a Pi Roam plugin's: compared by its bytes. */ }
+      if (isPiRoamPlugin(plugin)) {
+        const { version, ...normalized } = plugin;
+        content = Buffer.from(JSON.stringify(stable(normalized)));
+      }
     }
     files.set(relative, { bytes: content, executable: Boolean(parseInt(string(100, 8), 8) & 0o111) });
   }

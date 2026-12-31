@@ -323,7 +323,7 @@ The installer selection prompt uses Bash Readline, so you can use arrow keys, Ba
 
 The top-level `pi-roam-*` packages follow Forge's `src/` and `tests/` layout. Keep `plugin.json`, `package.json`, and the main documentation at the package root. Pi Roam discovers `src/plugin.ts` and the facet entry points beside it; runtime styles and assets also live in `src/`. Tests and their fixtures stay in `tests/` and are not packed. Screenshots and extra guides stay in `docs/`.
 
-`plugin.json` defines the Pi Roam ID; `package.json` defines the npm name and the files to pack. Keep their versions and descriptions aligned. Do not add a TUI `pi` manifest. [Historical Thread Sidebar snapshots](dev/pi-roam/snapshots/README.md) are excluded from both sync and release.
+`plugin.json` defines the Pi Roam ID; `package.json` defines the npm name and the files to pack. Releases and `dev/scripts/bump-package-versions.sh` give both the same version; keep their descriptions aligned yourself. Do not add a TUI `pi` manifest. [Historical Thread Sidebar snapshots](dev/pi-roam/snapshots/README.md) are excluded from both sync and release.
 
 From the checkout root, preview the live links, then apply them:
 

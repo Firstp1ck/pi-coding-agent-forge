@@ -23,6 +23,7 @@ The canonical release coordinator lives in `release/` and uses only Node standar
 | `release/checkpoints.mjs` | Private content-addressed full-workspace checkpoints for publication hooks |
 | `release/monitor.mjs` | Bounded registry polling, backoff, transient errors and deadline/cancellation propagation |
 | `release/uploads.mjs` | Private upload receipts and exact tarball digest verification |
+| `release/manifests.mjs` | Versions in `package.json` and a Pi Roam `plugin.json` |
 | `release/versions.mjs` | Supported stable dependency ranges |
 | `release/cli.mjs` | Argument/config validation, root resolution, retry selection, signals, rendering, report persistence |
 | `release/terminal.mjs` | Fixed viewport, selection/filter/detail state and terminal cleanup |
@@ -62,7 +63,7 @@ Reports use `schemaVersion: 1`, run `id`, canonical `root`, `mode`, `publisher`,
 
 ## Artifact and publication invariants
 
-Comparison uses complete npm tar artifacts, including generated files, binary bytes, additions, deletions, and executable flags. Manifest normalization ignores only the top-level version. The stable next-version rule rolls patch 9 to the next minor `.0`; a higher local version is reduced when content changes.
+Comparison uses complete npm tar artifacts, including generated files, binary bytes, additions, deletions, and executable flags. Manifest normalization ignores only the top-level version, in `package.json` and in a Pi Roam `plugin.json` (`release/manifests.mjs` tells one by its `$schema` and writes both versions, also for the shell helpers). The stable next-version rule rolls patch 9 to the next minor `.0`; a higher local version is reduced when content changes.
 
 The comparison cache includes source bytes/modes, ancestor configuration/manifests/lockfiles, runtime/client identity, registry version/integrity, and relevant environment. Results are persisted only when the compared snapshot fingerprint and copied configuration match the key inputs. A failed cache revalidation discards the key without discarding a completed artifact comparison. Dirty files matter. Hooks, bundles, local dependencies, and nonregular inputs conservatively bypass lookups. Registry queries are reused within a run but refreshed across invocations and before publication verification. Default and scoped registry configuration are queried together with npm's own resolver; multi-key `config get` uses key=value lines even with `--json`. An explicit publishConfig registry avoids that configuration subprocess. Missing integrity bypasses cache. Metadata accepts a single manifest object or npm 12's array result, with validation at the boundary. The latest lookup explicitly overrides npm's configured default tag. Package-level E404 establishes absence; missing tags, auth/network/JSON errors fail the package.
 

@@ -4,6 +4,7 @@ import { access, appendFile, copyFile, lstat, mkdir, mkdtemp, readFile, readdir,
 import os from 'node:os';
 import path from 'node:path';
 import { artifact, artifactFromBuffer, checkIntegrity, equalArtifacts, stable } from './artifact.mjs';
+import { setPackageVersion, setPluginVersion } from './manifests.mjs';
 import { command, jsonOutput, missing } from './process.mjs';
 import { satisfies } from './versions.mjs';
 import { WorkspaceRecycler, isolateGit, removeOwnedTree, snapshot } from './workspace.mjs';
@@ -533,7 +534,7 @@ export async function runRelease(options = {}) {
         if (fp.error) record.warnings.push(`Comparison cache bypassed: ${fp.error.message}`);
         else {
           sourceFingerprint = fp.value;
-          key = digest(JSON.stringify([4, sourceFingerprint, record.registryKey, configuration, record.name, record.oldVersion, record.remote.dist, process.version, toolVersion]));
+          key = digest(JSON.stringify([5, sourceFingerprint, record.registryKey, configuration, record.name, record.oldVersion, record.remote.dist, process.version, toolVersion]));
         }
         if (key && !options.refresh) {
           try {
@@ -661,6 +662,7 @@ export async function runRelease(options = {}) {
           const workspaceRoot = path.join(temporary, `workspace-${index}`);
           if (inside(workspaceRoot, manifestFile) && await exists(manifestFile)) {
             await writeFile(manifestFile, `${JSON.stringify({ ...candidate.manifest, version: candidate.version }, null, 2)}\n`);
+            await setPluginVersion(path.dirname(manifestFile), candidate.version);
           }
         }
         await restoreBundles(record, directory);
@@ -798,7 +800,7 @@ export async function runRelease(options = {}) {
       if (signal?.aborted) throw new Error('Release cancelled');
       const source = JSON.parse(await readFile(path.join(record.directory, 'package.json'), 'utf8'));
       if (JSON.stringify(stable(source)) !== JSON.stringify(stable(record.manifest))) throw new Error('Source manifest changed while release was running');
-      if (source.version !== record.version) await writeFile(path.join(record.directory, 'package.json'), `${JSON.stringify({ ...source, version: record.version }, null, 2)}\n`);
+      await setPackageVersion(record.directory, record.version);
       const args = ['publish', record.prepared.file, '--ignore-scripts', '--json', '--auth-type', 'web', '--access', accessLevel, ...registryOptions(record)];
       const receipt = { registry: record.registry, name: record.name, version: record.version,
         oldVersion: record.oldVersion, access: accessLevel,

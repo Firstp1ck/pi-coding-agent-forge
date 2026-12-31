@@ -141,7 +141,7 @@ test(`packages without pack hooks retain the source-file fast path with ${path.r
       name: "@test/plain-package",
       version: "1.0.0",
       type: "module",
-      files: ["index.js", "fallback.js", "binary data.bin", "skills", ...pythonExclusions, ...artifactExclusions],
+      files: ["index.js", "fallback.js", "plugin.json", "binary data.bin", "skills", ...pythonExclusions, ...artifactExclusions],
       dependencies: { alpha: "^1.0.0", beta: "^2.0.0" },
       exports: { ".": { import: "./index.js", default: "./fallback.js" } },
       imports: { "#entry": { node: "./index.js", default: "./fallback.js" } },
@@ -150,6 +150,9 @@ test(`packages without pack hooks retain the source-file fast path with ${path.r
     fs.writeFileSync(path.join(packageDirectory, "binary data.bin"), Buffer.from([0, 255, 10]));
     fs.writeFileSync(path.join(packageDirectory, "fallback.js"), "export const value = false;\n");
     fs.writeFileSync(path.join(packageDirectory, "README.md"), "# Example\n");
+    const pluginPath = path.join(packageDirectory, "plugin.json");
+    const plugin = { $schema: "https://pi.dev/schemas/pi-roam-plugin.schema.json", name: "test.plugin", version: "0.9.0" };
+    writeJson(pluginPath, plugin);
     const remoteTarball = packFixture(realNpm, packageDirectory, remoteDirectory);
 
     const npmLog = path.join(root, "npm.log");
@@ -158,7 +161,7 @@ test(`packages without pack hooks retain the source-file fast path with ${path.r
 set -euo pipefail
 printf '%s\\n' "$*" >> "$NPM_LOG"
 if [[ "\${FAKE_UNREADABLE_LIST:-}" == 1 && " $* " == *" --dry-run "* ]]; then
-  printf '%s\\n' '{"files":[{"path":"index.js"},{"path":"fallback.js"},{"path":"README.md"},{"path":"package.json"},{"path":"binary data.bin"}]}'
+  printf '%s\\n' '{"files":[{"path":"index.js"},{"path":"fallback.js"},{"path":"plugin.json"},{"path":"README.md"},{"path":"package.json"},{"path":"binary data.bin"}]}'
   exit 0
 fi
 if [[ "\${1:-}" == "pack" && "\${2:-}" == "@test/plain-package@1.0.0" ]]; then
@@ -183,7 +186,7 @@ exec "$REAL_NPM" "$@"
       name: "@test/plain-package",
       version: "1.0.1",
       type: "module",
-      files: ["index.js", "fallback.js", "binary data.bin", "skills", ...pythonExclusions, ...artifactExclusions],
+      files: ["index.js", "fallback.js", "plugin.json", "binary data.bin", "skills", ...pythonExclusions, ...artifactExclusions],
       dependencies: { alpha: "^1.0.0", beta: "^2.0.0" },
       exports: { ".": { import: "./index.js", default: "./fallback.js" } },
       imports: { "#entry": { node: "./index.js", default: "./fallback.js" } },
@@ -198,6 +201,13 @@ exec "$REAL_NPM" "$@"
     fs.writeFileSync(path.join(scripts, "helper.py"), "print(42)\n");
     assert.equal(comparePackage(packageDirectory, "@test/plain-package", "1.0.0", env, helper), "yes");
     fs.unlinkSync(path.join(scripts, "helper.py"));
+    writeJson(pluginPath, { ...plugin, version: "1.0.1" });
+    assert.equal(comparePackage(packageDirectory, "@test/plain-package", "1.0.0", env, helper), "no", "Pi Roam plugin version");
+    writeJson(pluginPath, { ...plugin, title: "Changed" });
+    assert.equal(comparePackage(packageDirectory, "@test/plain-package", "1.0.0", env, helper), "yes", "Pi Roam plugin title");
+    writeJson(pluginPath, { name: "test.plugin", version: "0.9.0" });
+    assert.equal(comparePackage(packageDirectory, "@test/plain-package", "1.0.0", env, helper), "yes", "another tool's plugin.json");
+    writeJson(pluginPath, plugin);
     const manifestPath = path.join(packageDirectory, "package.json");
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     writeJson(manifestPath, Object.fromEntries(Object.entries(manifest).reverse()));

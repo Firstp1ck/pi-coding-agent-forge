@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,6 +72,33 @@ esac
   assert.match(result.stdout, /publishable changes vs npm: no/u);
   assert.match(result.stdout, /action: unchanged \(no publishable changes\)/u);
   assert.match(result.stdout, /errors: 0/u);
+
+  // A Pi Roam plugin gets the version in both files, also through a linked extension, and a second run changes nothing.
+  const schema = "https://pi.dev/schemas/pi-roam-plugin.schema.json";
+  const plugin = (version) => `{\n\t"$schema": "${schema}",\n\t"name": "test.plugin",\n\t"version": "${version}"\n}\n`;
+  const manifest = (version) =>
+    `{\n\t"name": "${packageName}",\n\t"version": "${version}",\n\t"files": ["index.js"]\n}\n`;
+  await writeFile(path.join(packageDir, "index.js"), "export const value = 2;\n");
+  await symlink(packageRoot, path.join(cwd, "linked"));
+  const read = (file) => readFile(path.join(packageDir, file), "utf8");
+  for (const [local, script] of [["1.0.0", path.join(cwd, "linked", "bump-package-versions.sh")], ["1.0.1", bumpScript]]) {
+    await writeFile(path.join(packageDir, "package.json"), manifest(local));
+    await writeFile(path.join(packageDir, "plugin.json"), plugin("0.9.0"));
+    for (const apply of [false, true, true]) {
+      const bumped = spawnSync("bash", [script, "--target", path.basename(packageDir), ...(apply ? ["--apply"] : [])], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${fakeBin}${path.delimiter}${process.env.PATH ?? ""}`,
+          PI_NPM_PACKAGES_ROOT: cwd,
+          FAKE_REMOTE_TARBALL: tarball,
+        },
+      });
+      assert.equal(bumped.status, 0, bumped.stderr || bumped.stdout);
+      assert.equal(await read("package.json"), manifest(apply ? "1.0.1" : local));
+      assert.equal(await read("plugin.json"), plugin(apply ? "1.0.1" : "0.9.0"));
+    }
+  }
   console.log("npm-pack-json.test.mjs passed");
 } finally {
   await rm(cwd, { recursive: true, force: true });

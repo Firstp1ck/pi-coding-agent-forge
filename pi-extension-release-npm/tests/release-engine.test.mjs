@@ -592,6 +592,45 @@ await test('registry/auth errors never become a first release and check does not
   } finally { await f.close(); }
 });
 
+await test('a Pi Roam plugin is packed and left with one version in both manifests, its formatting kept', async () => {
+  const schema = 'https://pi.dev/schemas/pi-roam-plugin.schema.json';
+  const plugin = (version, extra = {}) => `${JSON.stringify({ $schema: schema, name: 'test.plugin', version, ...extra }, null, '\t')}\n`;
+  const files = ['index.js', 'plugin.json'];
+  const published = name => ({ version: '0.1.2', files: {
+    'package.json': JSON.stringify({ name, version: '0.1.2', files }), 'index.js': 'local content', 'plugin.json': plugin('0.1.0'),
+  } });
+  const f = await fixture({ changed: { files }, same: { files }, fresh: { files }, foreign: { files } }, { packages: {
+    '@test/changed': { remote: published('@test/changed') }, '@test/same': { remote: published('@test/same') },
+  } });
+  const source = (target, file) => path.join(f.root, target, file);
+  // Tabs and a short list on one line, as Biome writes them, and a nested version before the package's own.
+  const manifest = (target, version) => `{\n\t"config": { "version": "${version}" },\n\t"name": "@test/${target}",\n\t"version": "${version}",\n\t"files": ["index.js", "plugin.json"]\n}\n`;
+  try {
+    for (const target of ['changed', 'fresh']) await writeFile(source(target, 'package.json'), manifest(target, '0.1.2'));
+    for (const target of ['changed', 'same', 'fresh']) await writeFile(source(target, 'plugin.json'), plugin('0.1.0'));
+    await writeFile(source('same', 'package.json'), JSON.stringify({ name: '@test/same', version: '0.1.2', files }));
+    await writeFile(source('same', 'plugin.json'), plugin('0.1.2'));
+    const foreign = '{ "name": "another tool", "version": "7.0.0" }';
+    await writeFile(source('foreign', 'plugin.json'), foreign);
+
+    const plan = await f.run();
+    assert.equal(byTarget(plan).changed.version, '0.1.3');
+    assert.equal(await readFile(source('changed', 'plugin.json'), 'utf8'), plugin('0.1.0'));
+
+    const records = byTarget(await f.run({ mode: 'publish' }));
+    assert.equal(records.same.status, 'unchanged');
+    for (const target of ['changed', 'fresh', 'foreign']) assert.equal(records[target].status, 'published', target);
+    assert.equal(await readFile(source('changed', 'package.json'), 'utf8'), manifest('changed', '0.1.2').replace('\t"version": "0.1.2"', '\t"version": "0.1.3"'));
+    assert.equal(await readFile(source('changed', 'plugin.json'), 'utf8'), plugin('0.1.3'));
+    assert.equal(await readFile(source('fresh', 'plugin.json'), 'utf8'), plugin('0.1.2'));
+    assert.equal(await readFile(source('foreign', 'plugin.json'), 'utf8'), foreign);
+    for (const [target, version] of [['changed', '0.1.3'], ['fresh', '0.1.2'], ['foreign', '7.0.0']]) {
+      const packed = JSON.parse(await readFile(path.join(f.temporary, 'published', `-test-${target}.json`), 'utf8'));
+      assert.equal(JSON.parse(Buffer.from(packed.files['plugin.json'].base64, 'base64')).version, version, target);
+    }
+  } finally { await f.close(); }
+});
+
 await test('publication verifies ambiguous success and never switches publishing clients', async () => {
   const f=await fixture({ ambiguous:{}, fallback:{}, corrupt:{}, normal:{} }, {packages:{ '@test/ambiguous':{ambiguous:true}, '@test/fallback':{publishError:true,fallbackSuccess:true}, '@test/corrupt':{corruptPublish:true} }});
   try {

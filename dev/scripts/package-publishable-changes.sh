@@ -110,12 +110,21 @@ try {
   }
   list(remoteRoot);
   remoteFiles.sort();
+  // As release/manifests.mjs tells one: its version follows package.json's.
+  function isPiRoamPlugin(bytes) {
+    try {
+      const { $schema, version } = JSON.parse(bytes.toString("utf8"));
+      return typeof version === "string" && /\/pi-roam-plugin\.schema\.json$/.test($schema);
+    } catch {
+      return false;
+    }
+  }
   let changed = JSON.stringify(localFiles) !== JSON.stringify(remoteFiles);
   for (const file of localFiles) {
     if (changed) break;
     const local = fs.readFileSync(path.join(localRoot, file));
     const remote = fs.readFileSync(path.join(remoteRoot, file));
-    if (file === "package.json") {
+    if (file === "package.json" || (file === "plugin.json" && isPiRoamPlugin(local) && isPiRoamPlugin(remote))) {
       const a = JSON.parse(local.toString("utf8"));
       const b = JSON.parse(remote.toString("utf8"));
       delete a.version;
