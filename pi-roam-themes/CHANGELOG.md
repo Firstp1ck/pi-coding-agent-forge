@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Themes and the interface font now reach the sidebar of the [Thread Sidebar](../pi-roam-thread-sidebar/README.md) plugin. Both plugins need this update.
+
 ## [0.1.0]
 
 First version: an Appearance page in your settings.

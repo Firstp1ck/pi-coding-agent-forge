@@ -19,36 +19,43 @@
 
 /* The sidebar's own roles over the host's tokens, so a theme's hue and both colour schemes carry through: in the dark the
  * canvas almost gone to black with fills of the text's colour, in the light a step under the canvas with the selected
- * card raised. The host's names are given again inside the frame, so its own parts (fades, fields, rows) follow. */
+ * card raised. The host's names are given again inside the frame, so its own parts (fades, fields, rows) follow.
+ *
+ * `--firstpick-theme-*` come from the Themes plugin while a theme or an interface font is chosen, and win: a theme says
+ * itself what its sidebar and its quiet text look like (DEVELOPMENT.md). */
 :is([data-coding-sidebar]:not([data-collapsed]), [data-coding-drawer-kept]) {
 	--thread-ink: var(--semantic-color-text-primary);
-	--thread-surface: light-dark(
-		var(--semantic-color-background-surface),
-		color-mix(in oklab, var(--semantic-color-background-surface) 6%, black)
+	--thread-surface: var(
+		--firstpick-theme-sidebar,
+		light-dark(
+			var(--semantic-color-background-surface),
+			color-mix(in oklab, var(--semantic-color-background-surface) 6%, black)
+		)
 	);
-	--thread-meta: light-dark(
-		var(--semantic-color-text-secondary),
-		color-mix(in oklab, var(--thread-ink) 60%, transparent)
+	--thread-meta: var(
+		--firstpick-theme-sidebar-quiet,
+		light-dark(var(--semantic-color-text-secondary), color-mix(in oklab, var(--thread-ink) 60%, transparent))
 	);
-	--thread-read: color-mix(in oklab, var(--thread-ink) 78%, transparent);
+	--thread-read: color-mix(in oklab, var(--thread-ink) 78%, var(--firstpick-theme-sidebar-quiet, transparent));
 	--thread-line: color-mix(in oklab, var(--thread-ink) 9%, transparent);
 	--thread-hover: light-dark(
 		color-mix(in oklab, var(--thread-ink) 5%, transparent),
 		color-mix(in oklab, var(--thread-ink) 8%, transparent)
 	);
 	--thread-active: light-dark(
-		white,
+		var(--firstpick-theme-sidebar-selected, white),
 		color-mix(in oklab, var(--thread-ink) 12%, transparent)
 	);
-	--thread-active-edge: light-dark(var(--thread-line), transparent);
+	--thread-active-edge: light-dark(var(--firstpick-theme-sidebar-selected-edge, var(--thread-line)), transparent);
 
 	--rail-inset: 0.5rem;
 	--rail-row-end: 0.625rem;
 	--rail-row-start: 0.625rem;
 
-	--semantic-typography-ui-primary: 400 0.875rem / 1.25rem "Thread Sidebar Inter", var(--semantic-font-family-ui);
-	--semantic-typography-ui-secondary: 400 0.875rem / 1.25rem "Thread Sidebar Inter", var(--semantic-font-family-ui);
-	--semantic-typography-ui-tertiary: 400 0.75rem / 1rem "Thread Sidebar Inter", var(--semantic-font-family-ui);
+	--thread-font: var(--firstpick-theme-font, "Thread Sidebar Inter"), var(--semantic-font-family-ui);
+	--semantic-typography-ui-primary: 400 0.875rem / 1.25rem var(--thread-font);
+	--semantic-typography-ui-secondary: 400 0.875rem / 1.25rem var(--thread-font);
+	--semantic-typography-ui-tertiary: 400 0.75rem / 1rem var(--thread-font);
 	--semantic-color-border-secondary: var(--thread-line);
 	--semantic-color-background-fill-ghost-neutral-hover: var(--thread-hover);
 

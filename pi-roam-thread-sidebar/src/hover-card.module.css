@@ -4,12 +4,12 @@
 .popup.popup,
 .sheet {
 	--details-ink: var(--semantic-color-text-primary);
-	--details-quiet: color-mix(in oklab, var(--details-ink) 62%, transparent);
+	--details-quiet: var(--firstpick-theme-sidebar-quiet, color-mix(in oklab, var(--details-ink) 62%, transparent));
 
 	/* The project badge's (threads.module.css). */
 	--thread-ink: var(--details-ink);
 
-	font: 400 0.75rem / 1rem "Thread Sidebar Inter", var(--semantic-font-family-ui);
+	font: 400 0.75rem / 1rem var(--firstpick-theme-font, "Thread Sidebar Inter"), var(--semantic-font-family-ui);
 }
 
 .popup.popup {

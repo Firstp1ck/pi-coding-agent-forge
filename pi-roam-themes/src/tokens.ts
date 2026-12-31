@@ -135,6 +135,18 @@ export function tokensOf(colors: Colors, mode: Mode, strength = 100): Tokens {
 	return out;
 }
 
+/**
+ * For the Thread Sidebar plugin, whose sidebar has colors and a font of its own unless these are there: the names are
+ * its `sidebar.module.css`'s too. Said only by a theme, not by Pi Roam's own colors.
+ */
+const SIDEBAR =
+	";--firstpick-theme-sidebar:var(--semantic-color-background-surface)" +
+	";--firstpick-theme-sidebar-quiet:var(--semantic-color-text-secondary)" +
+	// The selected card in light mode, where it looks raised. The canvas can be nearly the sidebar's color: hence the edge.
+	";--firstpick-theme-sidebar-selected:var(--semantic-color-background-canvas)" +
+	";--firstpick-theme-sidebar-selected-edge:var(--semantic-color-border-secondary)";
+const SIDEBAR_FONT = "--firstpick-theme-font";
+
 /** What a page's half is drawn with: a theme's colors, or Pi Roam's own (`stock`), which only contrast changes. */
 export type Half = { readonly colors: Colors; readonly stock: boolean };
 
@@ -159,7 +171,7 @@ function half(mode: Mode, { colors, stock }: Half, strength: number): string {
 	const all = Object.entries(tokensOf(colors, mode, strength));
 	const shown = stock ? (strength === 100 ? [] : all.filter(([name]) => CONTRASTED.test(name))) : all;
 	if (shown.length === 0) return "";
-	const body = shown.map(([name, value]) => `--semantic-color-${name}:${value}`).join(";");
+	const body = shown.map(([name, value]) => `--semantic-color-${name}:${value}`).join(";") + (stock ? "" : SIDEBAR);
 	return (
 		`:root:root[data-color-scheme="${mode}"]{${body}}` +
 		`@media (prefers-color-scheme:${mode}){:root:root:not([data-color-scheme]){${body}}}`
@@ -169,9 +181,11 @@ function half(mode: Mode, { colors, stock }: Half, strength: number): string {
 function fontRule({ interfaceFont, codeFont, codeSize }: Fonts): string {
 	const rules: string[] = [];
 	const own = family(interfaceFont);
-	if (own !== undefined)
+	if (own !== undefined) {
 		for (const use of ["ui", "prose"])
 			rules.push(`--semantic-font-family-${use}:${own},var(--primitive-font-family-sans-serif)`);
+		rules.push(`${SIDEBAR_FONT}:${own}`);
+	}
 	const code = family(codeFont);
 	if (code !== undefined) rules.push(`--semantic-font-family-code:${code},var(--primitive-font-family-mono)`);
 	if (codeSize > 0) {

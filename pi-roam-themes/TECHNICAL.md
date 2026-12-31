@@ -37,6 +37,8 @@ A theme colors the whole page: backgrounds, text, lines, buttons, status colors,
 - the 16 colors programs use in a terminal, which Pi Roam works out from the page's background
 - HTML widgets that an agent makes
 
+The [Thread Sidebar](../pi-roam-thread-sidebar/README.md) plugin has a sidebar with its own colors and font. It takes the theme's sidebar colors and your interface font while you have them set, and its own look otherwise.
+
 At 100 % contrast or more, text on the page, on buttons and on messages has a contrast of at least 4.5:1 to its background. Code colors, also on added and removed lines, and the outlines of fields have at least 3:1. Colors that fall short are moved toward black or white until they reach it. If no text color could be read on both the background and the sidebar, the sidebar moves toward the background instead. A contrast setting below 100 % lowers these limits.
 
 The background images that the Web UI has for Catppuccin Mocha and Matrix are not included.
@@ -72,5 +74,6 @@ Requires Pi Roam 1.10.0 or later. The colors and the page are tested with Pi Roa
 | A font doesn't show | Check its exact name, and that it is installed on the device with the browser, not on the Pi's |
 | An open terminal keeps the old background or font size | Load the page again |
 | Text is hard to read | Raise **Contrast**, or press the arrow beside it |
+| The thread sidebar stays black or keeps its font | Update both this plugin and Thread Sidebar, then load the page again |
 | Some parts have Pi Roam's own colors after an update | Update this plugin |
 | You can't find your way back | Run `pi-roam plugin off firstpick.themes` and load the page again |

@@ -20,6 +20,10 @@ The development lockfile uses the public Pi Roam 1.12.0 SDK. Runtime Pi Roam sup
 - Whether a snooze is over is derived in `SnoozedShelf` from its time, the row's attention and `RequestInbox`. A new failure is also written to the record (`failing`), as the row forgets it with the next run. A record that is over stays until `FollowWoken`, which holds the shelf of the whole sidebar for the page's life and follows the address, not the card, says that the reader moved on (`wake` with the snooze's `at`), or until a message ends it. A request counts for the session that raised it, not for its target place.
 - `InputFeed` version 2 has reports tell the newest `message` apart. A worker still running version 1 can't, so all its inputs count as messages. The worker reports a placed message by its submission's place, not its entry's, so one that was queued before the snooze stays before it. The submissions are kept in memory from the commits; after a worker restart in between, such a message ends the snooze early. At its start the plugin asks the workers of settled and snoozed sessions that were active since for what they got.
 
+## Colors and font
+
+The roles at the top of `src/sidebar.module.css` are mixed from Pi's design tokens. In dark mode the surface is almost black, in light mode the selected card is white, and the font is Inter, whatever those tokens say. The [Themes](../pi-roam-themes/DEVELOPMENT.md) plugin overrides that through `--firstpick-theme-sidebar`, `--firstpick-theme-sidebar-quiet`, `--firstpick-theme-sidebar-selected` with its `-edge` (light mode only) and `--firstpick-theme-font`. Without them the sidebar has its own look. `src/hover-card.module.css` reads the quiet text and the font too, as it stands outside the sidebar. The test for both plugins together is `pi-roam-themes/tests/sidebar.test.ts`.
+
 ## Upgrading Pi Roam
 
 The list, the foot, the lists' data and settling use documented extension points. The styling and the hidden project folders rely on `data-coding-*` markers in the sidebar's markup, which Pi's docs don't promise. The lists also read Pi's own pin mark, `pi.coding.pinned`.

@@ -97,7 +97,7 @@ They show the full title, project, machine, branch, working folder, model, provi
 - **Search opens Pi's command menu** instead of filtering the list in place.
 - **The foot has Pi's destinations:** Settings, Inbox, things and Home. Plugins can add icons of their own, as [Usage](../pi-roam-usage/README.md) does.
 - **The collapse button stays at the top left.** Collapse the sidebar and press the same spot to open it again.
-- Only the sidebar changes. The rest of Pi keeps its colours and type.
+- Only the sidebar changes. The rest of Pi keeps its colours and type. With a theme or an interface font from the [Themes](../pi-roam-themes/README.md) plugin, the sidebar uses those too.
 
 In a browser without CSS `reading-flow`, New and its menu come before the filter and Search, so the Tab key always follows what you see.
 
