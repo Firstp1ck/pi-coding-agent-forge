@@ -1,9 +1,9 @@
-// An expired Claude sign-in: `claude` on the machine renews it, then the usage is read. `claude`, Anthropic and the
-// sign-ins are made up, and each machine is a throwaway home.
+// An expired sign-in: `claude` or `codex` on the machine renews its own, then the usage is read. Both programs,
+// Anthropic and the sign-ins are made up, and each machine is a throwaway home.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { chmod, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmod, mkdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, it, mock } from "node:test";
@@ -13,7 +13,7 @@ import { Connection, type ExecutionEnv, NodeExecutionEnv, RemoteExecutionEnv } f
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import { BROWSER_SKIP, DESKTOP, owner } from "@earendil-works/pi-roam/v1/testing";
 import { Overview } from "../src/contract.ts";
-import { claudeSignIns } from "../src/usage-sign-in.ts";
+import { claudeSignIns, codexSignIns } from "../src/usage-sign-in.ts";
 import { world } from "./world.ts";
 
 const HOUR = 3_600_000;
@@ -41,18 +41,31 @@ const EXPIRED = signIn("made-up-old", -1);
 const RENEWS = 'cp "$HOME/renewed.json" "$HOME/.claude/.credentials.json"';
 const EMPTIES = `echo '{"claudeAiOauth":{"accessToken":"","expiresAt":0}}' > "$HOME/.claude/.credentials.json"`;
 
+/** Notes which variables a program was started with, never their values: they may be the machine's own secrets. */
+const NAMES = `awk 'BEGIN { for (name in ENVIRON) print name }' > "$HOME/env" 2>/dev/null`;
+
 /** Puts a stand-in `claude` first on the `PATH`, which notes how it was started, then runs `then`. */
 async function standIn(then: string, setsid = true) {
 	const bin = folder("claude");
-	await program(join(bin, "claude"), `echo "$* in $PWD" >> "$HOME/started"\nenv > "$HOME/env"\n${then}`);
+	await program(join(bin, "claude"), `echo "$* in $PWD" >> "$HOME/started"\n${NAMES}\n${then}`);
 	if (setsid) process.env.PATH = `${bin}:/usr/bin:/bin`;
 	else {
 		// As on macOS: only what the stand-in and the renewal need, and perl notes that it was used.
-		for (const each of ["cp", "env", "sleep"]) await symlink(`/usr/bin/${each}`, join(bin, each));
+		for (const each of ["cp", "sleep"]) await symlink(`/usr/bin/${each}`, join(bin, each));
 		await program(join(bin, "perl"), `echo used >> "$HOME/perl"\nexec /usr/bin/perl "$@"`);
 		process.env.PATH = bin;
 	}
 	return bin;
+}
+
+/** The sign-in, renewed when it expired, as a read of the limits takes it. */
+async function settled(signIns: ReturnType<typeof claudeSignIns>, host: MachineHost, context = ctx) {
+	const found = await signIns.read("machine", host, context);
+	if (found.kind !== "expired") return found;
+	const none = await signIns.renewed("machine", host, found.account, context);
+	if (none !== undefined) return none;
+	const now = await signIns.read("machine", host, context);
+	return now.kind === "expired" ? { kind: "none" as const, why: signIns.notRenewed } : now;
 }
 
 type Exec = ExecutionEnv["exec"];
@@ -94,9 +107,10 @@ async function machine(
 		env,
 		lines,
 		started: async () => (await lines("started")).length,
+		settled: () => settled(signIns, host),
 		/** The token, or why there is none. */
 		read: async (context = ctx) => {
-			const found = await signIns("machine", host, context);
+			const found = await settled(signIns, host, context);
 			if (found.kind === "none") assert.doesNotMatch(found.why, /made-up/);
 			return found.kind === "valid" ? found.token : found.why;
 		},
@@ -126,8 +140,9 @@ it("has claude renew an expired sign-in away from any project, whatever the envi
 			else process.env[each] = before[each];
 	}
 	assert.deepEqual(await m.lines("started"), [`auth status --json in ${join(m.home, ".claude")}`]);
+	assert.ok((await m.lines("env")).includes("HOME"));
 	assert.deepEqual(
-		(await m.lines("env")).filter((line) => others.includes(line.split("=")[0] ?? "")),
+		(await m.lines("env")).filter((name) => others.includes(name)),
 		[],
 	);
 });
@@ -301,6 +316,163 @@ it("says that claude was not found", async (t) => {
 	assert.match(await (await machine(EXPIRED)).read(), /claude was not found/);
 });
 
+/** Codex's sign-in, its token expiring in `hours`. */
+const codexSignIn = (name: string, hours: number) => {
+	const claims = { name, sub: "made-up-person", exp: Math.floor((Date.now() + hours * HOUR) / 1000) };
+	const token = `made-up.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.made-up`;
+	return { token, file: JSON.stringify({ tokens: { access_token: token, account_id: "made-up-workspace" } }) };
+};
+
+/** A machine with Codex's sign-in `kept`, and a stand-in `codex` first on the `PATH` that runs `then`. */
+async function codexMachine(kept: string, then: string, exec?: (real: Exec) => Exec) {
+	const bin = folder("codex");
+	await program(join(bin, "codex"), `echo "$* in $PWD" >> "$HOME/started"\n${NAMES}\n${then}`);
+	process.env.PATH = `${bin}:/usr/bin:/bin`;
+	const home = folder("home");
+	await mkdir(join(home, ".codex"));
+	await writeFile(join(home, ".codex", "auth.json"), kept);
+	const renewed = codexSignIn("made-up-new", 200);
+	await writeFile(join(home, "renewed.json"), renewed.file);
+	const env = new NodeExecutionEnv({ cwd: home });
+	const real: Exec = (...args) => env.exec(...args);
+	const host = {
+		env: { exec: exec?.(real) ?? real, readTextFile: env.readTextFile.bind(env) },
+		home,
+		platform: "posix",
+	} as unknown as MachineHost;
+	const signIns = codexSignIns();
+	return {
+		lock: join(home, ".codex", ".pi-roam-renewing"),
+		renewed: renewed.token,
+		read: () => settled(signIns, host),
+		/** As a server started anew, which knows nothing of the attempts before. */
+		readAnew: () => settled(codexSignIns(), host),
+		text: (name: string) => readFile(join(home, name), "utf8").catch(() => ""),
+	};
+}
+
+/** Renews a while after it was started, and notes what it hears meanwhile and when its input ends. */
+const APP_SERVER = `( sleep 0.8; echo renewed >> "$HOME/heard"; cp "$HOME/renewed.json" "$HOME/.codex/auth.json" ) &
+while read -r line; do echo "$line" >> "$HOME/heard"; done
+echo ended >> "$HOME/heard"
+wait`;
+
+it("has codex renew an expired sign-in, its input held until that is done", async () => {
+	const m = await codexMachine(codexSignIn("made-up-old", -1).file, APP_SERVER);
+	const before = { ...process.env };
+	for (const each of ["CODEX_HOME", "CODEX_ACCESS_TOKEN", "OPENAI_API_KEY"]) process.env[each] = "made-up";
+	try {
+		const found = await m.read();
+		assert.equal(found.kind === "valid" && found.token, m.renewed);
+	} finally {
+		for (const each of ["CODEX_HOME", "CODEX_ACCESS_TOKEN", "OPENAI_API_KEY"])
+			if (before[each] === undefined) delete process.env[each];
+			else process.env[each] = before[each];
+	}
+	assert.match(await m.text("started"), /^app-server in .*\/\.codex\n$/);
+	assert.doesNotMatch(await m.text("env"), /^(CODEX_HOME|CODEX_ACCESS_TOKEN|OPENAI_API_KEY)$/m);
+	const heard = (await m.text("heard")).trim().split("\n");
+	assert.deepEqual(heard.splice(-2), ["renewed", "ended"]);
+	assert.deepEqual(
+		heard.map((line) => JSON.parse(line).method),
+		["initialize", "initialized", "account/rateLimits/read"],
+	);
+});
+
+it("codex outlives the command's timeout, and the next read finds its work", async () => {
+	const m = await codexMachine(
+		codexSignIn("made-up-old", -1).file,
+		APP_SERVER,
+		(real) => (argv, options, context) => real(argv, { ...options, timeout: 0.3 }, context),
+	);
+	const early = await m.read();
+	assert.match(early.kind === "none" ? early.why : "", /codex may still be renewing it/);
+	await until(async () => (await m.text("heard")).endsWith("renewed\nended\n"));
+	const found = await m.read();
+	assert.equal(found.kind === "valid" && found.token, m.renewed);
+	assert.equal((await m.text("started")).trim().split("\n").length, 1);
+});
+
+it("waits for a codex that still renews instead of starting another", async () => {
+	let calls = 0;
+	const m = await codexMachine(
+		codexSignIn("made-up-old", -1).file,
+		APP_SERVER,
+		(real) => (argv, options, context) => real(argv, calls++ === 0 ? { ...options, timeout: 0.3 } : options, context),
+	);
+	assert.equal((await m.read()).kind, "none");
+	const found = await m.readAnew();
+	assert.equal(found.kind === "valid" && found.token, m.renewed);
+	assert.equal((await m.text("started")).trim().split("\n").length, 1);
+});
+
+it("starts one codex for servers that look at the same moment", async () => {
+	const m = await codexMachine(codexSignIn("made-up-old", -1).file, APP_SERVER);
+	for (const found of await Promise.all([m.readAnew(), m.readAnew(), m.readAnew()]))
+		assert.equal(found.kind === "valid" && found.token, m.renewed);
+	assert.equal((await m.text("started")).trim().split("\n").length, 1);
+	assert.equal(existsSync(m.lock), false);
+});
+
+it("isn't kept from renewing by what a crash left behind", async () => {
+	const m = await codexMachine(codexSignIn("made-up-old", -1).file, APP_SERVER);
+	await mkdir(m.lock);
+	const old = new Date(Date.now() - 12 * 60_000);
+	await utimes(m.lock, old, old);
+	assert.equal((await m.read()).kind, "valid");
+	assert.equal(existsSync(m.lock), false);
+});
+
+it("starts nothing when the file holds another account's sign-in by then", async () => {
+	await standIn(RENEWS);
+	let file = "";
+	const other = JSON.stringify({ claudeAiOauth: { accessToken: "made-up-b", expiresAt: 1 } });
+	// The reader's own read, then the attempt's.
+	const m = await machine(EXPIRED, { beforeRead: (count) => count === 2 && writeFileSync(file, other) });
+	file = m.file;
+	const found = await m.settled();
+	assert.equal(await m.started(), 0);
+	assert.equal(found.kind, "none");
+});
+
+it("tells whose sign-in the file holds after a renewal, and has another account's renewed at once", async () => {
+	const other = JSON.stringify({
+		claudeAiOauth: { accessToken: "made-up-b", expiresAt: 1, accountUuid: "made-up-b", organizationUuid: "made-up" },
+	});
+	await standIn('cp "$HOME/other.json" "$HOME/.claude/.credentials.json"; exit 1');
+	const m = await machine(EXPIRED);
+	await writeFile(join(m.home, "other.json"), other);
+	const [first, second] = [await m.settled(), await m.settled()];
+	assert.ok(first.kind === "none" && second.kind === "none");
+	assert.equal(first.account, second.account);
+	assert.equal(await m.started(), 2);
+	await rm(join(m.home, "other.json"));
+	await m.settled();
+	assert.equal(await m.started(), 2);
+});
+
+it("starts no codex for a sign-in that is valid, of unknown age, or none of ChatGPT's", async () => {
+	const valid = codexSignIn("made-up", 1);
+	for (const [kept, answer] of [
+		[valid.file, valid.token],
+		['{"tokens":{"access_token":"made-up"}}', "made-up"],
+		['{"OPENAI_API_KEY":"made-up","tokens":null}', "Codex is not signed in with ChatGPT"],
+		["made-up, no JSON", "Codex's sign-in file can't be read"],
+		["null", "Codex's sign-in file can't be read"],
+	] as const) {
+		const m = await codexMachine(kept, "exit 0");
+		const found = await m.read();
+		assert.equal(found.kind === "valid" ? found.token : found.why, answer);
+		assert.equal(await m.text("started"), "");
+	}
+});
+
+it("says that codex couldn't renew it", async () => {
+	const m = await codexMachine(codexSignIn("made-up-old", -1).file, "cat > /dev/null");
+	const found = await m.read();
+	assert.match(found.kind === "none" ? found.why : "", /codex couldn't renew it: run codex on the machine/);
+});
+
 /** A Pi whose device keeps `kept`, its requests to Anthropic answered here and their tokens noted. */
 async function pi(kept: string, use: (w: Awaited<ReturnType<typeof world>>, asked: unknown[]) => Promise<void>) {
 	const real = globalThis.fetch;
@@ -343,7 +515,7 @@ it("shows the limits on the card after the sign-in expired, once allowed", { ski
 	});
 });
 
-it("keeps an answer of Anthropic for a minute, never one about the sign-in", { skip: BROWSER_SKIP }, async () => {
+it("keeps an answer of Anthropic for a minute, only while its sign-in is there", { skip: BROWSER_SKIP }, async () => {
 	await standIn("exit 0");
 	await pi('{"claudeAiOauth":{"accessToken":"","expiresAt":0}}', async (w, asked) => {
 		const { server } = w.page;
@@ -365,8 +537,9 @@ it("keeps an answer of Anthropic for a minute, never one about the sign-in", { s
 		assert.deepEqual(asked, []);
 		await writeFile(file, signIn("made-up-own", 8));
 		assert.equal(await usage(), "ready");
-		await rm(file);
 		assert.equal(await usage(), "ready");
+		await rm(file);
+		assert.match(await usage(), /^No Claude Code sign-in/);
 		assert.deepEqual(asked, ["Bearer made-up-own"]);
 	});
 });

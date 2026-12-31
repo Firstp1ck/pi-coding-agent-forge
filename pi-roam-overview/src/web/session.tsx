@@ -18,9 +18,10 @@ import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { SubagentPane } from "@earendil-works/pi-roam/v1/web/subagents";
 import { useOpenConversation, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
-import type { UsageProvider, UsageWindow } from "../contract.ts";
+import type { Usage, UsageProvider, UsageWindow } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { type Of, useCard, useLoaded } from "./context.ts";
+import { runningWindows } from "../usage-windows.ts";
+import { type Loaded, type Of, useCard, useLoaded } from "./context.ts";
 import styles from "./overview.module.css";
 import { setPrefs, usePrefs } from "./prefs.ts";
 import { useContextTokens } from "./tokens.ts";
@@ -190,23 +191,34 @@ function ModelUsage({ model }: { readonly model: string | undefined }) {
 	return provider === undefined ? null : <ProviderUsage key={provider} provider={provider} />;
 }
 
+/** How often the limits are looked at, and how often while that fails, in ms. */
+const USAGE_EVERY = 60_000;
+const USAGE_RETRY = 15_000;
+
 function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 	const { overview, location, act, generation } = useCard();
 	const { t } = useMessages(messages);
 	const action = useAction();
 	const { foldedUsage } = usePrefs();
+	const [every, setEvery] = useState(USAGE_EVERY);
+	const [answers, setAnswers] = useState(0);
 	const name = provider === "claude" ? "Claude" : "Codex";
+	const program = provider === "claude" ? "Claude Code" : "Codex";
 	const read = useLoaded(
 		action,
-		`${location.machine}\n${provider}`,
+		// The numbers go at once when the person stops it, whatever the next read brings.
+		`${location.machine}\n${provider}\n${answers}`,
 		(ctx) => overview.usage({ at: location, provider }, ctx),
-		60_000,
+		every,
 		generation,
 	);
 	const allow = async (on: boolean) => {
-		if (await act((ctx) => overview.allowUsage({ at: location, provider, on }, ctx))) read.reload();
+		if (await act((ctx) => overview.allowUsage({ at: location, provider, on }, ctx))) setAnswers((now) => now + 1);
 	};
 	const value = read.value;
+	// While a read fails the server decides when it asks again, so looking more often costs its provider nothing.
+	const wanted = value?.kind === "unavailable" || failureOf(read) !== undefined ? USAGE_RETRY : USAGE_EVERY;
+	if (every !== wanted) setEvery(wanted);
 	if (value === undefined) return null;
 	if (value.kind === "off")
 		return (
@@ -215,15 +227,24 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 					{name}
 				</Row>
 				<p>
-					{t("usageAsk", provider === "claude" ? "Claude Code" : "Codex")}
-					{provider === "claude" ? ` ${t("usageRenews")}` : null}
+					{t("usageAsk", program)} {t("usageRenews", program)}
 				</p>
 				<button className={styles.quiet} onClick={() => void allow(true)} type="button">
 					{t("allow")}
 				</button>
 			</div>
 		);
-	const windows = value.kind === "ready" ? value.windows : [];
+	const failure = failureOf(read);
+	const ready = value.kind === "ready" ? value : undefined;
+	const windows =
+		ready === undefined
+			? []
+			: failure === undefined
+				? ready.windows
+				: runningWindows(ready.windows, ready.at, Date.now());
+	const why = value.kind === "unavailable" ? value.why : failure;
+	const note =
+		why === undefined ? undefined : ready && windows.length > 0 ? t("usageAsOf", momentOf(ready.at), why) : why;
 	return (
 		<>
 			<button
@@ -237,19 +258,21 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 				</span>
 				<span className={styles.label}>{name}</span>
 				{foldedUsage ? (
-					<span className={styles.hint}>{windows.map((each) => `${leftOf(each)}%`).join("  ")}</span>
+					<span className={styles.hint} title={note}>
+						{windows.map((each) => `${leftOf(each)}%`).join("  ")}
+						{ready && note !== undefined && windows.length > 0 ? ` · ${momentOf(ready.at)}` : null}
+					</span>
 				) : null}
 				<ExpandMoreIcon className={styles.chevron} />
 			</button>
-			{foldedUsage ? null : value.kind === "unavailable" ? (
-				<p className={styles.note}>{value.why}</p>
-			) : (
+			{foldedUsage || windows.length === 0 ? null : (
 				<div className={styles.meters}>
 					{windows.map((each) => (
 						<Window key={each.id} window={each} />
 					))}
 				</div>
 			)}
+			{foldedUsage || note === undefined ? null : <p className={styles.note}>{note}</p>}
 			{foldedUsage ? null : (
 				<button className={styles.tiny} onClick={() => void allow(false)} type="button">
 					{t("usageOff")}
@@ -257,6 +280,19 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 			)}
 		</>
 	);
+}
+
+/** Why the last read brought no new numbers: the server's word, or that the server or the machine wasn't reached. */
+const failureOf = ({ value, error }: Loaded<Usage>) => error ?? (value?.kind === "ready" ? value.failed : undefined);
+
+/** A time, with its day unless that is today. */
+function momentOf(at: number): string {
+	const today = new Date(at).toDateString() === new Date().toDateString();
+	return new Intl.DateTimeFormat(undefined, {
+		...(today ? {} : { weekday: "short" }),
+		hour: "2-digit",
+		minute: "2-digit",
+	}).format(at);
 }
 
 const leftOf = (window: UsageWindow) => Math.round(Math.max(0, Math.min(100, 100 - window.used)));

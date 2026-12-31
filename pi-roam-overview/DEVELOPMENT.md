@@ -33,7 +33,22 @@ Pi Roam has no part to add to its start screen, and keeps the picked folder and 
 
 For commit drafts, the Overview server checks session Configure and machine Use, reads Git without staging, and calls a server-only object on the session worker. The worker uses the chosen session provider’s revision-bound definition on Pi Roam 1.10 and sends one request without tools or prompt caching. The browser gets the draft, not the patch or provider credentials. Draft collection checks Git attributes before reading a patch when clean filters are configured and rejects configured partial clones. The browser sends a nonblank message directly to the commit action. A blank submission calls the draft action first, then the commit action with the generated message and the original branch and HEAD. A draft error never triggers the commit action. If Git fails after generation, the form keeps the message for review or retry without another model request. The server compares the checkout before and after committing and inspects the porcelain push result for the branch it meant to send. This is a best-effort check, not a lock against another Git client. The browser fixture uses a loopback model endpoint and local bare Git remotes.
 
-## Renewing Claude's sign-in
+## Usage limits
+
+| File | What |
+| --- | --- |
+| `usage-sign-in.ts` | reads and renews the sign-ins; answers a token and an `account` (a hash), or why there is none |
+| `usage.ts` | one request to the provider, and its answer as windows |
+| `usage-readings.ts` | what is kept by machine and provider, when to ask again, one request at a time |
+| `usage-windows.ts` | which kept windows haven't ended, for the server and the page |
+
+`Usage` is `ready` with `at` and, when the last read failed, `failed`. A page reads every 60 s, and every 15 s while that fails; the server answers those from memory until its wait is over. The server keeps an answer for 55 s, less than the page's minute, or every other read would find the old one.
+
+They count from when the read reaches the server, so a slow machine or renewal before the request doesn't cost a minute. The page keeps no numbers after **Stop reading the sign-in**, and the server asks again whether they are allowed once a read ends.
+
+Everything is kept by `account`: Claude's account and organization ids, or ChatGPT's workspace id and the token's `sub`, else the token itself. Each read looks into the sign-in's file first, also for a kept answer, and again after a request; if the account or a refused token changed meanwhile, it starts over. Looks are numbered, so a slow one can't undo what a later one found. Of an account that is no longer signed in only its wait stays, and an answer asked for before it left isn't kept. A file that can't be read, or an expired sign-in of the same account, keeps the numbers. A wait is looked at before a renewal too, because Codex asks for the limits itself as it renews. `Retry-After: 0` counts as none given. An answer that names none of the known fields is a failure, not "no limits". `usage-readings.test.ts` covers this with a mocked clock.
+
+## Renewing the sign-ins
 
 When `claudeAiOauth.expiresAt` is past, `usage-sign-in.ts` starts `claude auth status --json`, waits for it and reads the file again: the command exits 0 for a failed renewal too, so only the file tells. The plugin never sends the refresh token or writes the file.
 
@@ -41,7 +56,9 @@ Checked with Claude Code 2.1.358 against a stand-in server, in a home of its own
 
 **Nothing may kill that `claude`.** Killed between the issuer's answer and its write, it loses the new refresh token, and the person has to sign in again. An environment kills a command that times out or whose connection closes: `NodeExecutionEnv` its process group, a pi-env daemon its whole session, so `nohup` or a process group of its own (`set -m`) is not enough. `claude` therefore gets a session of its own through `setsid`, or perl's `POSIX::setsid` where that is missing (macOS), and isn't started without either. Only the wait for it can end early. A shutdown of the machine can still hit it, as any `claude`, and so can stopping the Pi or pi-env service where systemd stops everything the service started (`KillMode=control-group`).
 
-Readers share an attempt by machine, and it starts only while one of them is still there. Answers about the sign-in never enter the usage cache; the waits after failures are in `usage-sign-in.ts` and end with a valid sign-in in the file. `usage-renewal.test.ts` covers this with a stand-in `claude`, on Node's environment and on a real pi-env daemon.
+Codex has no command that only renews. `codex app-server` renews an expired token before it answers `account/rateLimits/read`, so the plugin sends it `initialize`, `initialized` and that request, holds its input until `auth.json` changed (at most about 15 s) and drops what it says. The token's `exp` tells whether it expired; one without is taken as valid. Checked with Codex 0.180.0 against a stand-in server, in a home of its own: it sends one request to the token endpoint, and when its input ends before the answer it finishes the renewal first, then exits. `account/read` with `refreshToken` would renew twice. Two at once both send the same refresh token (Codex has no lock around it as Claude Code does), so the script first makes the folder `~/.codex/.pi-roam-renewing`, removed once Codex exits, and waits for whoever has made it before. One left by a crash counts for 10 minutes. A `codex` the person runs in that moment isn't seen. Each start also asks for plugins and the account and sends telemetry, which is why the limits themselves are asked for directly and Codex runs only to renew.
+
+Readers share an attempt by machine, and it starts only while one of them is still there. Answers about the sign-in never enter the usage cache; the waits after failures are in `usage-sign-in.ts` and end with a valid sign-in in the file. `usage-renewal.test.ts` covers this with a stand-in `claude`, on Node's environment and on a real pi-env daemon, and with a stand-in `codex` on Node's.
 
 ## Changes breakdown
 

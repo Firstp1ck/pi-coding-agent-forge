@@ -14,20 +14,35 @@ the machine, not the model provider's login in Pi, and only after you press **Al
 machine to its own provider and is never stored or sent to the page. If that account differs from the one Pi uses,
 the numbers are the other account's.
 
-Claude Code's sign-in expires after some hours. The card then runs `claude auth status` on that machine, in
-`~/.claude`, so that Claude Code renews its own sign-in; this sends no prompt to a model. It happens only while the
+The numbers are read once a minute while a card shows them, however many cards are open. Pi Roam's server keeps the last
+ones in memory until it restarts. When a read fails, the card shows them with their time and the reason:
+
+- After "too many requests" (429), Overview waits as long as the provider asks, at least 30 seconds and at most a week.
+  If it doesn't say, the wait is 1 minute, then longer each time, up to 30 minutes. A login the provider refuses (401 or 403) waits the same way, but a new login is tried at once.
+- After any other failure it asks again after 10 seconds, then less often, down to every 5 minutes, unless the provider
+  names a time.
+- These waits are for one account: another one you sign in with is asked at once.
+- Kept numbers of a limit whose reset time has passed are left out until new ones arrive. All numbers go when you sign
+  out or the login on the machine is another account's. An open card notices each of these at its next look, within a
+  minute.
+
+The sign-ins expire, Claude Code's after some hours and Codex's after some days. The program then renews its own: the
+card runs `claude auth status` in `~/.claude`, or `codex app-server` for some seconds in `~/.codex`. Neither sends a
+prompt to a model. Codex also contacts its other services then, as at any start. A folder `.pi-roam-renewing` is in
+`~/.codex` meanwhile, so that no two renewals run at once. It happens only while the
 card asks for the limits and only when the sign-in has expired. Closing the page or losing the connection to the
 machine doesn't stop a renewal that has begun. Shutting down the machine or stopping the Pi service in that moment
-can, and you may then have to sign in to Claude Code again. After a failed one the card waits 1 minute, then longer
+can, and you may then have to sign in to that program again. After a failed one the card waits 1 minute, then longer
 each time, up to 30 minutes. A sign-in you renew yourself is used at the next look, within a minute.
 
-- **claude was not found:** install Claude Code on the machine, or put it on the `PATH`, `~/.local/bin` or
-  `/usr/local/bin`.
-- **run claude on the machine to renew it:** the card doesn't renew on Windows, nor on a machine that has neither
-  `setsid` nor `perl`. Run `claude` there.
-- **not signed in:** run `claude` there and sign in again.
+- **claude (or codex) was not found:** install it on the machine, or put it on the `PATH`, `~/.local/bin`,
+  `~/.npm-global/bin` or `/usr/local/bin`.
+- **run claude (or codex) on the machine to renew it:** the card doesn't renew on Windows, nor on a machine that has
+  neither `setsid` nor `perl`. Run the program there.
+- **not signed in:** run the program there and sign in again.
 
-Codex's sign-in is never renewed.
+Only `~/.claude/.credentials.json` and `~/.codex/auth.json` are read: a sign-in kept in a system keyring or another
+folder isn't found.
 
 ## Before the first message
 

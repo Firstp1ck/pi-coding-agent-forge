@@ -4,6 +4,10 @@
 
 - The card shows before the first message too, on the start screen and on a project's page. A worktree picked there is where the session starts.
 - Claude usage limits keep showing after the saved login expires: Claude Code renews it, without a request to a model.
+- Codex usage limits keep showing after its saved login expires too: Codex renews it, without a request to a model.
+- Usage limits no longer disappear when a request for them fails. The card keeps the last numbers and says from when they are and what went wrong. It drops them once a limit was reset or the login is another account's.
+- Usage limits are read every minute as intended, not every other one. Cards share one request, and after "too many requests" Overview waits as long as the provider asks.
+- Reload Pi Roam pages that were open during the update: the card on them can't talk to the new version.
 - Buttons and keys for a terminal drawer (Ctrl+J) and a right panel (Ctrl+Alt+B). Hidden tabs come back as they were.
 - **Open a surface** in an empty right panel: Browser, Terminal, Files, Diff, Pull request, Linked items, Subagents and Side chat.
 - A Browser tab for servers on this device. Pi Roam's page may now embed pages from `localhost` and `127.0.0.1`.

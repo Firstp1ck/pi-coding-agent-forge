@@ -11,6 +11,7 @@ import { type World, world } from "./world.ts";
 
 let w: World;
 const asked: string[] = [];
+let refusing = false;
 const real = globalThis.fetch;
 const CARD = `document.querySelector("[data-overview-float]")`;
 const shows = (text: string) => w.page.browser.wait(`${CARD}?.innerText.includes(${JSON.stringify(text)})`);
@@ -27,6 +28,7 @@ before(async () => {
 		const url = String(input instanceof Request ? input.url : input);
 		if (!url.startsWith("https://api.anthropic.com/")) return real(input, init);
 		asked.push(url);
+		if (refusing) return Promise.resolve(new Response("{}", { status: 429, headers: { "retry-after": "300" } }));
 		return Promise.resolve(
 			Response.json({
 				five_hour: { utilization: 7, resets_at: later(3) },
@@ -56,6 +58,23 @@ it("reads no sign-in until the person allows it, then shows what is left of each
 	await press("Allow");
 	for (const text of ["Session", "93%", "Weekly", "89%", "Fable", "97%"]) await shows(text);
 	assert.equal(asked.length, 1);
+});
+
+it("keeps the numbers with their time while Anthropic refuses to answer", async () => {
+	const now = Date.now;
+	refusing = true;
+	// The kept answer is over a minute old, and the page looks again as it gets the focus.
+	Date.now = () => now() + 61_000;
+	try {
+		await w.page.browser.evaluate(`window.dispatchEvent(new Event("focus"))`);
+		await shows("Anthropic answered 429");
+		for (const text of ["As of", "93%", "89%", "97%"]) await shows(text);
+		await w.page.browser.screenshot(join(process.env.SHOTS ?? "/tmp", "usage-kept.png"));
+		assert.equal(asked.length, 2);
+	} finally {
+		Date.now = now;
+		refusing = false;
+	}
 });
 
 it("lists the registered subagent under lineage, running until its worker reports it", async () => {

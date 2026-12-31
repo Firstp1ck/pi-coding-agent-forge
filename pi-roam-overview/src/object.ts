@@ -40,7 +40,7 @@ import {
 import { placeReachNow } from "@earendil-works/pi-roam/v1/server/files";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { CommitDraft } from "./commit-draft.ts";
-import { type Git, Overview, type Usage, type UsageProvider } from "./contract.ts";
+import { type Git, Overview, type UsageProvider } from "./contract.ts";
 import * as git from "./git.ts";
 import { gh, readPullRequest } from "./github.ts";
 import { messages } from "./messages.ts";
@@ -50,17 +50,12 @@ import { type Shell, shellIn } from "./shell.ts";
 import { Store } from "./store.ts";
 import { openEditor, readEditors, readLoad, readServers } from "./system.ts";
 import { hidesSomething } from "./terminal.ts";
-import { readUsage } from "./usage.ts";
-import { claudeSignIns } from "./usage-sign-in.ts";
-
-/** How long a usage answer is kept: its endpoint is rate limited. */
-const USAGE_KEPT_MS = 60_000;
+import { usageReadings } from "./usage-readings.ts";
 
 type Found = { readonly host: MachineHost; readonly shell: Shell; readonly thisDevice: boolean };
 
 export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
-	const usages = new Map<string, { readonly at: number; readonly usage: Usage }>();
-	const claudeSignIn = claudeSignIns();
+	const readUsage = usageReadings();
 	host.serve(
 		Overview,
 		({ workspace }, principal, _admitted, self) => {
@@ -352,18 +347,13 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 				},
 				load: async ({ at: location }, ctx) => readLoad(await at(location, ctx)),
 				usage: async ({ at: location, provider }, ctx) => {
+					const since = Date.now();
 					const found = await reach(location, ctx);
 					const key = usageKey(provider, location.machine);
 					if (!(await store.allowed(key, ctx)).on) return { kind: "off" };
-					const cacheKey = `${location.machine}\n${provider}`;
-					const kept = usages.get(cacheKey);
-					if (kept !== undefined && Date.now() - kept.at < USAGE_KEPT_MS) return kept.usage;
-					const signIn = provider === "claude" ? await claudeSignIn(location.machine, found.host, ctx) : undefined;
-					// Not kept: the next read sees a sign-in made or renewed since.
-					if (signIn?.kind === "none") return { kind: "unavailable", why: signIn.why };
-					const usage = await readUsage(found.host, signIn?.token, ctx);
-					usages.set(cacheKey, { at: Date.now(), usage });
-					return usage;
+					const usage = await readUsage(location.machine, provider, found.host, ctx, since);
+					// A read can take a while, and the person may have stopped it meanwhile.
+					return (await store.allowed(key, ctx)).on ? usage : { kind: "off" };
 				},
 				allowUsage: async ({ at: location, provider, on }, ctx) => {
 					await reach(location, ctx);

@@ -156,9 +156,10 @@ export const messages = overviewPlugin.messages({
 		usageSetUp: "Set up usage limits",
 		usageAsk: (program: string) =>
 			`Pi reads ${program}'s sign-in on this machine and asks its provider for your limits.`,
-		usageRenews: "When the sign-in has expired, it has Claude Code renew it.",
+		usageRenews: (program: string) => `When the sign-in has expired, it has ${program} renew it.`,
 		allow: "Allow",
 		usageOff: "Stop reading the sign-in",
+		usageAsOf: (when: string, why: string) => `As of ${when}. ${why}.`,
 		left: (percent: number) => `${percent}% left`,
 		resets: (when: string) => `Resets ${when}`,
 		context: "Context",
@@ -343,9 +344,10 @@ export const messages = overviewPlugin.messages({
 		usageSetUp: "Nutzungslimits einrichten",
 		usageAsk: (program: string) =>
 			`Pi liest die Anmeldung von ${program} auf dieser Maschine und fragt beim Anbieter deine Limits ab.`,
-		usageRenews: "Ist die Anmeldung abgelaufen, lässt Pi sie von Claude Code erneuern.",
+		usageRenews: (program: string) => `Ist die Anmeldung abgelaufen, lässt Pi sie von ${program} erneuern.`,
 		allow: "Erlauben",
 		usageOff: "Anmeldung nicht mehr lesen",
+		usageAsOf: (when: string, why: string) => `Stand ${when}. ${why}.`,
 		left: (percent: number) => `${percent} % übrig`,
 		resets: (when: string) => `Zurückgesetzt ${when}`,
 		context: "Kontext",

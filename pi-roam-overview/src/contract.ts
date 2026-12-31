@@ -160,11 +160,14 @@ export const UsageWindow = obj({
 });
 export type UsageWindow = Static<typeof UsageWindow>;
 
-/** `off`: the reader has not allowed the sign-in to be read. */
+/**
+ * `off`: the reader has not allowed the sign-in to be read. `ready` with `failed`: the last read failed, for this reason,
+ * and the windows are those of `at` that haven't ended since.
+ */
 export const Usage = union([
 	obj({ kind: lit("off") }),
 	obj({ kind: lit("unavailable"), why: str() }),
-	obj({ kind: lit("ready"), windows: arr(UsageWindow) }),
+	obj({ kind: lit("ready"), at: int(), windows: arr(UsageWindow), failed: opt(str()) }),
 ]);
 export type Usage = Static<typeof Usage>;
 
@@ -182,7 +185,7 @@ const CommitBase = obj({ branch: str(), head: str() });
  * use (Use) the machine the location names: every read and action runs on that machine at the folder, anew at each call.
  */
 export const Overview = overviewPlugin.remote("overview", {
-	version: 2,
+	version: 3,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
