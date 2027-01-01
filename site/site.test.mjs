@@ -230,6 +230,35 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   }
 });
 
+test('mark the current section in the header and link every section in the footer', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const read = path => readFileSync(join(out, path, 'index.html'), 'utf8');
+  const total = catalog().length + roamIds.length;
+  for (const [path, section, current] of [
+    ['', 'Catalog', 'page'], ['packages/pi-package-webui', 'Catalog', 'true'], ['packages/agent-skills', 'Catalog', 'true'],
+    ['guides/pi-in-a-browser', 'Guides', 'true'],
+    ['pi-roam', 'Pi Roam', 'page'], ['packages/pi-roam-overview', 'Pi Roam', 'true'],
+    ['agents', 'Other agents', 'page'], ['agents/codex', 'Other agents', 'true'],
+  ]) {
+    const html = read(path);
+    const root = '../'.repeat(path.split('/').filter(Boolean).length) || './';
+    const nav = html.split('aria-label="Main">')[1].split('</nav>')[0];
+    const links = [...nav.matchAll(/<a href="([^"]+)"(?: aria-current="(\w+)")?>([^<]+)<\/a>/g)].map(m => [m[3], m[1], m[2]]);
+    assert.deepEqual(links, [
+      ['Catalog', 'index.html#catalog'], ['Guides', 'index.html#guides'],
+      ['Pi Roam', 'pi-roam/index.html'], ['Other agents', 'agents/index.html'],
+    ].map(([name, href]) => [name, root + href, name === section ? current : undefined]), path);
+    assert.match(nav, /class="nav-external" href="https:\/\/github\.com\/[^"]+">GitHub/);
+
+    const footer = html.split('<footer>')[1].split('</footer>')[0];
+    assert.ok(footer.includes(`href="${root}index.html#catalog">All ${total} tools</a>`), path);
+    for (const href of ['pi-roam/index.html', 'index.html#guides', 'agents/index.html', 'packages/agent-skills/index.html']) {
+      assert.ok(footer.includes(`href="${root}${href}"`), path + ' → ' + href);
+    }
+  }
+});
+
 test('install the published bundle from a directory without a package.json', { skip: process.platform === 'win32' }, async t => {
   const out = await build();
   t.after(() => rmSync(out, {recursive: true, force: true}));
@@ -531,10 +560,6 @@ test('list the Pi Roam plugins in the catalog and on their own page, and give ea
   assert.deepEqual([...overview.matchAll(/class="entry" href="\.\.\/packages\/([^/]+)\//g)].map(m => m[1]).sort(), [...roamIds].sort());
   for (const id of roamIds) assert.ok(listing(overview, id).includes(`src="../images/${id}.png?v=`), id);
   assert.ok(overview.includes('<dialog class="lightbox"'));
-  for (const [file, root] of [['index.html', './'], ['agents/index.html', '../'], ['packages/pi-package-webui/index.html', '../../']]) {
-    const nav = read(file).split('aria-label="Main">')[1].split('</nav>')[0];
-    assert.ok(nav.includes(`<a href="${root}index.html#pi-roam">Pi Roam</a>`), file);
-  }
 });
 
 test('offer an npm command for a Pi Roam plugin only after the registry confirms a release', async t => {

@@ -111,7 +111,7 @@ function setupFilters(form) {
   }
 
   function restore() {
-    // The navigation links to the plugin section, which also works without JavaScript.
+    // Older links to the plugin section, which also work without JavaScript.
     const roam = location.hash === '#pi-roam';
     const scroll = roam || /^#host=(Pi|OMP)$/.test(location.hash);
     const state = new URLSearchParams(roam ? 'type=Plugin' : location.hash.slice(1));

@@ -83,14 +83,14 @@ header {
   border-bottom: 1px solid var(--line);
 }
 
-header nav, .brand, footer, .results, .kind, .search, .command {
+header nav, .brand, .nav-sections, .results, .kind, .search, .command {
   display: flex;
   align-items: center;
 }
 
 header nav {
   flex-wrap: wrap;
-  gap: clamp(.9rem, 3vw, 2rem);
+  gap: .95rem;
   min-height: 68px;
   font-weight: 580;
   font-size: .95rem;
@@ -105,8 +105,10 @@ header nav a:hover, footer a:hover {
   text-decoration: none;
 }
 
+.nav-sections { gap: .35rem }
+
 header nav a:not(.brand) {
-  padding: .45rem .7rem;
+  padding: .55rem .85rem;
   border-radius: .55rem;
 }
 header nav a:not(.brand):hover {
@@ -114,11 +116,16 @@ header nav a:not(.brand):hover {
   color: var(--accent-bright);
 }
 
+.nav-sections a[aria-current] {
+  background: rgba(255, 255, 255, .06);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
 header nav a.nav-external {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  padding: .44rem .85rem;
 }
 header nav a.nav-external:hover {
   border-color: var(--accent);
@@ -1530,20 +1537,21 @@ code {
 }
 
 footer {
-  gap: 1rem 1.5rem;
-  flex-wrap: wrap;
   border-top: 1px solid var(--line);
-  padding-block: 2.2rem 2.75rem;
+  background: #0e1118;
+  padding-block: 2.4rem 2.8rem;
   margin-top: clamp(3rem, 5vw, 4.5rem);
   font-size: .9rem;
 }
-
-footer a:first-child {
-  margin-right: auto;
-  font-family: var(--font-display);
-  font-weight: 740;
-  color: var(--ink);
+footer .wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(max-content, 1fr));
+  gap: 1.5rem clamp(1.25rem, 3vw, 2.5rem);
 }
+.footer-about strong { font-size: 1.1rem }
+.footer-about p { color: var(--muted); margin-top: .4rem; max-width: 34ch }
+footer h2 { font-size: .9rem; margin-bottom: .45rem }
+footer nav a { display: block; width: fit-content; padding-block: .28rem }
 
 @media (max-width: 1060px) {
   .detail-layout,
@@ -1563,17 +1571,20 @@ footer a:first-child {
 @media (max-width: 680px) {
   .wrap { width: min(1200px, calc(100% - 1.5rem)) }
 
+  /* The sections take a second row, so anchors need more room below the sticky header. */
+  html { scroll-padding-top: 7rem }
   header nav {
-    gap: .45rem;
-    min-height: 58px;
-    font-size: .88rem;
-    padding-block: .45rem;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0;
+    padding-block: .5rem 0;
   }
   .brand { font-size: 1.08rem; gap: .45rem }
   .brand img { width: 28px; height: 28px }
-  header nav a:not(.brand) { padding: .38rem .52rem }
-  header nav a.nav-external { padding: .35rem .62rem }
-  header nav .arrow { display: none }
+  .brand, header nav a:not(.brand) { min-height: 2.75rem }
+  header nav a:not(.brand) { display: flex; align-items: center; gap: .35rem }
+  .nav-sections { order: 1; grid-column: 1 / -1; justify-content: space-between; gap: 0; margin-inline: -.35rem }
+  .nav-sections a:not(.brand) { padding-inline: .6rem; font-size: .9rem; border-radius: .5rem .5rem 0 0 }
 
   .mast .wrap { padding-block: 1.75rem 3.8rem; gap: 1.5rem }
   .mast h1 { font-size: clamp(2rem, 9.2vw, 2.75rem) }
@@ -1625,18 +1636,18 @@ footer a:first-child {
   }
 
   footer { padding-block: 1.65rem 2.25rem; margin-top: 2.5rem }
+  footer .wrap { grid-template-columns: 1fr 1fr }
+  .footer-about { grid-column: 1 / -1 }
+  footer nav a { display: flex; align-items: center; gap: .3rem; min-height: 2.75rem }
 }
 
 @media (max-width: 430px) {
-  header nav { gap: .25rem; font-size: .84rem }
-  .brand { font-size: 1rem }
-  header nav a:not(.brand) { padding-inline: .22rem }
-  header nav a.nav-external { padding-inline: .35rem }
   .dock-count { display: none }
 }
 
 @media (max-width: 360px), (max-height: 440px) {
   header { position: static }
+  .nav-sections a:not(.brand) { padding-inline: .35rem }
   html { scroll-padding-top: 1rem }
 }
 

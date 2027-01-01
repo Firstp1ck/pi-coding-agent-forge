@@ -22,8 +22,17 @@ const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').r
 const internalArrow = '<span class="arrow" aria-hidden="true">→</span>';
 const externalArrow = '<span class="arrow" aria-hidden="true">↗</span>';
 
-function page(path, title, description, content, verification, assets) {
+function page(path, title, description, content, verification, assets, section, toolCount) {
   const root = '../'.repeat(path.split('/').filter(Boolean).length) || './';
+  const sections = [
+    ['Catalog', 'index.html#catalog', ''],
+    ['Guides', 'index.html#guides'],
+    ['Pi Roam', 'pi-roam/index.html', 'pi-roam/'],
+    ['Other agents', 'agents/index.html', 'agents/'],
+  ].map(([name, href, ownPath]) => {
+    const current = name === section ? ` aria-current="${path === ownPath ? 'page' : 'true'}"` : '';
+    return `<a href="${root}${href}"${current}>${name}</a>`;
+  });
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -40,13 +49,24 @@ ${path ? '' : '<style>details[open] .show-all, details:not([open]) .show-fewer {
 <a class="skip" href="#main">Skip to content</a>
 <header><nav class="wrap" aria-label="Main">
 <a class="brand" href="${root}index.html"><img src="${root}${assets.logo}" alt="" width="34" height="34">Pi Forge</a>
-<a href="${root}index.html#catalog">Catalog</a><a href="${root}index.html#guides">Guides</a><a href="${root}index.html#pi-roam">Pi Roam</a>
+<div class="nav-sections">${sections.join('')}</div>
 <a class="nav-external" href="${repo}">GitHub ${externalArrow}</a>
 </nav></header>
 <main id="main">${content}</main>
-<footer class="wrap"><a href="${root}index.html">Pi Coding Agent Forge</a>
-<a href="${repo}/blob/main/omp.md">OMP compatibility ${externalArrow}</a>
-<a href="${repo}/issues">Report an issue ${externalArrow}</a></footer>
+<footer><div class="wrap">
+<div class="footer-about"><strong>Pi Forge</strong><p>Extensions, skills and packages for the Pi coding agent. Open source on GitHub.</p></div>
+<nav aria-labelledby="footer-browse"><h2 id="footer-browse">Browse</h2>
+<a href="${root}index.html#catalog">All ${toolCount} tools</a>
+<a href="${root}pi-roam/index.html">Pi Roam plugins</a>
+<a href="${root}index.html#guides">Practical guides</a></nav>
+<nav aria-labelledby="footer-agents"><h2 id="footer-agents">Other agents</h2>
+<a href="${root}agents/index.html">Agent compatibility</a>
+<a href="${root}packages/${bundle}/index.html">Portable skills bundle</a>
+<a href="${repo}/blob/main/omp.md">OMP test record ${externalArrow}</a></nav>
+<nav aria-labelledby="footer-project"><h2 id="footer-project">Project</h2>
+<a href="${repo}">Source on GitHub ${externalArrow}</a>
+<a href="${repo}/issues">Report an issue ${externalArrow}</a></nav>
+</div></footer>
 </body></html>`;
 }
 
@@ -627,22 +647,23 @@ export async function build(verification = '', fetcher, releaseFetcher) {
     image: shot && {src: versionedAsset('images/' + plugin.id + '.png', shot.bytes), alt: shot.alt},
   }));
   const paths = [];
-  function emit(path, title, description, body) {
+  const toolCount = entries.length + plugins.length;
+  function emit(section, path, title, description, body) {
     mkdirSync(join(out, path), {recursive: true});
-    writeFileSync(join(out, path, 'index.html'), page(path, title, description, body, verification, assets));
+    writeFileSync(join(out, path, 'index.html'), page(path, title, description, body, verification, assets, section, toolCount));
     paths.push(path);
   }
-  emit('', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills, packages and Pi Roam plugins by task. Find install commands and check agent compatibility.', home(entries, plugins, ranking, assets));
-  emit('pi-roam/', 'Pi Roam plugins', 'Browse ' + plugins.length + ' plugins for Pi Roam, the browser workspace for the Pi coding agent, and see how to install each one.', roamPage(plugins, ranking, assets));
+  emit('Catalog', '', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills, packages and Pi Roam plugins by task. Find install commands and check agent compatibility.', home(entries, plugins, ranking, assets));
+  emit('Pi Roam', 'pi-roam/', 'Pi Roam plugins', 'Browse ' + plugins.length + ' plugins for Pi Roam, the browser workspace for the Pi coding agent, and see how to install each one.', roamPage(plugins, ranking, assets));
   for (const entry of [...entries, ...plugins]) {
-    emit(`packages/${entry.id}/`, entry.title, entry.description, detail(entry, ranking, assets));
+    emit(entry.type === 'Plugin' ? 'Pi Roam' : 'Catalog', `packages/${entry.id}/`, entry.title, entry.description, detail(entry, ranking, assets));
   }
-  emit('agents/', 'Agent compatibility', 'Compare Pi, Oh My Pi and portable skill setup for ' + agents.map(a => a.name).join(', ') + '.', compatibilityPage());
+  emit('Other agents', 'agents/', 'Agent compatibility', 'Compare Pi, Oh My Pi and portable skill setup for ' + agents.map(a => a.name).join(', ') + '.', compatibilityPage());
   for (const agent of agents) {
-    emit(`agents/${agent.id}/`, agent.name + ' skills', agent.intro, agentPage(agent, entries));
+    emit('Other agents', `agents/${agent.id}/`, agent.name + ' skills', agent.intro, agentPage(agent, entries));
   }
   for (const guide of guides) {
-    emit(`guides/${guide.id}/`, guide.title, guide.intro, tutorial(guide, entries.find(e => e.id === guide.pkg), assets));
+    emit('Guides', `guides/${guide.id}/`, guide.title, guide.intro, tutorial(guide, entries.find(e => e.id === guide.pkg), assets));
   }
   writeFileSync(join(out, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
