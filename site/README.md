@@ -27,7 +27,7 @@ Choose a portable agent in the catalog filter. Check the setup link, including G
 
 Choose the Pi Roam plugins button on the homepage. Check that the page lists every plugin, that a screenshot opens and closes, and that a card opens the plugin's own page.
 
-Choose **Pi Roam** in the navigation, from the homepage and from a package page. Check that it opens the plugin page. Open the homepage with `#pi-roam`, an address that older links use. The catalog should show only plugins, also when another filter was active. Without JavaScript, it leads to the plugin section of the full catalog. Search for `worktree`, open a plugin and return with Back to the same search. Open a plugin screenshot with the keyboard and close it with Escape.
+Choose **Pi Roam** in the navigation, from the homepage and from a package page. Check that it opens the plugin page, and that the path on a plugin's own page leads back there. Open the homepage with `#pi-roam`, an address that older links use. The catalog should show only plugins, also when another filter was active. Without JavaScript, it leads to the plugin section of the full catalog. Search for `worktree`, open a plugin and return with Back to the same search. Open a plugin screenshot with the keyboard and close it with Escape.
 
 The build adds a content hash to the stylesheet and script URLs so browsers fetch changed assets after deployment. Block the stylesheet and check that each disclosure still shows only the action available in its current state.
 

@@ -1112,6 +1112,26 @@ details:not([open]) .show-fewer {
   display: inline-block;
 }
 
+.breadcrumb ol {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .2rem .6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: .94rem;
+}
+.breadcrumb li + li::before {
+  content: "/" / "";
+  margin-right: .6rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+.breadcrumb a { color: var(--ink-soft) }
+.breadcrumb a:hover { color: var(--accent-bright) }
+.breadcrumb [aria-current] { font-weight: 700 }
+
 .metric-pill {
   font: 550 .8rem/1 var(--font-mono);
   color: var(--muted);
@@ -1127,6 +1147,14 @@ details:not([open]) .show-fewer {
   letter-spacing: -.042em;
   max-width: 24ch;
   text-wrap: balance;
+}
+
+.detail-hero h1 small {
+  color: var(--roam);
+  font-size: .5em;
+  font-weight: 600;
+  letter-spacing: -.02em;
+  white-space: nowrap;
 }
 
 .detail-hero .intro {
@@ -1634,6 +1662,8 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
     height: 2rem;
     font-size: .78rem;
   }
+
+  .breadcrumb a { display: inline-flex; align-items: center; min-height: 2.75rem }
 
   footer { padding-block: 1.65rem 2.25rem; margin-top: 2.5rem }
   footer .wrap { grid-template-columns: 1fr 1fr }

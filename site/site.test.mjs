@@ -543,8 +543,11 @@ test('list the Pi Roam plugins in the catalog and on their own page, and give ea
     assert.ok(item.includes(`href="packages/${id}/index.html#install">Install from source`), id);
 
     const page = read(`packages/${id}/index.html`);
-    assert.ok(page.includes(`<h1>${title}</h1>`), id);
-    assert.match(page, /class="type-pill"><i class="Plugin"/, id);
+    assert.ok(page.includes(`<h1>${title} <small>for Pi Roam</small></h1>`), id);
+    const path = page.split('aria-label="Breadcrumb">')[1].split('</nav>')[0];
+    assert.match(path, /href="\.\.\/\.\.\/index\.html#catalog">Catalog<[\s\S]*href="\.\.\/\.\.\/pi-roam\/index\.html">Pi Roam plugins</, id);
+    assert.ok(path.includes(`<li aria-current="page">${title}</li>`), id);
+    assert.doesNotMatch(page, /class="(?:back-link|type-pill)"/, id);
     assert.match(page, /Before you start<\/h2>\s*<p class="notes">[^<]{20,}<\/p>\s*<p>[^<]*access to all data in that Pi/, id);
     assert.ok(page.includes(`src="../../images/${id}.png?v=`), id);
     assert.ok(page.split('class="cap-list">')[1].split('</ul>')[0].match(/<li>[^<]+<\/li>/g).length >= 3, id);

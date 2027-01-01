@@ -544,14 +544,19 @@ function detail(entry, ranking, assets) {
   const docs = `${repo}/blob/main/${id}/`;
   const count = ranking?.counts.get(name);
   const fresh = newRelease(ranking, name);
+  const plugin = type === 'Plugin';
   return `<article>
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row">
-        <a class="back-link" href="../../index.html#catalog">← Catalog</a>
-        <span class="type-pill"><i class="${type}" aria-hidden="true"></i>${type}</span>
+        ${plugin ? `<nav class="breadcrumb" aria-label="Breadcrumb"><ol>
+          <li><a href="../../index.html#catalog">Catalog</a></li>
+          <li><a href="../../pi-roam/index.html">Pi Roam plugins</a></li>
+          <li aria-current="page">${escape(title)}</li>
+        </ol></nav>` : `<a class="back-link" href="../../index.html#catalog">← Catalog</a>
+        <span class="type-pill"><i class="${type}" aria-hidden="true"></i>${type}</span>`}
         ${fresh ? `<span class="metric-pill"><strong>New</strong> · released ${releaseAge(fresh)}</span>` : count !== undefined ? `<span class="metric-pill">${count.toLocaleString('en-US')} weekly npm ${count === 1 ? 'download' : 'downloads'} · ${ranking.date} UTC</span>` : ''}
       </div>
-      <h1>${escape(title)}</h1><p class="intro">${escape(description)}</p>
+      <h1>${escape(title)}${plugin ? ' <small>for Pi Roam</small>' : ''}</h1><p class="intro">${escape(description)}</p>
       <div class="meta-strip">
         <code class="pkg-slug">${escape(name)}</code>
         <p class="compat-line">${type === 'Plugin' ? `Pi Roam ${entry.host} or a later 1.x version` : id === bundle ? hosts.join(' · ') : 'Pi'}${entry.ompVersion ? ' · <a href="#omp">OMP setup and limits ↓</a>' : ''}</p>
