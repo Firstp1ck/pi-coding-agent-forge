@@ -50,6 +50,10 @@ const wordsOf = ({ name, command }: Pick<Program, "name" | "command">) => ({
 const hashed = (text: string) => createHash("sha256").update(text).digest("base64");
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
 
+/** Whose limits they are at Anthropic; none when the account isn't named. */
+export const claudeAccount = (account: unknown, organization: unknown): string | undefined =>
+	isText(account) ? hashed(`${account}\n${String(organization)}`) : undefined;
+
 function parseClaude(text: string): SignIn {
 	const oauth = JSON.parse(text).claudeAiOauth as Record<string, unknown> | undefined;
 	// `claude` empties a sign-in its issuer no longer takes.
@@ -62,7 +66,7 @@ function parseClaude(text: string): SignIn {
 	const { accessToken: token, expiresAt, accountUuid, organizationUuid } = oauth;
 	if (!isText(token) || typeof expiresAt !== "number" || !Number.isFinite(expiresAt)) throw new Error("unknown shape");
 	// Older versions don't name the account: another token may be another's.
-	const account = isText(accountUuid) ? hashed(`${accountUuid}\n${String(organizationUuid)}`) : hashed(token);
+	const account = claudeAccount(accountUuid, organizationUuid) ?? hashed(token);
 	return expiresAt > Date.now() ? { kind: "valid", token, account } : { kind: "expired", account };
 }
 

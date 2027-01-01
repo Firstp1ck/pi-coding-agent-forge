@@ -99,9 +99,11 @@ A side chat uses the session's model, so its messages cost money like any other.
 
 The plugin can run commands on the session machine only if you have **Use** there. **Usage limits** is opt-in: pressing **Allow** lets the plugin use your Claude Code or Codex CLI login to ask its provider for limits. It does not use your Pi Roam login or send the token to the browser.
 
+The last numbers and a scrambled account ID are stored in Pi Roam's database, so they are still there after a restart. For Claude, the plugin also looks into `~/.claude.json` for the limits Claude Code last read itself. **Stop reading the sign-in** deletes the stored numbers once nobody else uses them on that machine.
+
 These logins expire after a while. The card then has Claude Code or Codex renew its own, so the limits keep showing. This sends nothing to a model. On Windows, run `claude` or `codex` there yourself.
 
-If the provider can't be asked for a moment, the card keeps the last numbers and tries again by itself. Hover the **Claude** or **Codex** row to see how old they are and why, such as "As of 14:32. Anthropic answered 429."
+If the provider can't be asked for a moment, the card keeps the last numbers and tries again by itself. Once they are older than 15 minutes, their time stands beside **Claude** or **Codex**. Hover that row to see why, and when the next try is.
 
 ## Differences from T3 Code
 

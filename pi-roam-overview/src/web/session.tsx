@@ -187,9 +187,11 @@ function ModelUsage({ model }: { readonly model: string | undefined }) {
 	return provider === undefined ? null : <ProviderUsage key={provider} provider={provider} />;
 }
 
-/** How often the limits are looked at, and how often while that fails, in ms. */
+/** How often the limits are looked at, and how often while that fails and the next try is near, in ms. */
 const USAGE_EVERY = 60_000;
 const USAGE_RETRY = 15_000;
+/** From what age on the card tells from when its numbers are. */
+const USAGE_OLD = 15 * 60_000;
 
 function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 	const { overview, location, act, generation } = useCard();
@@ -213,7 +215,10 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 	};
 	const value = read.value;
 	// While a read fails the server decides when it asks again, so looking more often costs its provider nothing.
-	const wanted = value?.kind === "unavailable" || failureOf(read) !== undefined ? USAGE_RETRY : USAGE_EVERY;
+	const next = value === undefined || value.kind === "off" || read.error !== undefined ? undefined : value.next;
+	const failing = value?.kind === "unavailable" || failureOf(read) !== undefined;
+	const near = next === undefined || next - Date.now() < USAGE_EVERY;
+	const wanted = failing && near ? USAGE_RETRY : USAGE_EVERY;
 	if (every !== wanted) setEvery(wanted);
 	if (value === undefined) return null;
 	if (value.kind === "off")
@@ -239,8 +244,11 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 				? ready.windows
 				: runningWindows(ready.windows, ready.at, Date.now());
 	const why = value.kind === "unavailable" ? value.why : failure;
+	const again = next === undefined ? "" : ` ${t("usageNext", momentOf(next))}`;
+	const shown = ready !== undefined && windows.length > 0 ? ready : undefined;
 	const note =
-		why === undefined ? undefined : ready && windows.length > 0 ? t("usageAsOf", momentOf(ready.at), why) : why;
+		why === undefined ? undefined : shown ? `${t("usageAsOf", momentOf(shown.at), why)}${again}` : `${why}.${again}`;
+	const from = shown && Date.now() - shown.at >= USAGE_OLD ? momentOf(shown.at) : undefined;
 	return (
 		<>
 			<button
@@ -254,10 +262,11 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 					<AutoAwesomeIcon />
 				</span>
 				<span className={styles.label}>{name}</span>
-				{foldedUsage ? (
+				{foldedUsage || from !== undefined ? (
 					<span className={styles.hint}>
-						{windows.map((each) => `${leftOf(each)}%`).join("  ")}
-						{ready && note !== undefined && windows.length > 0 ? ` · ${momentOf(ready.at)}` : null}
+						{[foldedUsage ? windows.map((each) => `${leftOf(each)}%`).join("  ") : "", from ?? ""]
+							.filter((each) => each !== "")
+							.join(" · ")}
 					</span>
 				) : null}
 				<ExpandMoreIcon className={styles.chevron} />
@@ -269,7 +278,9 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 					))}
 				</div>
 			)}
-			{foldedUsage || note === undefined || windows.length > 0 ? null : <p className={styles.note}>{note}</p>}
+			{foldedUsage || why === undefined || shown ? null : (
+				<p className={styles.note}>{next === undefined ? why : `${t("usageAway")}${again}`}</p>
+			)}
 			{foldedUsage ? null : (
 				<button className={styles.tiny} onClick={() => void allow(false)} type="button">
 					{t("usageOff")}

@@ -50,9 +50,9 @@ export async function askUsage(
 			};
 		}
 		const body: unknown = await answer.json();
-		if (!(claude ? isClaudeAnswer(body) : isCodexAnswer(body)))
-			return { kind: "failed", why: `${name}'s answer can't be read` };
-		return { kind: "answered", windows: claude ? claudeWindows(body) : codexWindows(body) };
+		const windows = claude ? claudeAnswer(body) : isCodexAnswer(body) ? codexWindows(body) : undefined;
+		if (windows === undefined) return { kind: "failed", why: `${name}'s answer can't be read` };
+		return { kind: "answered", windows };
 	} catch {
 		// Never the error's words: one of the transport may quote the request.
 		return { kind: "failed", why: `${name} couldn't be asked` };
@@ -81,6 +81,10 @@ const isCodexAnswer = (body: unknown) =>
 	(body.rate_limit === null ||
 		(isObject(body.rate_limit) &&
 			areWindows(body.rate_limit, ["primary_window", "secondary_window"], "used_percent")));
+
+/** The windows of Anthropic's answer, none for anything else. */
+export const claudeAnswer = (body: unknown): UsageWindow[] | undefined =>
+	isClaudeAnswer(body) ? claudeWindows(body) : undefined;
 
 type ClaudeWindow = { utilization?: number | null; resets_at?: string | null } | null | undefined;
 

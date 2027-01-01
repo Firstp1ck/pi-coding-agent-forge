@@ -356,7 +356,11 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 					const found = await reach(location, ctx);
 					const key = usageKey(provider, location.machine);
 					if (!(await store.allowed(key, ctx)).on) return { kind: "off" };
-					const usage = await readUsage(location.machine, provider, found.host, ctx, since);
+					const usage = await readUsage(
+						{ machine: location.machine, provider, host: found.host, store },
+						ctx,
+						since,
+					);
 					// A read can take a while, and the person may have stopped it meanwhile.
 					return (await store.allowed(key, ctx)).on ? usage : { kind: "off" };
 				},

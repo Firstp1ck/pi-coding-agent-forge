@@ -13,6 +13,11 @@ let w: World;
 const asked: string[] = [];
 let refusing = false;
 const real = globalThis.fetch;
+const now = Date.now;
+/** The server's clock, `minutes` off the page's. */
+const serverClock = (minutes: number) => {
+	Date.now = () => now() + minutes * 60_000;
+};
 const CARD = `document.querySelector("[data-overview-float]")`;
 const shows = (text: string) => w.page.browser.wait(`${CARD}?.innerText.includes(${JSON.stringify(text)})`);
 const press = async (text: string) => {
@@ -42,42 +47,51 @@ before(async () => {
 	await mkdir(claude, { recursive: true });
 	await writeFile(
 		join(claude, ".credentials.json"),
-		JSON.stringify({ claudeAiOauth: { accessToken: "made-up", expiresAt: Date.now() + 3_600_000 } }),
+		JSON.stringify({ claudeAiOauth: { accessToken: "made-up", expiresAt: Date.now() + 30 * 24 * 3_600_000 } }),
 	);
 	await w.page.open(`/at/w/${w.claude}?from=pi.coding.app`);
 	await shows("perf/library-speedups");
 });
 after(async () => {
 	globalThis.fetch = real;
+	Date.now = now;
 	await w.page.close(ctx);
 });
 
 it("reads no sign-in until the person allows it, then shows what is left of each window", async () => {
 	await shows("Pi reads Claude Code's sign-in");
 	assert.equal(asked.length, 0);
+	// 20 minutes ago, for the next test.
+	serverClock(-20);
 	await press("Allow");
 	for (const text of ["Session", "93%", "Weekly", "89%", "Fable", "97%"]) await shows(text);
 	assert.equal(asked.length, 1);
+	serverClock(0);
 });
 
-it("keeps the numbers, with the reason only in the tooltip, while Anthropic refuses to answer", async () => {
-	const now = Date.now;
+const ROW = `${CARD}?.querySelector("button:has([data-brand])")`;
+const look = () => w.page.browser.evaluate(`window.dispatchEvent(new Event("focus"))`);
+
+it("keeps the numbers while Anthropic refuses to answer, with their age beside the name and the reason in the tooltip", async () => {
 	refusing = true;
-	// The kept answer is over a minute old, and the page looks again as it gets the focus.
-	Date.now = () => now() + 61_000;
-	try {
-		await w.page.browser.evaluate(`window.dispatchEvent(new Event("focus"))`);
-		await w.page.browser.wait(
-			`/^As of .+Anthropic answered 429\\.$/.test(${CARD}?.querySelector("button:has([data-brand])")?.title)`,
-		);
-		for (const text of ["93%", "89%", "97%"]) await shows(text);
-		assert.equal(await w.page.browser.evaluate(`${CARD}.innerText.includes("429")`), false);
-		await w.page.browser.screenshot(join(process.env.SHOTS ?? "/tmp", "usage-kept.png"));
-		assert.equal(asked.length, 2);
-	} finally {
-		Date.now = now;
-		refusing = false;
-	}
+	await look();
+	await w.page.browser.wait(`/^As of .+\\. Anthropic answered 429\\. Next try .+\\.$/.test(${ROW}?.title)`);
+	for (const text of ["93%", "89%", "97%"]) await shows(text);
+	assert.match(await w.page.browser.evaluate<string>(`${ROW}.innerText`), /^Claude\n+.*\d:\d\d/);
+	assert.equal(await w.page.browser.evaluate(`${CARD}.innerText.includes("429")`), false);
+	await w.page.browser.screenshot(join(process.env.SHOTS ?? "/tmp", "usage-kept.png"));
+	assert.equal(asked.length, 2);
+});
+
+it("says when it tries again once no number holds any more", async () => {
+	serverClock(8 * 24 * 60);
+	await look();
+	await shows("Temporarily unavailable. Next try");
+	assert.equal(await w.page.browser.evaluate(`${CARD}.innerText.includes("429")`), false);
+	assert.match(await w.page.browser.evaluate<string>(`${ROW}.title`), /^Anthropic answered 429\. Next try/);
+	await w.page.browser.screenshot(join(process.env.SHOTS ?? "/tmp", "usage-none.png"));
+	serverClock(0);
+	refusing = false;
 });
 
 it("lists the registered subagent under lineage, running until its worker reports it", async () => {

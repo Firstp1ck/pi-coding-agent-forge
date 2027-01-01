@@ -6,15 +6,25 @@ import { afterEach, beforeEach, it, mock } from "node:test";
 import { BACKGROUND_CONTEXT as ctx, withCancel } from "@earendil-works/pi-roam/v1";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import type { UsageProvider } from "../src/contract.ts";
+import type { KeptReading } from "../src/store.ts";
 import { retryAfterOf } from "../src/usage.ts";
 import { usageReadings } from "../src/usage-readings.ts";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
+/** How long an answer of Anthropic's stands. */
+const STANDS = 5 * MINUTE;
 
-beforeEach(() => mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-05T10:00:00Z") }));
-afterEach(() => mock.timers.reset());
+beforeEach(() => {
+	mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-05T10:00:00Z") });
+	// Waits without the random part.
+	mock.method(Math, "random", () => 0);
+});
+afterEach(() => {
+	mock.timers.reset();
+	mock.restoreAll();
+});
 
 const claude = (token: string, account = "made-up-a", hours = 8) =>
 	JSON.stringify({
@@ -29,22 +39,53 @@ const jwt = (claims: object) => `made-up.${Buffer.from(JSON.stringify(claims)).t
 const codex = (person: string, workspace = "made-up-workspace") =>
 	JSON.stringify({ tokens: { access_token: jwt({ sub: person }), account_id: workspace } });
 
-const limits = (used: number, resetsIn = 3 * HOUR) =>
-	Response.json({
-		five_hour: { utilization: used, resets_at: new Date(Date.now() + resetsIn).toISOString() },
-		seven_day: { utilization: used + 1, resets_at: new Date(Date.now() + 90 * HOUR).toISOString() },
+const answer = (used: number, resetsIn = 3 * HOUR) => ({
+	five_hour: { utilization: used, resets_at: new Date(Date.now() + resetsIn).toISOString() },
+	seven_day: { utilization: used + 1, resets_at: new Date(Date.now() + 90 * HOUR).toISOString() },
+});
+const limits = (used: number, resetsIn?: number) => Response.json(answer(used, resetsIn));
+/** `~/.claude.json` with an answer Claude Code got `ago`, of `account`, and who is signed in there. */
+const ownNumbers = (
+	used: number,
+	ago: number,
+	account = "made-up-a",
+	signedIn = account,
+	organization = "made-up-org",
+) =>
+	JSON.stringify({
+		cachedUsageUtilization: { fetchedAtMs: Date.now() - ago, accountUuid: account, utilization: answer(used) },
+		oauthAccount: { accountUuid: signedIn, organizationUuid: organization, emailAddress: "made-up" },
 	});
 const status = (code: number, headers: Record<string, string> = {}) => new Response("{}", { status: code, headers });
 
 /** A machine with `file` as its sign-in (`undefined`: none, `null`: unreadable), its provider answering `answer`. */
 function machine(file: string | undefined | null, answer: () => Response | Promise<Response>) {
 	/** `reading`: what a read of the file waits for once the file was read. */
-	const m = { file, answer, asked: [] as Headers[], reading: undefined as Promise<void> | undefined };
+	const m = {
+		file,
+		answer,
+		asked: [] as Headers[],
+		reading: undefined as Promise<void> | undefined,
+		/** `~/.claude.json`, and how often it was read. */
+		own: undefined as string | undefined,
+		ownRead: 0,
+		/** What the store holds, as text: what can't be stored doesn't come back. */
+		stored: "[]",
+		broken: false,
+	};
 	const host = {
 		home: "/home/user",
 		platform: "windows",
 		env: {
-			readTextFile: async () => {
+			fileInfo: async () =>
+				m.own === undefined
+					? { ok: false, error: { code: "not_found" } }
+					: { ok: true, value: { mtimeMs: m.own.length + Number(/\d{13}/.exec(m.own)?.[0]), size: m.own.length } },
+			readTextFile: async (path: string) => {
+				if (path.endsWith("/.claude.json")) {
+					m.ownRead++;
+					return { ok: true, value: m.own };
+				}
 				const { file, reading } = m;
 				await reading;
 				if (typeof file === "string") return { ok: true, value: file };
@@ -56,11 +97,22 @@ function machine(file: string | undefined | null, answer: () => Response | Promi
 			return m.answer();
 		},
 	} as unknown as MachineHost;
-	const readings = usageReadings();
+	const store = {
+		readings: async () => JSON.parse(m.stored) as KeptReading[],
+		keepReadings: async (kept: { readings: KeptReading[] }) => {
+			if (m.broken) throw new Error("the store is broken");
+			m.stored = JSON.stringify(kept.readings);
+		},
+	};
+	let readings = usageReadings();
 	const read = (provider: UsageProvider = "claude", context = ctx, since?: number) =>
-		readings("machine", provider, host, context, since);
+		readings({ machine: "machine", provider, host, store }, context, since);
 	return Object.assign(m, {
 		read,
+		/** The server starts again: only what is stored is left. */
+		restart: () => {
+			readings = usageReadings();
+		},
 		/** In short: the shares used and why the last request failed, or why there is nothing. */
 		shows: async (provider?: UsageProvider) => {
 			const usage = await read(provider);
@@ -73,26 +125,31 @@ function machine(file: string | undefined | null, answer: () => Response | Promi
 	});
 }
 
-it("asks anew at each of a card's reads a minute apart, also after a slow answer, and not between them", async () => {
-	const m = machine(claude("made-up"), () => {
-		mock.timers.tick(9 * SECOND);
-		return limits(7);
-	});
-	await m.shows();
-	mock.timers.tick(40 * SECOND);
-	await m.shows();
-	assert.equal(m.asked.length, 1);
-	mock.timers.tick(11 * SECOND);
-	await m.shows();
-	assert.equal(m.asked.length, 2);
+it("asks Anthropic at every fifth of a card's reads a minute apart and ChatGPT at each, also after a slow answer", async () => {
+	for (const [provider, file, every] of [
+		["claude", claude("made-up"), 5],
+		["codex", codex("made-up"), 1],
+	] as const) {
+		const m = machine(file, () => {
+			mock.timers.tick(9 * SECOND);
+			return provider === "claude" ? limits(7) : Response.json({ rate_limit: null });
+		});
+		await m.read(provider);
+		mock.timers.tick(every * MINUTE - 20 * SECOND);
+		await m.read(provider);
+		assert.equal(m.asked.length, 1);
+		mock.timers.tick(11 * SECOND);
+		await m.read(provider);
+		assert.equal(m.asked.length, 2);
+	}
 });
 
-it("counts the minute from the read's begin, whatever came before its request", async () => {
+it("counts the minutes from the read's begin, whatever came before its request", async () => {
 	const m = machine(claude("made-up"), () => limits(7));
 	const began = Date.now();
 	mock.timers.tick(20 * SECOND);
 	await m.read("claude", ctx, began);
-	mock.timers.tick(40 * SECOND);
+	mock.timers.tick(STANDS - 20 * SECOND);
 	await m.shows();
 	assert.equal(m.asked.length, 2);
 });
@@ -101,7 +158,7 @@ it("keeps the last good numbers and their time while requests fail, then shows n
 	const m = machine(claude("made-up"), () => limits(7));
 	const start = Date.now();
 	assert.equal(await m.shows(), "7 8");
-	mock.timers.tick(MINUTE);
+	mock.timers.tick(STANDS);
 	for (const [answer, why] of [
 		[() => status(500), "Anthropic answered 500"],
 		[() => Promise.reject(new Error("made-up")), "Anthropic couldn't be asked"],
@@ -130,12 +187,12 @@ it("says why when there were no numbers yet", async () => {
 it("takes an answer that names no limits for one", async () => {
 	const m = machine(claude("made-up"), () => limits(7));
 	await m.shows();
-	mock.timers.tick(MINUTE);
+	mock.timers.tick(STANDS);
 	m.answer = () => Response.json({ five_hour: null, seven_day: null });
 	assert.equal(await m.shows(), "");
 });
 
-it("asks anew at once for a limit that was reset within the minute", async () => {
+it("asks anew at once for a limit that was reset meanwhile", async () => {
 	const m = machine(claude("made-up"), () => limits(7, 5 * SECOND));
 	await m.shows();
 	m.answer = () => limits(0);
@@ -145,16 +202,16 @@ it("asks anew at once for a limit that was reset within the minute", async () =>
 	assert.equal(await m.shows(), "0 1");
 	// A provider that is late to name the next end isn't asked again and again.
 	m.answer = () => limits(7, -SECOND);
-	mock.timers.tick(MINUTE);
+	mock.timers.tick(STANDS);
 	for (let reads = 0; reads < 2; reads++) assert.equal(await m.shows(), "8");
 	assert.equal(m.asked.length, 3);
 });
 
 it("drops a kept limit once it was reset", async () => {
-	const m = machine(claude("made-up", "made-up-a", 200), () => limits(7, 2 * MINUTE));
+	const m = machine(claude("made-up", "made-up-a", 200), () => limits(7, STANDS + MINUTE));
 	await m.shows();
 	m.answer = () => status(500);
-	mock.timers.tick(MINUTE);
+	mock.timers.tick(STANDS);
 	assert.equal(await m.shows(), "7 8, Anthropic answered 500");
 	mock.timers.tick(MINUTE);
 	assert.equal(await m.shows(), "8, Anthropic answered 500");
@@ -163,17 +220,17 @@ it("drops a kept limit once it was reset", async () => {
 });
 
 /** How long after a failure the next request is sent, for each of `count` failures in a row. */
-async function waits(answer: () => Response, count: number): Promise<number[]> {
-	const m = machine(claude("made-up", "made-up-a", 1000), answer);
+async function waits(answer: () => Response, count: number, provider: UsageProvider = "claude"): Promise<number[]> {
+	const m = machine(provider === "claude" ? claude("made-up", "made-up-a", 1000) : codex("made-up"), answer);
 	const found: number[] = [];
-	await m.read();
+	await m.read(provider);
 	for (let each = 1; each <= count; each++) {
 		let waited = 0;
 		while (m.asked.length === each) {
 			assert.ok(waited < 200_000, "never asked again");
 			mock.timers.tick(5 * SECOND);
 			waited += 5;
-			await m.read();
+			await m.read(provider);
 		}
 		found.push(waited);
 	}
@@ -184,7 +241,10 @@ it("waits as long as the provider asks, else longer after each failure, and soon
 	assert.deepEqual(await waits(() => status(429, { "retry-after": "600" }), 2), [600, 600]);
 	assert.deepEqual(await waits(() => status(429, { "retry-after": "172800" }), 1), [172_800]);
 	assert.deepEqual(await waits(() => status(429, { "retry-after": "2" }), 1), [30]);
-	assert.deepEqual(await waits(() => status(429, { "retry-after": "0" }), 7), [60, 120, 240, 480, 960, 1800, 1800]);
+	const nothingSaid = () => status(429, { "retry-after": "0" });
+	assert.deepEqual(await waits(nothingSaid, 5), [120, 240, 480, 600, 600]);
+	assert.deepEqual(await waits(nothingSaid, 7, "codex"), [60, 120, 240, 480, 960, 1800, 1800]);
+	assert.deepEqual(await waits(() => status(401), 3), [60, 120, 240]);
 	assert.deepEqual(await waits(() => status(503), 7), [10, 20, 40, 80, 160, 300, 300]);
 	const now = Date.now();
 	assert.equal(retryAfterOf(new Date(now + 90 * SECOND).toUTCString(), now), 90 * SECOND);
@@ -209,7 +269,7 @@ it("tries another token at once after a refusal, but not when the provider asked
 it("never shows one account's numbers for another's, and asks for the other's at once", async () => {
 	const m = machine(claude("made-up-1"), () => limits(7));
 	await m.shows();
-	mock.timers.tick(MINUTE);
+	mock.timers.tick(STANDS);
 	m.answer = () => status(429);
 	// The same account with a new token.
 	m.file = claude("made-up-2");
@@ -223,7 +283,7 @@ it("never shows one account's numbers for another's, and asks for the other's at
 	assert.equal(m.asked.length, 3);
 });
 
-it("shows the new account's numbers within the minute the last ones are kept", async () => {
+it("shows the new account's numbers while the last ones still stand", async () => {
 	const m = machine(claude("made-up-1"), () => limits(7));
 	await m.shows();
 	m.file = claude("made-up-2", "made-up-b");
@@ -286,7 +346,7 @@ it("renews nothing while the provider asked to wait", async () => {
 	await m.shows();
 	m.file = claude("made-up", "made-up-a", -1);
 	assert.equal(await m.shows(), "Anthropic answered 429");
-	mock.timers.tick(MINUTE);
+	mock.timers.tick(2 * MINUTE);
 	assert.match(await m.shows(), /^The sign-in expired/);
 });
 
@@ -314,7 +374,7 @@ it("keeps the numbers of a sign-in that expired or can't be read, not of one tha
 	] as const) {
 		const m = machine(claude("made-up"), () => limits(7));
 		await m.shows();
-		mock.timers.tick(MINUTE);
+		mock.timers.tick(STANDS);
 		m.file = file();
 		assert.match(await m.shows(), shown);
 		assert.equal(m.asked.length, 1);
@@ -372,5 +432,153 @@ it("keeps a late answer of the account before away from the next one", async () 
 	assert.equal(await m.shows(), "50 51");
 	late(limits(7));
 	assert.equal(await first, "50 51");
+	assert.equal(await m.shows(), "50 51");
+});
+
+it("shows the last numbers after a restart, and keeps to the wait", async () => {
+	const m = machine(claude("made-up"), () => limits(7));
+	await m.shows();
+	const at = Date.now();
+	mock.timers.tick(STANDS);
+	m.answer = () => status(429, { "retry-after": "0" });
+	await m.shows();
+	m.restart();
+	assert.deepEqual(await m.read().then((usage) => usage.kind === "ready" && [usage.at, usage.failed, usage.next]), [
+		at,
+		"Anthropic answered 429",
+		at + STANDS + 2 * MINUTE,
+	]);
+	assert.equal(m.asked.length, 2);
+	// Nor does a restart make the waits short again.
+	mock.timers.tick(2 * MINUTE);
+	await m.shows();
+	m.restart();
+	mock.timers.tick(3 * MINUTE);
+	await m.shows();
+	assert.equal(m.asked.length, 3);
+	mock.timers.tick(MINUTE);
+	m.answer = () => limits(20);
+	assert.equal(await m.shows(), "20 21");
+	m.restart();
+	assert.equal(await m.shows(), "20 21");
+	assert.equal(m.asked.length, 4);
+});
+
+it("keeps to the wait after a restart without numbers too, and says until when", async () => {
+	const m = machine(claude("made-up"), () => status(429));
+	await m.shows();
+	m.restart();
+	assert.deepEqual(await m.read(), {
+		kind: "unavailable",
+		why: "Anthropic answered 429",
+		next: Date.now() + 2 * MINUTE,
+	});
+	assert.equal(m.asked.length, 1);
+	// A refused sign-in names no time: it doesn't pass by itself.
+	const refused = machine(claude("made-up"), () => status(401));
+	assert.deepEqual(await refused.read(), { kind: "unavailable", why: "Anthropic answered 401" });
+});
+
+it("shows no numbers after a restart that are another account's, have ended, or can't be told whose they are", async () => {
+	const m = machine(claude("made-up"), () => limits(7));
+	await m.shows();
+	m.answer = () => status(429);
+	m.restart();
+	m.file = null;
+	assert.equal(await m.shows(), "Claude Code's sign-in file can't be read");
+	m.file = claude("made-up", "made-up-a", 200);
+	assert.equal(await m.shows(), "7 8");
+	m.restart();
+	mock.timers.tick(4 * HOUR);
+	assert.equal(await m.shows(), "8, Anthropic answered 429");
+	m.restart();
+	m.file = claude("made-up-2", "made-up-b");
+	assert.equal(await m.shows(), "Anthropic answered 429");
+	m.restart();
+	m.file = claude("made-up", "made-up-a", 200);
+	assert.equal(await m.shows(), "Anthropic answered 429");
+});
+
+it("stores no token and no account by its name", async () => {
+	const m = machine(claude("made-up"), () => limits(7));
+	await m.shows();
+	assert.match(m.stored, /"used":7/);
+	assert.doesNotMatch(m.stored, /made-up/);
+	m.answer = () => status(401);
+	mock.timers.tick(STANDS);
+	await m.shows();
+	assert.match(m.stored, /"refused"/);
+	assert.doesNotMatch(m.stored, /made-up/);
+});
+
+it("shows the numbers without the store, and stores them once it works again", async () => {
+	const log = mock.method(console, "error", () => {});
+	const m = machine(claude("made-up"), () => limits(7));
+	m.broken = true;
+	assert.equal(await m.shows(), "7 8");
+	assert.equal(log.mock.callCount(), 1);
+	m.broken = false;
+	await m.shows();
+	await new Promise((done) => setTimeout(done, 5));
+	m.restart();
+	assert.equal(await m.shows(), "7 8");
+	assert.equal(m.asked.length, 1);
+});
+
+it("takes Claude Code's own numbers instead of asking while they are fresh, and beside a failure when newer", async () => {
+	const m = machine(claude("made-up"), () => status(429));
+	m.own = ownNumbers(30, MINUTE);
+	assert.equal(await m.shows(), "30 31");
+	assert.equal(m.asked.length, 0);
+	mock.timers.tick(4 * MINUTE);
+	assert.equal(await m.shows(), "30 31, Anthropic answered 429");
+	assert.equal(m.asked.length, 1);
+	assert.equal(m.ownRead, 1);
+	// Claude Code got an answer meanwhile.
+	mock.timers.tick(MINUTE);
+	m.own = ownNumbers(40, 0);
+	assert.equal(await m.shows(), "40 41");
+	assert.equal(m.asked.length, 1);
+	m.restart();
+	m.own = undefined;
+	assert.equal(await m.shows(), "40 41");
+	// Older ones than what is kept are left.
+	m.restart();
+	m.own = ownNumbers(1, HOUR);
+	mock.timers.tick(STANDS);
+	assert.equal(await m.shows(), "40 41, Anthropic answered 429");
+});
+
+it("takes no numbers of Claude Code's that may be another account's, or that it can't read", async () => {
+	for (const own of [
+		ownNumbers(30, 0, "made-up-b"),
+		ownNumbers(30, 0, "made-up-b", "made-up-a"),
+		ownNumbers(30, 0, "made-up-a", "made-up-b"),
+		ownNumbers(30, 0, "made-up-a", "made-up-a", "made-up-other-org"),
+		ownNumbers(30, -HOUR),
+		"{}",
+		"made-up, no JSON",
+		JSON.stringify({ ...JSON.parse(ownNumbers(30, 0)), cachedUsageUtilization: { accountUuid: "made-up-a" } }),
+	]) {
+		const m = machine(claude("made-up"), () => status(429));
+		m.own = own;
+		assert.equal(await m.shows(), "Anthropic answered 429");
+	}
+});
+
+it("takes no numbers of Claude Code's from before the account changed, also after a restart", async () => {
+	// One account in two organizations: the numbers name the account alone.
+	const other = JSON.parse(claude("made-up-2"));
+	other.claudeAiOauth.organizationUuid = "made-up-other-org";
+	const m = machine(claude("made-up-1"), () => limits(7));
+	await m.shows();
+	m.answer = () => status(429);
+	m.file = JSON.stringify(other);
+	m.own = ownNumbers(30, SECOND, "made-up-a", "made-up-a", "made-up-other-org");
+	assert.equal(await m.shows(), "Anthropic answered 429");
+	m.restart();
+	assert.equal(await m.shows(), "Anthropic answered 429");
+	mock.timers.tick(MINUTE);
+	m.own = ownNumbers(50, 0, "made-up-a", "made-up-a", "made-up-other-org");
 	assert.equal(await m.shows(), "50 51");
 });

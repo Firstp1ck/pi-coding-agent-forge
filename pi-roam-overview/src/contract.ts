@@ -179,12 +179,13 @@ export type UsageWindow = Static<typeof UsageWindow>;
 
 /**
  * `off`: the reader has not allowed the sign-in to be read. `ready` with `failed`: the last read failed, for this reason,
- * and the windows are those of `at` that haven't ended since.
+ * and the windows are those of `at` that haven't ended since. `next`: when the provider is asked again, for a failure
+ * that passes by itself.
  */
 export const Usage = union([
 	obj({ kind: lit("off") }),
-	obj({ kind: lit("unavailable"), why: str() }),
-	obj({ kind: lit("ready"), at: int(), windows: arr(UsageWindow), failed: opt(str()) }),
+	obj({ kind: lit("unavailable"), why: str(), next: opt(int()) }),
+	obj({ kind: lit("ready"), at: int(), windows: arr(UsageWindow), failed: opt(str()), next: opt(int()) }),
 ]);
 export type Usage = Static<typeof Usage>;
 
