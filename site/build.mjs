@@ -620,7 +620,8 @@ What happened:`;
           <label><input type="radio" name="title" value="${escape('Works in OMP: ' + tool)}"> ${escape(version)} works for me</label>
         </fieldset>
         <label class="omp-details"><span>Details</span>
-          <textarea name="body" rows="6" maxlength="4000" aria-describedby="omp-secrets">${escape(template)}</textarea></label>
+          <textarea name="body" rows="6" maxlength="2000" aria-describedby="omp-limit omp-secrets">${escape(template)}</textarea></label>
+        <p id="omp-limit">Up to 2,000 characters fit here. You can add more on GitHub.</p>
         <p id="omp-secrets"><strong>The issue is public.</strong> Don’t paste passwords, tokens or other secrets.</p>
         <button aria-describedby="omp-next">Continue on GitHub ${externalArrow}</button>
         <p id="omp-next">This opens a new GitHub issue in a new tab. You can edit it, and you have to send it there. This page changes only after the maintainer has confirmed the check.</p>
@@ -628,9 +629,26 @@ What happened:`;
     </details>`;
 }
 
+/**
+ * Card for a skill without a valid OMP result. It offers no setup, so the page claims no support.
+ * Other tools without a result get no card: their documentation rules OMP out or calls it unfinished.
+ */
+function ompUnchecked(entry) {
+  const {version, ompBeforeMerge} = entry;
+  return `<section class="rail-card" id="omp">
+    <h2>Not checked in OMP yet</h2>
+    <dl class="omp-check">
+      <div><dt>Last checked</dt><dd>${ompBeforeMerge ? escape(ompBeforeMerge) + ' on OMP 19.2.1' : 'Never'}</dd></div>
+      <div class="is-unchecked"><dt>This page</dt><dd>${escape(version)}, not checked yet</dd></div>
+    </dl>
+    ${ompBeforeMerge ? '<p>Other skills were merged into this one after that check, so its result no longer counts.</p>' : ''}
+    ${ompRequest(entry)}
+  </section>`;
+}
+
 function ompSetup(entry, docs) {
   const {id, type, skills, version, ompVersion} = entry;
-  if (!ompVersion) return '';
+  if (!ompVersion) return type === 'Skill' ? ompUnchecked(entry) : '';
   const reference = {
     'pi-package-webui': 'README.md#use-omp',
     'pi-package-qt-webui': 'README.md#use-omp',
@@ -640,15 +658,14 @@ function ompSetup(entry, docs) {
     'pi-extension-cursor-composer': 'README.md#omp',
   }[id] ?? 'README.md#install';
   const converted = id.startsWith('pi-package-prompts-') || id === 'pi-package-learnings';
-  // The check of a converted package covered its prompt templates, whatever the version number says.
-  const checked = version === ompVersion && !converted;
+  const checked = version === ompVersion;
   return `<section class="rail-card" id="omp">
     <h2>Set up in OMP</h2>
     <dl class="omp-check">
       <div><dt>Last checked</dt><dd>${escape(ompVersion)} on OMP 19.2.1</dd></div>
       <div class="${checked ? 'is-checked' : 'is-unchecked'}"><dt>This page</dt><dd>${escape(version)}, ${checked ? 'checked' : 'not checked yet'}</dd></div>
     </dl>
-    ${converted ? '<p>The earlier OMP check covered prompt templates. Start the new skills with <code>/skill:&lt;name&gt;</code>.</p>' : ''}
+    ${converted && !checked ? '<p>The earlier OMP check covered prompt templates. Start the new skills with <code>/skill:&lt;name&gt;</code>.</p>' : ''}
     <p><a href="${docs}${reference}">Check the OMP instructions ${externalArrow}</a></p>
     ${type === 'Skill' ? `<p>From the root of your Forge checkout, link this skill for your OMP user. The link applies across projects. Keep the checkout in place.</p>
       ${command('omp plugin link "$PWD/' + id + '"')}

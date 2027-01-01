@@ -1,6 +1,5 @@
 // Two or three tools per page: used together, the next step of the same task, or an alternative.
 // Each pick is the directory of the tool and a reason its README supports.
-// Leave a tool out if nothing really fits.
 export const relatedTools = {
   'pi-package-webui': [
     ['pi-package-remote-webui', 'Open the Web UI from your phone on a trusted network.'],
@@ -92,7 +91,7 @@ export const relatedTools = {
     ['pi-skill-deep-research', 'Learn what users praise and complain about.'],
   ],
   'pi-extension-conditional-system-prompts': [
-    ['pi-extension-feature-system-prompt', 'Load extra guidance only for feature requests.'],
+    ['pi-extension-feature-system-prompt', 'Have the agent read a workflow only for feature requests.'],
     ['pi-skill-subagent-governance', 'The delegation rules this extension tells your agent to read.'],
   ],
   'pi-extension-cursor-composer': [
@@ -133,12 +132,12 @@ export const relatedTools = {
     ['pi-skill-ui-comparison', 'Compare the interface before and after a fix.'],
   ],
   'pi-skill-feature-development-workflow': [
-    ['pi-extension-feature-system-prompt', 'Load this workflow automatically for feature requests.'],
+    ['pi-extension-feature-system-prompt', 'Have the agent read this workflow for feature requests.'],
     ['pi-skill-requirements-engineering', 'Settle what people need before you plan the feature.'],
     ['pi-skill-acceptance-tester', 'Check the finished feature before you release it.'],
   ],
   'pi-extension-feature-system-prompt': [
-    ['pi-skill-feature-development-workflow', 'The workflow this extension loads. You need to install it too.'],
+    ['pi-skill-feature-development-workflow', 'The workflow the agent is asked to read. You need to install it too.'],
     ['pi-extension-conditional-system-prompts', 'Load guidance by operating system, provider and tools.'],
   ],
   'pi-extension-fish-user-bash': [
@@ -409,15 +408,15 @@ export const relatedTools = {
     ['pi-roam-overview', 'Create a worktree, which reverting files requires.'],
   ],
   'pi-roam-thread-sidebar': [
-    ['pi-roam-session-titles', 'Give every card a short, descriptive title.'],
-    ['pi-roam-usage', 'Open your usage from the bottom of the sidebar.'],
+    ['pi-roam-session-titles', 'Give new Coding sessions a short, descriptive title.'],
+    ['pi-roam-usage', 'See cost, tokens and subscription limits on one page.'],
   ],
   'pi-roam-overview': [
-    ['pi-roam-thread-sidebar', 'See the status and branch of every session.'],
-    ['pi-roam-usage', 'See cost and limits across programs and days.'],
+    ['pi-roam-thread-sidebar', 'See your sessions in one list, with status and, where available, branch.'],
+    ['pi-roam-usage', 'See cost by day and your current subscription limits.'],
   ],
   'pi-roam-usage': [
-    ['pi-roam-overview', 'See what is left of your limits on a card over the chat.'],
+    ['pi-roam-overview', 'See what is left of your Claude or Codex limits beside the chat.'],
     ['pi-extension-stats', 'See token and cost history in Pi itself.'],
   ],
   'pi-roam-themes': [
@@ -432,8 +431,12 @@ export const relatedTools = {
     ['pi-package-questionnaire', 'Get questionnaires in the Pi terminal or OMP instead.'],
     ['pi-roam-people-chat', 'Agree on an answer with the others first.'],
   ],
+  'pi-roam-benchmark-guard': [
+    ['pi-extension-safety-guard', 'Decide yourself about risky commands in the Pi terminal.'],
+    ['pi-extension-small-modal-reliability', 'Confirm writes and shell commands of a smaller model yourself.'],
+  ],
   'pi-roam-session-titles': [
-    ['pi-roam-thread-sidebar', 'See the titles in one list with status and branch.'],
+    ['pi-roam-thread-sidebar', 'See the titles in one list, with status and, where available, branch.'],
     ['pi-roam-overview', 'See the branch and changes of the open session.'],
   ],
 };

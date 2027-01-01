@@ -50,15 +50,18 @@ function ompSupport() {
   accepted.set('@firstpick/pi-package-qt-webui', '0.2.7');
   accepted.set('@firstpick/pi-package-skill-lifecycle', '0.1.10');
   // The December mergers in omp.md supersede the original acceptance results.
+  const beforeMerge = new Map();
   for (const skill of ['architecture-review', 'code-quality', 'research-orchestration', 'performance-boost']) {
-    accepted.delete('@firstpick/pi-skill-' + skill);
+    const name = '@firstpick/pi-skill-' + skill;
+    beforeMerge.set(name, accepted.get(name));
+    accepted.delete(name);
   }
-  return accepted;
+  return {accepted, beforeMerge};
 }
 
 export function catalog() {
   const portable = catalogFromSources();
-  const omp = ompSupport();
+  const {accepted: omp, beforeMerge} = ompSupport();
   const active = read('README.md').split('### Deprecated skills')[0];
   const entries = [...active.matchAll(/^- \*\*\[([^\]]+)\]\((pi-(?:skill|package|extension)-[a-z0-9-]+)\/README.md\)\*\* (.+)$/gm)]
     .map(([, title, id, description]) => ({
@@ -88,6 +91,6 @@ export function catalog() {
       const search = [entry.title, entry.description, name, id, ...hosts, ...skills, ...(keywords || []), plain(readme.split(/^## Related packages$/m)[0])].join(' ');
       const imageAlt = [...readme.matchAll(/^!\[([^\]]+)\]\(([^)]+)\)/gm)]
         .find(([, , path]) => path === pi?.image || pi?.image?.endsWith('/' + path))?.[1] ?? entry.title;
-      return {...entry, name, version, ompVersion: omp.get(name), image: pi?.image, imageAlt, hosts, skills, tasks, ...summary(readme), search, commands: installSteps(id, name, readme)};
+      return {...entry, name, version, ompVersion: omp.get(name), ompBeforeMerge: beforeMerge.get(name), image: pi?.image, imageAlt, hosts, skills, tasks, ...summary(readme), search, commands: installSteps(id, name, readme)};
     });
 }

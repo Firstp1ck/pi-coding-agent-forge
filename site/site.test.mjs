@@ -475,17 +475,22 @@ test('show which version was checked in OMP and offer a request for an unchecked
   const out = await build();
   t.after(() => rmSync(out, {recursive: true, force: true}));
   let checked = 0, unchecked = 0;
-  for (const {id, name, version, ompVersion} of catalog()) {
+  for (const {id, name, type, version, ompVersion, hosts} of catalog()) {
     const html = readFileSync(join(out, 'packages', id, 'index.html'), 'utf8');
     const form = html.match(/<form method="get"[\s\S]*?<\/form>/)?.[0];
-    if (!ompVersion) {
+    if (!ompVersion && type !== 'Skill') {
       assert.ok(!html.includes('id="omp"') && !form, id);
       continue;
     }
-    assert.ok(html.includes(`<dt>Last checked</dt><dd>${ompVersion} on OMP 19.2.1</dd>`), id);
-    const converted = html.includes('earlier OMP check covered prompt templates');
-    if (version === ompVersion && !converted) {
+    if (ompVersion) {
+      assert.ok(html.includes(`<dt>Last checked</dt><dd>${ompVersion} on OMP 19.2.1</dd>`), id);
+    } else {
+      assert.ok(html.includes('<h2>Not checked in OMP yet</h2>') && !hosts.includes('OMP'), id);
+      assert.doesNotMatch(html, /omp plugin link|OMP setup and limits/, id);
+    }
+    if (version === ompVersion) {
       checked++;
+      assert.doesNotMatch(html, /earlier OMP check covered prompt templates/, id);
       assert.ok(html.includes(`<dt>This page</dt><dd>${version}, checked</dd>`) && !form, id);
       continue;
     }
@@ -518,9 +523,10 @@ test('end tool pages with two or three related tools that exist', async t => {
     }
   }
   for (const id of ids) {
+    assert.ok(relatedTools[id], id + ' has no related tools');
     const section = readFileSync(join(out, 'packages', id, 'index.html'), 'utf8').split('class="related"')[1]?.split('</section>')[0];
     assert.deepEqual([...(section ?? '').matchAll(/href="\.\.\/([^/]+)\/index\.html"/g)].map(m => m[1]),
-      (relatedTools[id] ?? []).map(([target]) => target), id);
+      relatedTools[id].map(([target]) => target), id);
   }
 });
 
@@ -541,6 +547,8 @@ test('open each large screenshot from one link, with a dialog only where there i
     assert.doesNotMatch(frame, /<button/, file);
   }
   assert.ok(shots > roamIds.length);
+  // The link only opens the dialog if the script looks for the same attribute.
+  assert.ok(readFileSync(join(out, 'client.js'), 'utf8').includes("querySelectorAll('a[data-preview]')"));
 });
 
 test('each practical guide is reachable from its package and includes a verified first task', async t => {
