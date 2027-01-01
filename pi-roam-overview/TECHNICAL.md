@@ -15,7 +15,9 @@ machine to its own provider and is never stored or sent to the page. If that acc
 the numbers are the other account's.
 
 The numbers are read once a minute while a card shows them, however many cards are open. Pi Roam's server keeps the last
-ones in memory until it restarts. When a read fails, the card shows them with their time and the reason:
+ones in memory until it restarts. When a read fails, the card keeps showing them, and the tooltip of the **Claude** or
+**Codex** row tells their time and the reason. Without kept numbers, the card shows the reason itself. Overview then
+retries by these rules:
 
 - After "too many requests" (429), Overview waits as long as the provider asks, at least 30 seconds and at most a week.
   If it doesn't say, the wait is 1 minute, then longer each time, up to 30 minutes. A login the provider refuses (401 or 403) waits the same way, but a new login is tried at once.

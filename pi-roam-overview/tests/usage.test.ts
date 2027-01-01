@@ -60,15 +60,18 @@ it("reads no sign-in until the person allows it, then shows what is left of each
 	assert.equal(asked.length, 1);
 });
 
-it("keeps the numbers with their time while Anthropic refuses to answer", async () => {
+it("keeps the numbers, with the reason only in the tooltip, while Anthropic refuses to answer", async () => {
 	const now = Date.now;
 	refusing = true;
 	// The kept answer is over a minute old, and the page looks again as it gets the focus.
 	Date.now = () => now() + 61_000;
 	try {
 		await w.page.browser.evaluate(`window.dispatchEvent(new Event("focus"))`);
-		await shows("Anthropic answered 429");
-		for (const text of ["As of", "93%", "89%", "97%"]) await shows(text);
+		await w.page.browser.wait(
+			`/^As of .+Anthropic answered 429\\.$/.test(${CARD}?.querySelector("button:has([data-brand])")?.title)`,
+		);
+		for (const text of ["93%", "89%", "97%"]) await shows(text);
+		assert.equal(await w.page.browser.evaluate(`${CARD}.innerText.includes("429")`), false);
 		await w.page.browser.screenshot(join(process.env.SHOTS ?? "/tmp", "usage-kept.png"));
 		assert.equal(asked.length, 2);
 	} finally {

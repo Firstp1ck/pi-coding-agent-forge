@@ -247,6 +247,7 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 				aria-expanded={!foldedUsage}
 				className={styles.row}
 				onClick={() => setPrefs({ foldedUsage: !foldedUsage })}
+				title={note}
 				type="button"
 			>
 				<span className={styles.icon} data-brand={provider}>
@@ -254,7 +255,7 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 				</span>
 				<span className={styles.label}>{name}</span>
 				{foldedUsage ? (
-					<span className={styles.hint} title={note}>
+					<span className={styles.hint}>
 						{windows.map((each) => `${leftOf(each)}%`).join("  ")}
 						{ready && note !== undefined && windows.length > 0 ? ` · ${momentOf(ready.at)}` : null}
 					</span>
@@ -268,7 +269,7 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 					))}
 				</div>
 			)}
-			{foldedUsage || note === undefined ? null : <p className={styles.note}>{note}</p>}
+			{foldedUsage || note === undefined || windows.length > 0 ? null : <p className={styles.note}>{note}</p>}
 			{foldedUsage ? null : (
 				<button className={styles.tiny} onClick={() => void allow(false)} type="button">
 					{t("usageOff")}

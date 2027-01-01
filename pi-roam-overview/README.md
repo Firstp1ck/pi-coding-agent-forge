@@ -91,7 +91,7 @@ The plugin can run commands on the session machine only if you have **Use** ther
 
 These logins expire after a while. The card then has Claude Code or Codex renew its own, so the limits keep showing. This sends nothing to a model. On Windows, run `claude` or `codex` there yourself.
 
-If the provider can't be asked for a moment, the card keeps the last numbers and shows a line such as "As of 14:32. Anthropic answered 429." below them.
+If the provider can't be asked for a moment, the card keeps the last numbers and tries again by itself. Hover the **Claude** or **Codex** row to see how old they are and why, such as "As of 14:32. Anthropic answered 429."
 
 ## Differences from T3 Code
 
