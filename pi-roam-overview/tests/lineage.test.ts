@@ -44,6 +44,8 @@ it(
 			const move = (x: number, y: number) => browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
 			const hover = async () => {
 				await browser.wait(`!!(${ROW})`);
+				// The pull request loads later and moves the row.
+				await browser.wait(`document.querySelector("[data-overview-pr]") !== null`);
 				const at = await browser.evaluate<{ x: number; y: number }>(
 					`(() => { const row = ${ROW}; row.scrollIntoView({ block: "nearest" }); const box = row.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`,
 				);
