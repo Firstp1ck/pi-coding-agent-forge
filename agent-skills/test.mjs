@@ -452,6 +452,34 @@ test('local-docs returns Quickshell pages with their kind, version and source', 
   assert.deepEqual(listing(home), before);
 });
 
+test('local-docs reads a snapshot in folders that it may search but not list', {
+  // Root can list every folder, and only Linux has a folder handle that needs no read permission.
+  skip: process.platform !== 'linux' || process.getuid() === 0,
+}, async t => {
+  const home = docsHome(t);
+  await writeCorpus(join(home, '.quickshell-docs'));
+  const { folder } = snapshot(home);
+  const folders = [folder, dirname(folder), dirname(dirname(folder))];
+  const args = ['--topic', 'quickshell', 'PanelWindow'];
+  let found, linked;
+  try {
+    for (const path of folders) chmodSync(path, 0o100);
+    assert.throws(() => readdirSync(folder), { code: 'EACCES' });
+    found = lookup(home, args);
+    // A link is still refused through the same kind of handle.
+    chmodSync(dirname(folder), 0o700);
+    renameSync(folder, folder + '-moved');
+    symlinkSync(folder + '-moved', folder);
+    chmodSync(dirname(folder), 0o100);
+    linked = docsError(home, args, 'invalid-snapshot');
+  } finally {
+    // The cleanup has to list the folders again.
+    for (const path of [...folders].reverse()) chmodSync(path, 0o700);
+  }
+  assert.equal(found.results[0].title, 'PanelWindow');
+  assert.match(linked, /Refused a link/);
+});
+
 test('local-docs fails closed on a damaged or unsafe Quickshell snapshot', async t => {
   const page = (data, kind) => data.find(item => item.source === kind);
   const cases = {
@@ -489,6 +517,13 @@ test('local-docs fails closed on a damaged or unsafe Quickshell snapshot', async
       data.unavailableQtPages = [{ url: 'https://example.com/x.html', status: 404 }]; })],
     'unavailable page status': [/malformed coverage metadata/, s => s.manifest(data => {
       data.unavailableQtPages = [{ url: 'https://doc.qt.io/qt-6/x.html', status: true }]; })],
+    'repeated unavailable page': [/listed twice/, s => s.manifest(data => {
+      data.unavailableQtPages = ['', '#member'].map(anchor => ({ url: 'https://doc.qt.io/qt-6/x.html' + anchor, status: 404 })); })],
+    'available unavailable page': [/listed as unavailable but is in the inventory/, s => s.manifest(data => {
+      data.unavailableQtPages = [{ url: 'https://doc.qt.io/qt-6/qml-qtquick-controls-slider.html#moved', status: 410 }]; })],
+    'other release source': [/unsupported source URL or version/, s => s.pages(data => {
+      const api = page(data, 'quickshell-api');
+      api.sourceUrl = api.sourceUrl.replace('v0.3.1', 'v0.3.0'); })],
     'foreign source': [/unsupported source URL/, s => s.pages(data => { page(data, 'qt').sourceUrl = 'https://example.com/qt-6/slider.html'; })],
     'wrong version': [/wrong version/, s => s.pages(data => { page(data, 'quickshell-api').version = 'v0.3.2'; })],
     'wrong kind': [/mislabeled page/, s => s.pages(data => { page(data, 'quickshell-guide').source = 'quickshell-api'; })],
@@ -656,6 +691,12 @@ test('an npm consumer can inspect and selectively sync without a Pi install', as
       assert.match(fallback, /do not read or cite the numbered pages/);
       assert.ok(['`current.json`', '`manifest.json`', 'SHA-256', '`pageCount`', 'quote the `title` and `text` of that record']
         .every((step, index, steps) => fallback.indexOf(step) > (index ? fallback.indexOf(steps[index - 1]) : 0)));
+      for (const rule of [
+        '`quickshell-guide`: starts with `https://quickshell.org/docs/<quickshellVersion>/guide/`, and `version` equals `quickshellVersion`',
+        '`quickshell-api`: starts with `https://quickshell.org/docs/<quickshellVersion>/types/`, and `version` equals `quickshellVersion`',
+        '`qt`: is `https://doc.qt.io/qt-6/` followed by one `.html` file name, and `version` is one of `qtVersions`',
+        "An address of another release fails this check, even if the record's `version` looks right",
+      ]) assert.ok(fallback.includes(rule), rule);
       assert.match(fallback, /cannot make one of these checks, report the local copy as unverified and do not cite it/);
     }
     const args = name === 'arch-linux-local' ? ['--root', join(home, 'arch docs')] : [];

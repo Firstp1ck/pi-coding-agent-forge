@@ -26,7 +26,12 @@ If you cannot run the helper, do not read or cite the numbered pages. They are d
 1. `current.json` and the selected folder are not links, and `current.json` has `schemaVersion` 1 and a `snapshot` of 32 hexadecimal characters.
 2. `manifest.json` in `snapshots/<snapshot>/` has `schemaVersion` 1 and the same `snapshot`.
 3. The SHA-256 of `pages.json` in that folder equals `sha256` in the manifest, and its number of records equals `pageCount`.
-4. The record you use has an official `sourceUrl`. Its `version` equals `quickshellVersion`, or is one of `qtVersions` for a Qt page.
+4. The `sourceUrl` of the record you use matches its `source`, and the version in the address matches too:
+   - `quickshell-guide`: starts with `https://quickshell.org/docs/<quickshellVersion>/guide/`, and `version` equals `quickshellVersion`.
+   - `quickshell-api`: starts with `https://quickshell.org/docs/<quickshellVersion>/types/`, and `version` equals `quickshellVersion`.
+   - `qt`: is `https://doc.qt.io/qt-6/` followed by one `.html` file name, and `version` is one of `qtVersions`.
+
+   Replace `<quickshellVersion>` with the exact value from the manifest. An address of another release fails this check, even if the record's `version` looks right. So does any other host or path, or an address that contains `..` or `?`.
 
 Then quote the `title` and `text` of that record and cite its `sourceUrl` and `version`. If you cannot make one of these checks, report the local copy as unverified and do not cite it.
 

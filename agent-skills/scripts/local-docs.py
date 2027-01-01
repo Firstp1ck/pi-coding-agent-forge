@@ -244,6 +244,12 @@ def open_flags(*names: str) -> int:
     return flags
 
 
+def directory_flags() -> int:
+    # O_PATH needs only search permission on a folder, like opening a known path does.
+    # Systems without it also need read permission here. Links stay refused either way.
+    return open_flags("O_DIRECTORY", "O_PATH")
+
+
 class Folder:
     """A documentation root, given as a resolved path, that is read without following links."""
 
@@ -253,7 +259,7 @@ class Folder:
 
     def __enter__(self) -> Folder:
         if ANCHORED:
-            self.descriptor = os.open(self.root, open_flags("O_DIRECTORY"))
+            self.descriptor = os.open(self.root, directory_flags())
         return self
 
     def __exit__(self, *_) -> None:
@@ -268,7 +274,7 @@ class Folder:
         current = self.descriptor
         try:
             for part in parts[:-1]:
-                following = os.open(part, open_flags("O_DIRECTORY"), dir_fd=current)
+                following = os.open(part, directory_flags(), dir_fd=current)
                 if current != self.descriptor:
                     os.close(current)
                 current = following
@@ -649,6 +655,11 @@ def source_kind(url: str, version: str) -> str:
     raise invalid("a page has an unsupported source URL or version")
 
 
+def canonical(url: str) -> str:
+    """Name a page that source_kind accepted the way setup does, without its fragment."""
+    return url.split("#")[0].rstrip("/")
+
+
 def read_snapshot(base: str, deadline: Deadline) -> tuple[str, dict, list[dict]]:
     offline = os.path.join(os.path.realpath(os.path.dirname(base)), os.path.basename(base) + ".offline")
     pointer_path = os.path.join(offline, "current.json")
@@ -683,6 +694,9 @@ def read_snapshot(base: str, deadline: Deadline) -> tuple[str, dict, list[dict]]
                     or not all(isinstance(item, dict) and isinstance(item.get("url"), str) and is_count(item.get("status"))
                                and item["status"] in (404, 410) and source_kind(item["url"], version) == "qt" for item in unavailable)):
                 raise invalid("missing or malformed coverage metadata")
+            missing = {canonical(item["url"]) for item in unavailable}
+            if len(missing) != len(unavailable):
+                raise invalid("an unavailable Qt page is listed twice")
             if (not isinstance(counts, dict) or set(counts) != set(KINDS)
                     or not all(is_count(value) for value in (*counts.values(), manifest.get("pageCount"), manifest.get("quickshellInventoryCount")))):
                 raise invalid("malformed page counts")
@@ -698,7 +712,7 @@ def read_snapshot(base: str, deadline: Deadline) -> tuple[str, dict, list[dict]]
                         or not re.fullmatch(r"[0-9]{4}\.md", page["file"])):
                     raise invalid("malformed page record")
                 kind = source_kind(page["sourceUrl"], version)
-                source = page["sourceUrl"].split("#")[0].rstrip("/")
+                source = canonical(page["sourceUrl"])
                 if page["file"] in files or source in sources or page["source"] != kind:
                     raise invalid("duplicate or mislabeled page")
                 if page["version"] not in qt_versions if kind == "qt" else page["version"] != version:
@@ -716,6 +730,8 @@ def read_snapshot(base: str, deadline: Deadline) -> tuple[str, dict, list[dict]]
                     raise invalid(f"{page['file']} differs from the page inventory")
             if counts != seen or manifest.get("quickshellInventoryCount") != len(pages) - seen["qt"]:
                 raise invalid("the coverage counts do not match the pages")
+            if missing & sources:
+                raise invalid("a page is listed as unavailable but is in the inventory")
             if observed != set(qt_versions):
                 raise invalid("the recorded Qt versions do not match the pages")
     except LookupFailure as error:
