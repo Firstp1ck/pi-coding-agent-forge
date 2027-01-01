@@ -50,6 +50,13 @@ it(
 				await move(at.x, at.y);
 				await browser.wait(`${DETAILS} !== null`);
 			};
+			/** Only once the run ended: until then its row is among the running ones. */
+			const expand = async () => {
+				const previous = `[...(${LINEAGE}?.querySelectorAll("button") ?? [])].find((each) => each.innerText.startsWith("Previous agents"))`;
+				await browser.wait(`!!(${previous})`);
+				// The card keeps it open while another view covers it.
+				await browser.evaluate(`void (${ROW} ?? ${previous}.click())`);
+			};
 			const leave = async () => {
 				await move(1, 1);
 				await browser.wait(`${DETAILS} === null`);
@@ -94,7 +101,7 @@ it(
 			answer(aside, "Beside.");
 			await browser.wait(`${DETAILS} === null`);
 
-			await browser.evaluate(`[...${LINEAGE}.querySelectorAll("button")].at(-1).click()`);
+			await expand();
 			await browser.wait(`!!(${ROW})`);
 			await hover();
 			await browser.wait(`/Done\\s+now$/.test(${DETAILS}.innerText.trim())`);
@@ -124,8 +131,7 @@ it(
 			await browser.enter();
 			(await asked(3)).writeHead(400).end("no such thing");
 			await browser.click("[data-overview-part=panel]");
-			await browser.wait(`${LINEAGE} !== null`);
-			await browser.evaluate(`[...${LINEAGE}.querySelectorAll("button")].at(-1).click()`);
+			await expand();
 			await hover();
 			await browser.wait(`${DETAILS}.querySelector('[data-state="failed"]') !== null`);
 			await shot("subagent-failed");
