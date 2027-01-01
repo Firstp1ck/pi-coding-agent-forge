@@ -515,31 +515,35 @@ it("shows the limits on the card after the sign-in expired, once allowed", { ski
 	});
 });
 
-it("keeps an answer of Anthropic while it stands, only while its sign-in is there", { skip: BROWSER_SKIP }, async () => {
-	await standIn("exit 0");
-	await pi('{"claudeAiOauth":{"accessToken":"","expiresAt":0}}', async (w, asked) => {
-		const { server } = w.page;
-		const file = join(server.home, ".claude", ".credentials.json");
-		const own = await server.client(await owner(server, ctx), ctx);
-		const params = { workspace: w.session };
-		const at = { at: { machine: w.machine, folder: w.folder }, provider: "claude" as const };
-		const usage = () =>
-			own.root(async (call) => {
-				const answer = await (await call.get(Overview, params)).usage(at, call);
-				assert.doesNotMatch(JSON.stringify(answer), /made-up/);
-				return answer.kind === "unavailable" ? answer.why : answer.kind;
-			}, ctx);
-		assert.equal(await usage(), "off");
-		await own.root(async (call) => (await call.get(Overview, params)).allowUsage({ ...at, on: true }, call), ctx);
-		assert.match(await usage(), /not signed in/);
-		await writeFile(file, EXPIRED);
-		assert.match(await usage(), /couldn't renew it/);
-		assert.deepEqual(asked, []);
-		await writeFile(file, signIn("made-up-own", 8));
-		assert.equal(await usage(), "ready");
-		assert.equal(await usage(), "ready");
-		await rm(file);
-		assert.match(await usage(), /^No Claude Code sign-in/);
-		assert.deepEqual(asked, ["Bearer made-up-own"]);
-	});
-});
+it(
+	"keeps an answer of Anthropic while it stands, only while its sign-in is there",
+	{ skip: BROWSER_SKIP },
+	async () => {
+		await standIn("exit 0");
+		await pi('{"claudeAiOauth":{"accessToken":"","expiresAt":0}}', async (w, asked) => {
+			const { server } = w.page;
+			const file = join(server.home, ".claude", ".credentials.json");
+			const own = await server.client(await owner(server, ctx), ctx);
+			const params = { workspace: w.session };
+			const at = { at: { machine: w.machine, folder: w.folder }, provider: "claude" as const };
+			const usage = () =>
+				own.root(async (call) => {
+					const answer = await (await call.get(Overview, params)).usage(at, call);
+					assert.doesNotMatch(JSON.stringify(answer), /made-up/);
+					return answer.kind === "unavailable" ? answer.why : answer.kind;
+				}, ctx);
+			assert.equal(await usage(), "off");
+			await own.root(async (call) => (await call.get(Overview, params)).allowUsage({ ...at, on: true }, call), ctx);
+			assert.match(await usage(), /not signed in/);
+			await writeFile(file, EXPIRED);
+			assert.match(await usage(), /couldn't renew it/);
+			assert.deepEqual(asked, []);
+			await writeFile(file, signIn("made-up-own", 8));
+			assert.equal(await usage(), "ready");
+			assert.equal(await usage(), "ready");
+			await rm(file);
+			assert.match(await usage(), /^No Claude Code sign-in/);
+			assert.deepEqual(asked, ["Bearer made-up-own"]);
+		});
+	},
+);

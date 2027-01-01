@@ -57,7 +57,7 @@ const KeptFailure = obj({ why: str(), times: int(), until: int(), refused: opt(s
 
 /**
  * One account's limits: the last good numbers and the wait after a failure. `account` and `refused` are hashes. `from`:
- * when the account took another's place, 0 if that wasn't seen. `until`: when none of it says anything any more.
+ * when the account took another's place, 0 if that wasn't seen; kept under no account when nothing else is. `until`: when none of it says anything any more.
  */
 export const KeptReading = obj({
 	account: str(),

@@ -3,7 +3,7 @@
 // provider that wants to be left alone. Who may see them is `Overview`'s to check.
 
 import { createHash } from "node:crypto";
-import { awaitWithContext, BACKGROUND_CONTEXT, type Context } from "@earendil-works/pi-roam/v1";
+import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import type { Usage, UsageProvider, UsageWindow } from "./contract.ts";
 import type { KeptReading } from "./store.ts";
@@ -20,6 +20,8 @@ const MINUTE = 60_000;
 const KEPT_MS: Record<UsageProvider, number> = { claude: 5 * MINUTE - 5_000, codex: MINUTE - 5_000 };
 /** How often Claude Code's own numbers are looked for while there are no fresh ones. */
 const LOOK_MS = MINUTE - 5_000;
+/** How long a look at them may take. */
+const READ_MS = 10_000;
 /** No limit is longer, so no wait has to be. */
 const WEEK = 7 * 24 * 60 * MINUTE;
 /** How often a read starts over because the sign-in changed meanwhile. */
@@ -48,6 +50,8 @@ type Kept = {
 	asking?: Promise<void>;
 	/** When Claude Code's numbers were last looked for, and the time of the file then. */
 	looked?: { readonly at: number; readonly changed?: number };
+	/** A look under way, and whether it brings newer numbers. */
+	looking?: Promise<boolean>;
 };
 
 /** Where the readings are stored: `Store`, as far as they need it. */
@@ -73,6 +77,9 @@ type Place = {
 	changed: boolean;
 	stored: Promise<void>;
 };
+
+/** The row that keeps `from` while there is nothing else to store: no hash is empty. */
+const NOBODY = "";
 
 const digest = (token: string) => createHash("sha256").update(token).digest("base64");
 
@@ -175,9 +182,13 @@ export function usageReadings() {
 			const kept = keptOf(found.account);
 			if (kept === undefined) continue;
 			if (isFresh(kept, provider)) return answerOf(kept);
-			if (provider === "claude" && (await lookForSnapshot(place, found.account, kept, host, context))) {
-				void save(place, store);
-				if (isFresh(kept, provider)) return answerOf(kept);
+			if (provider === "claude") {
+				// Shared, or a second card would ask Anthropic while the first still reads.
+				kept.looking ??= lookForSnapshot(place, found.account, kept, host, store).finally(() => {
+					delete kept.looking;
+				});
+				// The sign-in may be another's by now: from the start with the new numbers.
+				if (await awaitWithContext(kept.looking, context)) continue;
 			}
 			const token = found.kind === "valid" ? digest(found.token) : undefined;
 			// Before a renewal too: Codex asks for the limits itself as it renews.
@@ -212,12 +223,15 @@ export function usageReadings() {
 /** A place as it was stored; whose sign-in is there now, only the machine tells. */
 async function restored(machine: string, provider: UsageProvider, store: ReadingsStore): Promise<Place> {
 	const rows = await store.readings({ machine, provider }, BACKGROUND_CONTEXT);
-	const accounts = new Map(
-		rows.map(({ account, good, failure }): [string, Kept] => [
-			account,
-			{ left: 0, ...(good === undefined ? {} : { good }), ...(failure === undefined ? {} : { failure }) },
-		]),
-	);
+	const accounts = new Map<string, Kept>();
+	for (const { account, good, failure } of rows) {
+		if (account === NOBODY) continue;
+		accounts.set(account, {
+			left: 0,
+			...(good === undefined ? {} : { good }),
+			...(failure === undefined ? {} : { failure }),
+		});
+	}
 	const from = Math.max(0, ...rows.map((row) => row.from));
 	return { machine, provider, accounts, looks: 0, newest: 0, from, changed: false, stored: Promise.resolve() };
 }
@@ -227,6 +241,8 @@ function save(place: Place, store: ReadingsStore): Promise<void> {
 	if (!place.changed) return place.stored;
 	place.changed = false;
 	const { machine, provider, from } = place;
+	// Numbers from before `from` have all ended a week later, and then it says nothing any more.
+	const fromEnds = from > 0 ? from + WEEK : 0;
 	const readings = [...place.accounts].flatMap(([account, { good, failure }]): KeptReading[] => {
 		if (good === undefined && failure === undefined) return [];
 		const ends = (good?.windows ?? []).map(({ resetsAt, seconds }) => endOf({ resetsAt, seconds }, good?.at ?? 0));
@@ -234,12 +250,13 @@ function save(place: Place, store: ReadingsStore): Promise<void> {
 			{
 				account,
 				from,
-				until: Math.max(failure?.until ?? 0, ...ends),
+				until: Math.max(fromEnds, failure?.until ?? 0, ...ends),
 				...(good === undefined ? {} : { good: { ...good, windows: [...good.windows] } }),
 				...(failure === undefined ? {} : { failure }),
 			},
 		];
 	});
+	if (readings.length === 0 && from > 0) readings.push({ account: NOBODY, from, until: fromEnds });
 	place.stored = place.stored
 		.then(() => store.keepReadings({ machine, provider, readings }, BACKGROUND_CONTEXT))
 		.then(
@@ -253,32 +270,41 @@ function save(place: Place, store: ReadingsStore): Promise<void> {
 	return place.stored;
 }
 
-/** Takes Claude Code's own numbers if they are newer than what is kept; whether it did. */
+/** Takes and stores Claude Code's own numbers if they are newer than what is kept; whether it did. Never rejects. */
 async function lookForSnapshot(
 	place: Place,
 	account: string,
 	kept: Kept,
 	host: MachineHost,
-	context: Context,
+	store: ReadingsStore,
 ): Promise<boolean> {
 	const now = Date.now();
 	if (kept.looked !== undefined && now - kept.looked.at < LOOK_MS) return false;
 	const known = kept.looked?.changed;
 	kept.looked = { at: now, ...(known === undefined ? {} : { changed: known }) };
 	const { left } = kept;
-	const { changed, snapshot } = await claudeSnapshot(host, account, known, context);
+	// No reader's context: one that leaves must not end it for the others.
+	const context = withAbortSignal(AbortSignal.timeout(READ_MS), BACKGROUND_CONTEXT);
+	const { changed, snapshot } = await claudeSnapshot(host, account, known, context).catch(() => ({
+		changed: undefined,
+		snapshot: undefined,
+	}));
 	if (changed !== undefined) kept.looked = { at: now, changed };
 	if (snapshot === undefined || kept.left !== left || place.current !== account) return false;
 	if (snapshot.at <= Math.max(place.from, kept.good?.at ?? 0)) return false;
 	kept.good = { since: snapshot.at, ...snapshot };
 	place.changed = true;
+	await save(place, store);
 	return true;
 }
 
 /** Makes `account` the one signed in (`null`: nobody): of others only a wait stays, for when they come back. */
 function switchTo(place: Place, account: string | null): void {
 	const others = [...place.accounts.keys()].some((each) => each !== account);
-	if (place.current === undefined ? others : place.current !== account) place.from = Date.now();
+	if (place.current === undefined ? others : place.current !== account) {
+		place.from = Date.now();
+		place.changed = true;
+	}
 	for (const [other, kept] of place.accounts) {
 		if (other === account) continue;
 		if (other === place.current) kept.left++;

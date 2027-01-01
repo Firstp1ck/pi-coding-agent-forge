@@ -68,6 +68,8 @@ function machine(file: string | undefined | null, answer: () => Response | Promi
 		reading: undefined as Promise<void> | undefined,
 		/** `~/.claude.json`, and how often it was read. */
 		own: undefined as string | undefined,
+		/** What a read of it waits for once the file was read. */
+		ownReading: undefined as Promise<void> | undefined,
 		ownRead: 0,
 		/** What the store holds, as text: what can't be stored doesn't come back. */
 		stored: "[]",
@@ -84,7 +86,9 @@ function machine(file: string | undefined | null, answer: () => Response | Promi
 			readTextFile: async (path: string) => {
 				if (path.endsWith("/.claude.json")) {
 					m.ownRead++;
-					return { ok: true, value: m.own };
+					const { own, ownReading } = m;
+					await ownReading;
+					return { ok: true, value: own };
 				}
 				const { file, reading } = m;
 				await reading;
@@ -581,4 +585,65 @@ it("takes no numbers of Claude Code's from before the account changed, also afte
 	mock.timers.tick(MINUTE);
 	m.own = ownNumbers(50, 0, "made-up-a", "made-up-a", "made-up-other-org");
 	assert.equal(await m.shows(), "50 51");
+});
+
+it("has a second card wait for Claude Code's numbers instead of asking, also when the first leaves", async () => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const m = machine(claude("made-up"), () => limits(7));
+	m.own = ownNumbers(30, 0);
+	m.ownReading = promise;
+	const leaving = withCancel(ctx);
+	const left = assert.rejects(m.read("claude", leaving.context));
+	const second = m.shows();
+	await new Promise((done) => setTimeout(done, 5));
+	leaving.cancel();
+	await left;
+	resolve();
+	assert.equal(await second, "30 31");
+	assert.deepEqual([m.ownRead, m.asked.length], [1, 0]);
+	m.restart();
+	m.own = undefined;
+	assert.equal(await m.shows(), "30 31");
+});
+
+it("shows none of Claude Code's numbers when the account changed while they were read", async () => {
+	const { promise, resolve } = Promise.withResolvers<void>();
+	const m = machine(claude("made-up-1"), () => limits(50));
+	m.own = ownNumbers(30, 0);
+	m.ownReading = promise;
+	const shown = m.shows();
+	await new Promise((done) => setTimeout(done, 5));
+	m.file = claude("made-up-2", "made-up-b");
+	resolve();
+	assert.equal(await shown, "50 51");
+});
+
+it("remembers after a restart that the account changed, also when nothing else is stored", async () => {
+	for (const between of [() => claude("made-up-2", "made-up-b"), () => undefined]) {
+		const m = machine(claude("made-up-1"), () => limits(7));
+		await m.shows();
+		m.file = between();
+		m.answer = () => Response.json({ five_hour: null, seven_day: null });
+		await m.shows();
+		await new Promise((done) => setTimeout(done, 5));
+		const rows = JSON.parse(m.stored) as KeptReading[];
+		assert.deepEqual(
+			rows.map(({ until }) => until),
+			[Date.now() + 7 * 24 * HOUR],
+		);
+		m.restart();
+		m.file = claude("made-up-1");
+		m.own = ownNumbers(30, SECOND);
+		m.answer = () => status(429);
+		assert.equal(await m.shows(), "Anthropic answered 429");
+	}
+});
+
+it("asks again when the clock was set back below the last numbers", async () => {
+	const m = machine(claude("made-up", "made-up-a", 200), () => limits(7));
+	await m.shows();
+	m.restart();
+	mock.timers.setTime(Date.now() - 24 * HOUR);
+	m.answer = () => limits(20);
+	assert.equal(await m.shows(), "20 21");
 });
