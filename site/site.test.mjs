@@ -6,7 +6,7 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { build, suggestions } from './build.mjs';
 import { catalog } from './catalog.mjs';
-import { catalogSections, matchQuery, setupLink } from './client.js';
+import { catalogSections, findMatches, setupLink } from './client.js';
 import { examples } from './examples.mjs';
 import { guides } from './guides.mjs';
 import { portableArguments, portableExamples } from './portable-examples.mjs';
@@ -65,10 +65,8 @@ test('highlight six ranked matches once and preserve all results across views', 
 });
 
 test('list tools named after the search before tools that only mention it', () => {
-  const search = (rows, query) => rows
-    .map(([title, text]) => ({title, id: 'pi-skill-' + title.toLowerCase().replaceAll(' ', '-'), name: '@firstpick/x', search: title + ' ' + text}))
-    .map(row => ({...row, ...matchQuery(row, query)})).filter(row => row.score !== undefined)
-    .sort((a, b) => b.score === a.score ? 0 : b.score - a.score);
+  const search = (rows, query) => findMatches(rows
+    .map(([title, text]) => ({title, id: 'pi-skill-' + title.toLowerCase().replaceAll(' ', '-'), name: '@firstpick/x', search: title + ' ' + text})), query);
   const rows = search([
     ['Other', 'digital'], ['Digital', ''], ['Commit', 'uses Git'], ['Git Footer', ''], ['Guided Git', ''], ['Git', ''],
     ['Absent', ''], ['Late', 'git'],
@@ -80,8 +78,8 @@ test('list tools named after the search before tools that only mention it', () =
   ]);
   assert.deepEqual(sections(rows.slice(0, 1)).map(group => group.title), ['1 tool named “git”']);
   assert.deepEqual(sections(rows.filter(row => row.title === 'Late')).map(group => group.title), ['1 tool mentions “git”']);
-  assert.equal(matchQuery({title: 'DOCX', id: 'pi-extension-docx', name: '@firstpick/pi-extension-docx', search: 'pi-extension-docx'}, 'pi extension docx').named, true);
-  assert.equal(matchQuery({title: 'Notes', id: 'pi-skill-notes', name: '@firstpick/pi-skill-notes', search: 'pi-skill-notes'}, 'skill').named, false,
+  assert.equal(findMatches([{title: 'DOCX', id: 'pi-extension-docx', name: '@firstpick/pi-extension-docx', search: 'pi-extension-docx'}], 'pi extension docx')[0].named, true);
+  assert.equal(findMatches([{title: 'Notes', id: 'pi-skill-notes', name: '@firstpick/pi-skill-notes', search: 'pi-skill-notes'}], 'skill')[0].named, false,
     'the package type is no part of a tool’s name');
 });
 
@@ -581,7 +579,7 @@ test('list the Pi Roam plugins in the catalog and on their own page, and give ea
     assert.ok(home.includes(`<i class="${type}" aria-hidden="true"></i><span class="type-name">${type}s</span> <b>${count}</b>`), type);
   }
   for (const [term] of suggestions) {
-    assert.ok(entries.some(entry => matchQuery(entry, term)?.named), 'nothing is named ' + term);
+    assert.ok(findMatches(entries, term)[0]?.named, 'nothing is named ' + term);
   }
   assert.ok(home.includes(`Browse ${entries.length} tools`));
   assert.match(home, /name="type" value="Plugin"/);

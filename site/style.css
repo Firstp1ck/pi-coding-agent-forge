@@ -28,8 +28,10 @@
 }
 
 html { scroll-behavior: smooth; scroll-padding-top: 5.25rem; --dock-top: 69px }
-/* While the search bar sticks, anchors and keyboard focus need to stay clear of it too. */
-html:has(#filters:not([hidden])) { scroll-padding-top: calc(var(--dock-top) + 5rem) }
+/* Anchors and keyboard focus must also stay clear of the sticky search bar. Padding would count the bar's
+   own controls as covered and scroll the page on focus, so the content carries the distance instead. */
+html:has(#filters:not([hidden])) { scroll-padding-top: 0 }
+html:has(#filters:not([hidden])) :is(main, footer) :is(a, button, summary, section):not(.dock *) { scroll-margin-top: calc(var(--dock-top) + 5rem) }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }
 
 body {
@@ -387,9 +389,8 @@ h1, h2, h3, h4, p { margin: 0 }
   position: relative;
   z-index: 5;
   margin-top: -2.45rem;
-  /* The bar itself is the target here, so undo the room reserved for it. */
-  scroll-margin-top: -4rem;
 }
+#catalog:has(#filters:not([hidden])) { scroll-margin-top: calc(var(--dock-top) + 1rem) }
 
 noscript {
   display: block;
@@ -564,17 +565,14 @@ input:checked + span b { color: var(--accent) }
 #filters.stuck { box-shadow: var(--shadow-card) }
 #filters.stuck .search { min-height: 3.4rem }
 #filters.stuck .kbd, #filters.stuck #agent-guide { display: none }
-@media (min-width: 901px) {
+@media (min-width: 1061px) {
   #filters.stuck { flex-direction: row; align-items: center }
   #filters.stuck .search-row { flex: 1; min-width: 0 }
   #filters.stuck .filter-controls { flex: none; flex-wrap: nowrap; gap: .75rem; padding: 0 .9rem 0 0; border: 0; background: none }
   #filters.stuck fieldset { flex-wrap: nowrap }
   #filters.stuck .host-choice > span { position: absolute; clip-path: inset(50%) }
 }
-@media (min-width: 901px) and (max-width: 1060px) {
-  #filters.stuck :is(fieldset i, fieldset b) { display: none }
-}
-@media (max-width: 900px) {
+@media (max-width: 1060px) {
   #filters.stuck #filter-toggle { display: inline-flex }
   #filters.stuck:not(.open) .filter-controls { display: none }
 }

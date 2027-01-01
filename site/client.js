@@ -16,6 +16,13 @@ function matchQuery({title, id, name, search}, query) {
   return {named, score: exact ? Infinity : whole * (terms.length + 1) + inLabel};
 }
 
+// Keeps the given npm order within equal matches.
+function findMatches(rows, query) {
+  if (!query) return rows.map(row => ({...row, named: false, score: 0}));
+  return rows.map(row => ({...row, ...matchQuery(row, query)})).filter(row => row.score !== undefined)
+    .sort((a, b) => b.score === a.score ? 0 : b.score - a.score);
+}
+
 // On phones a full preview of every type would push the later types several screens down.
 function catalogSections(matches, {query, type, term = query, phone} = {}) {
   const popular = query || type ? [] : matches.filter(row => row.ranked).slice(0, previewSize);
@@ -86,10 +93,12 @@ function setupDock(form) {
   toggle.addEventListener('click', () => expand(!form.classList.contains('open')));
   form.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !form.classList.contains('open')) return;
-    if (!form.querySelector('.search-row').contains(event.target)) toggle.focus();
+    // Escape would also clear the search field.
+    event.preventDefault();
+    toggle.focus();
     expand(false);
   });
-  // The open filters cover more than the scroll padding allows for, so they must not outlast their use.
+  // The open filters cover more than the scroll margin allows for, so they must not outlast their use.
   for (const type of ['pointerdown', 'focusin']) {
     document.addEventListener(type, event => { if (!form.contains(event.target)) expand(false); });
   }
@@ -121,6 +130,9 @@ function setupFilters(form) {
       ? `${unfiltered} ${unfiltered === 1 ? 'tool matches' : 'tools match'} “${term}” without the filters.`
       : term ? 'Check the spelling, or start from one of these tasks.' : 'No tool fits both filters. Change one of them or clear both.';
     byId('suggestions').hidden = byId('ask').hidden = blocked || !term;
+    const request = new URL(byId('ask').href);
+    request.searchParams.set('title', 'Tool request: ' + term);
+    byId('ask').href = request;
     byId('drop-filters').hidden = !blocked;
     byId('clear-all').textContent = filtered ? 'Clear search and filters' : 'Clear search';
   }
@@ -131,16 +143,13 @@ function setupFilters(form) {
     const query = tokens(term);
     const host = data.get('host');
     const type = data.get('type');
-    const found = [];
+    const found = findMatches(rows, query);
     const portable = inputs.host.selectedOptions[0]?.dataset.guide;
     const guide = byId('agent-guide');
     guide.hidden = !portable;
     guide.href = portable ? `agents/${portable}/index.html` : 'agents/index.html';
     guide.textContent = portable ? `${host} setup →` : 'All supported agents →';
-    for (const row of rows) {
-      const match = query ? matchQuery(row, query) : {named: false, score: 0};
-      if (!match) continue;
-      found.push(Object.assign(row, match));
+    for (const row of found) {
       const setup = row.element.querySelector('.host-setup');
       if (setup) {
         const href = setupLink(row.id, host, portable);
@@ -158,8 +167,6 @@ function setupFilters(form) {
       input.nextElementSibling.querySelector('b').textContent =
         forHost.filter(row => !input.value || row.type === input.value).length;
     }
-    // Stable sorting preserves the build's npm ranking within each relevance score.
-    if (query) matches.sort((a, b) => b.score === a.score ? 0 : b.score - a.score);
     const groups = catalogSections(matches, {query, type, term, phone: phone.matches});
     for (const group of groups) {
       const section = sections.find(node => node.dataset.group === group.id);
@@ -187,12 +194,16 @@ function setupFilters(form) {
     empty.hidden = matches.length !== 0;
     if (!matches.length) showEmpty(term, type, host, found.length);
     agentLinks.hidden = !!(query || filters);
-    reset.hidden = !filters;
+    // The empty message has its own button, and the results row is out of sight then.
+    reset.hidden = !filters || !matches.length;
     byId('clear-search').hidden = !data.get('q');
     byId('filter-toggle').textContent = filters ? `Filters · ${filters}` : 'Filters';
     measureDock();
     if (align) {
-      const covered = results.getBoundingClientRect().top - form.getBoundingClientRect().bottom;
+      // At the page end the catalog's own end pushes the bar above the place where it sticks.
+      const bar = form.getBoundingClientRect();
+      const barTop = Math.max(bar.top, parseFloat(getComputedStyle(form.parentElement).top));
+      const covered = results.getBoundingClientRect().top - barTop - bar.height;
       if (covered < 0) window.scrollBy({top: covered, behavior: 'instant'});
     }
     if (save) saveState();
@@ -359,7 +370,7 @@ function setupCopyButton(button) {
 
 // Keep the local file preview usable without a module server.
 if (typeof module === 'object') {
-  module.exports = {catalogSections, matchQuery, setupLink};
+  module.exports = {catalogSections, findMatches, setupLink};
 } else {
   function openAgent() {
     const target = document.getElementById(location.hash.slice(1));

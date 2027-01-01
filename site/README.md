@@ -15,7 +15,7 @@ The build prints the path of a fresh temporary directory. Open its `index.html` 
 
 Each section previews up to six cards. On phones, each type previews two until you search or pick a type. The count beside a type or in a search heading includes collapsed cards. Use **Show … more** and **Show fewer** to expand and collapse a section, even with JavaScript disabled. Search includes collapsed cards. With JavaScript enabled, the URL fragment keeps the query, filters and expanded sections for shared links and Back navigation. Changing the query or filters resets the previews.
 
-Search for `git`. Tools with the term in their name come first under their own heading, and whole words rank before parts of words. Scroll down and check that the bar stays in reach on one line without moving the page. On narrow screens, **Filters** opens the type and agent choices there. Search again from far down the page and check that the results start below the bar.
+Search for `git`. Tools with the term in their name come first under their own heading, and whole words rank before parts of words. Scroll down and check that the bar stays in reach on one line without moving the page. Below 1061 pixels, **Filters** opens the type and agent choices there. Search again from far down the page and check that the results start below the bar.
 
 Search for a nonexistent name and try the suggestions. They come from `suggestions` in [the build](build.mjs), and the tests check that a tool is named after each term. Then pick **Plugins** and a coding agent, and check that the message names the filters as the cause.
 
