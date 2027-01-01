@@ -677,8 +677,23 @@ function detail(entry, ranking, assets) {
   </article>`;
 }
 
+// Escape first, so that the guide text can't add markup of its own.
+function guideText(text) {
+  return escape(text).replace(/`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\((#[\w-]+)\)/g, (match, code, label, link, target) =>
+    code ? `<code>${code}</code>` : label ? `<strong>${label}</strong>` : `<a href="${target}">${link}</a>`);
+}
+
+function guideStep({title, body}) {
+  return `<li><div>
+            <h3>${escape(title)}</h3>
+            ${body.map(part => typeof part === 'string' ? `<p>${guideText(part)}</p>`
+    : part.command ? commandBox(escape(part.command), 'Type in Pi', ' typed')
+      : commandBox(escape(part.prompt), 'Ask Pi', ' typed prompt')).join('\n            ')}
+          </div></li>`;
+}
+
 function tutorial(guide, entry, assets) {
-  const related = guides.filter(other => other.id !== guide.id);
+  const next = guide.next.map(id => guides.find(other => other.id === id));
   return `<article>
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row">
@@ -695,16 +710,17 @@ function tutorial(guide, entry, assets) {
       ${setup(entry)}
       <div class="guide-main">
         ${entry.id === webUI ? screenshot({src: assets.preview, alt: previewAlt}, 'Local workspace') : ''}
-        <section class="panel-card">
+        <section>
           <h2>Try it in Pi</h2>
-          <ol class="guide-steps">${guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>
+          <ol class="guide-steps">${guide.steps.map(guideStep).join('')}</ol>
         </section>
       </div>
-      <nav class="panel-card more-guides" aria-label="More practical guides">
-        <h2>More practical guides</h2>
+      <nav class="panel-card more-guides" aria-labelledby="next-heading">
+        <h2 id="next-heading">What to try next</h2>
         <div class="more-guides-grid">
-          ${related.map(g => `<a href="../${g.id}/index.html">${escape(g.title)}${internalArrow}</a>`).join('')}
+          ${next.map(g => `<a href="../${g.id}/index.html">${escape(g.title)}${internalArrow}</a>`).join('')}
         </div>
+        <a class="all-guides" href="../../index.html#guides">All ${guides.length} guides ${internalArrow}</a>
       </nav>
     </div>
   </article>`;
