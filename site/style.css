@@ -1558,6 +1558,7 @@ code {
 }
 
 .preview-frame {
+  position: relative;
   margin: 0;
   border-radius: 1rem;
   border: 1px solid var(--edge);
@@ -1575,7 +1576,22 @@ code {
   border-radius: 0;
 }
 
+/* The link covers the whole card, including the bar and the caption. */
+.preview-frame a { display: block; outline: 0 }
+.preview-frame a::after { content: ""; position: absolute; inset: 0; cursor: zoom-in }
+.preview-frame:hover { border-color: var(--muted) }
+.preview-frame:has(a:focus-visible) { outline: 2.5px solid var(--accent); outline-offset: 3px }
+.preview-frame .zoom { display: flex; flex: none; align-items: center; gap: .45rem }
+.preview-frame .zoom span { opacity: 0 }
+.preview-frame:is(:hover, :has(a:focus-visible)) .zoom { color: var(--ink) }
+.preview-frame:is(:hover, :has(a:focus-visible)) .zoom span { opacity: 1 }
+@media (hover: none) { .preview-frame .zoom span { display: none } }
+
 .preview-frame figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   padding: .75rem 1.05rem;
   border-top: 1px solid var(--line);
   background: #131822;

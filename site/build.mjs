@@ -490,11 +490,11 @@ function setup(entry) {
   </section>`;
 }
 
-function screenshot({src, alt}, badge, address) {
+function screenshot(title, {src, alt}, badge, address) {
   return `<figure class="preview-frame">
     ${specimenBar(badge, address)}
-    <img class="preview" src="../../${src}" alt="${escape(alt)}" loading="lazy">
-    <figcaption>${escape(alt)}</figcaption>
+    <a href="../../${src}" data-preview="${escape(title)}" aria-label="Enlarge ${escape(title)} screenshot"><img class="preview" src="../../${src}" alt="${escape(alt)}" loading="lazy"></a>
+    <figcaption>${escape(alt)} <span class="zoom" aria-hidden="true"><span>Open larger view</span>${glyph('zoom')}</span></figcaption>
   </figure>`;
 }
 
@@ -579,6 +579,8 @@ function detail(entry, ranking, assets) {
   const fresh = newRelease(ranking, name);
   const plugin = type === 'Plugin';
   const notes = groupNotes(id, entry.notes);
+  const shot = id === webUI ? screenshot(title, {src: assets.preview, alt: previewAlt}, 'Local workspace') :
+    plugin && entry.image ? screenshot(title, entry.image, 'Pi Roam', '127.0.0.1:8799') : '';
   return `<article class="tool-page">
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row">
@@ -600,8 +602,7 @@ function detail(entry, ranking, assets) {
       ${safety(entry, notes, guide)}
       ${setup(entry)}
       <div class="detail-main">
-        ${id === webUI ? screenshot({src: assets.preview, alt: previewAlt}, 'Local workspace') : ''}
-        ${type === 'Plugin' && entry.image ? screenshot(entry.image, 'Pi Roam', '127.0.0.1:8799') : ''}
+        ${shot}
         ${id === bundle ? agentLinks('../../') : ''}
         ${id === bundle ? portableDownload(assets.download) : ''}
         ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
@@ -629,10 +630,12 @@ function detail(entry, ranking, assets) {
         </section>
       </aside>
     </div>
-  </article>`;
+  </article>
+  ${shot ? lightbox() : ''}`;
 }
 
 function tutorial(guide, entry, assets) {
+  const shot = entry.id === webUI ? screenshot(entry.title, {src: assets.preview, alt: previewAlt}, 'Local workspace') : '';
   const related = guides.filter(other => other.id !== guide.id);
   return `<article>
     <div class="detail-hero"><div class="wrap">
@@ -649,7 +652,7 @@ function tutorial(guide, entry, assets) {
       <aside class="safety-banner">${escape(guide.caution)}</aside>
       ${setup(entry)}
       <div class="guide-main">
-        ${entry.id === webUI ? screenshot({src: assets.preview, alt: previewAlt}, 'Local workspace') : ''}
+        ${shot}
         <section class="panel-card">
           <h2>Try it in Pi</h2>
           <ol class="guide-steps">${guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>
@@ -662,7 +665,8 @@ function tutorial(guide, entry, assets) {
         </div>
       </nav>
     </div>
-  </article>`;
+  </article>
+  ${shot ? lightbox() : ''}`;
 }
 
 export async function build(verification = '', fetcher, releaseFetcher) {

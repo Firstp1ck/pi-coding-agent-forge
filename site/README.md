@@ -31,6 +31,8 @@ Choose the Pi Roam plugins button on the homepage. Check that the page lists eve
 
 Choose **Pi Roam** in the navigation, from the homepage and from a package page. Check that it opens the plugin page, and that the path on a plugin's own page leads back there. Open the homepage with `#pi-roam`, an address that older links use. The catalog should show only plugins, also when another filter was active. Without JavaScript, it leads to the plugin section of the full catalog. Search for `worktree`, open a plugin and return with Back to the same search. Open a plugin screenshot with the keyboard and close it with Escape.
 
+Open the Pi Web UI page, and the guide for it. Click the bar, the picture and the caption of the screenshot card. Each opens the larger view, and closing it returns focus to the card. Without JavaScript, the card links to the image. Pages without a screenshot have no dialog.
+
 The build adds a content hash to the stylesheet and script URLs so browsers fetch changed assets after deployment. Block the stylesheet and check that each disclosure still shows only the action available in its current state.
 
 ## Rank by npm downloads

@@ -397,6 +397,25 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
   }
 });
 
+test('open each large screenshot from one link, with a dialog only where there is one', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  let shots = 0;
+  for (const file of readdirSync(out, {recursive: true}).filter(f => /^(packages|guides)\/.*index\.html$/.test(f.replaceAll('\\', '/')))) {
+    const html = readFileSync(join(out, file), 'utf8');
+    const frame = html.split('<figure class="preview-frame">')[1]?.split('</figure>')[0];
+    assert.equal(html.includes('<dialog class="lightbox"'), Boolean(frame), file);
+    if (!frame) continue;
+    shots++;
+    const [, href, title, label, src] = frame.match(/<a href="([^"]+)" data-preview="([^"]+)" aria-label="([^"]+)"><img class="preview" src="([^"]+)"/);
+    assert.equal(href, src, file);
+    assert.equal(label, `Enlarge ${title} screenshot`, file);
+    assert.ok(existsSync(join(out, dirname(file), href.split('?')[0])), file);
+    assert.doesNotMatch(frame, /<button/, file);
+  }
+  assert.ok(shots > roamIds.length);
+});
+
 test('each practical guide is reachable from its package and includes a verified first task', async t => {
   const out = await build();
   t.after(() => rmSync(out, {recursive: true, force: true}));
