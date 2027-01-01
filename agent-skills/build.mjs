@@ -5,11 +5,11 @@ import { catalogFromSources, corpora, source, tracked } from './catalog.mjs';
 const catalog = catalogFromSources();
 const output = join(import.meta.dirname, 'dist');
 const marker = join(output, '.forge-generated');
-function manual(name, description, body) {
+function adaptedSkill(name, description, body, { explicitOnly = true } = {}) {
   return [
     '---', 'name: ' + name, 'description: ' + JSON.stringify(description),
-    'disable-model-invocation: true', '---', '',
-    'Use only on explicit user request. Follow the host permissions and project rules.', '',
+    ...(explicitOnly ? ['disable-model-invocation: true'] : []), '---', '',
+    (explicitOnly ? 'Use only on explicit user request. ' : '') + 'Follow the host permissions and project rules.', '',
     body.trim(), '',
   ].join('\n');
 }
@@ -38,6 +38,8 @@ function build(pkg, name) {
     } else if (relative.endsWith('/SKILL.md')) {
       // An authoring reference must never become a second installable skill.
       put(relative.replace(/SKILL\.md$/, 'guide.md'), source(file));
+    } else if (Object.hasOwn(corpora, name)) {
+      put(relative, onlineFirst(file, source(file).toString()));
     } else {
       put(relative, source(file));
     }
@@ -45,16 +47,20 @@ function build(pkg, name) {
 
   const adapter = 'agent-skills/adapters/' + name + '.md';
   let text;
-  if (tracked.has(adapter)) {
+  if (Object.hasOwn(corpora, name)) {
     const [description, ...body] = source(adapter).toString().split('\n');
-    text = manual(name, description, body.join('\n'));
-  } else if (Object.hasOwn(corpora, name)) {
-    const description = source(prefix + 'SKILL.md').toString().match(/^description: (.+)$/m)[1];
-    const portable = description.replace(/^(Always use|Use automatically)/, 'Use')
-      .replace(/ via \w+ tools/, '').replace(/; the user.*$/, '.');
-    text = manual(name, portable,
-      'Look for the requested documentation in a user-selected local copy or ' + corpora[name] + '.\n\n' +
-      source('agent-skills/adapters/local-docs.md').toString());
+    const parts = body.join('\n').split('\n---\n');
+    if (parts.length !== 3) throw new Error('Expected target, local copy and safety parts in ' + adapter);
+    const [target, localCopy, rest] = parts.map(part => part.trim());
+    const workflow = source('agent-skills/adapters/local-docs.md').toString().trim()
+      .replace('--topic TOPIC', () => '--topic ' + corpora[name])
+      .replace('LOCAL_COPY', () => localCopy);
+    text = adaptedSkill(name, description, [target, workflow, rest].join('\n\n'), { explicitOnly: false });
+    put('agents/openai.yaml', 'policy:\n  allow_implicit_invocation: true\n');
+    put('scripts/local-docs.py', source('agent-skills/scripts/local-docs.py'));
+  } else if (tracked.has(adapter)) {
+    const [description, ...body] = source(adapter).toString().split('\n');
+    text = adaptedSkill(name, description, body.join('\n'));
   } else {
     text = source(prefix + 'SKILL.md').toString();
   }
@@ -113,6 +119,39 @@ function build(pkg, name) {
     put('agents/openai.yaml', 'policy:\n  allow_implicit_invocation: false\n');
   }
   put('SKILL.md', text);
+}
+
+// The original references assume Pi's lookup tools and local-first order. Adapt
+// those statements in the portable copy and stop the build when new ones appear.
+function onlineFirst(file, text) {
+  const adapted = text
+    .replace(/^- Use local ArchWiki first for Arch Linux questions and cite exact local files\.$/m,
+      '- Follow the lookup order in SKILL.md: the official online ArchWiki first, or only the local copy when the user asks for offline work. Cite the page and heading.')
+    .replace(/^- Use local NixOS\/Nix documentation first and cite exact local files\/sections\.$/m,
+      '- Follow the lookup order in SKILL.md: the official online manuals for the target version first, or only the local copy when the user asks for offline work. Cite the page and heading.')
+    .replace(/^- Fall back to official online (?:ArchWiki|NixOS\/Nix docs) only when local docs are missing, stale, or insufficient\.$/m,
+      '- Fall back to the local copy when the online source is unavailable or does not cover the target.')
+    .replace('1. Local docs from `~/.nixoswiki` via `nixoswiki_*` tools.', '1. Official documentation for the target version, from the source that the lookup order in SKILL.md selects.')
+    .replace(/^4\. Online official docs only when local docs are insufficient\.\n/m, '')
+    .replace('2. Search local docs using', '2. Follow the lookup order in SKILL.md, including offline requests. Search the source it selects using')
+    .replace('from one or more official local sources', 'from that source')
+    // These commands can write flake.lock unless told not to.
+    .replace(/\bnix flake check --no-build(?! --no-write)/g, '$& --no-write-lock-file')
+    .replace(/^(nix (?:eval|path-info)) (?=\.#)/gm, '$1 --no-write-lock-file ')
+    .replace(/`(nix (?:eval|path-info))`/g, '`$1 --no-write-lock-file`')
+    .replace('answer from local docs and project files', 'answer from the documentation and project files')
+    .replace('- Cite local docs as `<path> — <section>`.', '- Cite the official URL and heading, or the local path and heading.')
+    .replace(/^The `(?:archwiki|nixoswiki)_search` tool expands [^\n]+\n\n(?:This file is generated[^\n]*\nRun [^\n]*\n|Keep this file aligned[^\n]*\n)/m,
+      'Related terms for web searches and for the local lookup. Search for one term at a time.\n')
+    .replace(/^# Local (?=ArchWiki|NixOS)/m, '# ')
+    .replaceAll('Cite local ArchWiki files/sections', 'Cite the ArchWiki page and section')
+    .replaceAll('local ArchWiki', 'ArchWiki');
+  const leftover = /\b(?:archwiki|hyprwiki|nixoswiki|raspberrypi_wiki|quickshell_wiki)_|\blocal (?:ArchWiki|docs|documentation|sources|NixOS)\b|index\.ts|npm run|only when local/i.exec(adapted);
+  if (leftover) throw new Error('Adapt Pi-only or local-first text in ' + file + ': ' + leftover[0]);
+  const unlocked = (adapted.match(/^nix (?:flake|eval|path-info) .*|`nix (?:flake (?:check|metadata|show)|eval|path-info)[^`]*`/gm) ?? [])
+    .find(command => !command.includes('--no-write-lock-file'));
+  if (unlocked) throw new Error('Add --no-write-lock-file in ' + file + ': ' + unlocked);
+  return adapted;
 }
 
 function privateRegistry(text) {

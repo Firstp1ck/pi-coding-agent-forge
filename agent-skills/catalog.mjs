@@ -4,7 +4,7 @@ import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-export const tracked = new Set(execFileSync('git', ['ls-files', '-z', '--', 'pi-*', 'agent-skills/adapters', 'agent-skills/search.mjs', 'agent-skills/adapters.lock.json',
+export const tracked = new Set(execFileSync('git', ['ls-files', '-z', '--', 'pi-*', 'agent-skills/adapters', 'agent-skills/search.mjs', 'agent-skills/scripts/local-docs.py', 'agent-skills/adapters.lock.json',
   'dev/videos/explainer-video-sample/sheet.png'], {
   cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
 }).split('\0'));
@@ -19,12 +19,13 @@ export function source(file) {
   return readFileSync(path);
 }
 
+// Skill name to the --topic value of the bundled lookup helper.
 export const corpora = {
-  'arch-linux-local': '/usr/share/doc/arch-wiki/html/en/ (arch-wiki-docs). Check the distribution first and consult references/arch-based-distros.md for derivatives',
-  'hyprland-local': '~/.hyprwiki/content/ (Hyprland Wiki). Check the installed compositor version before applying configuration examples',
-  'nixos-local': '~/.nixoswiki/ (nix.dev for tutorials, nixpkgs for options, Nix for the language). Check references/source-map.md',
-  'quickshell-local': 'QUICKSHELL_DOCS_PATH or ~/.quickshell-docs and its .offline snapshot. Match Quickshell and Qt versions separately and check member ownership, signals and lifecycle',
-  'raspberrypi-local': '~/.raspberrypiwiki/documentation/asciidoc/ (Raspberry Pi Documentation). Match the board, OS release and boot layout before suggesting changes',
+  'arch-linux-local': 'arch',
+  'hyprland-local': 'hyprland',
+  'nixos-local': 'nixos',
+  'quickshell-local': 'quickshell',
+  'raspberrypi-local': 'raspberrypi',
 };
 
 const lockfile = 'agent-skills/adapters.lock.json';
