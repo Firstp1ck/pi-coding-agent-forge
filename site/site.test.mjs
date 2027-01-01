@@ -167,7 +167,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   assert.deepEqual(byId('agent-skills').hosts, agentGuides.map(([, name]) => name));
   assert.ok(read('packages/agent-skills/index.html').includes('/releases">Check GitHub Releases'));
   assert.ok(byId('pi-skill-frontend-design').hosts.includes('Codex'));
-  assert.match(read('packages/pi-skill-frontend-design/index.html'), /You can use the skills listed below with/);
+  assert.match(read('packages/pi-skill-frontend-design/index.html'), /portable copy in <a href="\.\.\/agent-skills\/index\.html">Firstpick Agent Skills<\/a>\. Native commands and interfaces still need their original host/);
   assert.match(read('packages/pi-package-themes-bundle/index.html'), /<code>pi install npm:@firstpick\/pi-themes-bundle<\/code>/);
   assert.match(read('guides/pi-in-a-browser/index.html'), /127\.0\.0\.1[\s\S]*Install in Pi[\s\S]*Try it in Pi/);
   assert.match(read('packages/pi-package-remote-webui/index.html'), /trusted network[\s\S]*Install in Pi/);
@@ -339,6 +339,17 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
     assert.ok(html.indexOf(local) < preview && preview < apply, skill);
     assert.match(html.slice(preview, apply), /\.agents\/skills\/[\s\S]*\.claude\/skills\/[\s\S]*skills-lock\.json/);
   }
+  // Numbered setup steps, with the folded part for other agents inside the step that links the skill.
+  function checkSteps(html, titles, start) {
+    const list = html.split('<ol class="setup-steps"').at(-1).split('</ol>')[0];
+    assert.equal(list.match(/^[^>]* start="(\d)"/)?.[1], start);
+    assert.deepEqual([...list.matchAll(/<li><h3>([^<]+)<\/h3>/g)].map(m => m[1]), titles);
+    const share = list.split('<details class="share">')[1].split('</details>')[0];
+    assert.match(share, /\(2 commands\)<\/summary>/);
+    assert.equal(share.match(/skills sync -a/g).length, 2);
+    assert.ok(!list.replace(share, '').includes('skills sync'));
+    return share;
+  }
   const matrix = read('agents');
   const header = matrix.split('class="matrix-head">')[1].split('</tr>')[0];
   assert.deepEqual([...header.matchAll(/<th scope="col">([^<]+)/g)].map(m => m[1]), ['Setup guide', 'Project folder', 'Agent finds the skill']);
@@ -359,8 +370,22 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
       : '<td class="" data-label="Agent finds the skill"><span>Not checked</span></td>'), id);
     const guide = read('agents/' + id);
     assert.ok(guide.includes('aria-label="Search skills"'));
-    assert.match(guide, /data-task="[^"]*chronology[^"]*"><a [^>]+>writer-continuity<\/a>/);
-    const setup = guide.split('<h3>Link in the ')[1].split('<h3>Try it in ')[0];
+    assert.match(guide, /<a [^>]+aria-describedby="about-writer-continuity">writer-continuity<\/a><p id="about-writer-continuity">[^<]*chronology[^<]*<\/p>/);
+    const list = guide.split('id="skills">')[1].split('</section>')[0];
+    assert.ok(guide.indexOf('<h2>Check your setup</h2>') < guide.indexOf('id="skills">'), id);
+    const skillCount = entries.flatMap(entry => entry.skills).length;
+    assert.equal(list.match(/<li /g).length, skillCount);
+    assert.doesNotMatch(list, /<li [^>]*hidden|<p [^>]*>&quot;/);
+    assert.ok(list.includes(`hidden>Show <span class="wide">${skillCount - 15}</span><span class="narrow">${skillCount - 8}</span> more skills<`));
+    const crumbs = guide.split('class="crumb-row">')[1].split('</div>')[0];
+    assert.deepEqual(crumbs.match(/<a [^>]+>[^<]+/g), ['<a class="back-link" href="../index.html">← All supported agents']);
+    assert.ok(guide.includes(`Add portable skills to ${name} in four steps`));
+    const titles = skill => [`Check ${skill} before you link it`, `Link it into ${name}`, `Try it in ${name}`];
+    const share = checkSteps(guide, ['Download the bundle', ...titles(start)]);
+    assert.equal(share.startsWith('<summary>Optional: also share'), id === 'grok', id);
+    if (id === 'grok') assert.match(guide, /needs this link, even if you also share the skill/);
+    if (id === 'cline') assert.match(guide, /Type <code>\/<\/code> and select the skill in chat/);
+    const setup = guide.split('<h3>Link it into ')[1].split('<h3>Try it in ')[0];
     assert.doesNotMatch(setup, /\b\d+\.\d+\.\d+\b/, id);
     if (id === 'codex') assert.ok(guide.includes('Discovery verified in Codex CLI.'));
     if (id === 'claude-code') assert.ok(guide.includes('Discovery verified in Claude Code.'));
@@ -383,17 +408,22 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
     for (const entry of entries) {
       const detail = read('packages/' + entry.id);
       assert.equal(detail.includes(`id="portable-${id}"`), entry.skills.length > 0, entry.id);
-      if (entry.skills.length) checkWarning(detail.split(`id="portable-${id}"`)[1].split('</details>')[0], folder);
+      if (entry.skills.length) {
+        checkWarning(detail.split(`id="portable-${id}"`)[1].split('class="more-skills"')[0], folder);
+        assert.ok(detail.includes(`<input type="radio" name="agent" value="portable-${id}"`), entry.id);
+      }
       for (const skill of entry.skills) {
         const fragment = 'portable-' + id + (entry.skills.length > 1 ? '-' + skill : '');
-        assert.ok(guide.includes(`packages/${entry.id}/index.html#${fragment}">${skill}</a>`), skill);
-        const panel = detail.split(`id="${fragment}"`)[1].split('</details>')[0];
+        assert.ok(guide.includes(`packages/${entry.id}/index.html#${fragment}" aria-describedby="about-${skill}">${skill}</a>`), skill);
+        const panel = detail.split(`id="${fragment}"`)[1].split(/id="portable-|class="more-skills"/)[0];
         if (id === 'claude-code' && skill === 'ship') {
           assert.match(panel, /reserves .*?ship/);
-          assert.doesNotMatch(panel, /class="command"|--show ship|--include/);
+          assert.doesNotMatch(panel, /class="command"|setup-steps|--show ship|--include/);
           continue;
         }
         checkChoices(panel, folder, skill);
+        if (entry.skills.length > 1) checkSteps(panel, titles(skill), '2');
+        else checkSteps(panel, ['Download the bundle', ...titles(skill)]);
         assert.ok(panel.includes(`npx --offline firstpick-skills --show ${skill}</code>`), skill);
         assert.ok(panel.includes(`<code>${prefix}${skill} `), skill);
         if (skill === 'recommended') assert.ok(panel.includes('2, 3</code>'), id);
@@ -651,6 +681,9 @@ test('keep each note on its tool page, beside one main install command', async t
     assert.ok(html.includes(`/issues/new?title=${encodeURIComponent(pkg + ': ')}">Report a problem`), id);
     const facts = html.split('class="meta-strip">')[1].split('</div>')[0];
     assert.ok(facts.includes(`</i>${type}</span>`) && facts.includes(pkg), id);
+    const skills = type === 'Plugin' ? 0 : html.match(/<details id="portable-codex/g)?.length ?? 0;
+    assert.equal(/class="compat-line agent-names"><a href="#portable">Portable skills? ↓<\/a> for /.test(facts), skills > 0, id);
+    if (skills || id === 'agent-skills') assert.ok(facts.includes(agentGuides.map(([, agent]) => agent).join(' · ')), id);
     assert.equal(facts.includes(`href="https://www.npmjs.com/package/${pkg}"`), ['pi-skill-unslop', 'pi-roam-cite'].includes(id), id);
   }
   assert.doesNotMatch(read('pi-skill-html-report'), /safety-card/);

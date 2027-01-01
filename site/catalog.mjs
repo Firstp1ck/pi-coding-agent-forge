@@ -11,7 +11,8 @@ function skillDescription(id, skill) {
   const adapter = 'agent-skills/adapters/' + skill + '.md';
   if (tracked.has(adapter)) return source(adapter).toString().split('\n', 1)[0];
   const text = source(`${id}/skills/${skill}/SKILL.md`).toString();
-  return text.match(/^description: (.+)$/m)[1];
+  const description = text.match(/^description: (.+)$/m)[1];
+  return description.startsWith('"') ? JSON.parse(description) : description;
 }
 
 function section(markdown, heading) {

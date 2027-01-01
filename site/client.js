@@ -246,37 +246,97 @@ function setupCopyButton(button) {
   });
 }
 
+function setupAgentPicker(section) {
+  const picker = section.querySelector('.agent-picker');
+  const panels = [...section.querySelectorAll('details[name="agent"]')];
+
+  function show(panel) {
+    for (const other of panels) other.open = other === panel;
+    picker.elements.agent.value = panel.id;
+  }
+
+  function openAgent() {
+    const target = document.getElementById(location.hash.slice(1));
+    const panel = target?.closest('.portable-section details[name="agent"]');
+    if (!panel) return;
+    show(panel);
+    target.open = true;
+    // Start at the picker, so the chosen agent is visible above its commands.
+    (target === panel ? section : target).scrollIntoView();
+  }
+
+  picker.addEventListener('change', event => {
+    const id = event.target.value;
+    const current = panels.find(panel => panel.open);
+    let hash = '#' + id;
+    for (const skill of current.querySelectorAll('details[id]')) {
+      const same = document.getElementById(id + skill.id.slice(current.id.length));
+      same.open = skill.open;
+      if (skill.open && hash === '#' + id) hash = '#' + same.id;
+    }
+    show(document.getElementById(id));
+    try { history.replaceState(history.state, '', hash); } catch { /* Some local file viewers block same-document updates. */ }
+  });
+  // A link to the current address fires no hashchange, but its target may be folded by now.
+  section.addEventListener('click', event => {
+    if (event.target.closest('a[href^="#portable-"]')?.hash === location.hash) openAgent();
+  });
+
+  section.classList.add('picking');
+  picker.hidden = false;
+  show(panels[0]);
+  openAgent();
+  window.addEventListener('hashchange', openAgent);
+}
+
+function setupSkillList(section) {
+  const search = section.querySelector('.search');
+  const input = search.querySelector('input');
+  const more = section.querySelector('.more-rows');
+  const items = [...section.querySelectorAll('li')].map(item =>
+    ({item, text: tokens(item.textContent + ' ' + item.dataset.example)}));
+  // Kept with the history entry, so Back returns to the same place in the long list.
+  let expanded = !!history.state?.allSkills;
+
+  function render() {
+    const query = tokens(input.value);
+    const terms = query.split(' ');
+    let count = 0;
+    for (const {item, text} of items) {
+      item.hidden = !terms.every(term => text.includes(term));
+      if (!item.hidden) count++;
+    }
+    const short = !query && !expanded;
+    section.classList.toggle('short', short);
+    more.hidden = !short;
+    search.querySelector('[role=status]').textContent = !query ? '' : count ? count + ' found' : 'No matches';
+  }
+
+  search.hidden = false;
+  input.addEventListener('input', render);
+  more.addEventListener('click', () => {
+    const next = items.find(({item}) => !item.offsetParent).item;
+    expanded = true;
+    try { history.replaceState({...history.state, allSkills: true}, ''); } catch { /* Some local file viewers block same-document updates. */ }
+    render();
+    next.querySelector('a').focus({preventScroll: true});
+  });
+  render();
+  // Browsers can restore the search text after this script ran.
+  window.addEventListener('pageshow', render);
+}
+
 // Keep the local file preview usable without a module server.
 if (typeof module === 'object') {
   module.exports = {catalogSections, setupLink};
 } else {
-  function openAgent() {
-    const target = document.getElementById(location.hash.slice(1));
-    if (!target?.matches('.portable-section details')) return;
-    target.closest('details[name="agent"]').open = true;
-    target.open = true;
-    target.scrollIntoView();
-  }
-  openAgent();
-  window.addEventListener('hashchange', openAgent);
+  const portable = document.querySelector('.portable-section');
+  if (portable) setupAgentPicker(portable);
   // Restoring a shared search detaches nonmatching cards, so bind their controls first.
   setupPreviews(document.querySelector('.lightbox'));
   for (const button of document.querySelectorAll('.command button')) setupCopyButton(button);
   const form = document.getElementById('filters');
   if (form) setupFilters(form);
-  const search = document.querySelector('.workflow-index .search');
-  if (search) {
-    const items = [...document.querySelectorAll('.workflow-index li')].map(item =>
-      ({item, text: tokens(item.textContent + ' ' + item.dataset.task)}));
-    search.hidden = false;
-    search.querySelector('input').addEventListener('input', event => {
-      const terms = tokens(event.target.value).split(' ');
-      let count = 0;
-      for (const {item, text} of items) {
-        item.hidden = !terms.every(term => text.includes(term));
-        if (!item.hidden) count++;
-      }
-      search.querySelector('[role=status]').textContent = count ? count + ' found' : 'No matches';
-    });
-  }
+  const skills = document.querySelector('.workflow-index');
+  if (skills) setupSkillList(skills);
 }
