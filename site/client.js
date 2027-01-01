@@ -30,6 +30,14 @@ function setupLink(id, host, portable) {
   return id === 'agent-skills' ? `agents/${portable}/index.html` : `packages/${id}/index.html#portable-${portable}`;
 }
 
+// The catalog and the guides share the home page, so the build can only mark one of them.
+function markSection() {
+  const links = [...document.querySelectorAll('.nav-sections a')];
+  const current = links.find(link => link.hash === (location.hash === '#guides' ? '#guides' : '#catalog'));
+  for (const link of links) link.removeAttribute('aria-current');
+  current.setAttribute('aria-current', 'page');
+}
+
 function setupFilters(form) {
   const reset = document.getElementById('reset');
   const dockCount = document.getElementById('dock-count');
@@ -108,6 +116,7 @@ function setupFilters(form) {
     if (location.hash !== hash) {
       try { history.replaceState(null, '', hash); } catch { /* Some local file viewers block same-document updates. */ }
     }
+    markSection();
   }
 
   function restore() {
@@ -151,7 +160,9 @@ function setupFilters(form) {
   });
 
   if (location.hash.includes('=') || location.hash === '#pi-roam') restore();
+  markSection();
   window.addEventListener('hashchange', () => {
+    markSection();
     if (location.hash.includes('=') || ['', '#catalog', '#pi-roam'].includes(location.hash)) restore();
   });
 }
