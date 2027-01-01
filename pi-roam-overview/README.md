@@ -40,7 +40,7 @@ reorder. Both are kept per browser. Everything is on by default except Machine l
 | Project scripts | Saved per project; offered from `t3.json` and `package.json`. Each run opens a terminal beside the chat. |
 | Branch | Switch or create. The pull request below it: checks, and **Fix**, **Resolve**, **Ready** or **Merge**. |
 | Git actions | Commit and Push, Commit only, Push, Pull, create a pull request, `git init`. |
-| Changes | Lines added and removed against the default branch. Hover or tab to the row for Code, Tests, Generated, Docs and Total; click to open the Changes pane. |
+| Changes | Lines added and removed against the default branch, or the one you [compare with](#compare-with-another-branch). Hover or tab to the row for Code, Tests, Generated, Docs and Total; click to open the Changes pane. |
 | Repositories | Submodules, or the repositories in a folder that is none. |
 | Servers | Programs listening from below the folder; open (on the machine itself) or stop them. |
 | Lineage | The session's subagents, the finished ones under **Previous agents**. Hover or tab to one for its full name, model, thinking level, and how long it has been running or why it failed; click to open it. |
@@ -51,6 +51,16 @@ reorder. Both are kept per browser. Everything is on by default except Machine l
 **Fix** and **Resolve** put a task into the message box; you read it and send it.
 
 ![The card with the lines behind Changes, by category](docs/screenshots/changes-dark.png)
+
+## Compare with another branch
+
+The Changes pane compares your branch with the default one, such as `origin/main`. To compare it with another:
+
+1. Click **Changes** on the card.
+2. Click the branch after the arrow at the top of the pane, such as **→ origin/main**.
+3. Pick a local or remote branch, or type part of its name.
+
+The pane and the card's Changes row then count from where your branch left the one you picked. Nothing is switched or merged. The choice stays with your branch until you pick **Automatic** again.
 
 ## Terminal drawer and right panel
 

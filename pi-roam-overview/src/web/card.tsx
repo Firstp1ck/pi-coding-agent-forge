@@ -19,6 +19,7 @@ import {
 } from "react";
 import { Overview } from "../contract.ts";
 import { messages } from "../messages.ts";
+import { useBasePicks } from "./compare.tsx";
 import { composeIn } from "./composer.ts";
 import { type Card, CardContext, type Of, useLoaded } from "./context.ts";
 import { BranchBlock, Changes, GitActions, Repositories } from "./git.tsx";
@@ -141,7 +142,7 @@ function Loaded({
 		t("machine");
 	const [actions, setActions] = useState(0);
 	const [said, setSaid] = useState<string>();
-	const generation = `${working}:${actions}`;
+	const generation = `${working}:${actions}:${useBasePicks()}`;
 	// While a script runs, its end is looked for often.
 	const [running, setRunning] = useState(false);
 	const snapshot = useLoaded(

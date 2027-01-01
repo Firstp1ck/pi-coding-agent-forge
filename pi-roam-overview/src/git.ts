@@ -5,7 +5,7 @@
 import { invalid } from "@earendil-works/pi-roam/v1";
 import { changesOf } from "./change-counts.ts";
 import { COMMIT_CONTEXT_LIMIT } from "./commit-draft.ts";
-import type { Branch, Git, Repository, Worktree } from "./contract.ts";
+import type { Bases, Branch, Git, Repository, Worktree } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Shell } from "./shell.ts";
 
@@ -102,33 +102,116 @@ export function branchesOf(refs: string, current: string): Branch[] {
 	return [...local, ...others].slice(0, 300);
 }
 
+/** A branch to compare with, and the commit the checked-out one left it at. */
+type Base = { readonly name: string; readonly revision: string };
+
+/** The default branch, as far as the repository tells; none for the default branch itself without a remote. */
+async function automaticBase(shell: Shell, branch: string): Promise<Base | undefined> {
+	const originHead = await read(shell, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD");
+	for (const name of [originHead, ...BASES]) {
+		// The branch is no base of itself.
+		if (name === "" || name === branch) continue;
+		const revision = await read(shell, "merge-base", "HEAD", name);
+		if (revision !== "") return { name, revision };
+	}
+	return undefined;
+}
+
+/** A pick is kept in the repository's configuration: it is the branch's, in any session, and goes when that is deleted. */
+const pickKey = (branch: string) => `branch.${branch}.pi-roam-base`;
+
+const branchRef = /^refs\/(?:heads|remotes)\/(.+)$/;
+
+/** The full ref kept for `branch`, `""` without one. */
+async function keptRef(shell: Shell, branch: string): Promise<string> {
+	return branch === "" ? "" : read(shell, "config", "--local", "--get", pickKey(branch));
+}
+
+/** What a person picked to compare `branch`, checked out, with; none once that branch is gone. */
+export async function pickedBase(shell: Shell, branch: string): Promise<Base | undefined> {
+	const ref = await keptRef(shell, branch);
+	// The configuration is the repository's, so this may be anything: a branch's full name alone is passed on.
+	const name = branchRef.exec(ref)?.[1];
+	if (name === undefined) return undefined;
+	const revision = await read(shell, "merge-base", "HEAD", ref);
+	return revision === "" ? undefined : { name, revision };
+}
+
+/** What the checked-out branch is compared with, and what it can be. */
+export async function readBases(shell: Shell): Promise<Bases> {
+	const branch = await read(shell, "symbolic-ref", "--quiet", "--short", "HEAD");
+	const [automatic, kept, picked, refs] = await Promise.all([
+		automaticBase(shell, branch),
+		keptRef(shell, branch),
+		pickedBase(shell, branch),
+		read(shell, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", "refs/heads", "refs/remotes"),
+	]);
+	const all = refs.split("\n").flatMap((ref) => {
+		const name = branchRef.exec(ref)?.[1];
+		const remote = ref.startsWith("refs/remotes/");
+		if (name === undefined || (remote ? ref.endsWith("/HEAD") : name === branch)) return [];
+		return [{ ref, name, remote }];
+	});
+	return {
+		branch,
+		automatic: automatic?.name ?? "",
+		picked: picked === undefined ? "" : kept,
+		refs: [...all.filter((each) => !each.remote), ...all.filter((each) => each.remote)],
+	};
+}
+
+/** Compares the checked-out branch with `ref` from now on, or with the default branch again (`""`). */
+export async function setBase(shell: Shell, ref: string): Promise<void> {
+	const { branch, refs } = await readBases(shell);
+	if (branch === "")
+		throw invalid("args", "overview: detached head", { message: messages.message("compareDetached") });
+	if (ref === "") {
+		if ((await keptRef(shell, branch)) !== "")
+			await shell.must(["git", "config", "--local", "--unset-all", pickKey(branch)]);
+		return;
+	}
+	const found = refs.find((each) => each.ref === ref);
+	if (found === undefined)
+		throw invalid("args", `overview: no branch ${ref}`, { message: messages.message("noBranchFound") });
+	if ((await read(shell, "merge-base", "HEAD", ref)) === "")
+		throw invalid("args", `overview: nothing in common with ${ref}`, {
+			message: messages.message("compareUnrelated", found.name),
+		});
+	await shell.must(["git", "config", "--local", "--replace-all", pickKey(branch), ref]);
+}
+
+/** The commits from `revision` to the checked-out one, newest first, at most `count`, each as `format` says. */
+export async function commitsSince(shell: Shell, revision: string, format: string, count: number): Promise<string> {
+	const out = await shell.must(
+		[...READ, "log", "--no-show-signature", `--format=${format}`, "-n", String(count), `${revision}..HEAD`, "--"],
+		{ limit: 4 * 1024 * 1024 },
+	);
+	return out.stdout;
+}
+
 /** The repository holding the shell's folder, none outside any. */
 export async function readGit(shell: Shell): Promise<Git | null> {
 	const root = await read(shell, "rev-parse", "--show-toplevel");
 	if (root === "") return null;
-	const [branch, head, upstream, remotes, worktrees, refs, originHead, untracked] = await Promise.all([
+	const [branch, head, upstream, remotes, worktrees, refs, untracked] = await Promise.all([
 		read(shell, "symbolic-ref", "--quiet", "--short", "HEAD"),
 		read(shell, "rev-parse", "--verify", "--quiet", "--short", "HEAD"),
 		read(shell, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"),
 		read(shell, "remote"),
 		read(shell, "worktree", "list", "--porcelain"),
 		read(shell, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", "refs/heads", "refs/remotes"),
-		read(shell, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"),
 		untrackedOf(shell, root),
 	]);
 	const counts =
 		upstream === "" ? "0\t0" : await read(shell, "rev-list", "--left-right", "--count", "HEAD...@{upstream}");
 	const [ahead, behind] = counts.split(/\s+/).map(Number);
 	const dirty = changesOf(head === "" ? "" : await trackedOf(shell, "HEAD"), untracked);
-	let base = { name: "", ...dirty };
-	for (const name of [originHead, ...BASES]) {
-		// The branch is no base of itself.
-		if (head === "" || name === "" || name === branch) continue;
-		const merge = await read(shell, "merge-base", "HEAD", name);
-		if (merge === "") continue;
-		base = { name, ...changesOf(await trackedOf(shell, merge), untracked) };
-		break;
-	}
+	const [automatic, picked] = await Promise.all([automaticBase(shell, branch), pickedBase(shell, branch)]);
+	const from = picked ?? automatic;
+	const base =
+		from === undefined
+			? { name: "", ...dirty }
+			: { name: from.name, ...changesOf(await trackedOf(shell, from.revision), untracked) };
 	return {
 		root,
 		branch,
@@ -140,6 +223,7 @@ export async function readGit(shell: Shell): Promise<Git | null> {
 		worktrees: worktreesOf(worktrees, root),
 		branches: branchesOf(refs, branch),
 		dirty: dirty.totals,
+		defaultBranch: automatic?.name ?? "",
 		base,
 	};
 }

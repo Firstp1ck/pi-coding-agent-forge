@@ -62,10 +62,27 @@ export const Git = obj({
 	branches: arr(Branch),
 	/** What is not committed. */
 	dirty: Totals,
-	/** Every change since the branch left the default branch (`name` `""`: none found, so the uncommitted ones). */
+	/** The default branch as the repository tells it, such as `origin/main`; `""`: none found. */
+	defaultBranch: str(),
+	/**
+	 * Every change since the branch left the one it is compared with: the default branch, or the one a person picked in
+	 * the Changes pane (`name` `""`: none found, so the uncommitted ones).
+	 */
 	base: obj({ name: str(), totals: Totals, breakdown: opt(ChangeBreakdown) }),
 });
 export type Git = Static<typeof Git>;
+
+/**
+ * What the checked-out branch (`""`: a detached head, which can't be compared) is compared with: the branch a person
+ * `picked`, by its full ref, or the `automatic` one; and every branch it can be.
+ */
+export const Bases = obj({
+	branch: str(),
+	automatic: str(),
+	picked: str(),
+	refs: arr(obj({ ref: str(), name: str(), remote: bool() })),
+});
+export type Bases = Static<typeof Bases>;
 
 export const Editor = obj({ id: str(), label: str() });
 export type Editor = Static<typeof Editor>;
@@ -185,7 +202,7 @@ const CommitBase = obj({ branch: str(), head: str() });
  * use (Use) the machine the location names: every read and action runs on that machine at the folder, anew at each call.
  */
 export const Overview = overviewPlugin.remote("overview", {
-	version: 3,
+	version: 4,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -197,6 +214,9 @@ export const Overview = overviewPlugin.remote("overview", {
 		createBranch: method(obj({ ...At, branch: str({ min: 1, max: 300 }) }), Done),
 		/** A new worktree of the repository on a branch of its own (made when missing); answers its folder. */
 		addWorktree: method(obj({ ...At, branch: str({ min: 1, max: 300 }) }), obj({ folder: str() })),
+		bases: method(obj(At), Bases),
+		/** Picks a branch of `bases`, for everyone who looks at the checked-out branch there; `""`: automatic again. */
+		setBase: method(obj({ ...At, ref: str({ max: 400 }) })),
 		init: method(obj(At), Done),
 		/** Asks a model through the session's worker: refused at any other place. */
 		draftCommit: method(

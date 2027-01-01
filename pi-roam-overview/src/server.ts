@@ -1,7 +1,8 @@
-// The overview plugin on the server: what it keeps, `Overview`, and what the Browser surface needs of the page's CSP.
+// The overview plugin on the server: what it keeps, `Overview`, the picked base in Changes, and what the Browser surface needs of the page's CSP.
 
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http } from "@earendil-works/pi-roam/v1/server";
+import { contributeCompare } from "./compare.ts";
 import { serveOverview } from "./object.ts";
 import { overviewPlugin } from "./plugin.ts";
 import { serveStore } from "./store.ts";
@@ -14,5 +15,6 @@ const FRAMES: Readonly<Record<string, readonly string[]>> = {
 export default defineFacet((host) => {
 	serveStore(host);
 	serveOverview(host);
+	contributeCompare(host);
 	contribute(host, overviewPlugin.id("frames"), (self) => self.contribute(Http, { csp: FRAMES }));
 });

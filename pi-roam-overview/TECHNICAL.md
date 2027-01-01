@@ -93,9 +93,26 @@ A script runs in a new terminal of the session, in Pi Roam's Terminals pane, in 
 
 ## Changes breakdown
 
-The breakdown uses the same comparison as the Changes row: from where the current branch split from the default branch, or just uncommitted changes when no base is found. It includes up to 500 untracked files. Binary files don't add to the line counts.
+The breakdown uses the same comparison as the Changes row: from where the current branch split from the default branch or the one you picked, or just uncommitted changes when no base is found. It includes up to 500 untracked files. Binary files don't add to the line counts.
 
 The categories are estimates based on file names and folders. For example, lockfiles and build output count as **Generated**, test files as **Tests**, and Markdown files as **Docs**. **Code** includes anything that doesn't match the other categories. For a rename, the new path determines the category.
+
+## Compare with another branch
+
+The branch you pick in the Changes pane is kept in the repository's own Git configuration, as `branch.<your branch>.pi-roam-base`. This means:
+
+- Each branch has its own choice. It applies in every session and worktree that has the branch checked out, and to everyone who uses them. Git removes it when you delete the branch and moves it when you rename the branch.
+- You need **Use** on the machine to pick one. Others see the choice but can't change it.
+- It changes only what Changes shows, also for the agent's review comments. Pull requests, pushes and pulls work as before.
+
+**Automatic** is the remote's default branch, else the first of `origin/main`, `origin/master`, `main` and `master` that exists. Overview also uses it when the branch you picked is gone.
+
+- Remote branches are listed as of your last fetch.
+- With no branch checked out (a detached head), there is nothing to pick.
+- A branch that shares no history with yours is refused.
+- If you merged the other branch into yours, **Branch** in the pane can also show what that merge brought in. Pi Roam counts from before your oldest commit there. The card's Changes row leaves it out, so the two can differ.
+
+If another open page still shows the old comparison, press **Refresh** in its Changes pane.
 
 ## Commit messages and pushing
 

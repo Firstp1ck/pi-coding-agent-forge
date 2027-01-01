@@ -183,6 +183,11 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 					const shell = await at(location, ctx);
 					return { folder: await git.addWorktree(shell, await repository(shell), branch) };
 				},
+				bases: async ({ at: location }, ctx) => git.readBases(await at(location, ctx)),
+				setBase: async ({ at: location, ref }, ctx) => {
+					await git.setBase(await at(location, ctx), ref);
+					return null;
+				},
 				init: async ({ at: location }, ctx) => done((await (await at(location, ctx)).must(["git", "init"])).stdout),
 				draftCommit: async ({ at: location, model, expected }, ctx) => {
 					requireDraftAccess();

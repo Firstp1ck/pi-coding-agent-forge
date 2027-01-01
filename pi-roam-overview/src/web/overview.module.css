@@ -388,6 +388,58 @@ button.row:hover,
 	overflow-y: auto;
 }
 
+/* In the head of Pi Roam's Changes pane, in place of the base's name, which says the same. */
+.base {
+	display: inline-flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: 0.125rem;
+	min-inline-size: 4rem;
+	max-inline-size: 60%;
+	margin: -0.25rem 0;
+	padding: 0.25rem 0.25rem 0.25rem 0.375rem;
+	border: 0;
+	border-radius: 0.5rem;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+}
+
+:has(> .base) > span + span {
+	display: none;
+}
+
+.base:hover,
+.base[data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-primary);
+	cursor: pointer;
+}
+
+.base:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.base svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.baseName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (width < 48rem) {
+	.base {
+		min-block-size: 2.25rem;
+		max-inline-size: 100%;
+	}
+}
+
 .menuLine {
 	display: flex;
 	align-items: center;

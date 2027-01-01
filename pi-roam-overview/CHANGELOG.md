@@ -7,6 +7,7 @@
 - Codex usage limits keep showing after its saved login expires too: Codex renews it, without a request to a model.
 - Usage limits no longer disappear when a request for them fails. The card keeps the last numbers; hover the Claude or Codex row to see from when they are and what went wrong. It drops them once a limit was reset or the login is another account's.
 - Usage limits are read every minute as intended, not every other one. Cards share one request, and after "too many requests" Overview waits as long as the provider asks.
+- Pick the branch the Changes pane compares yours with, at the top of that pane. The card follows, and each branch keeps its own choice.
 - Reload Pi Roam pages that were open during the update: the card on them can't talk to the new version.
 - Buttons and keys for a terminal drawer (Ctrl+J) and a right panel (Ctrl+Alt+B). Hidden tabs come back as they were.
 - **Open a surface** in an empty right panel: Browser, Terminal, Files, Diff, Pull request, Linked items, Subagents and Side chat.

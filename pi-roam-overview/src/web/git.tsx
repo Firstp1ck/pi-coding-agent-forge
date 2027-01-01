@@ -224,7 +224,8 @@ export function GitActions() {
 		commitPush: dirty && git.hasRemote && onBranch && git.behind === 0,
 		push: git.hasRemote && onBranch && git.head !== "" && (unpublished || git.ahead > 0) && git.behind === 0,
 		pull: !unpublished && git.behind > 0,
-		createPr: git.hasRemote && onBranch && pr?.kind === "none" && !dirty && `origin/${git.branch}` !== git.base.name,
+		createPr:
+			git.hasRemote && onBranch && pr?.kind === "none" && !dirty && `origin/${git.branch}` !== git.defaultBranch,
 	};
 	const next: Do | undefined = (["pull", "commitPush", "commit", "push", "createPr"] as const).find(
 		(each) => can[each],

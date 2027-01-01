@@ -64,6 +64,28 @@ Readers share an attempt by machine, and it starts only while one of them is sti
 
 The Git snapshot carries a `base.breakdown` with aggregate line counts only. `change-counts.ts` reads the NUL-delimited tracked numstat and matching records for untracked files, discarding an incomplete tail if the shell output reaches its limit. The row and tooltip use the same totals. `parse.test.ts` checks classification and parsing, and `changes.test.ts` checks hover, keyboard focus and opening the Changes pane over a real repository.
 
+## The compared branch
+
+Pi Roam's git backend always takes the default branch, and its Changes pane has no setting or part for another. Two pieces add one:
+
+- `compare.ts` contributes a second backend to `VcsBackends`, in front of `git` and made from it. It replaces `stack` alone, when `pickedBase` finds a pick. Files and patches stay the git backend's, since a range names commits. It is there only while `git` is, so without that one the pane still asks to turn Git on.
+- `web/compare.tsx` replaces `ConversationPicker` with itself and a picker beside it. The pane renders that component right above its review, which tells the picker the conversation and where the head is.
+
+`git.ts` keeps the pick in the repository's configuration because a backend gets a machine's environment and a folder, never which machine or session it is. The configuration is untrusted: only a value that is a branch's full ref is passed to Git.
+
+A backend can't name the commit a range starts from: the git backend diffs from the parent of the oldest listed commit. After a merge of the base that is earlier than the merge base, so the pane shows more than the card.
+
+`Git.defaultBranch` stays the automatic one whatever is picked, since **Create PR** is offered by it.
+
+| What isn't promised by Pi Roam's docs | If it goes |
+| --- | --- |
+| `data-vcs-pane` beside the conversation picker, with `data-vcs-branch` and the base as its second `span` with a `title` | the pane shows its own base's name and no picker |
+| `data-vcs-refresh` | a pick shows after the next refresh |
+| `data-vcs-scope="branch"` | a pick leaves the pane on Uncommitted |
+| The backend's name `git` | picks have no effect in the pane |
+
+`compare.test.ts` covers it, on Pi Roam 1.10.0 and 1.12.0.
+
 ## Subagent details
 
 `web/subagent-details.tsx` is the tooltip of a row under Lineage. It shows what the row already holds (`SubagentRow`) and, only while it is open, reads the session's models and the provider's name for the model line. A finished run has no duration there, only when it was last active, because Pi Roam reports a start time for busy runs alone. `lineage.test.ts` covers a running, a finished and a failed run, by pointer and by keyboard. The lockfile's SDK has `shownChoice` and `useFailureWords` for the model and the failure, but Pi Roam 1.10 doesn't export them, so this file does without. The test passes on 1.10.0 and 1.12.0.
