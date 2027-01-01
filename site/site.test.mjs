@@ -584,9 +584,12 @@ test('list the Pi Roam plugins in the catalog and on their own page, and give ea
 test('classify the notes of the current catalog', () => {
   const tools = new Map([...catalog(), ...roamPlugins()].map(tool => [tool.id, tool]));
   const outdated = [];
-  for (const [id, [reviewed, ...kinds]] of Object.entries(noteHeadings)) {
-    const notes = tools.get(id)?.notes ?? '';
-    if (reviewed !== fingerprint(notes) || kinds.length !== splitNotes(notes).length) {
+  const missing = [...tools.values()].filter(({id, notes}) => splitNotes(notes).length > 1 && !noteHeadings[id]).map(tool => tool.id);
+  assert.deepEqual(missing, [], 'Classify the notes of these tools in site/notes.mjs');
+  assert.deepEqual(Object.keys(noteHeadings).filter(id => !tools.has(id)), [], 'Remove these entries from site/notes.mjs');
+  for (const id of Object.keys(noteHeadings)) {
+    const {notes} = tools.get(id);
+    if (!groupNotes(id, notes).fits) {
       outdated.push(`${id}: ${splitNotes(notes).length} notes, fingerprint ${fingerprint(notes)}`);
       continue;
     }
@@ -607,6 +610,9 @@ test('show every note open in the warning when its headings may not fit', () => 
   const open = {fits: false, open: all, folded: [], tips: []};
   assert.deepEqual(groupNotes('tool-without-headings', notes), open);
   assert.deepEqual(groupNotes('tool', notes, headings.slice(0, 3)), open);
+  for (const blank of ['', '  ', undefined]) {
+    assert.deepEqual(groupNotes('tool', notes, [...headings.slice(0, 3), blank]), open);
+  }
   assert.deepEqual(groupNotes('tool', notes.replace('English', 'German'), headings).folded, []);
 });
 
