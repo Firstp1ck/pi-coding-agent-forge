@@ -120,7 +120,7 @@ function hero(entries, plugins, ranking, assets) {
             <a href="packages/${bundle}/index.html#install">Setup and ZIP download ${internalArrow}</a>
           </div>
           <p>Needs curl, sh, Node.js and npm. Downloads the skills without enabling them.</p>
-          ${command(`curl -fsSL ${origin}${installer} | sh`).replace(origin, origin + '<wbr>')}
+          ${installerCommand()}
         </section>
       </div>
       ${featured ? `<div class="hero-specimen">
@@ -313,8 +313,12 @@ function command(text) {
   return commandBox(escape(text));
 }
 
-function commandBox(code) {
-  return `<div class="command"><code>${code}</code><button type="button" hidden>Copy</button></div>
+function installerCommand() {
+  return command(`curl -fsSL ${origin}${installer} | sh`).replace(origin, origin + '<wbr>');
+}
+
+function commandBox(code, label, kind = '') {
+  return `<div class="command${kind}">${label ? `<span class="command-label">${label}</span>` : ''}<code>${code}</code><button type="button" hidden>Copy</button></div>
     <div class="feedback" role="status"></div>`;
 }
 
@@ -500,19 +504,39 @@ function roamSetup({id, name, title, host, npm, commands}) {
   </section>`;
 }
 
-function setup(entry) {
+function bundleSetup({commands}, download) {
+  const docs = `${repo}/blob/main/${bundle}/`;
+  return `<section class="panel-card install-options" id="install">
+    <div class="install-head"><h2>Choose how to install</h2><p>Every option downloads the skills and enables none of them.</p></div>
+    <div class="install-grid">
+      <article>
+        <h3>For one project</h3>
+        <p>Needs Node.js, npm and a <code>package.json</code>.</p>
+        ${commands.map(mainCommand).join('')}
+      </article>
+      <article>
+        <h3>For your user</h3>
+        <p>Needs <code>curl</code>, <code>sh</code>, Node.js and npm.</p>
+        ${installerCommand()}
+      </article>
+      ${portableDownload(download)}
+    </div>
+    <p>Run the project command in the folder with your <code>package.json</code>, and the user command from any directory. For both, use a <a href="${repo}/blob/main/TECHNICAL.md#compatibility">supported, patched Node.js release</a>. Read the <a href="${docs}README.md">setup instructions and limitations ${externalArrow}</a> before running them.</p>
+    <p>For the ZIP, verify it against the matching SHA-256 file, then extract it outside your project. Review the skill and its scripts. Copy its entire folder into your <a href="${docs}TECHNICAL.md#agent-specific-links">agent’s project skills folder</a> or into <code>.agents/skills/</code> and <code>.claude/skills/</code> for shared setup. Grok Build CLI uses <code>.grok/skills/</code>. Check for an existing copy first. <a href="${docs}TECHNICAL.md#manual-installation">ZIP installation guide ${externalArrow}</a></p>
+  </section>`;
+}
+
+function setup(entry, download) {
   if (entry.type === 'Plugin') return roamSetup(entry);
-  const isBundle = entry.id === bundle;
+  if (entry.id === bundle) return bundleSetup(entry, download);
   const url = `${repo}/blob/main/${entry.id}/README.md`;
   const main = entry.commands.find(text => text.endsWith('npm:' + entry.name)) ?? entry.commands.at(-1);
   return `<section class="rail-card" id="install">
-    <h2>${isBundle ? 'Install in a project' : 'Install in Pi'}</h2>
-    ${isBundle ? '<p>Installing the bundle downloads the skills without enabling them.</p>' : ''}
+    <h2>Install in Pi</h2>
     ${entry.commands.map(text => text === main ? mainCommand(text) : command(text)).join('')}
-    <p>Use a <a href="${repo}/blob/main/TECHNICAL.md#compatibility">supported, patched Node.js release</a>${isBundle ? ' and a project with a package.json' : ''}.
+    <p>Use a <a href="${repo}/blob/main/TECHNICAL.md#compatibility">supported, patched Node.js release</a>.
     Read the <a href="${url}">setup instructions and limitations ${externalArrow}</a> before running commands.
     ${!entry.commands.length ? 'The package guide describes npm installation after publication.' : ''}</p>
-    ${isBundle ? '<p><a href="#download">Install from a ZIP without npm</a></p>' : ''}
   </section>`;
 }
 
@@ -534,11 +558,13 @@ function visibleNotes(id, {open, folded}, guide) {
  * the limit costs a line or two of empty space in the shorter card.
  */
 function warningClass({id, type, commands, npm}, notes, guide) {
+  // The install options of the bundle span both columns, so nothing sits beside the warning.
+  if (id === bundle) return ' wide-install';
   const lines = text => Math.ceil(text.length / 88);
   const plugin = type === 'Plugin';
   const visible = visibleNotes(id, notes, guide);
   const warning = visible.reduce((sum, text) => sum + lines(text) + .4, plugin ? 3 : 0) + notes.folded.length * 1.5;
-  const install = plugin ? (npm ? 17 : 28) : id === bundle || commands.length > 1 ? 11 : 6.5;
+  const install = plugin ? (npm ? 17 : 28) : commands.length > 1 ? 11 : 6.5;
   if (warning > install) return ' long-warning';
   const shortest = Math.min(...notes.folded.map(({text}) => lines(text)));
   return notes.folded.length && warning + shortest > install ? ' long-when-open' : '';
@@ -563,13 +589,13 @@ function safety({id, type}, notes, guide) {
 
 function portableDownload(download) {
   const url = download && repo + '/releases/download/' + download.tag + '/' + download.file;
-  return `<aside class="portable-notice" id="download">
-    <strong>Install without npm</strong>
-    <p>Verify the ZIP against the matching SHA-256 file, then extract it outside your project. Review the skill and its scripts. Copy its entire folder into your <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">agent’s project skills folder</a> or into <code>.agents/skills/</code> and <code>.claude/skills/</code> for shared setup. Grok Build CLI uses <code>.grok/skills/</code>. Check for an existing copy first.</p>
-    ${url ? `<a href="${url}">Download ZIP · ${download.version}</a> · <a href="${url}.sha256">SHA-256</a>`
-      : `<a href="${repo}/releases">Check GitHub Releases for a skills ZIP ${externalArrow}</a>`}
-    · <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#manual-installation">Installation guide ${externalArrow}</a>
-  </aside>`;
+  return `<article id="download">
+        <h3>Without npm</h3>
+        <p>Needs a tool that checks SHA-256 and one that unpacks a ZIP. Some skills have helpers that need Node.js or Python.</p>
+        <div class="zip-links">${url
+    ? `<a class="btn-secondary" href="${url}">Download ZIP · ${download.version} ${externalArrow}</a> <a href="${url}.sha256">SHA-256 ${externalArrow}</a>`
+    : `<a href="${repo}/releases">Check GitHub Releases for a skills ZIP ${externalArrow}</a>`}</div>
+      </article>`;
 }
 
 function ompSetup({id, type, skills, version, ompVersion}, docs) {
@@ -625,12 +651,11 @@ function detail(entry, ranking, assets) {
     </div></div>
     <div class="wrap detail-body detail-layout${warningClass(entry, notes, guide)}">
       ${safety(entry, notes, guide)}
-      ${setup(entry)}
+      ${setup(entry, assets.download)}
       <div class="detail-main">
         ${id === webUI ? screenshot({src: assets.preview, alt: previewAlt}, 'Local workspace') : ''}
         ${type === 'Plugin' && entry.image ? screenshot(entry.image, 'Pi Roam', '127.0.0.1:8799') : ''}
         ${id === bundle ? agentLinks('../../') : ''}
-        ${id === bundle ? portableDownload(assets.download) : ''}
         ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
         ${features.length ? `<section class="panel-card">
           <h2>${type === 'Skill' ? 'Helpful when' : 'What you can do'}</h2>
@@ -656,8 +681,23 @@ function detail(entry, ranking, assets) {
   </article>`;
 }
 
+// Escape first, so that the guide text can't add markup of its own.
+function guideText(text) {
+  return escape(text).replace(/`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\((#[\w-]+)\)/g, (match, code, label, link, target) =>
+    code ? `<code>${code}</code>` : label ? `<strong>${label}</strong>` : `<a href="${target}">${link}</a>`);
+}
+
+function guideStep({title, body}) {
+  return `<li><div>
+            <h3>${escape(title)}</h3>
+            ${body.map(part => typeof part === 'string' ? `<p>${guideText(part)}</p>`
+    : part.command ? commandBox(escape(part.command), 'Type in Pi', ' typed')
+      : commandBox(escape(part.prompt), 'Ask Pi', ' typed prompt')).join('\n            ')}
+          </div></li>`;
+}
+
 function tutorial(guide, entry, assets) {
-  const related = guides.filter(other => other.id !== guide.id);
+  const next = guide.next.map(id => guides.find(other => other.id === id));
   return `<article>
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row">
@@ -674,16 +714,17 @@ function tutorial(guide, entry, assets) {
       ${setup(entry)}
       <div class="guide-main">
         ${entry.id === webUI ? screenshot({src: assets.preview, alt: previewAlt}, 'Local workspace') : ''}
-        <section class="panel-card">
+        <section>
           <h2>Try it in Pi</h2>
-          <ol class="guide-steps">${guide.steps.map(s => `<li>${escape(s)}</li>`).join('')}</ol>
+          <ol class="guide-steps">${guide.steps.map(guideStep).join('')}</ol>
         </section>
       </div>
-      <nav class="panel-card more-guides" aria-label="More practical guides">
-        <h2>More practical guides</h2>
+      <nav class="panel-card more-guides" aria-labelledby="next-heading">
+        <h2 id="next-heading">What to try next</h2>
         <div class="more-guides-grid">
-          ${related.map(g => `<a href="../${g.id}/index.html">${escape(g.title)}${internalArrow}</a>`).join('')}
+          ${next.map(g => `<a href="../${g.id}/index.html">${escape(g.title)}${internalArrow}</a>`).join('')}
         </div>
+        <a class="all-guides" href="../../index.html#guides">All ${guides.length} guides ${internalArrow}</a>
       </nav>
     </div>
   </article>`;

@@ -1257,6 +1257,8 @@ details:not([open]) .show-fewer {
 .safety-card, .safety-banner { grid-column: 1 / -1 }
 
 @media (min-width: 1061px) {
+  /* The last row takes the height that the steps need beyond both cards, so no gap opens between the cards. */
+  .guide-layout { grid-template-rows: auto auto 1fr; row-gap: 1.65rem }
   .guide-layout .rail-card, .more-guides { grid-column: 2 }
   .guide-main { grid-area: 2 / 1 / 4 / 2 }
 }
@@ -1273,6 +1275,10 @@ details:not([open]) .show-fewer {
   .tool-page :is(.long-warning, .long-when-open:has(.more-notes [open])) #install { grid-row: 1 }
   .tool-page :is(.long-warning, .long-when-open:has(.more-notes [open])) .detail-main { grid-row: 3 }
   .tool-page :is(.long-warning, .long-when-open:has(.more-notes [open])) .detail-rail { grid-row: 2 / span 2 }
+  .tool-page .wide-install { padding-top: 1.65rem }
+  .tool-page .wide-install .safety-card { grid-area: 1 / 1 / auto / -1 }
+  .tool-page .wide-install #install { grid-area: 2 / 1 / auto / -1 }
+  .tool-page .wide-install :is(.detail-main, .detail-rail) { grid-row: 3 }
   .tool-page #install:first-child { grid-row: 1 }
   .tool-page #install:first-child ~ .detail-main { grid-row: 1 / span 3 }
   .tool-page #install:first-child ~ .detail-rail { grid-row: 2 / span 2 }
@@ -1492,6 +1498,17 @@ code {
   color: var(--accent-ink);
 }
 
+.command-label { color: var(--muted); font: 600 .76rem/1.3 var(--font-mono) }
+.typed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .1rem .8rem;
+  margin-top: .6rem;
+}
+.typed .command-label, .typed code { grid-column: 1 }
+.typed button { grid-area: 1 / 2 / span 2 }
+.typed.prompt code { font: .97rem/1.55 var(--font-body) }
+
 .main-command { margin-top: .85rem }
 .main-command .command { margin-top: 0 }
 
@@ -1517,6 +1534,30 @@ code {
   margin-top: .3rem;
   color: var(--accent);
 }
+
+.install-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem 1rem }
+.install-head :is(h2, p) { margin: 0 }
+.install-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block: .9rem 1.1rem;
+}
+.install-grid article {
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--edge);
+  border-radius: .8rem;
+  background: #11151e;
+}
+.install-grid h3 { font: 680 1.08rem/1.35 var(--font-display) }
+.install-grid p { margin-block: .3rem .8rem; font-size: .92rem; line-height: 1.55 }
+.install-grid .command { flex-direction: column; align-items: stretch; gap: .5rem; margin-top: 0; padding: .7rem .8rem }
+.install-grid .command code { font-size: .8rem }
+.install-grid article > :is(.command, .main-command, .zip-links) { margin-top: auto }
+.zip-links { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.1rem }
+.install-options > p { font-size: .95rem }
 
 :is(.portable-section, .agent-start) details {
   margin-top: .65rem;
@@ -1641,9 +1682,6 @@ code {
   counter-reset: step;
   margin: .5rem 0 0;
   padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
 }
 
 .guide-steps li {
@@ -1653,27 +1691,36 @@ code {
   grid-template-columns: 2.5rem minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
-  padding: 1.05rem 1.15rem;
-  border-radius: .8rem;
-  border: 1px solid var(--line);
-  background: #11151e;
-  color: var(--ink-soft);
-  line-height: 1.62;
+  padding-bottom: 1.5rem;
 }
+.guide-steps li:last-child { padding-bottom: 0 }
 
 .guide-steps li::before {
-  content: "0" counter(step);
+  content: counter(step);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.4rem;
-  height: 2.4rem;
-  border-radius: .6rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
   background: rgba(244, 162, 89, 0.13);
   border: 1px solid rgba(244, 162, 89, 0.36);
   color: var(--accent);
   font: 700 .86rem/1 var(--font-mono);
 }
+.guide-steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 1.25rem;
+  top: 2.9rem;
+  bottom: .4rem;
+  width: 1px;
+  background: var(--edge);
+}
+
+.guide-steps h3 { padding-top: .5rem; font: 700 1.1rem/1.35 var(--font-display); letter-spacing: -.015em }
+.guide-steps p code { padding: .08rem .35rem; border: 1px solid var(--line); border-radius: .35rem; background: #0c0f15; color: var(--ink); font-size: .86rem }
+.guide-steps strong { color: var(--ink) }
 
 .more-guides h2 { margin-bottom: 1rem }
 
@@ -1703,6 +1750,9 @@ code {
   color: var(--accent-bright);
 }
 
+.all-guides { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem; margin-top: .5rem; font-weight: 620; font-size: .92rem; text-decoration: none }
+.all-guides:hover { text-decoration: underline }
+
 footer {
   border-top: 1px solid var(--line);
   background: #0e1118;
@@ -1719,6 +1769,11 @@ footer .wrap {
 .footer-about p { color: var(--muted); margin-top: .4rem; max-width: 34ch }
 footer h2 { font-size: .9rem; margin-bottom: .45rem }
 footer nav a { display: block; width: fit-content; padding-block: .28rem }
+
+@media (max-width: 1180px) {
+  /* Three columns would break the commands inside an option name. */
+  .install-grid { grid-template-columns: minmax(0, 1fr) }
+}
 
 @media (max-width: 1060px) {
   .detail-layout,
@@ -1810,16 +1865,21 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   .hero-install .command code { font-size: .75rem }
   .hero-install .command button { width: auto; min-width: 4rem; min-height: 2.75rem; padding-inline: .6rem }
 
-  .guide-steps li {
-    grid-template-columns: 2rem minmax(0, 1fr);
-    gap: .75rem;
-    padding: .9rem;
-  }
+  .command.typed { padding: .5rem .6rem .7rem .85rem }
+  .typed .command-label { align-self: center }
+  .typed code { grid-column: 1 / -1 }
+  .typed button { grid-area: 1 / 2; width: auto }
+
+  .guide-steps li { grid-template-columns: 2rem minmax(0, 1fr); gap: .75rem }
   .guide-steps li::before {
     width: 2rem;
     height: 2rem;
     font-size: .78rem;
   }
+  .guide-steps li:not(:last-child)::after { left: 1rem; top: 2.4rem }
+  .guide-steps h3 { padding-top: .25rem }
+  .guide-layout .command button, .more-guides-grid a, article:has(.guide-layout) .back-link { min-height: 2.75rem }
+  .zip-links a { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem }
 
   .tool-page :is(.back-link, a.pkg-name, .compat-line a, .docs-links a, .command button) { min-height: 2.75rem }
   .tool-page :is(.back-link, a.pkg-name, .compat-line a) { display: inline-flex; align-items: center; gap: .3rem }

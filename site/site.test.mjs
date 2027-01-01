@@ -347,8 +347,17 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
   assert.match(heroInstall, /Needs curl, sh, Node\.js and npm\. Downloads the skills without enabling them[^]*<code>/);
   assert.match(heroInstall, /href="packages\/agent-skills\/index\.html#install">Setup and ZIP download/);
   const install = bundle.split('id="install">')[1].split('</section>')[0];
-  assert.match(install, /without enabling them[\s\S]*npm install -D --ignore-scripts skills @firstpick\/agent-skills/);
-  assert.match(install, /href="#download">Install from a ZIP without npm/);
+  assert.equal(install.match(/enables none of them/g).length, 1);
+  const options = install.split('<article').slice(1).map(part => part.split('</article>')[0].replaceAll('<wbr>', ''));
+  assert.deepEqual(options.map(part => part.match(/<h3>(.+?)<\/h3>\s*<p>Needs /)?.[1]), ['For one project', 'For your user', 'Without npm']);
+  assert.ok(options[0].includes('class="main-command"') && options[0].includes('<code>npm install -D --ignore-scripts skills @firstpick/agent-skills</code>'));
+  assert.ok(options[1].includes('<code>curl -fsSL https://paf.firstpick.dev/install.sh | sh</code>') && !options[1].includes('main-command'));
+  assert.match(options[2], /^ id="download">[^]*\/releases">Check GitHub Releases for a skills ZIP/);
+  for (const fact of ['supported, patched Node.js release', 'setup instructions and limitations', 'matching SHA-256 file',
+    'extract it outside your project', 'Review the skill and its scripts', '.grok/skills/', 'Check for an existing copy first']) {
+    assert.ok(install.includes(fact), fact);
+  }
+  assert.match(bundle, /detail-layout wide-install"/);
   assert.match(home, /<h1>[^]*?Pi coding agent[^]*?Browse \d+ tools[^]*?<h2>Portable skills<\/h2>/);
   const entries = catalog();
   assert.deepEqual(Object.keys(portableExamples).sort(), entries.flatMap(entry => entry.skills).sort());
@@ -490,6 +499,53 @@ test('each practical guide is reachable from its package and includes a verified
     }
   }
   for (const id of Object.keys(tasks)) assert.ok(guides.some(g => g.id === id));
+});
+
+test('guide steps have titles and copy a command or prompt without its explanation', async t => {
+  const hostile = {...guides[0], id: 'escaping', steps: [
+    {title: '<b>Title</b>', body: ['<i>x</i> `<u>` **<s>** [y<z](#install)', {command: '/run <img src="x">'}, {prompt: 'Ask & <wait>'}]},
+  ]};
+  guides.push(hostile);
+  t.after(() => guides.splice(guides.indexOf(hostile), 1));
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const encode = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  for (const {id, steps} of guides) {
+    const list = readFileSync(join(out, 'guides', id, 'index.html'), 'utf8').split('class="guide-steps">')[1].split('</ol>')[0];
+    const items = list.split('<li>').slice(1);
+    assert.equal(items.length, steps.length, id);
+    steps.forEach(({title, body}, i) => {
+      assert.ok(title && items[i].includes(`<h3>${encode(title)}</h3>`), id);
+      const typed = body.filter(part => typeof part !== 'string');
+      for (const part of typed) assert.match(Object.keys(part).join(), /^(command|prompt)$/, id);
+      const shown = [...items[i].matchAll(/command-label">([^<]+)<\/span><code>([^<]*)<\/code><button/g)].map(m => [m[1], m[2]]);
+      assert.deepEqual(shown, typed.map(part => part.command ? ['Type in Pi', encode(part.command)] : ['Ask Pi', encode(part.prompt)]), id);
+      for (const {command} of typed) if (command) assert.match(command, /^\//, id);
+    });
+    assert.match(items[0], id === 'escaping' ? /./ : /<a href="#install">Install in Pi<\/a>/, id);
+    assert.doesNotMatch(list.replace(/<code>.*?<\/code>/g, ''), /`|\*\*|\]\(/, id);
+    if (id === 'escaping') {
+      assert.ok(list.includes('<p>&lt;i&gt;x&lt;/i&gt; <code>&lt;u&gt;</code> <strong>&lt;s&gt;</strong> <a href="#install">y&lt;z</a></p>'));
+    }
+  }
+});
+
+test('suggest three other guides after each guide and reach every guide that way', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const reached = new Set();
+  for (const {id, next} of guides) {
+    assert.equal(new Set(next).size, 3, id);
+    assert.ok(!next.includes(id), id);
+    for (const other of next) {
+      assert.ok(guides.some(guide => guide.id === other), `${id} → ${other}`);
+      reached.add(other);
+    }
+    const nav = readFileSync(join(out, 'guides', id, 'index.html'), 'utf8').split('more-guides"')[1].split('</nav>')[0];
+    assert.deepEqual([...nav.matchAll(/href="\.\.\/([\w-]+)\/index\.html"/g)].map(m => m[1]), next, id);
+    assert.ok(nav.includes(`href="../../index.html#guides">All ${guides.length} guides `), id);
+  }
+  assert.deepEqual([...reached].sort(), guides.map(guide => guide.id).sort());
 });
 
 test('rank weekly npm totals by exact catalog name, separating zero from missing', async t => {
