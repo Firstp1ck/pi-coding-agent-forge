@@ -1,6 +1,6 @@
 # One Pi Roam window for several servers
 
-- **Status:** Proposed. Nothing is built yet.
+- **Status:** Planned, product decisions made. Nothing is built yet, and building needs approval.
 - **Package:** `@firstpick/pi-roam-servers`, plugin `firstpick.servers` (new), plus a minor release of `@firstpick/pi-roam-thread-sidebar`
 - **Written:** 1 January 2027, from two independent plans (GPT-6.3 Astra and Claude Opus 5.6), two rounds of mutual review and throwaway probes
 - **Checked against:** Pi Roam 1.10.0 and 1.12.0, T3 Code `v0.1.19-nightly.20261228.6952`
@@ -30,7 +30,7 @@ One person with a handful of machines on one tailnet, in a desktop browser and o
 | Create a pairing link | On B: Servers → Sharing & access → Create pairing link. You get a link, a QR code and a countdown. |
 | Add a server | On A: Servers → Add server → paste the link or type B's address. B opens in a new tab, signs this browser in and asks "Allow this window to show this Pi?". Press Allow and go back. B's threads are in the list. |
 | See its status | The Servers screen says for each server whether it is connected and, if not, why and what to do. |
-| Choose a server for a new thread | New → **Run on: This Pi** → big-box. B's own start composer opens in the same place. |
+| Choose a server for a new thread | New opens on the server you used last. **Run on** beside Send changes it. Another server's own start composer opens in the same place. |
 | Use merged threads | One list. Each remote card names its server. Pin, snooze and settle work from the card. |
 | Lose and regain a connection | Nothing for 2 seconds, then a notice with Retry. An open thread stays readable. Other servers aren't affected. |
 | Revoke | On B: stop allowing a window, or sign out a browser. |
@@ -120,7 +120,7 @@ It is an app the plugin adds to B's page, hidden from B's app switcher. It draws
 | B's server ID and the windows allowed to show it | B's plugin | Plugin tables on B |
 | Sign-in to B | The browser | Under B's address, listed on B under Your settings → Sign-ins |
 | List of servers: ID, address, name | A's plugin | One fixed **Servers** item in Global. Only owners read or change the list. |
-| Switched-off servers, hidden servers, last place used | The browser | Pi's page storage, under A's address |
+| Switched-off servers, hidden servers, server used last | The browser | Pi's page storage, under A's address |
 | Rows | Nobody | Memory of the open page. Cleared on removal, sign-out and loss of access. |
 
 Rows, cards, filters and actions are always keyed by server ID and session ID together, because a restored or copied Pi repeats session IDs.
@@ -301,9 +301,12 @@ Advanced               Server ID · Reset server identity
 
 ### New thread
 
-- **Run on: This Pi** stands beside Send on the start screen, only when a server is added. Servers that can't be reached are greyed with the reason.
+- **Run on** stands beside Send on the start screen, only when a server is added. Servers that can't be reached are greyed with the reason.
+- **New starts on the server where this browser last started a thread**, at first This Pi. Its name is always visible before you send. New inside a local project, or with a filter on one, stays in that project.
+- If that server can't be reached, New says so and offers Retry and Use This Pi. It never changes the server by itself.
+- Another server starts without a project. You choose the project in B's own place picker. Equal project names on two servers never decide anything.
 - Choosing big-box shows B's start composer with B's models, folders and defaults. Changing servers never moves text, files, uploads or unanswered messages.
-- **New thread here** on a card opens its exact project. On a server it starts at the place from [decision 3](#decisions).
+- **New thread here** on a card opens its exact project. On a server it starts without a project.
 - After the first message the thread belongs to B. An unanswered message is never sent again by itself, on any server.
 
 ### Open remote thread and phone
@@ -342,7 +345,7 @@ Each step is usable on its own. Every step is tested with two isolated Pis in se
 
 ### Step 0. Prove it on real devices
 
-A throwaway plugin joins the pieces that were proven one by one: connect page, connector, companion, parking, Back. Two real tailnet machines and the Android phone, with test Pis on their own ports and temporary Serve routes that are removed afterwards. Needs permission for the machines.
+A throwaway plugin joins the pieces that were proven one by one: connect page, connector, companion, parking, Back. Two real tailnet machines and the Android phone, with test Pis on their own ports and temporary Serve routes that are removed afterwards. Permission is given for this step once building is approved. Live Pis and existing routes stay untouched.
 
 Acceptance:
 
@@ -386,7 +389,7 @@ Acceptance:
 
 Picker, B's start composer in the companion, New thread here, companion limits.
 
-Acceptance: a first message creates exactly one session on the chosen server. Switching servers keeps each text where it was typed. Greyed servers can't be chosen. Everything works with the keyboard alone.
+Acceptance: New opens on the server used last and adds one step to Back, also when that is B. A local project stays local, and an unreachable server never leads to another one. A first message creates exactly one session on the chosen server. Switching servers keeps each text where it was typed. Greyed servers can't be chosen. Everything works with the keyboard alone.
 
 ### Step 4. Tailscale switch
 
@@ -427,7 +430,7 @@ They agreed on the architecture, pairing, trust model, row actions, limits on a 
 
 | Question | Astra | Opus | In this plan |
 | --- | --- | --- | --- |
-| Where "Run on: big-box" starts | Global, with B's own place picker. A remembered place can send work to the wrong folder. | The place last used on that server in this browser, if it still exists, visible before sending. T3 also starts from the project used last. | Open, see decision 3. Equal project names never decide, on that they agree. |
+| Where "Run on: big-box" starts | Global, with B's own place picker. A remembered place can send work to the wrong folder. | The place last used on that server in this browser, if it still exists, visible before sending. T3 also starts from the project used last. | Without a project, [decided](#decisions). |
 | Who may read A's server list | Only owners, one list per person | Owners and admins, one list per Pi | Only owners, one list per Pi. Other roles get nothing in version 1. |
 | Companions on a phone | One | Two | Starts with one. Step 0 measures two. |
 | How the connect page opens | New tab, so A keeps its state | Same tab, returning to where you were | New tab. Step 0 checks the installed Android app. |
@@ -436,13 +439,15 @@ They agreed on the architecture, pairing, trust model, row actions, limits on a 
 
 ## Decisions
 
-Open until answered. The plan is written with the recommendation.
+Made on 1 January 2027.
 
-1. **Sign in once per browser and server?** Recommended: yes. The alternative is automatic sign-in through A, which makes A a key to every machine.
-2. **Which server does New start with?** Recommended: always This Pi. T3 starts from the project and server used last, if they are available.
-3. **Where does "Run on: big-box" start?** Recommended: the place last used there, shown before sending.
-4. **May step 0 use two real machines and the phone?** Recommended: yes, with separate test Pis and temporary routes.
-5. **Is it acceptable that threads of a server that is off can't be read after a reload?** Recommended: yes for version 1.
+| Question | Decision |
+| --- | --- |
+| How does a browser get access to other servers? | It signs in once per server. No automatic sign-in through A. |
+| Which server does New start with? | The one used last, as in T3 Code. Both planners had recommended always This Pi, so the server's name must be clear before sending. |
+| Where does a new thread start on another server? | Without a project. You choose it each time. |
+| May step 0 use two real machines and the phone? | Yes, with separate test Pis and temporary routes. |
+| Is it acceptable that threads of a server that is off can't be read after a reload? | Yes, for version 1. |
 
 ## Problems
 
