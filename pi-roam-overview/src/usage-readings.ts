@@ -24,8 +24,8 @@ const LOOK_MS = MINUTE - 5_000;
 const READ_MS = 10_000;
 /** No limit is longer, so no wait has to be. */
 const WEEK = 7 * 24 * 60 * MINUTE;
-/** How often a read starts over because the sign-in changed meanwhile. */
-const TURNS = 4;
+/** How often a read starts over because the sign-in may have changed meanwhile. */
+const TURNS = 5;
 
 type Failure = {
 	readonly why: string;
@@ -50,7 +50,7 @@ type Kept = {
 	asking?: Promise<void>;
 	/** When Claude Code's numbers were last looked for, and the time of the file then. */
 	looked?: { readonly at: number; readonly changed?: number };
-	/** A look under way, and whether it brings newer numbers. */
+	/** A look under way, and whether the file was looked at for it. */
 	looking?: Promise<boolean>;
 };
 
@@ -78,7 +78,7 @@ type Place = {
 	stored: Promise<void>;
 };
 
-/** The row that keeps `from` while there is nothing else to store: no hash is empty. */
+/** The row that keeps `from`, apart from the accounts', which end on their own: no hash is empty. */
 const NOBODY = "";
 
 const digest = (token: string) => createHash("sha256").update(token).digest("base64");
@@ -181,13 +181,14 @@ export function usageReadings() {
 			if (found.kind === "none") return answerOf(keptOf(place.current), found.why);
 			const kept = keptOf(found.account);
 			if (kept === undefined) continue;
-			if (isFresh(kept, provider)) return answerOf(kept);
+			// Numbers a look just brought may not be stored yet.
+			if (kept.looking === undefined && isFresh(kept, provider)) return answerOf(kept);
 			if (provider === "claude") {
 				// Shared, or a second card would ask Anthropic while the first still reads.
 				kept.looking ??= lookForSnapshot(place, found.account, kept, host, store).finally(() => {
 					delete kept.looking;
 				});
-				// The sign-in may be another's by now: from the start with the new numbers.
+				// The sign-in may be another's by now, whether or not there were numbers: from the start.
 				if (await awaitWithContext(kept.looking, context)) continue;
 			}
 			const token = found.kind === "valid" ? digest(found.token) : undefined;
@@ -224,8 +225,10 @@ export function usageReadings() {
 async function restored(machine: string, provider: UsageProvider, store: ReadingsStore): Promise<Place> {
 	const rows = await store.readings({ machine, provider }, BACKGROUND_CONTEXT);
 	const accounts = new Map<string, Kept>();
-	for (const { account, good, failure } of rows) {
-		if (account === NOBODY) continue;
+	const now = Date.now();
+	for (const { account, until, good, failure } of rows) {
+		// One that ended may be of an account long gone, and would pass for a change of it.
+		if (account === NOBODY || until <= now) continue;
 		accounts.set(account, {
 			left: 0,
 			...(good === undefined ? {} : { good }),
@@ -241,22 +244,21 @@ function save(place: Place, store: ReadingsStore): Promise<void> {
 	if (!place.changed) return place.stored;
 	place.changed = false;
 	const { machine, provider, from } = place;
-	// Numbers from before `from` have all ended a week later, and then it says nothing any more.
-	const fromEnds = from > 0 ? from + WEEK : 0;
 	const readings = [...place.accounts].flatMap(([account, { good, failure }]): KeptReading[] => {
 		if (good === undefined && failure === undefined) return [];
 		const ends = (good?.windows ?? []).map(({ resetsAt, seconds }) => endOf({ resetsAt, seconds }, good?.at ?? 0));
 		return [
 			{
 				account,
-				from,
-				until: Math.max(fromEnds, failure?.until ?? 0, ...ends),
+				from: 0,
+				until: Math.max(failure?.until ?? 0, ...ends),
 				...(good === undefined ? {} : { good: { ...good, windows: [...good.windows] } }),
 				...(failure === undefined ? {} : { failure }),
 			},
 		];
 	});
-	if (readings.length === 0 && from > 0) readings.push({ account: NOBODY, from, until: fromEnds });
+	// Numbers from before `from` have all ended a week later, and then it says nothing any more.
+	if (from > 0) readings.push({ account: NOBODY, from, until: from + WEEK });
 	place.stored = place.stored
 		.then(() => store.keepReadings({ machine, provider, readings }, BACKGROUND_CONTEXT))
 		.then(
@@ -270,7 +272,7 @@ function save(place: Place, store: ReadingsStore): Promise<void> {
 	return place.stored;
 }
 
-/** Takes and stores Claude Code's own numbers if they are newer than what is kept; whether it did. Never rejects. */
+/** Takes and stores Claude Code's own numbers if they are newer than what is kept; whether it looked. Never rejects. */
 async function lookForSnapshot(
 	place: Place,
 	account: string,
@@ -285,13 +287,13 @@ async function lookForSnapshot(
 	const { left } = kept;
 	// No reader's context: one that leaves must not end it for the others.
 	const context = withAbortSignal(AbortSignal.timeout(READ_MS), BACKGROUND_CONTEXT);
-	const { changed, snapshot } = await claudeSnapshot(host, account, known, context).catch(() => ({
-		changed: undefined,
-		snapshot: undefined,
-	}));
+	// The wait ends with the context, also where a stalled disk keeps the read itself from noticing.
+	const { changed, snapshot } = await awaitWithContext(claudeSnapshot(host, account, known, context), context).catch(
+		() => ({ changed: undefined, snapshot: undefined }),
+	);
 	if (changed !== undefined) kept.looked = { at: now, changed };
-	if (snapshot === undefined || kept.left !== left || place.current !== account) return false;
-	if (snapshot.at <= Math.max(place.from, kept.good?.at ?? 0)) return false;
+	if (snapshot === undefined || kept.left !== left || place.current !== account) return true;
+	if (snapshot.at <= Math.max(place.from, kept.good?.at ?? 0)) return true;
 	kept.good = { since: snapshot.at, ...snapshot };
 	place.changed = true;
 	await save(place, store);

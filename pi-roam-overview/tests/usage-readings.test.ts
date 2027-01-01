@@ -627,10 +627,9 @@ it("remembers after a restart that the account changed, also when nothing else i
 		await m.shows();
 		await new Promise((done) => setTimeout(done, 5));
 		const rows = JSON.parse(m.stored) as KeptReading[];
-		assert.deepEqual(
-			rows.map(({ until }) => until),
-			[Date.now() + 7 * 24 * HOUR],
-		);
+		// What the cleanup leaves.
+		m.stored = JSON.stringify(rows.filter(({ until }) => until > Date.now()));
+		assert.equal(JSON.parse(m.stored).length, 1);
 		m.restart();
 		m.file = claude("made-up-1");
 		m.own = ownNumbers(30, SECOND);
@@ -646,4 +645,33 @@ it("asks again when the clock was set back below the last numbers", async () => 
 	mock.timers.setTime(Date.now() - 24 * HOUR);
 	m.answer = () => limits(20);
 	assert.equal(await m.shows(), "20 21");
+});
+
+it("shows nothing of an account that signed out while Claude Code had no numbers of it", async () => {
+	const m = machine(claude("made-up-1"), () => limits(7));
+	await m.shows();
+	mock.timers.tick(STANDS);
+	m.answer = () => status(429);
+	assert.equal(await m.shows(), "7 8, Anthropic answered 429");
+	mock.timers.tick(MINUTE);
+	const { promise, resolve } = Promise.withResolvers<void>();
+	m.own = "{}1767607200000";
+	m.ownReading = promise;
+	const shown = m.shows();
+	await new Promise((done) => setTimeout(done, 5));
+	m.file = claude("made-up-2", "made-up-b");
+	resolve();
+	assert.equal(await shown, "Anthropic answered 429");
+	assert.equal(m.asked.length, 3);
+});
+
+it("doesn't take the ended wait of an earlier account for a change of it", async () => {
+	const m = machine(claude("made-up-1"), () => status(429));
+	await m.shows();
+	m.file = claude("made-up-2", "made-up-b");
+	await m.shows();
+	mock.timers.tick(HOUR);
+	m.own = ownNumbers(30, MINUTE, "made-up-b");
+	m.restart();
+	assert.equal(await m.shows(), "30 31");
 });
