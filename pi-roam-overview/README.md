@@ -43,7 +43,7 @@ reorder. Both are kept per browser. Everything is on by default except Machine l
 | Changes | Lines added and removed against the default branch. Hover or tab to the row for Code, Tests, Generated, Docs and Total; click to open the Changes pane. |
 | Repositories | Submodules, or the repositories in a folder that is none. |
 | Servers | Programs listening from below the folder; open (on the machine itself) or stop them. |
-| Lineage | The session's subagents, the finished ones under **Previous agents**. |
+| Lineage | The session's subagents, the finished ones under **Previous agents**. Hover or tab to one for its full name, model, thinking level, and how long it has been running or why it failed; click to open it. |
 | Usage limits | What is left of the Claude or Codex subscription's windows, by the conversation's model. |
 | Context window | Tokens used of the model's window, with a mark where compaction comes. |
 | Machine load | CPU, memory and disk. |

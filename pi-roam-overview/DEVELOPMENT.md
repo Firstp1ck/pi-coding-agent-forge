@@ -64,6 +64,10 @@ Readers share an attempt by machine, and it starts only while one of them is sti
 
 The Git snapshot carries a `base.breakdown` with aggregate line counts only. `change-counts.ts` reads the NUL-delimited tracked numstat and matching records for untracked files, discarding an incomplete tail if the shell output reaches its limit. The row and tooltip use the same totals. `parse.test.ts` checks classification and parsing, and `changes.test.ts` checks hover, keyboard focus and opening the Changes pane over a real repository.
 
+## Subagent details
+
+`web/subagent-details.tsx` is the tooltip of a row under Lineage. It shows what the row already holds (`SubagentRow`) and, only while it is open, reads the session's models and the provider's name for the model line. A finished run has no duration there, only when it was last active, because Pi Roam reports a start time for busy runs alone. `lineage.test.ts` covers a running, a finished and a failed run, by pointer and by keyboard.
+
 ## Drawer, panel and surfaces
 
 | Part | Where | What |

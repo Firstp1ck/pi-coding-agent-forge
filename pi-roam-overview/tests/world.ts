@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as ctx, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import type { ConversationKey, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -140,7 +140,7 @@ export async function world(options: {
 			baseUrl: options.commitEndpoint ?? "http://127.0.0.1:9/v1",
 			apiKey: "fixture-credential",
 			models: [
-				{ id: "claude-test", contextWindow: 1_000_000 },
+				{ id: "claude-test", contextWindow: 1_000_000, reasoning: true },
 				...(options.commitEndpoint
 					? ["gpt-5.9-luna", "gpt-6-luna", "gpt-7-luna-specialist"].map((id) => ({ id }))
 					: []),
@@ -157,14 +157,14 @@ export async function world(options: {
 			throw new Error("the stand-in model provider was not made");
 		};
 		const standing = await declared();
-		const make = (name: string, model: string, from = provider) =>
+		const make = (name: string, model: string, from = provider, thinking: ThinkingLevel = "off") =>
 			store.makeWorkspace(
 				{
 					kind: SessionWorkspace.name,
 					workspace: project,
 					name,
 					input: {
-						model: { provider: from, model, thinking: "off" },
+						model: { provider: from, model, thinking },
 						location: { kind: "folder", location: { machine, folder } },
 					},
 					by: BY,
@@ -172,7 +172,7 @@ export async function world(options: {
 				ctx,
 			);
 		const session = await make("Speed up the library", "faux-1");
-		const claude = await make("Ask Claude", "claude-test", standing);
+		const claude = await make("Ask Claude", "claude-test", standing, "high");
 		for (const { thing } of await store.placesIn(claude, ctx)) {
 			if ((await store.thing(thing, ctx))?.kind !== AgentKind.name) continue;
 			await page.server.host.root(async (own) => {

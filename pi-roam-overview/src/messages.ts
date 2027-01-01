@@ -153,6 +153,16 @@ export const messages = overviewPlugin.messages({
 		openPanel: "Open the latest subagent beside",
 		fork: "fork",
 		failedRun: "failed",
+		subagentRunning: "Running",
+		subagentDone: "Done",
+		subagentStopped: "Stopped",
+		subagentFailed: "Ended without an answer",
+		elapsed: (seconds: number) =>
+			seconds < 60
+				? `${seconds}s`
+				: seconds < 3600
+					? `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`
+					: `${Math.floor(seconds / 3600)}h ${String(Math.floor(seconds / 60) % 60).padStart(2, "0")}m`,
 		usageSetUp: "Set up usage limits",
 		usageAsk: (program: string) =>
 			`Pi reads ${program}'s sign-in on this machine and asks its provider for your limits.`,
@@ -341,6 +351,16 @@ export const messages = overviewPlugin.messages({
 		openPanel: "Neuesten Subagenten daneben öffnen",
 		fork: "Fork",
 		failedRun: "fehlgeschlagen",
+		subagentRunning: "Läuft",
+		subagentDone: "Fertig",
+		subagentStopped: "Gestoppt",
+		subagentFailed: "Ohne Antwort beendet",
+		elapsed: (seconds: number) =>
+			seconds < 60
+				? `${seconds} s`
+				: seconds < 3600
+					? `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, "0")} s`
+					: `${Math.floor(seconds / 3600)} h ${String(Math.floor(seconds / 60) % 60).padStart(2, "0")} min`,
 		usageSetUp: "Nutzungslimits einrichten",
 		usageAsk: (program: string) =>
 			`Pi liest die Anmeldung von ${program} auf dieser Maschine und fragt beim Anbieter deine Limits ab.`,

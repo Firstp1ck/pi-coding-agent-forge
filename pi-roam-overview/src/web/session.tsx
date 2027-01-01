@@ -1,6 +1,5 @@
 // The session's own blocks: dev servers, lineage, usage limits, the context window and the machine's load.
 
-import { NO_TIME } from "@earendil-works/pi-roam/v1";
 import type { SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AutoAwesomeIcon,
@@ -24,6 +23,7 @@ import { runningWindows } from "../usage-windows.ts";
 import { type Loaded, type Of, useCard, useLoaded } from "./context.ts";
 import styles from "./overview.module.css";
 import { setPrefs, usePrefs } from "./prefs.ts";
+import { isRunning, SubagentDetails, stateOf } from "./subagent-details.tsx";
 import { useContextTokens } from "./tokens.ts";
 import { Gauge, Meter, Row, type Tone } from "./ui.tsx";
 
@@ -99,6 +99,8 @@ function Subagents({ session }: InSession) {
 			icon={<span className={styles.dot} data-state={stateOf(row)} />}
 			key={row.conversation}
 			onPress={open === undefined ? undefined : () => open(row.conversation)}
+			tooltip={<SubagentDetails row={row} session={session} />}
+			tooltipSide="inline-start"
 			trailing={
 				<span className={styles.hint}>
 					{isRunning(row) ? t("running") : row.run.kind === "failed" ? t("failedRun") : null}
@@ -144,12 +146,6 @@ function Subagents({ session }: InSession) {
 		</>
 	);
 }
-
-/** As the subagents' bar reads it: busy, or idle before its worker first reported it (starting). */
-const isRunning = (row: SubagentRow) =>
-	row.run.kind === "busy" || (row.run.kind === "idle" && row.lastActivityAt === NO_TIME);
-
-const stateOf = (row: SubagentRow) => (isRunning(row) ? "running" : row.run.kind === "failed" ? "failed" : "ok");
 
 const CHOICE = ["settings", "model"] as const;
 

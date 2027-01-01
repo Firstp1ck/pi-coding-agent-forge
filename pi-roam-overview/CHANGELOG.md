@@ -14,6 +14,7 @@
 - Side chats: ask something beside the conversation while the agent works.
 - Project scripts run in a terminal beside the chat instead of in the background with a log.
 - Hover or focus the Changes row to see added and removed lines by category.
+- Hover or focus a subagent under Lineage to see its full name, model, thinking level and how its run goes.
 
 ## [0.1.0]
 

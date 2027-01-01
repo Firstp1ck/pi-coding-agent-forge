@@ -13,12 +13,15 @@ export function Row({
 	label,
 	muted,
 	tooltip,
+	tooltipSide = "bottom",
 }: {
 	readonly icon?: ReactNode;
 	readonly children: ReactNode;
 	readonly trailing?: ReactNode;
 	readonly onPress?: (() => void) | undefined;
 	readonly tooltip?: ReactNode;
+	/** `inline-start`: past the card's edge, so the rows below stay in view. */
+	readonly tooltipSide?: "bottom" | "inline-start";
 	/** The row's name where its content doesn't say it. */
 	readonly label?: string;
 	readonly muted?: boolean;
@@ -59,7 +62,12 @@ export function Row({
 		<Tooltip.Root>
 			<Tooltip.Trigger aria-describedby={tooltipId} delay={250} render={row} />
 			<Tooltip.Portal>
-				<Tooltip.Positioner align="end" className={styles.positioner} side="bottom">
+				<Tooltip.Positioner
+					align={tooltipSide === "bottom" ? "end" : "start"}
+					className={styles.positioner}
+					side={tooltipSide}
+					sideOffset={tooltipSide === "bottom" ? 0 : 16}
+				>
 					<Tooltip.Popup className={styles.rowTooltip} id={tooltipId} role="tooltip">
 						{tooltip}
 					</Tooltip.Popup>

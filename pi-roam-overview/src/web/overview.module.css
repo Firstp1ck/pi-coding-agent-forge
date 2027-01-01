@@ -309,6 +309,53 @@ button.row:hover,
 	font-weight: 600;
 }
 
+.subagent {
+	display: grid;
+	gap: 0.375rem;
+	min-inline-size: 13rem;
+	max-inline-size: min(20rem, 80vw);
+	padding-block: 0.125rem;
+	overflow-wrap: anywhere;
+}
+
+.subagentName {
+	font-weight: 600;
+}
+
+.subagentLine {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.subagentLine > .icon {
+	align-self: start;
+	block-size: 1lh;
+}
+
+.subagentFact {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.subagentLine[data-state="running"] > :is(.icon, .subagentFact) {
+	color: var(--semantic-color-text-information);
+}
+
+.subagentLine[data-state="failed"] > .subagentFact {
+	color: var(--semantic-color-text-negative);
+}
+
+.subagentTime {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.thinking {
+	text-transform: capitalize;
+}
+
 .menu,
 .items {
 	inline-size: 17rem;
