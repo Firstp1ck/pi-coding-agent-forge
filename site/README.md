@@ -31,6 +31,10 @@ Choose a portable agent in the catalog filter. Check the setup link, including G
 
 Open the Pi Web UI page at 1440×900. The warning and the install command should sit side by side on the first screen. Open a folded note with the mouse and the keyboard, also with JavaScript disabled. On a phone, check that the warning comes directly before the install card and that Tab follows the visual order. On a desktop, compare a short warning with a long one, such as Safety Guard. Neither column should have a large gap. Only the Copy button of the main install command is orange.
 
+Open the skills bundle page at 1440×900. The warning and the orange Copy button of the project command should be on the first screen, with the user command and the ZIP beside it. Narrow the window to a phone and check that each command stays readable without scrolling sideways.
+
+Open a guide and copy a command and a prompt from its steps. The clipboard should hold neither the label nor the explanation. On a desktop, check that **What to try next** follows the install card without a gap.
+
 Choose the Pi Roam plugins button on the homepage. Check that the page lists every plugin with a large screenshot, that a screenshot opens and closes, and that a card opens the plugin's own page.
 
 Choose **Pi Roam** in the navigation, from the homepage and from a package page. Check that it opens the plugin page, and that the path on a plugin's own page leads back there. Open the homepage with `#pi-roam`, an address that older links use. The catalog should show only plugins, also when another filter was active. Without JavaScript, it leads to the plugin section of the full catalog. Search for `worktree`, open a plugin and return with Back to the same search. Open a plugin screenshot with the keyboard and close it with Escape.

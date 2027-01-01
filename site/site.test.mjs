@@ -347,8 +347,17 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
   assert.match(heroInstall, /Needs curl, sh, Node\.js and npm\. Downloads the skills without enabling them[^]*<code>/);
   assert.match(heroInstall, /href="packages\/agent-skills\/index\.html#install">Setup and ZIP download/);
   const install = bundle.split('id="install">')[1].split('</section>')[0];
-  assert.match(install, /without enabling them[\s\S]*npm install -D --ignore-scripts skills @firstpick\/agent-skills/);
-  assert.match(install, /href="#download">Install from a ZIP without npm/);
+  assert.equal(install.match(/enables none of them/g).length, 1);
+  const options = install.split('<article').slice(1).map(part => part.split('</article>')[0].replaceAll('<wbr>', ''));
+  assert.deepEqual(options.map(part => part.match(/<h3>(.+?)<\/h3>\s*<p>Needs /)?.[1]), ['For one project', 'For your user', 'Without npm']);
+  assert.ok(options[0].includes('class="main-command"') && options[0].includes('<code>npm install -D --ignore-scripts skills @firstpick/agent-skills</code>'));
+  assert.ok(options[1].includes('<code>curl -fsSL https://paf.firstpick.dev/install.sh | sh</code>') && !options[1].includes('main-command'));
+  assert.match(options[2], /^ id="download">[^]*\/releases">Check GitHub Releases for a skills ZIP/);
+  for (const fact of ['supported, patched Node.js release', 'setup instructions and limitations', 'matching SHA-256 file',
+    'extract it outside your project', 'Review the skill and its scripts', '.grok/skills/', 'Check for an existing copy first']) {
+    assert.ok(install.includes(fact), fact);
+  }
+  assert.match(bundle, /detail-layout wide-install"/);
   assert.match(home, /<h1>[^]*?Pi coding agent[^]*?Browse \d+ tools[^]*?<h2>Portable skills<\/h2>/);
   const entries = catalog();
   assert.deepEqual(Object.keys(portableExamples).sort(), entries.flatMap(entry => entry.skills).sort());

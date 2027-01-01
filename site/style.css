@@ -1275,6 +1275,10 @@ details:not([open]) .show-fewer {
   .tool-page :is(.long-warning, .long-when-open:has(.more-notes [open])) .detail-rail { grid-row: 2 / span 2 }
   .tool-page #install:first-child { grid-row: 1 }
   .tool-page #install:first-child ~ .detail-main { grid-row: 1 / span 3 }
+  .tool-page .wide-install { padding-top: 1.65rem }
+  .tool-page .wide-install .safety-card { grid-area: 1 / 1 / auto / -1 }
+  .tool-page .wide-install #install { grid-area: 2 / 1 / auto / -1 }
+  .tool-page .wide-install :is(.detail-main, .detail-rail) { grid-row: 3 }
   .tool-page #install:first-child ~ .detail-rail { grid-row: 2 / span 2 }
 }
 
@@ -1528,6 +1532,30 @@ code {
   background: #131823;
 }
 
+.install-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem 1rem }
+.install-head :is(h2, p) { margin: 0 }
+.install-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block: .9rem 1.1rem;
+}
+.install-grid article {
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--edge);
+  border-radius: .8rem;
+  background: #11151e;
+}
+.install-grid h3 { font: 680 1.08rem/1.35 var(--font-display) }
+.install-grid p { margin-block: .3rem .8rem; font-size: .92rem; line-height: 1.55 }
+.install-grid .command { flex-direction: column; align-items: stretch; gap: .5rem; margin-top: 0; padding: .7rem .8rem }
+.install-grid .command code { font-size: .8rem }
+.install-grid article > :is(.command, .main-command, .zip-links) { margin-top: auto }
+.zip-links { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.1rem }
+.install-options > p { font-size: .95rem }
+
 .portable-section summary {
   display: flex;
   align-items: center;
@@ -1711,6 +1739,11 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   /* The sections take a second row, so anchors need more room below the sticky header. */
   html { scroll-padding-top: 7rem; --dock-top: 0px }
   /* Two header rows and the search bar together would fill too much of a phone. */
+@media (max-width: 1180px) {
+  /* Three columns would break the commands inside an option name. */
+  .install-grid { grid-template-columns: minmax(0, 1fr) }
+}
+
   html:has(#filters:not([hidden])) header { position: static }
   header nav {
     display: grid;
@@ -1812,6 +1845,10 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
 @media (prefers-reduced-motion: no-preference) {
   .entry,
   .entry .arrow,
+  .guide-steps li:not(:last-child)::after { left: 1rem; top: 2.4rem }
+  .guide-steps h3 { padding-top: .25rem }
+  .guide-layout .command button, .more-guides-grid a, article:has(.guide-layout) .back-link { min-height: 2.75rem }
+  .zip-links a { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem }
   .listing,
   #guides .guide-card,
   .guide-link,
