@@ -708,7 +708,7 @@ function detail(entry, related, ranking, assets) {
       <h1>${escape(title)}${plugin ? ' <small>for Pi Roam</small>' : ''}</h1><p class="intro">${escape(description)}</p>
       <div class="meta-strip">
         <span class="type-pill"><i class="${type}" aria-hidden="true"></i>${type}</span>
-        ${npm ? `<a class="pkg-name" href="https://www.npmjs.com/package/${name}">${escape(name)} ${externalArrow}</a>` : `<code class="pkg-name">${escape(name)}</code>`}
+        ${npm || !plugin ? `<a class="pkg-name" href="https://www.npmjs.com/package/${name}">${escape(name)} ${externalArrow}</a>` : `<code class="pkg-name">${escape(name)}</code>`}
         <p class="compat-line${id === bundle ? ' agent-names' : ''}">${type === 'Plugin' ? `Pi Roam ${entry.host} or a later 1.x version` : 'Works in ' + (id === bundle ? hosts.join(' · ') : 'Pi')}${entry.ompVersion ? ' · <a href="#omp">OMP setup and limits ↓</a>' : ''}</p>
         ${skills.length ? `<p class="compat-line agent-names"><a href="#portable">Portable ${skills.length === 1 ? 'skill' : 'skills'} ↓</a> for ${agents.map(agent => agent.name).join(' · ')}</p>` : ''}
         ${fresh ? `<span class="metric-pill"><strong>New</strong> · released ${releaseAge(fresh)}</span>` : count !== undefined ? `<span class="metric-pill">${count.toLocaleString('en-US')} weekly npm ${count === 1 ? 'download' : 'downloads'} · ${ranking.date}</span>` : ''}

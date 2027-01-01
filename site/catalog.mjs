@@ -42,18 +42,19 @@ function installSteps(id, name, readme) {
   return [...new Set(commands)];
 }
 
-function ompSupport() {
-  const rows = read('omp.md').split('## Package declarations\n')[1].split('\n## ')[0];
+export function ompSupport(record = read('omp.md')) {
+  const rows = record.split('## Package declarations\n')[1].split('\n## ')[0];
   const accepted = new Map([...rows.matchAll(/^\| (@firstpick\/[^ ]+) \| ([^ ]+) \| accepted-local-evidence \|/gm)]
     .map(([, name, version]) => [name, version]));
   // Later records in omp.md supersede the table for these two packages.
   accepted.set('@firstpick/pi-package-qt-webui', '0.2.7');
   accepted.set('@firstpick/pi-package-skill-lifecycle', '0.1.10');
-  // The December mergers in omp.md supersede the original acceptance results.
+  // The December mergers in omp.md supersede these results, but not a later check.
   const beforeMerge = new Map();
-  for (const skill of ['architecture-review', 'code-quality', 'research-orchestration', 'performance-boost']) {
+  for (const [skill, version] of [['architecture-review', '0.1.6'], ['code-quality', '0.1.9'], ['research-orchestration', '0.1.9']]) {
     const name = '@firstpick/pi-skill-' + skill;
-    beforeMerge.set(name, accepted.get(name));
+    if (accepted.get(name) !== version) continue;
+    beforeMerge.set(name, version);
     accepted.delete(name);
   }
   return {accepted, beforeMerge};

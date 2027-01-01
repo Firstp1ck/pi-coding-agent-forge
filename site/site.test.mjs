@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { build, suggestions } from './build.mjs';
-import { catalog } from './catalog.mjs';
+import { catalog, ompSupport } from './catalog.mjs';
 import { catalogSections, findMatches, setupLink } from './client.js';
 import { examples } from './examples.mjs';
 import { guides } from './guides.mjs';
@@ -507,6 +507,15 @@ test('show which version was checked in OMP and offer a request for an unchecked
   assert.ok(checked && unchecked);
 });
 
+test('count a new OMP check of a merged skill, but not the one from before the merger', () => {
+  const name = '@firstpick/pi-skill-architecture-review';
+  const record = version => `## Package declarations\n| ${name} | ${version} | accepted-local-evidence |\n`;
+  const old = ompSupport(record('0.1.6'));
+  assert.deepEqual([old.accepted.get(name), old.beforeMerge.get(name)], [undefined, '0.1.6']);
+  const fresh = ompSupport(record('0.2.2'));
+  assert.deepEqual([fresh.accepted.get(name), fresh.beforeMerge.get(name)], ['0.2.2', undefined]);
+});
+
 test('end tool pages with two or three related tools that exist', async t => {
   const out = await build();
   t.after(() => rmSync(out, {recursive: true, force: true}));
@@ -856,7 +865,7 @@ test('keep each note on its tool page, beside one main install command', async t
     const skills = type === 'Plugin' ? 0 : html.match(/<details id="portable-codex/g)?.length ?? 0;
     assert.equal(/class="compat-line agent-names"><a href="#portable">Portable skills? ↓<\/a> for /.test(facts), skills > 0, id);
     if (skills || id === 'agent-skills') assert.ok(facts.includes(agentGuides.map(([, agent]) => agent).join(' · ')), id);
-    assert.equal(facts.includes(`href="https://www.npmjs.com/package/${pkg}"`), ['pi-skill-unslop', 'pi-roam-cite'].includes(id), id);
+    assert.equal(facts.includes(`href="https://www.npmjs.com/package/${pkg}"`), type !== 'Plugin' || id === 'pi-roam-cite', id);
   }
   assert.doesNotMatch(read('pi-skill-html-report'), /safety-card/);
   assert.match(read('pi-extension-safety-guard'), /detail-layout long-warning"/);

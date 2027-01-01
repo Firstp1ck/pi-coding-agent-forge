@@ -1380,23 +1380,6 @@ details:not([open]) .show-fewer {
   border-color: var(--accent-bright);
 }
 
-.portable-notice {
-  margin: 0;
-  padding: 1.2rem 1.35rem;
-  border-radius: .85rem;
-  background: rgba(136, 212, 152, 0.075);
-  border: 1px solid rgba(136, 212, 152, 0.28);
-  border-left: 3.5px solid var(--skill);
-}
-.portable-notice strong {
-  display: block;
-  color: var(--ink);
-  font-size: 1rem;
-  margin-bottom: .35rem;
-}
-.portable-notice p { margin-block: .35rem .65rem; font-size: .94rem }
-.portable-notice a { font-weight: 620 }
-
 .safety-card,
 .safety-banner {
   background: var(--warn-bg);
@@ -1522,7 +1505,7 @@ code {
   .cap-list li::before { background: var(--edge-hi) }
   .specimen-badge { color: var(--muted) }
   .portable-section summary, .portable-section details[open] > summary::after { color: var(--ink) }
-  .guide-link, .portable-notice { background: var(--surface); border-color: var(--edge) }
+  .guide-link { background: var(--surface); border-color: var(--edge) }
   .guide-link:hover { background: var(--surface-hi); border-color: var(--edge-hi) }
   .command button:hover { border-color: var(--muted); background: var(--edge); color: var(--ink) }
   .command button[data-copied="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg) }
@@ -2040,7 +2023,7 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   padding-block: .85rem;
 }
 #catalog .agent-links { margin-top: 2.5rem; padding: 1.1rem 1.3rem; border: 1px solid var(--line); border-radius: .95rem; background: var(--surface) }
-@media (max-width: 680px) { #catalog .agent-links a { min-height: 2.75rem } }
+@media (max-width: 680px) { .agent-links a, #catalog .agent-links a { min-height: 2.75rem } }
 .agent-links h2, .detail-body .agent-links h2 {
   margin: 0;
   font: 680 .97rem/1.4 var(--font-display);
@@ -2126,7 +2109,7 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
 }
 @media (max-width: 500px) {
   .agent-links div { gap: .2rem .78rem }
-  .agent-links a { font-size: .85rem; min-height: 2.5rem }
+  .agent-links a { font-size: .85rem }
   .portable-section details { padding-inline: .7rem }
 }
 
