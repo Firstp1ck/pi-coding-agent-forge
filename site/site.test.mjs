@@ -196,10 +196,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       assert.ok(skill && existsSync(join(import.meta.dirname, '..', entry.id, 'skills', skill, 'SKILL.md')), entry.id);
     }
   }
-  const qt = read('packages/pi-package-qt-webui/index.html');
-  assert.match(qt, /0\.2\.7 with OMP 19\.2\.1/);
-  const qtVersion = JSON.parse(readFileSync(join(import.meta.dirname, '../pi-package-qt-webui/package.json'), 'utf8')).version;
-  if (qtVersion !== '0.2.7') assert.ok(qt.includes('This page describes ' + qtVersion));
+  assert.match(read('packages/pi-package-qt-webui/index.html'), /<dt>Last checked<\/dt><dd>0\.2\.7 on OMP 19\.2\.1</);
   assert.match(read('packages/pi-package-learnings/index.html'), /earlier OMP check covered prompt templates/);
   assert.match(read('packages/pi-package-remote-webui/index.html'), /TECHNICAL.md#omp-setup/);
   assert.equal(setupLink('pi-skill-unslop', 'Codex', 'codex'), 'packages/pi-skill-unslop/index.html#portable-codex');
@@ -395,6 +392,37 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
       }
     }
   }
+});
+
+test('show which version was checked in OMP and offer a request for an unchecked one', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  let checked = 0, unchecked = 0;
+  for (const {id, name, version, ompVersion} of catalog()) {
+    const html = readFileSync(join(out, 'packages', id, 'index.html'), 'utf8');
+    const form = html.match(/<form method="get"[\s\S]*?<\/form>/)?.[0];
+    if (!ompVersion) {
+      assert.ok(!html.includes('id="omp"') && !form, id);
+      continue;
+    }
+    assert.ok(html.includes(`<dt>Last checked</dt><dd>${ompVersion} on OMP 19.2.1</dd>`), id);
+    const converted = html.includes('earlier OMP check covered prompt templates');
+    if (version === ompVersion && !converted) {
+      checked++;
+      assert.ok(html.includes(`<dt>This page</dt><dd>${version}, checked</dd>`) && !form, id);
+      continue;
+    }
+    unchecked++;
+    assert.ok(html.includes(`<dt>This page</dt><dd>${version}, not checked yet</dd>`), id);
+    assert.match(form, /^<form method="get" action="https:\/\/github\.com\/Firstp1ck\/pi-coding-agent-forge\/issues\/new" target="_blank"/, id);
+    assert.deepEqual([...form.matchAll(/type="radio" name="title" value="([^"]+)"/g)].map(m => m[1]),
+      [`OMP check request: ${name} ${version}`, `Works in OMP: ${name} ${version}`], id);
+    const body = form.match(/<textarea name="body"[^>]*>([^<]*)<\/textarea>/)[1];
+    // A bare @name in an issue notifies that GitHub account.
+    assert.ok(body.startsWith(`Package: \`${name}\`\nVersion: ${version}\nOMP version:`), id);
+    assert.match(form, /Don’t paste passwords[\s\S]*only after the maintainer has confirmed/, id);
+  }
+  assert.ok(checked && unchecked);
 });
 
 test('open each large screenshot from one link, with a dialog only where there is one', async t => {
