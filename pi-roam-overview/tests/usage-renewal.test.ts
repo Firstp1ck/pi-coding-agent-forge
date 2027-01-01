@@ -515,7 +515,7 @@ it("shows the limits on the card after the sign-in expired, once allowed", { ski
 	});
 });
 
-it("keeps an answer of Anthropic for a minute, only while its sign-in is there", { skip: BROWSER_SKIP }, async () => {
+it("keeps an answer of Anthropic while it stands, only while its sign-in is there", { skip: BROWSER_SKIP }, async () => {
 	await standIn("exit 0");
 	await pi('{"claudeAiOauth":{"accessToken":"","expiresAt":0}}', async (w, asked) => {
 		const { server } = w.page;

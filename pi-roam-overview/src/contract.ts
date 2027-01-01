@@ -203,7 +203,7 @@ const CommitBase = obj({ branch: str(), head: str() });
  * use (Use) the machine the location names: every read and action runs on that machine at the folder, anew at each call.
  */
 export const Overview = overviewPlugin.remote("overview", {
-	version: 4,
+	version: 5,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
