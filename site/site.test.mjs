@@ -9,7 +9,9 @@ import { catalog } from './catalog.mjs';
 import { catalogSections, setupLink } from './client.js';
 import { examples } from './examples.mjs';
 import { guides } from './guides.mjs';
+import { fingerprint, groupNotes, noteHeadings, splitNotes } from './notes.mjs';
 import { portableArguments, portableExamples } from './portable-examples.mjs';
+import { roamPlugins } from './roam.mjs';
 
 const agentGuides = [
   ['codex', 'Codex', 'architecture-review', '$', '.codex/skills'],
@@ -551,7 +553,9 @@ test('list the Pi Roam plugins in the catalog and on their own page, and give ea
     assert.match(path, /href="\.\.\/\.\.\/index\.html#catalog">Catalog<[\s\S]*href="\.\.\/\.\.\/pi-roam\/index\.html">Pi Roam plugins</, id);
     assert.ok(path.includes(`<li aria-current="page">${title}</li>`), id);
     assert.doesNotMatch(page, /class="(?:back-link|type-pill)"/, id);
-    assert.match(page, /Before you start<\/h2>\s*<p class="notes">[^<]{20,}<\/p>\s*<p>[^<]*access to all data in that Pi/, id);
+    const warning = page.split('class="safety-card">')[1].split('</section>')[0];
+    assert.match(warning, /<p>[^<]*access to all data in that Pi/, id);
+    assert.match(warning, new RegExp(`/blob/main/${id}/README\\.md">setup guide [\\s\\S]*/tree/main/${id}">source `), id);
     assert.ok(page.includes(`src="../../images/${id}.png?v=`), id);
     assert.ok(page.split('class="cap-list">')[1].split('</ul>')[0].match(/<li>[^<]+<\/li>/g).length >= 3, id);
     for (const doc of ['README', 'TECHNICAL']) {
@@ -566,6 +570,69 @@ test('list the Pi Roam plugins in the catalog and on their own page, and give ea
   assert.deepEqual([...overview.matchAll(/class="entry" href="\.\.\/packages\/([^/]+)\//g)].map(m => m[1]).sort(), [...roamIds].sort());
   for (const id of roamIds) assert.ok(listing(overview, id).includes(`src="../images/${id}.png?v=`), id);
   assert.ok(overview.includes('<dialog class="lightbox"'));
+});
+
+test('classify the notes of the current catalog', () => {
+  const tools = new Map([...catalog(), ...roamPlugins()].map(tool => [tool.id, tool]));
+  const outdated = [];
+  for (const [id, [reviewed, ...kinds]] of Object.entries(noteHeadings)) {
+    const notes = tools.get(id)?.notes ?? '';
+    if (reviewed !== fingerprint(notes) || kinds.length !== splitNotes(notes).length) {
+      outdated.push(`${id}: ${splitNotes(notes).length} notes, fingerprint ${fingerprint(notes)}`);
+      continue;
+    }
+    const {open, folded} = groupNotes(id, notes);
+    // The Web UI page opens with the caution of its guide instead.
+    if (folded.length && id !== 'pi-package-webui') assert.ok(open.length, id + ' folds every warning');
+    for (const {heading} of folded) assert.match(heading, /^\S+( \S+){1,4}$/, id);
+  }
+  assert.deepEqual(outdated, [], 'Read these notes again, then update their headings and fingerprint in site/notes.mjs');
+});
+
+test('show every note open in the warning when its headings may not fit', () => {
+  const notes = 'Uses your credentials.\n\n• Deletes files.\n• Writes in English.';
+  const all = ['Uses your credentials.', 'Deletes files.', 'Writes in English.'];
+  const folded = {open: [], folded: all.map(text => ({heading: 'Some heading', text})), tips: []};
+  const headings = [fingerprint(notes), 'Some heading', 'Some heading', 'Some heading'];
+  assert.deepEqual(groupNotes('tool', notes, headings), {fits: true, ...folded});
+  const open = {fits: false, open: all, folded: [], tips: []};
+  assert.deepEqual(groupNotes('tool-without-headings', notes), open);
+  assert.deepEqual(groupNotes('tool', notes, headings.slice(0, 3)), open);
+  assert.deepEqual(groupNotes('tool', notes.replace('English', 'German'), headings).folded, []);
+});
+
+test('keep each note on its tool page, beside one main install command', async t => {
+  const name = id => '@firstpick/' + id;
+  const out = await build('', async () => Response.json({time: '2026-12-31T12:00:00Z', objects: [
+    {package: {name: name('pi-skill-unslop'), version: '0.1.6'}, downloads: {weekly: 12}},
+    {package: {name: name('pi-roam-cite'), version: '0.1.1'}},
+  ]}));
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const read = id => readFileSync(join(out, 'packages', id, 'index.html'), 'utf8');
+  const encode = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+  for (const {id, name: pkg, notes, type} of [...catalog(), ...roamPlugins()]) {
+    const html = read(id);
+    const warning = html.split('class="safety-card">')[1]?.split('</section>')[0] ?? '';
+    const {open, folded, tips} = groupNotes(id, notes);
+    for (const text of open) assert.ok(warning.includes(`<p class="note">${encode(text)}</p>`), id);
+    for (const {heading, text} of folded) {
+      assert.ok(warning.replace(/>\s+</g, '><').includes(`<details><summary>${heading}</summary><p>${encode(text)}</p></details>`), id);
+    }
+    for (const text of tips) {
+      assert.ok(!warning.includes(encode(text)), id);
+      assert.ok(html.split('<h2>Good to know</h2>')[1].split('</section>')[0].includes(`<li>${encode(text)}</li>`), id);
+    }
+    const install = html.split('id="install">')[1].split('</section>')[0];
+    assert.equal(html.split('class="main-command"').length, 2, id);
+    assert.match(install.split('class="main-command">')[1], type === 'Plugin' ? /^<div class="command"><code>pi-roam plugin install / : new RegExp(`^<div class="command"><code>[^<]*${pkg}<`), id);
+    if (warning) assert.ok(html.indexOf('class="safety-card"') < html.indexOf('id="install"'), id);
+  }
+  assert.doesNotMatch(read('pi-skill-html-report'), /safety-card/);
+  assert.match(read('pi-package-webui'), /Before you start<\/h2>\s*<p class="note">Keep the default local address/);
+  for (const {id} of guides) {
+    const guide = readFileSync(join(out, 'guides', id, 'index.html'), 'utf8');
+    assert.doesNotMatch(guide, /class="tool-page"/, id);
+  }
 });
 
 test('offer an npm command for a Pi Roam plugin only after the registry confirms a release', async t => {
@@ -586,7 +653,8 @@ test('offer an npm command for a Pi Roam plugin only after the registry confirms
       assert.ok(!html.includes('npm:' + name(id)), id);
     }
     assert.match(card, /#install">Install from source/, id);
-    assert.match(install, /Pi Roam 1\.10\.0 or a later 1\.x[\s\S]*haven’t confirmed an npm release[\s\S]*<code>git clone https:\/\/github\.com\/Firstp1ck\/pi-coding-agent-forge\.git/, id);
+    assert.match(install, /Pi Roam 1\.10\.0 or a later 1\.x/, id);
+    assert.match(install, /haven’t confirmed an npm release[\s\S]*<code>git clone https:\/\/github\.com\/Firstp1ck\/pi-coding-agent-forge\.git/, id);
     assert.ok(install.includes(`<code>pi-roam plugin install &quot;$PWD/${id}&quot;</code>`), id);
   }
   function checkReleased({card, install}, id) {

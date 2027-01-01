@@ -1190,6 +1190,11 @@ details:not([open]) .show-fewer {
 .compat-line a { color: var(--ink-soft); text-decoration: underline }
 .compat-line a:hover { color: var(--accent-bright) }
 
+.tool-page .detail-hero { padding-block: 1.6rem 1.9rem }
+.tool-page .crumb-row { margin-bottom: .9rem }
+.tool-page h1 { font-size: clamp(1.85rem, 3.6vw, 2.9rem) }
+.tool-page .intro { margin-top: .7rem }
+
 .detail-body {
   padding-block: clamp(1.8rem, 3.5vw, 2.75rem) 1rem;
 }
@@ -1213,6 +1218,13 @@ details:not([open]) .show-fewer {
 @media (min-width: 1061px) {
   .guide-layout .rail-card, .more-guides { grid-column: 2 }
   .guide-main { grid-area: 2 / 1 / 4 / 2 }
+}
+
+@media (min-width: 1061px) {
+  .tool-page .detail-layout { grid-template-rows: auto 1fr; row-gap: 1.65rem }
+  .tool-page .safety-card, .tool-page .detail-main { grid-column: 1 }
+  .tool-page .detail-main:nth-child(2) { grid-row: 1 }
+  .tool-page .detail-rail { grid-area: 1 / 2 / span 2 }
 }
 
 .detail-rail {
@@ -1338,12 +1350,38 @@ details:not([open]) .show-fewer {
   color: #ffd3c7;
 }
 
-.safety-card .notes {
-  white-space: pre-line;
-  color: var(--ink-soft);
-  font-size: .95rem;
-  line-height: 1.65;
+.safety-card .note { color: var(--ink); font-weight: 550 }
+
+.more-notes {
+  margin-top: 1rem;
+  border-top: 1px solid rgba(230, 122, 94, 0.25);
 }
+.more-notes details + details { border-top: 1px solid rgba(230, 122, 94, 0.14) }
+.more-notes summary {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  min-height: 2.5rem;
+  color: #ffd3c7;
+  font-size: .94rem;
+  font-weight: 620;
+  line-height: 1.35;
+  list-style: none;
+  cursor: pointer;
+}
+.more-notes summary::-webkit-details-marker { display: none }
+.more-notes summary::before {
+  content: "";
+  flex: none;
+  width: .45rem;
+  height: .45rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.more-notes [open] > summary::before { transform: translateY(-.1rem) rotate(45deg) }
+.more-notes summary:hover { color: var(--ink) }
+.detail-body .more-notes p { margin: 0 0 .85rem 1.1rem; font-size: .94rem; line-height: 1.6 }
 
 .safety-banner {
   margin: 0;
@@ -1399,6 +1437,9 @@ code {
   border-color: var(--accent);
   color: var(--accent-ink);
 }
+
+.main-command { margin-top: .85rem }
+.main-command .command { margin-top: 0 }
 
 .feedback {
   font: 550 .83rem/1.4 var(--font-mono);
@@ -1585,6 +1626,10 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   .detail-layout,
   .guide-layout { grid-template-columns: minmax(0, 1fr) }
   .detail-rail { position: static }
+  /* The install card follows the warning, the other rail cards close the page. */
+  .tool-page .detail-layout { gap: 1.65rem }
+  .tool-page .detail-rail { display: contents }
+  .tool-page .rail-card:not(#install) { order: 1 }
 }
 
 @media (max-width: 900px) {
@@ -1663,6 +1708,10 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
     font-size: .78rem;
   }
 
+  .tool-page :is(.back-link, .compat-line a, .docs-links a, .command button) { min-height: 2.75rem }
+  .tool-page :is(.back-link, .compat-line a) { display: inline-flex; align-items: center; gap: .3rem }
+  .tool-page .meta-strip { row-gap: .1rem }
+  .more-notes summary, .portable-section summary { min-height: 2.75rem }
   .breadcrumb a { display: inline-flex; align-items: center; min-height: 2.75rem }
 
   footer { padding-block: 1.65rem 2.25rem; margin-top: 2.5rem }
