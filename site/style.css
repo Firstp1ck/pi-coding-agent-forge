@@ -1255,6 +1255,7 @@ details:not([open]) .show-fewer {
   .tool-page #install:first-child { grid-row: 1 }
   .tool-page #install:first-child ~ .detail-main { grid-row: 1 / span 3 }
   .tool-page #install:first-child ~ .detail-rail { grid-row: 2 / span 2 }
+  .tool-page .related { margin-top: 2.25rem }
   /* A sticky card that is taller than the window would keep the end of its form out of reach. */
   .detail-rail:has(.omp-request) { position: static }
 }
@@ -1605,6 +1606,29 @@ code {
   font-weight: 620;
 }
 .omp-request button:hover { background: var(--edge); border-color: var(--muted) }
+
+.related { grid-column: 1 / -1 }
+.related ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.related a {
+  display: block;
+  height: 100%;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--edge);
+  border-radius: .8rem;
+  background: var(--surface);
+  text-decoration: none;
+}
+.related a:hover { background: var(--surface-hi); border-color: var(--edge-hi) }
+.related strong { display: block; line-height: 1.35 }
+.related small { color: var(--muted); font-weight: 500 }
+.related a > span { display: block; margin-top: .3rem; color: var(--ink-soft); font-size: .92rem; line-height: 1.5 }
 
 .rail-divider {
   border: 0;

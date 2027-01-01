@@ -11,6 +11,7 @@ import { guides } from './guides.mjs';
 import { agents, installBundle, invocation, linkSkill, syncSkill } from './agents.mjs';
 import { groupNotes, noteHeadings } from './notes.mjs';
 import { portableArguments, portableExamples } from './portable-examples.mjs';
+import { relatedTools } from './related.mjs';
 import { roamPlugins } from './roam.mjs';
 
 const repo = 'https://github.com/Firstp1ck/pi-coding-agent-forge';
@@ -606,7 +607,17 @@ function ompSetup(entry, docs) {
   </section>`;
 }
 
-function detail(entry, ranking, assets) {
+function relatedSection(picks) {
+  return `<section class="related" aria-labelledby="related-heading">
+    <h2 id="related-heading">Related tools</h2>
+    <ul>${picks.map(({id, title, type, reason}) => `<li><a href="../${id}/index.html">
+      <strong>${escape(title)}${type === 'Plugin' ? ' <small>for Pi Roam</small>' : ''} ${internalArrow}</strong>
+      <span>${escape(reason)}</span>
+    </a></li>`).join('')}</ul>
+  </section>`;
+}
+
+function detail(entry, related, ranking, assets) {
   const {title, description, name, id, type, features, hosts, skills, npm} = entry;
   const guide = guides.find(g => g.pkg === id);
   const docs = `${repo}/blob/main/${id}/`;
@@ -664,6 +675,7 @@ function detail(entry, ranking, assets) {
           </div>
         </section>
       </aside>
+      ${related.length ? relatedSection(related) : ''}
     </div>
   </article>
   ${shot ? lightbox() : ''}`;
@@ -738,11 +750,16 @@ export async function build(verification = '', fetcher, releaseFetcher) {
   }
   emit('Catalog', '', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills, packages and Pi Roam plugins by task. Find install commands and check agent compatibility.', home(entries, plugins, ranking, assets));
   emit('Pi Roam', 'pi-roam/', 'Pi Roam plugins', 'Browse ' + plugins.length + ' plugins for Pi Roam, the browser workspace for the Pi coding agent, and see how to install each one.', roamPage(plugins, ranking, assets));
-  for (const entry of [...entries, ...plugins]) {
+  const tools = new Map([...entries, ...plugins].map(entry => [entry.id, entry]));
+  for (const entry of tools.values()) {
+    const related = (relatedTools[entry.id] ?? []).map(([id, reason]) => {
+      if (!tools.has(id)) throw Error(`Unknown related tool ${id} for ${entry.id}`);
+      return {...tools.get(id), reason};
+    });
     if (noteHeadings[entry.id] && !groupNotes(entry.id, entry.notes).fits) {
       console.warn(`Notes of ${entry.id} changed. Its page shows all of them until you update site/notes.mjs.`);
     }
-    emit(entry.type === 'Plugin' ? 'Pi Roam' : 'Catalog', `packages/${entry.id}/`, entry.title, entry.description, detail({...entry, npm: released.get(entry.name)}, ranking, assets));
+    emit(entry.type === 'Plugin' ? 'Pi Roam' : 'Catalog', `packages/${entry.id}/`, entry.title, entry.description, detail({...entry, npm: released.get(entry.name)}, related, ranking, assets));
   }
   emit('Other agents', 'agents/', 'Agent compatibility', 'Compare Pi, Oh My Pi and portable skill setup for ' + agents.map(a => a.name).join(', ') + '.', compatibilityPage());
   for (const agent of agents) {

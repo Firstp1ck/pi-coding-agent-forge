@@ -11,6 +11,7 @@ import { examples } from './examples.mjs';
 import { guides } from './guides.mjs';
 import { fingerprint, groupNotes, noteHeadings, splitNotes } from './notes.mjs';
 import { portableArguments, portableExamples } from './portable-examples.mjs';
+import { relatedTools } from './related.mjs';
 import { roamPlugins } from './roam.mjs';
 
 const agentGuides = [
@@ -423,6 +424,28 @@ test('show which version was checked in OMP and offer a request for an unchecked
     assert.match(form, /Don’t paste passwords[\s\S]*only after the maintainer has confirmed/, id);
   }
   assert.ok(checked && unchecked);
+});
+
+test('end tool pages with two or three related tools that exist', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const ids = new Set([...catalog(), ...roamPlugins()].map(entry => entry.id));
+  for (const [id, picks] of Object.entries(relatedTools)) {
+    const targets = picks.map(([target]) => target);
+    assert.ok(ids.has(id), id);
+    assert.ok(picks.length === 2 || picks.length === 3, id);
+    assert.ok(!targets.includes(id), id + ' points to itself');
+    assert.equal(new Set(targets).size, targets.length, id + ' repeats a tool');
+    for (const [target, reason] of picks) {
+      assert.ok(ids.has(target), `${id} points to unknown ${target}`);
+      assert.ok(reason?.trim(), `${id} gives no reason for ${target}`);
+    }
+  }
+  for (const id of ids) {
+    const section = readFileSync(join(out, 'packages', id, 'index.html'), 'utf8').split('class="related"')[1]?.split('</section>')[0];
+    assert.deepEqual([...(section ?? '').matchAll(/href="\.\.\/([^/]+)\/index\.html"/g)].map(m => m[1]),
+      (relatedTools[id] ?? []).map(([target]) => target), id);
+  }
 });
 
 test('open each large screenshot from one link, with a dialog only where there is one', async t => {
