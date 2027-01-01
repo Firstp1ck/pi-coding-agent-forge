@@ -1878,6 +1878,8 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   }
   .guide-steps li:not(:last-child)::after { left: 1rem; top: 2.4rem }
   .guide-steps h3 { padding-top: .25rem }
+  /* Padding on inline text enlarges the touch target without moving the lines. */
+  .guide-steps p a { position: relative; padding-block: .8rem; white-space: nowrap }
   .guide-layout .command button, .more-guides-grid a, article:has(.guide-layout) .back-link { min-height: 2.75rem }
   .zip-links a { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem }
 

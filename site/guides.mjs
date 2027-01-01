@@ -14,7 +14,8 @@ export const guides = [
       ]},
       {title: 'Start the Web UI', body: [
         {command: '/webui-start'},
-        "If your browser doesn't open on its own, run `/webui-status` and open the local address it prints.",
+        "If your browser doesn't open on its own, ask for the local address and open it yourself.",
+        {command: '/webui-status'},
       ]},
       {title: 'Open a project', body: [
         'If the layout picker appears, choose **Use Compact**. Select **Open workspace**, pick a project that has a `README.md`, and check the folder and model in the footer.',
