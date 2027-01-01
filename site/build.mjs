@@ -147,9 +147,7 @@ function guideCard(guide) {
     'design-a-web-interface': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M13 13h4M13 16h2"/>',
   };
   return `<a class="guide-card" href="guides/${guide.id}/index.html">
-    <div class="guide-card-top">
-      <span class="guide-icon">${icons[guide.id] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[guide.id]}</svg>` : packageIcon(guide.pkg)}</span>${internalArrow}
-    </div>
+    <span class="guide-icon">${icons[guide.id] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[guide.id]}</svg>` : packageIcon(guide.pkg)}</span>
     <span class="guide-card-title">${escape(guide.title)}</span>
     <span class="guide-card-desc">${escape(guide.intro)}</span>
   </a>`;
@@ -164,7 +162,7 @@ function releaseAge({date, days}) {
   return `<time datetime="${date}" title="Published ${date} UTC">${days ? days + 'd ago' : '&lt;1d ago'}</time>`;
 }
 
-function listing(e, ranking, assets, root = '') {
+function listing(e, ranking, assets, {root = '', large = false} = {}) {
   const plugin = e.type === 'Plugin';
   const href = `${root}packages/${e.id}/index.html`;
   const meta = ranking?.metadata.get(e.name);
@@ -173,13 +171,12 @@ function listing(e, ranking, assets, root = '') {
   const total = weekly === undefined ? 'Downloads unavailable' :
     fresh ? `<strong class="new">New</strong> released ${releaseAge(fresh)}` :
     `<strong>${weekly.toLocaleString('en-US')}</strong> ${weekly === 1 ? 'download' : 'downloads'} / wk`;
-  const monthly = meta?.monthly;
   const age = meta?.release;
+  const downloads = ranking ? `<span class="downloads">${total}</span>` : '';
   const image = plugin ? e.image : e.id === webUI ? {src: assets.preview, alt: previewAlt} : assets.artwork.get(e.id);
   const hosts = e.hosts.filter(host => ['Pi', 'OMP', 'Pi Roam'].includes(host));
   if (e.skills?.length) hosts.push(`<a href="${href}#portable">Portable skills</a>`);
   if (e.id === bundle) hosts.push('Portable skills');
-  const report = `${repo}/issues/new?title=${encodeURIComponent(e.name + ': ')}`;
   const art = image
     ? `<a class="art" href="${root}${image.src}" data-preview="${escape(e.title)}" aria-label="Enlarge ${escape(e.title)} ${image.illustrated ? 'illustrated example' : 'preview'}">
         <img src="${root}${image.src}${image.illustrated ? '#icon' : ''}" alt="${escape(image.alt)}" loading="lazy">
@@ -189,27 +186,21 @@ function listing(e, ranking, assets, root = '') {
   return `<article class="listing" data-type="${e.type}" id="card-${e.id}">
     <div class="thumbnail">
       ${art}
-      ${ranking ? `<span class="downloads">${total}</span>` : ''}
+      ${large ? '' : downloads}
     </div>
     <div class="listing-body">
       <h3><a class="entry" href="${href}" title="${escape(e.name)}">${escape(e.title)}${internalArrow}</a></h3>
+      ${large ? downloads : `<div class="compatibility"><span class="kind">${e.type}</span> <span>${hosts.join(' · ')}</span></div>`}
       <p class="description">${escape(e.description)}</p>
-      <div class="metadata">
-        <span>${escape(meta?.publisher || e.name.split('/')[0])}</span>
-        ${monthly === undefined ? '' : `<span title="Monthly npm downloads">${monthly.toLocaleString('en-US')}/mo</span>`}
-        ${age && !fresh ? releaseAge(age) : ''}
-      </div>
-      <div class="compatibility"><span class="kind">${e.type}</span> ${hosts.join(' · ')}</div>
       <div class="resources">
-        ${plugin && !e.npm ? '' : `<a href="https://www.npmjs.com/package/${e.name}">${glyph('npm')}npm</a>`}
-        <a href="${repo}/tree/main/${e.id}">${glyph('repo')}repo</a>
-        <a href="${report}">${glyph('flag')}report</a>
+        ${age && !fresh ? releaseAge(age) : ''}
+        <a href="${repo}/tree/main/${e.id}">${glyph('repo')}Source</a>
         ${plugin || e.commands.length ? `<a class="requirements" href="${href}">Setup &amp; safety</a>` : ''}
       </div>
       ${e.id === 'pi-package-remote-webui' ? '<p class="install-note">Use Web UI 0.11.6 or later in the 0.x series and Node.js 22.19+ on a trusted network. Keep the QR code and PIN private.</p>' : ''}
       ${e.id === bundle ? '<p class="install-note">Downloads the bundle only. Choose one agent or share a skill in the setup guide.</p>' : ''}
       ${e.skills?.length || e.id === bundle || e.ompVersion ? '<a class="host-setup" hidden></a>' : ''}
-      <div class="quick-install">${e.commands.length ? e.commands.map(command).join('') : `<a href="${href}${plugin ? '#install">Install from source' : '">Check installation requirements'} →</a>`}</div>
+      <div class="quick-install">${e.commands.length ? e.commands.map(cardCommand).join('') : `<a href="${href}${plugin ? '#install">Install from source' : '">Check installation requirements'} →</a>`}</div>
     </div>
   </article>`;
 }
@@ -235,7 +226,7 @@ function roamPage(plugins, ranking, assets) {
     </div></div>
     <section class="wrap roam-page" aria-labelledby="plugins-heading">
       <h2 class="section-title" id="plugins-heading">All plugins <span class="total">${plugins.length}</span></h2>
-      <div class="grid">${plugins.map(plugin => listing(plugin, ranking, assets, '../')).join('')}</div>
+      <div class="grid plugin-grid">${plugins.map(plugin => listing(plugin, ranking, assets, {root: '../', large: true})).join('')}</div>
     </section>
   </article>
   ${lightbox()}`;
@@ -318,8 +309,20 @@ function home(packages, plugins, ranking, assets) {
 }
 
 function command(text) {
-  return `<div class="command"><code>${escape(text)}</code><button type="button" hidden>Copy</button></div>
+  return commandBox(escape(text));
+}
+
+function commandBox(code) {
+  return `<div class="command"><code>${code}</code><button type="button" hidden>Copy</button></div>
     <div class="feedback" role="status"></div>`;
+}
+
+/** Split a command that ends in a package name, so CSS can shorten its start and keep the name readable. */
+function cardCommand(text) {
+  const split = text.match(/^(.+\/)([\w.-]+)$/);
+  if (!split) return command(text);
+  const [, start, name] = split;
+  return commandBox(`<span class="command-start" style="--name: ${name.length}">${escape(start)}</span><span class="command-name">${escape(name)}</span>`);
 }
 
 function agentLinks(root) {

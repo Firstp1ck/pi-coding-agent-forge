@@ -29,7 +29,7 @@ Select OMP and check that the setup link replaces the Pi command on each card. O
 
 Choose a portable agent in the catalog filter. Check the setup link, including Grok Build CLI, whose guide URL uses `grok`. A matching Pi package should now link to setup for that agent. Clear the filter to restore the Pi command. From each agent guide, filter the skill directory by task, clear it and follow a link to a skill in a multi-skill package. Check that the matching agent and skill open together. Without JavaScript, use the disclosure headings to reach the same instructions.
 
-Choose the Pi Roam plugins button on the homepage. Check that the page lists every plugin, that a screenshot opens and closes, and that a card opens the plugin's own page.
+Choose the Pi Roam plugins button on the homepage. Check that the page lists every plugin with a large screenshot, that a screenshot opens and closes, and that a card opens the plugin's own page.
 
 Choose **Pi Roam** in the navigation, from the homepage and from a package page. Check that it opens the plugin page, and that the path on a plugin's own page leads back there. Open the homepage with `#pi-roam`, an address that older links use. The catalog should show only plugins, also when another filter was active. Without JavaScript, it leads to the plugin section of the full catalog. Search for `worktree`, open a plugin and return with Back to the same search. Open a plugin screenshot with the keyboard and close it with Escape.
 
@@ -41,7 +41,7 @@ The default local build works offline. Run `node site/build.mjs --with-downloads
 
 The catalog highlights up to six packages with the most weekly downloads for the selected agent. The remaining packages, extensions and skills appear once each, grouped by type and ordered by downloads, with ties in npm name order. Selecting a type brings all its matches together. A text search lists tools named after the term before tools that only mention it, ranks whole words first in both groups and uses downloads to break ties. The counts on the type filters follow the search and the selected agent.
 
-The date is the UTC time of the registry snapshot. Cards also show the npm publisher, monthly downloads and time since publication at that snapshot. A package with no weekly downloads shows **New** instead of 0 if its latest release is at most 30 days old. Only weekly downloads affect the ranking. If metadata is missing, the card uses the npm scope and omits unavailable monthly counts or dates. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded.
+The date is the UTC time of the registry snapshot. Cards also show the time since publication at that snapshot. A package with no weekly downloads shows **New** instead of 0 if its latest release is at most 30 days old. Only weekly downloads affect the ranking. If a publication date is missing, the card omits it. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded.
 
 The page flags partial coverage. Missing or invalid totals appear last as unavailable. If no counts are available, the page keeps the usual catalog order until the next build. Check the build log for the coverage or failure reason.
 
@@ -53,7 +53,7 @@ The **Pi Roam plugins** group in the [root README](../README.md#pi-roam-plugins)
 
 A plugin's page takes its features from **What you can do** in the plugin's README and its warning from **Before you start**. If the README lacks one of these sections, add `features` or a `note` to the card list. The build stops if both are missing.
 
-A card and its page show `pi-roam plugin install npm:<package>` only when the registry snapshot from `--with-downloads` contains that exact package with a stable version. The plugin then joins the npm ranking, and its card links to npm. Until then it doesn't count as missing download data. Download counts and the version in `package.json` play no part. After a release, run the Pages workflow or wait for its daily build. No site edit is needed.
+A card and its page show `pi-roam plugin install npm:<package>` only when the registry snapshot from `--with-downloads` contains that exact package with a stable version. The plugin then joins the npm ranking. Until then it doesn't count as missing download data. Download counts and the version in `package.json` play no part. After a release, run the Pages workflow or wait for its daily build. No site edit is needed.
 
 In every other case, the page shows the source instructions and says that no npm release is confirmed. This includes the offline build, a failed lookup and a package that the registry search does not list yet. A published plugin can therefore fall back to the source instructions for one build. To see both states locally, compare `node site/build.mjs` with `node site/build.mjs --with-downloads`.
 

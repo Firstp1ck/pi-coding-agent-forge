@@ -33,14 +33,11 @@ export function downloadRanking(entries, {observed, objects}, warn = console.war
   for (const row of objects) {
     const name = row?.package?.name;
     if (!names.has(name)) continue;
-    const {weekly, monthly} = row.downloads ?? {};
+    const {weekly} = row.downloads ?? {};
     if (Number.isSafeInteger(weekly) && weekly >= 0) counts.set(name, weekly);
-    const publisher = row.package.publisher?.username;
     const published = row.package.date;
     const age = typeof published === 'string' ? observed - Date.parse(published) : NaN;
     metadata.set(name, {
-      publisher: typeof publisher === 'string' ? publisher : undefined,
-      monthly: Number.isSafeInteger(monthly) && monthly >= 0 ? monthly : undefined,
       release: age >= 0 ? {date: new Date(published).toISOString().slice(0, 10), days: Math.floor(age / 86_400_000)} : undefined,
     });
   }
