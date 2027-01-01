@@ -549,7 +549,7 @@ function ompSetup({id, type, skills, version, ompVersion}, docs) {
 }
 
 function detail(entry, ranking, assets) {
-  const {title, description, name, id, type, features, hosts, skills} = entry;
+  const {title, description, name, id, type, features, hosts, skills, npm} = entry;
   const guide = guides.find(g => g.pkg === id);
   const docs = `${repo}/blob/main/${id}/`;
   const count = ranking?.counts.get(name);
@@ -563,14 +563,14 @@ function detail(entry, ranking, assets) {
           <li><a href="../../index.html#catalog">Catalog</a></li>
           <li><a href="../../pi-roam/index.html">Pi Roam plugins</a></li>
           <li aria-current="page">${escape(title)}</li>
-        </ol></nav>` : `<a class="back-link" href="../../index.html#catalog">← Catalog</a>
-        <span class="type-pill"><i class="${type}" aria-hidden="true"></i>${type}</span>`}
-        ${fresh ? `<span class="metric-pill"><strong>New</strong> · released ${releaseAge(fresh)}</span>` : count !== undefined ? `<span class="metric-pill">${count.toLocaleString('en-US')} weekly npm ${count === 1 ? 'download' : 'downloads'} · ${ranking.date} UTC</span>` : ''}
+        </ol></nav>` : `<a class="back-link" href="../../index.html#catalog">← Catalog</a>`}
       </div>
       <h1>${escape(title)}${plugin ? ' <small>for Pi Roam</small>' : ''}</h1><p class="intro">${escape(description)}</p>
       <div class="meta-strip">
-        <code class="pkg-slug">${escape(name)}</code>
+        <span class="type-pill"><i class="${type}" aria-hidden="true"></i>${type}</span>
+        ${npm ? `<a class="pkg-name" href="https://www.npmjs.com/package/${name}">${escape(name)} ${externalArrow}</a>` : `<code class="pkg-name">${escape(name)}</code>`}
         <p class="compat-line">${type === 'Plugin' ? `Pi Roam ${entry.host} or a later 1.x version` : id === bundle ? hosts.join(' · ') : 'Pi'}${entry.ompVersion ? ' · <a href="#omp">OMP setup and limits ↓</a>' : ''}</p>
+        ${fresh ? `<span class="metric-pill"><strong>New</strong> · released ${releaseAge(fresh)}</span>` : count !== undefined ? `<span class="metric-pill">${count.toLocaleString('en-US')} weekly npm ${count === 1 ? 'download' : 'downloads'} · ${ranking.date}</span>` : ''}
       </div>
     </div></div>
     <div class="wrap detail-body detail-layout">
@@ -582,6 +582,7 @@ function detail(entry, ranking, assets) {
           <div class="docs-links">
             <a href="${docs}README.md">Full usage guide ${externalArrow}</a>
             <a href="${docs}TECHNICAL.md">Technical reference ${externalArrow}</a>
+            <a href="${repo}/issues/new?title=${encodeURIComponent(name + ': ')}">Report a problem ${externalArrow}</a>
           </div>
         </section>
       </aside>
@@ -645,7 +646,7 @@ export async function build(verification = '', fetcher, releaseFetcher) {
   const entries = catalog();
   const roam = roamPlugins();
   const snapshot = fetcher && await registrySnapshot(fetcher);
-  const released = publishedVersions(roam.map(plugin => plugin.name), snapshot);
+  const released = publishedVersions([...entries, ...roam].map(entry => entry.name), snapshot);
   const ranking = snapshot && downloadRanking([...entries, ...roam.filter(plugin => released.has(plugin.name))], snapshot);
   const out = mkdtempSync(join(tmpdir(), 'forge-pages-'));
   writeFileSync(join(out, installer), readFileSync(join(import.meta.dirname, '..', installer)));
@@ -679,7 +680,7 @@ export async function build(verification = '', fetcher, releaseFetcher) {
     if (noteHeadings[entry.id] && !groupNotes(entry.id, entry.notes).fits) {
       console.warn(`Notes of ${entry.id} changed. Its page shows all of them until you update site/notes.mjs.`);
     }
-    emit(entry.type === 'Plugin' ? 'Pi Roam' : 'Catalog', `packages/${entry.id}/`, entry.title, entry.description, detail(entry, ranking, assets));
+    emit(entry.type === 'Plugin' ? 'Pi Roam' : 'Catalog', `packages/${entry.id}/`, entry.title, entry.description, detail({...entry, npm: released.get(entry.name)}, ranking, assets));
   }
   emit('Other agents', 'agents/', 'Agent compatibility', 'Compare Pi, Oh My Pi and portable skill setup for ' + agents.map(a => a.name).join(', ') + '.', compatibilityPage());
   for (const agent of agents) {

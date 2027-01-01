@@ -1173,13 +1173,8 @@ details:not([open]) .show-fewer {
   gap: .65rem 1.2rem;
 }
 
-.pkg-slug {
-  display: inline-block;
-  padding: .34rem .72rem;
-  border-radius: .5rem;
-  background: #10151f;
-  border: 1px solid var(--edge);
-  color: var(--accent);
+.pkg-name {
+  color: var(--ink-soft);
   font: 550 .86rem/1.3 var(--font-mono);
 }
 
@@ -1708,8 +1703,8 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
     font-size: .78rem;
   }
 
-  .tool-page :is(.back-link, .compat-line a, .docs-links a, .command button) { min-height: 2.75rem }
-  .tool-page :is(.back-link, .compat-line a) { display: inline-flex; align-items: center; gap: .3rem }
+  .tool-page :is(.back-link, a.pkg-name, .compat-line a, .docs-links a, .command button) { min-height: 2.75rem }
+  .tool-page :is(.back-link, a.pkg-name, .compat-line a) { display: inline-flex; align-items: center; gap: .3rem }
   .tool-page .meta-strip { row-gap: .1rem }
   .more-notes summary, .portable-section summary { min-height: 2.75rem }
   .breadcrumb a { display: inline-flex; align-items: center; min-height: 2.75rem }

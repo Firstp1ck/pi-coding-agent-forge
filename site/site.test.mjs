@@ -468,7 +468,7 @@ test('show New instead of zero downloads for a release of the last 30 days', asy
   ]}));
   t.after(() => rmSync(out, {recursive: true, force: true}));
   const home = readFileSync(join(out, 'index.html'), 'utf8');
-  const views = id => [listing(home, id), readFileSync(join(out, 'packages', id, 'index.html'), 'utf8').split('class="detail-hero">')[1].split('<h1>')[0]];
+  const views = id => [listing(home, id), readFileSync(join(out, 'packages', id, 'index.html'), 'utf8').split('class="detail-hero">')[1].split('class="wrap detail-body')[0]];
   for (const [id, age] of [['pi-extension-docx', '30d ago'], ['pi-roam-usage', '&lt;1d ago']]) {
     for (const html of views(id)) {
       assert.match(html, />New<\/strong>/, id);
@@ -552,7 +552,7 @@ test('list the Pi Roam plugins in the catalog and on their own page, and give ea
     const path = page.split('aria-label="Breadcrumb">')[1].split('</nav>')[0];
     assert.match(path, /href="\.\.\/\.\.\/index\.html#catalog">Catalog<[\s\S]*href="\.\.\/\.\.\/pi-roam\/index\.html">Pi Roam plugins</, id);
     assert.ok(path.includes(`<li aria-current="page">${title}</li>`), id);
-    assert.doesNotMatch(page, /class="(?:back-link|type-pill)"/, id);
+    assert.doesNotMatch(page, /class="back-link"/, id);
     const warning = page.split('class="safety-card">')[1].split('</section>')[0];
     assert.match(warning, /<p>[^<]*access to all data in that Pi/, id);
     assert.match(warning, new RegExp(`/blob/main/${id}/README\\.md">setup guide [\\s\\S]*/tree/main/${id}">source `), id);
@@ -626,6 +626,10 @@ test('keep each note on its tool page, beside one main install command', async t
     assert.equal(html.split('class="main-command"').length, 2, id);
     assert.match(install.split('class="main-command">')[1], type === 'Plugin' ? /^<div class="command"><code>pi-roam plugin install / : new RegExp(`^<div class="command"><code>[^<]*${pkg}<`), id);
     if (warning) assert.ok(html.indexOf('class="safety-card"') < html.indexOf('id="install"'), id);
+    assert.ok(html.includes(`/issues/new?title=${encodeURIComponent(pkg + ': ')}">Report a problem`), id);
+    const facts = html.split('class="meta-strip">')[1].split('</div>')[0];
+    assert.ok(facts.includes(`</i>${type}</span>`) && facts.includes(pkg), id);
+    assert.equal(facts.includes(`href="https://www.npmjs.com/package/${pkg}"`), ['pi-skill-unslop', 'pi-roam-cite'].includes(id), id);
   }
   assert.doesNotMatch(read('pi-skill-html-report'), /safety-card/);
   assert.match(read('pi-package-webui'), /Before you start<\/h2>\s*<p class="note">Keep the default local address/);
