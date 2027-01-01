@@ -1660,7 +1660,7 @@ footer a:first-child {
       box-shadow .18s ease;
   }
 
-  .entry:hover .arrow { transform: translate(2px, -2px) }
+  .entry:hover .arrow { transform: translateX(2px) }
   #guides .guide-card:hover { transform: translateY(-2px) }
   .btn-primary:hover,
   .btn-secondary:hover { transform: translateY(-1px) }

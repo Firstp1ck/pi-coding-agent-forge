@@ -208,6 +208,12 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
     const url = 'https://paf.firstpick.dev/' + file.replaceAll('\\', '/').replace(/index.html$/, '');
     assert.ok(sitemap.includes(`<loc>${url}</loc>`), file);
     assert.ok(html.includes(`rel="canonical" href="${url}"`), file);
+    for (const [, link, text] of html.matchAll(/<a [^>]*?href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
+      const arrow = text.match(/[→↗↓↑]/)?.[0];
+      if (!arrow) continue;
+      const expected = /^https?:/.test(link) ? ['↗'] : link.startsWith('#') ? ['↓', '↑'] : ['→'];
+      assert.ok(expected.includes(arrow), `${file}: ${arrow} → ${link}`);
+    }
     for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
       if (link.startsWith('https://')) continue;
       const [resource, fragment] = link.split('#');

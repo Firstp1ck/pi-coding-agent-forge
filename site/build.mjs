@@ -19,7 +19,8 @@ const bundle = 'agent-skills';
 const webUI = 'pi-package-webui';
 const previewAlt = 'Pi Web UI showing project threads, a conversation and changed files in the Inspector';
 const escape = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-const arrow = '<span class="arrow" aria-hidden="true">↗</span>';
+const internalArrow = '<span class="arrow" aria-hidden="true">→</span>';
+const externalArrow = '<span class="arrow" aria-hidden="true">↗</span>';
 
 function page(path, title, description, content, verification, assets) {
   const root = '../'.repeat(path.split('/').filter(Boolean).length) || './';
@@ -40,12 +41,12 @@ ${path ? '' : '<style>details[open] .show-all, details:not([open]) .show-fewer {
 <header><nav class="wrap" aria-label="Main">
 <a class="brand" href="${root}index.html"><img src="${root}${assets.logo}" alt="" width="34" height="34">Pi Forge</a>
 <a href="${root}index.html#catalog">Catalog</a><a href="${root}index.html#guides">Guides</a><a href="${root}index.html#pi-roam">Pi Roam</a>
-<a class="nav-external" href="${repo}">GitHub ${arrow}</a>
+<a class="nav-external" href="${repo}">GitHub ${externalArrow}</a>
 </nav></header>
 <main id="main">${content}</main>
 <footer class="wrap"><a href="${root}index.html">Pi Coding Agent Forge</a>
-<a href="${repo}/blob/main/omp.md">OMP compatibility ${arrow}</a>
-<a href="${repo}/issues">Report an issue ${arrow}</a></footer>
+<a href="${repo}/blob/main/omp.md">OMP compatibility ${externalArrow}</a>
+<a href="${repo}/issues">Report an issue ${externalArrow}</a></footer>
 </body></html>`;
 }
 
@@ -86,14 +87,14 @@ function hero(entries, plugins, ranking, assets) {
         <p class="lead">Find Pi extensions, skills and packages by task.<br>Check OMP or portable skill setup, then copy the install command.</p>
         <div class="hero-actions">
           <a class="btn-primary" href="#catalog">Browse ${items.length} tools <span aria-hidden="true">↓</span></a>
-          ${guide ? `<a class="btn-secondary" href="guides/${guide.id}/index.html">${escape(guide.title)} <span aria-hidden="true">→</span></a>` : ''}
-          <a class="btn-secondary" href="pi-roam/index.html">Pi Roam plugins <span aria-hidden="true">→</span></a>
+          ${guide ? `<a class="btn-secondary" href="guides/${guide.id}/index.html">${escape(guide.title)} ${internalArrow}</a>` : ''}
+          <a class="btn-secondary" href="pi-roam/index.html">Pi Roam plugins ${internalArrow}</a>
         </div>
         <section class="hero-install" aria-labelledby="bundle-install-heading">
           <h2 id="bundle-install-heading">Install the portable skills bundle</h2>
           <p>Run from any directory with <code>curl</code>, <code>sh</code>, Node.js and npm. The installer downloads the skills for your user without enabling them.</p>
           ${command(`curl -fsSL ${origin}${installer} | sh`)}
-          <a href="packages/${bundle}/index.html#install">Setup and ZIP download <span aria-hidden="true">→</span></a>
+          <a href="packages/${bundle}/index.html#install">Setup and ZIP download ${internalArrow}</a>
         </section>
         <div class="hero-inventory">${inventory.join('')}<span>${guides.length} guides</span></div>
         ${agentLinks('')}
@@ -124,7 +125,7 @@ function guideCard(guide) {
   };
   return `<a class="guide-card" href="guides/${guide.id}/index.html">
     <div class="guide-card-top">
-      <span class="guide-icon">${icons[guide.id] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[guide.id]}</svg>` : packageIcon(guide.pkg)}</span>${arrow}
+      <span class="guide-icon">${icons[guide.id] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[guide.id]}</svg>` : packageIcon(guide.pkg)}</span>${internalArrow}
     </div>
     <span class="guide-card-title">${escape(guide.title)}</span>
     <span class="guide-card-desc">${escape(guide.intro)}</span>
@@ -157,7 +158,7 @@ function listing(e, ranking, assets, root = '') {
       ${ranking ? `<span class="downloads">${total}</span>` : ''}
     </div>
     <div class="listing-body">
-      <h3><a class="entry" href="${href}" title="${escape(e.name)}">${escape(e.title)}${arrow}</a></h3>
+      <h3><a class="entry" href="${href}" title="${escape(e.name)}">${escape(e.title)}${internalArrow}</a></h3>
       <p class="description">${escape(e.description)}</p>
       <div class="metadata">
         <span>${escape(meta?.publisher || e.name.split('/')[0])}</span>
@@ -183,7 +184,7 @@ function lightbox() {
   return `<dialog class="lightbox" aria-labelledby="preview-title">
   <form method="dialog">
     <h2 id="preview-title"></h2>
-    <a target="_blank" rel="noopener">Full size ${arrow}</a>
+    <a target="_blank" rel="noopener">Full size ${internalArrow}</a>
     <button aria-label="Close preview" autofocus>×</button>
   </form>
   <img alt="">
@@ -301,7 +302,7 @@ function compatibilityPage() {
           <td data-label="Workflow test">Unverified</td>
         </tr>`).join('')}</tbody>
       </table>
-      <p>Each starter installed on Linux. Codex CLI, Claude Code and Antigravity CLI listed skills in earlier checks. We haven't verified discovery in the other clients or run the workflows. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${arrow}</a></p>
+      <p>Each starter installed on Linux. Codex CLI, Claude Code and Antigravity CLI listed skills in earlier checks. We haven't verified discovery in the other clients or run the workflows. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${externalArrow}</a></p>
       <p>Other tools may read the same folders. Use the Cursor guide for the Grok Build Agents Window, and keep in mind that Grok Build CLI still needs its own project link even when you share skills. <a href="../packages/agent-skills/index.html#download">Install from a ZIP →</a></p>
     </div>
   </article>`;
@@ -328,7 +329,7 @@ function trySkill(agent, skill) {
     return `<p>Claude Code reserves <code>/ship</code> when its built-in workflow is available.
       That command can commit and push changes. To draft release notes, use
       <a href="#portable-claude-code-release-new">release-new</a> instead.
-      <a href="https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name">How Claude Code handles duplicate names ${arrow}</a></p>`;
+      <a href="https://code.claude.com/docs/en/skills#resolve-skills-that-share-a-name">How Claude Code handles duplicate names ${externalArrow}</a></p>`;
   }
   const args = portableArguments[skill];
   return `<h3>Inspect ${escape(skill)}</h3>
@@ -374,7 +375,7 @@ function agentPage(agent, entries) {
     const entry = workflows.get(skill);
     if (!entry) throw Error('Unknown starter skill ' + skill);
     const fragment = 'portable-' + agent.id + (entry.skills.length > 1 ? '-' + skill : '');
-    return `<a href="../../packages/${entry.id}/index.html#${fragment}">${label ? escape(label) : escape(entry.title) + ' ' + arrow}</a>`;
+    return `<a href="../../packages/${entry.id}/index.html#${fragment}">${label ? escape(label) : escape(entry.title) + ' ' + internalArrow}</a>`;
   };
   return `<article>
     <div class="detail-hero"><div class="wrap">
@@ -405,7 +406,7 @@ function agentPage(agent, entries) {
           <p>${escape(agent.tip)}</p>
           <p>Confirm that <code>${agent.folder}/${agent.start}/SKILL.md</code> exists in your project.${agent.needsProjectLink ? '' : agent.sharedFolder === agent.folder ? ' Shared sync uses the same folder.' : ` If you used shared sync, check <code>${agent.sharedFolder || '.agents/skills'}/${agent.start}/SKILL.md</code>.`}</p>
           <p>Previous Linux checks verified the starter skill install. ${agent.discovery ? 'Discovery verified in ' + agent.discovery + '.' : 'Client discovery is unverified.'} Workflow execution unverified.</p>
-          <p><a href="${agent.docs}">${agent.id === 'cursor' ? 'Grok Build Agents Window' : agent.name} documentation ${arrow}</a></p>
+          <p><a href="${agent.docs}">${agent.id === 'cursor' ? 'Grok Build Agents Window' : agent.name} documentation ${externalArrow}</a></p>
           <a href="../../packages/agent-skills/index.html#download">Install from the ZIP without npm →</a>
         </section>
         <section class="rail-card"><h2>More ${agent.name} skills</h2>
@@ -422,7 +423,7 @@ function roamSetup({id, name, title, host, npm, commands}) {
     <h2>Install in Pi Roam</h2>
     <p><a href="https://www.npmjs.com/package/@earendil-works/pi-roam">Pi Roam</a> runs as a server on your machine, and you work in it from a browser. This plugin doesn’t load in the Pi terminal agent or OMP.</p>
     <p>Start Pi Roam ${host} or a later 1.x version. You need to be an owner of that Pi to add plugins.
-    Read the <a href="${repo}/blob/main/${id}/README.md">setup instructions and limitations ${arrow}</a> before running commands.</p>
+    Read the <a href="${repo}/blob/main/${id}/README.md">setup instructions and limitations ${externalArrow}</a> before running commands.</p>
     ${npm ? `${commands.map(command).join('')}
     <p>You can also open <strong>Plugins → Add plugin</strong> in Pi Roam and enter <code>npm:${name}</code>.</p>`
     : `<p>We haven’t confirmed an npm release of ${escape(title)} yet, so install it from the Forge repository. On the machine that runs Pi Roam, clone the Forge. Keep the folder, because Pi Roam loads the plugin from there.</p>
@@ -441,7 +442,7 @@ function setup(entry) {
   return `<section class="rail-card" id="install">
     <h2>${isBundle ? 'Install in a project' : 'Install in Pi'}</h2>
     <p>Use a <a href="${repo}/blob/main/TECHNICAL.md#compatibility">supported, patched Node.js release</a>${isBundle ? ' and a project with a package.json' : ''}.
-    Read the <a href="${url}">setup instructions and limitations ${arrow}</a> before running commands.
+    Read the <a href="${url}">setup instructions and limitations ${externalArrow}</a> before running commands.
     ${!entry.commands.length ? 'The package guide describes npm installation after publication.' : ''}</p>
     ${isBundle ? '<p>Installing the bundle downloads the skills without enabling them.</p>' : ''}
     ${entry.commands.map(command).join('')}
@@ -476,8 +477,8 @@ function portableDownload(download) {
     <strong>Install without npm</strong>
     <p>Verify the ZIP against the matching SHA-256 file, then extract it outside your project. Review the skill and its scripts. Copy its entire folder into your <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">agent’s project skills folder</a> or into <code>.agents/skills/</code> and <code>.claude/skills/</code> for shared setup. Grok Build CLI uses <code>.grok/skills/</code>. Check for an existing copy first.</p>
     ${url ? `<a href="${url}">Download ZIP · ${download.version}</a> · <a href="${url}.sha256">SHA-256</a>`
-      : `<a href="${repo}/releases">Check GitHub Releases for a skills ZIP ${arrow}</a>`}
-    · <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#manual-installation">Installation guide</a>
+      : `<a href="${repo}/releases">Check GitHub Releases for a skills ZIP ${externalArrow}</a>`}
+    · <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#manual-installation">Installation guide ${externalArrow}</a>
   </aside>`;
 }
 
@@ -497,12 +498,12 @@ function ompSetup({id, type, skills, version, ompVersion}, docs) {
     : `The local check used package ${escape(ompVersion)} with OMP 19.2.1.${version === ompVersion ? '' : ' This page describes ' + escape(version) + '.'}`;
   return `<section class="rail-card" id="omp">
     <h2>Set up in OMP</h2>
-    <p><a href="${docs}${reference}">Check the OMP instructions ${arrow}</a></p>
+    <p><a href="${docs}${reference}">Check the OMP instructions ${externalArrow}</a></p>
     ${type === 'Skill' ? `<p>From the root of your Forge checkout, link this skill for your OMP user. The link applies across projects. Keep the checkout in place.</p>
       ${command('omp plugin link "$PWD/' + id + '"')}
       <p>Start a new session. To check which instructions OMP found, run this in your terminal.</p>
       ${command('omp read skill://' + skills[0])}` : ''}
-    <p>${evidence} <a href="${repo}/blob/main/omp.md">See the test record ${arrow}</a></p>
+    <p>${evidence} <a href="${repo}/blob/main/omp.md">See the test record ${externalArrow}</a></p>
   </section>`;
 }
 
@@ -546,8 +547,8 @@ function detail(entry, ranking, assets) {
         ${ompSetup(entry, docs)}
         <section class="rail-card"><h2>Documentation</h2>
           <div class="docs-links">
-            <a href="${docs}README.md">Full usage guide ${arrow}</a>
-            <a href="${docs}TECHNICAL.md">Technical reference ${arrow}</a>
+            <a href="${docs}README.md">Full usage guide ${externalArrow}</a>
+            <a href="${docs}TECHNICAL.md">Technical reference ${externalArrow}</a>
           </div>
         </section>
       </aside>
@@ -581,7 +582,7 @@ function tutorial(guide, entry, assets) {
       <nav class="panel-card more-guides" aria-label="More practical guides">
         <h2>More practical guides</h2>
         <div class="more-guides-grid">
-          ${related.map(g => `<a href="../${g.id}/index.html">${escape(g.title)}${arrow}</a>`).join('')}
+          ${related.map(g => `<a href="../${g.id}/index.html">${escape(g.title)}${internalArrow}</a>`).join('')}
         </div>
       </nav>
     </div>
