@@ -24,7 +24,7 @@ The local copy is a validated snapshot beside the base path in `QUICKSHELL_DOCS_
 If you cannot run the helper, do not read or cite the numbered pages. They are display copies that nothing has checked. Use `pages.json` directly, and only if you can confirm all of this first:
 
 1. `current.json` and the selected folder are not links, and `current.json` has `schemaVersion` 1 and a `snapshot` of 32 hexadecimal characters.
-2. `manifest.json` in `snapshots/<snapshot>/` has `schemaVersion` 1 and the same `snapshot`.
+2. `manifest.json` in `snapshots/<snapshot>/` has `schemaVersion` 1 and the same `snapshot`. Its `quickshellVersion` must be `vX.Y.Z` with decimal digits or exactly `master`. Reject `latest` and other aliases. Each `qtVersions` entry must be `6.MINOR` or `6.MINOR.PATCH`, with one to four digits per component after `6`.
 3. The SHA-256 of `pages.json` in that folder equals `sha256` in the manifest, and its number of records equals `pageCount`.
 4. The `sourceUrl` of the record you use matches its `source`, and the version in the address matches too:
    - `quickshell-guide`: starts with `https://quickshell.org/docs/<quickshellVersion>/guide/`, and `version` equals `quickshellVersion`.

@@ -692,6 +692,8 @@ test('an npm consumer can inspect and selectively sync without a Pi install', as
       assert.ok(['`current.json`', '`manifest.json`', 'SHA-256', '`pageCount`', 'quote the `title` and `text` of that record']
         .every((step, index, steps) => fallback.indexOf(step) > (index ? fallback.indexOf(steps[index - 1]) : 0)));
       for (const rule of [
+        'Its `quickshellVersion` must be `vX.Y.Z` with decimal digits or exactly `master`. Reject `latest` and other aliases.',
+        'Each `qtVersions` entry must be `6.MINOR` or `6.MINOR.PATCH`, with one to four digits per component after `6`.',
         '`quickshell-guide`: starts with `https://quickshell.org/docs/<quickshellVersion>/guide/`, and `version` equals `quickshellVersion`',
         '`quickshell-api`: starts with `https://quickshell.org/docs/<quickshellVersion>/types/`, and `version` equals `quickshellVersion`',
         '`qt`: is `https://doc.qt.io/qt-6/` followed by one `.html` file name, and `version` is one of `qtVersions`',
