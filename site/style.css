@@ -1321,7 +1321,6 @@ code {
 
 .command {
   justify-content: space-between;
-  align-items: flex-start;
   gap: .8rem;
   margin-top: .85rem;
   background: #0c0f15;
