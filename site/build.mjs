@@ -327,17 +327,15 @@ function compatibilityPage() {
         <a href="../index.html#host=OMP"><strong>Oh My Pi →</strong><span>See OMP setup steps and tested versions</span></a>
       </div>
       <h2>Portable skills</h2>
-      <p>Installation checks where the files went. Client discovery checks whether the agent listed the skill. A workflow test runs it on a task.</p>
+      <p>We checked one starter skill per agent on Linux. Its files landed in the right project folder for all ${agents.length} agents. <strong>We haven’t run a full task with a skill in any of them yet.</strong></p>
       <table class="agent-matrix" aria-label="Portable skill compatibility">
-        <thead><tr class="matrix-head"><th scope="col">Setup guide</th><th scope="col">Project folder</th><th scope="col">Installation</th><th scope="col">Client discovery</th><th scope="col">Workflow test</th></tr></thead>
+        <thead><tr class="matrix-head"><th scope="col">Setup guide</th><th scope="col">Project folder</th><th scope="col">Agent finds the skill</th></tr></thead>
         <tbody>${agents.map(agent => `<tr class="matrix-row">
           <th scope="row"><a href="${agent.id}/index.html">${agent.name} →</a></th><td><code>${agent.folder}/</code></td>
-          <td class="checked" data-label="Installation">Verified</td>
-          <td class="${agent.discovery ? 'checked' : ''}" data-label="Client discovery">${agent.discovery ? 'Verified' : 'Unverified'}</td>
-          <td data-label="Workflow test">Unverified</td>
+          <td class="${agent.discovery ? 'checked' : ''}" data-label="Agent finds the skill"><span>${agent.discovery ? '<span aria-hidden="true">✓ </span>Checked in ' + agent.discovery : 'Not checked'}</span></td>
         </tr>`).join('')}</tbody>
       </table>
-      <p>Each starter installed on Linux. Codex CLI, Claude Code and Antigravity CLI listed skills in earlier checks. We haven't verified discovery in the other clients or run the workflows. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${externalArrow}</a></p>
+      <p>“Checked” means that the agent listed skills from its folder in an earlier check. We haven’t checked this in the other agents, so confirm it in yours before you rely on a skill. <a href="${repo}/blob/main/agent-skills/TECHNICAL.md#agent-specific-links">Folders and limitations ${externalArrow}</a></p>
       <p>Other tools may read the same folders. Use the Cursor guide for the Grok Build Agents Window, and keep in mind that Grok Build CLI still needs its own project link even when you share skills. <a href="../packages/agent-skills/index.html#download">Install from a ZIP →</a></p>
     </div>
   </article>`;

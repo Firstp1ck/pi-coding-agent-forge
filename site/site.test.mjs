@@ -340,6 +340,10 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
     assert.match(html.slice(preview, apply), /\.agents\/skills\/[\s\S]*\.claude\/skills\/[\s\S]*skills-lock\.json/);
   }
   const matrix = read('agents');
+  const header = matrix.split('class="matrix-head">')[1].split('</tr>')[0];
+  assert.deepEqual([...header.matchAll(/<th scope="col">([^<]+)/g)].map(m => m[1]), ['Setup guide', 'Project folder', 'Agent finds the skill']);
+  const aboveTable = matrix.split('<table')[0];
+  assert.match(aboveTable, /one starter skill per agent on Linux[^]*for all 10 agents[^]*haven’t run a full task/);
   assert.ok(matrix.includes('#host=Pi') && matrix.includes('#host=OMP'));
   const featured = home.split('<section class="agent-links">')[1].split('</section>')[0];
   assert.equal((featured.match(/<a href=/g) || []).length, 6);
@@ -349,9 +353,10 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
     assert.equal(featured.includes(`agents/${id}/index.html`), ['codex', 'claude-code', 'antigravity', 'github-copilot', 'cursor'].includes(id));
     assert.ok(home.includes(`data-guide="${id}">${name}</option>`));
     const row = matrix.split(`href="${id}/index.html">${name} →`)[1].split('</tr>')[0];
-    assert.ok(row.includes(folder + '/') && row.includes('data-label="Installation">Verified'));
-    assert.equal(row.includes('data-label="Client discovery">Verified'), ['codex', 'claude-code', 'antigravity'].includes(id), id);
-    assert.ok(row.includes('data-label="Workflow test">Unverified'));
+    assert.ok(row.includes(folder + '/'));
+    const checkedIn = {codex: 'Codex CLI', 'claude-code': 'Claude Code', antigravity: 'Antigravity CLI'}[id];
+    assert.ok(row.includes(checkedIn ? `<td class="checked" data-label="Agent finds the skill"><span><span aria-hidden="true">✓ </span>Checked in ${checkedIn}</span></td>`
+      : '<td class="" data-label="Agent finds the skill"><span>Not checked</span></td>'), id);
     const guide = read('agents/' + id);
     assert.ok(guide.includes('aria-label="Search skills"'));
     assert.match(guide, /data-task="[^"]*chronology[^"]*"><a [^>]+>writer-continuity<\/a>/);

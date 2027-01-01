@@ -1862,18 +1862,16 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
 .matrix-row .checked { color: var(--skill) }
 @media (max-width: 895px) {
   .agent-matrix { display: block }
-  .agent-matrix tbody { display: grid; grid-template-columns: 1fr 1fr }
+  .agent-matrix tbody { display: block }
   .agent-matrix thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
-  .matrix-row { display: grid; gap: .3rem; padding: 1rem; border-top: 1px solid var(--line) }
+  .matrix-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .1rem 1rem; padding: .7rem 1rem; border-top: 1px solid var(--line) }
   .agent-matrix .matrix-row > * { border: 0; padding: 0 }
-  .matrix-row:nth-child(even) { border-left: 1px solid var(--line) }
-  .matrix-row code { display: block; margin-bottom: .4rem }
-  .matrix-row [data-label] { display: flex; justify-content: space-between; gap: .4rem; font-size: .86rem }
+  .matrix-row a { display: inline-flex; align-items: center; min-height: 2.75rem }
+  .matrix-row [data-label] { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .8rem; font-size: .86rem }
   .matrix-row [data-label]::before { content: attr(data-label); color: var(--ink-soft) }
 }
 @media (max-width: 640px) {
-  .native-links, .agent-matrix tbody { grid-template-columns: 1fr }
-  .matrix-row:nth-child(even) { border-left: 0 }
+  .native-links { grid-template-columns: 1fr }
   #agent-guide { margin-left: 0 }
 }
 @media (max-width: 500px) {
