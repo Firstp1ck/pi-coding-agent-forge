@@ -29,7 +29,7 @@ If you cannot run the helper, search `*.md` and `*.rst` in that directory with t
 Ask before you switch a system or home generation, update a lock file, change a profile, daemon settings or trusted keys, collect garbage or start a long build. The full list is in the [safety rules](references/safety-rules.md) and the [troubleshooting policy](references/troubleshooting-policy.md).
 
 - A flake in a Git repository sees only tracked files. A new file fails with "does not exist" until `git add`. It does not need a commit.
-- `nix flake metadata` and `nix eval` can write `flake.lock`. Add `--no-write-lock-file` when you only look. `nixpkgs#...` references also download, so prefer the project's locked inputs.
-- `nix flake check --no-build` tests evaluation. It does not prove that the configuration builds or that a service starts.
+- `nix flake metadata`, `nix flake check`, `nix eval` and `nix path-info` can write `flake.lock`. Add `--no-write-lock-file` when you only look. `nixpkgs#...` references also download, so prefer the project's locked inputs.
+- `nix flake check --no-build --no-write-lock-file` tests evaluation. It does not prove that the configuration builds or that a service starts.
 - Never invent a source hash. Use `lib.fakeHash`, build, and copy the hash that Nix reports.
 - For conflicting definitions, find both before you use `lib.mkForce`, which discards the other value and its later changes.

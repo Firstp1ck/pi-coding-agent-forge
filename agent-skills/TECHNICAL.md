@@ -83,7 +83,7 @@ The filter matches the npm name and optionally one skill after `#`. Using just `
 
 ## Documentation lookup
 
-`arch-linux-local`, `hyprland-local`, `nixos-local`, `raspberrypi-local` and `quickshell-local` run only when you ask for them. They look for the version you use, search the official documentation with your agent's web tools, and cite the page and heading. They use `curl` only for a known official HTTPS address that the page reader cannot open. If the web is unavailable or does not cover your version, they search a local copy. Ask for an offline lookup to skip the web.
+`arch-linux-local`, `hyprland-local`, `nixos-local`, `raspberrypi-local` and `quickshell-local` run only when you ask for them. They look for the version you use, search the official documentation with your agent's web tools, and cite the page and heading. They use `curl` 8.4.0 or newer only for a known official HTTPS address that the page reader cannot open, and discard the file unless the whole page arrived. If the web is unavailable or does not cover your version, they search a local copy. Ask for an offline lookup to skip the web.
 
 Web searches send your question's terms to your agent's search provider. The skills tell the agent to leave private logs, host names and configuration out of them, but cannot enforce it. Local lookups use no network.
 
@@ -105,11 +105,12 @@ python3 scripts/local-docs.py --topic hyprland 'Static effects'
 
 - The search is for one literal term of 2 to 200 characters, without regard to case. It is not a question or pattern search. In HTML pages, a phrase that is split by formatting or a line break can be missed.
 - `--limit` returns 1 to 10 pages (default 5). `--timeout` sets the time limit in seconds, up to 30 (default 10).
-- The result is at most 16 KiB. It names the pages, headings and lines, says when more pages matched, and lists pages it could not read. Pages above 2 MiB and links that leave the documentation are refused.
+- The result is at most 16 KiB. It names the pages, headings and lines, and says when more pages matched. It reads at most 40 matching files. If others were not read, the result is marked incomplete, also when nothing was found. Pages above 2 MiB and links inside the documentation are refused.
 - "No match" is a completed lookup. A missing copy, a missing program, a timeout or a failed check is reported as an error.
+- On Linux, the helper refuses a link even if it replaces a folder during the lookup. Windows cannot hold folders open this way, so use only a copy that nothing else is changing. The result says when this applies. After the lookup, your agent opens the named page itself, outside these checks.
 - For Hyprland, NixOS and Raspberry Pi, the result shows the commit of a Git checkout. It does not detect local edits.
 
-For Quickshell, the helper checks the whole snapshot before it answers, and one changed page stops the lookup. Create the snapshot again with the tool that made it. A guide-only checkout is not used, because its version cannot be verified. `--kind` limits the search to `quickshell-api`, `quickshell-guide` or `qt`. `--docs-version v0.3.1`, or `QUICKSHELL_DOCS_VERSION`, refuses a snapshot of another Quickshell version. The snapshot records no licence, so check the upstream terms before you republish its text.
+For Quickshell, the helper checks the whole snapshot before it answers, and one changed page stops the lookup. Create the snapshot again with the tool that made it. A guide-only checkout is not used, because its version cannot be verified. `--kind` limits the search to `quickshell-api`, `quickshell-guide` or `qt`. `--docs-version v0.3.1`, or `QUICKSHELL_DOCS_VERSION`, refuses a snapshot of another Quickshell version. The result names Qt pages that could not be downloaded when the snapshot was made. The snapshot records no licence, so check the upstream terms before you republish its text.
 
 The helper was tested on Linux. macOS and Windows are untested.
 

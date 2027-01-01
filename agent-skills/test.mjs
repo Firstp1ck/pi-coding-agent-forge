@@ -52,6 +52,19 @@ function docsError(home, args, code, options) {
   return output.error.message;
 }
 
+// Runs assertions against the helper's own functions, for states that a command line cannot set up reliably.
+function checkHelper(home, code) {
+  const setup = 'import importlib.util, os, sys\n'
+    + 'spec = importlib.util.spec_from_file_location("local_docs", sys.argv[1])\n'
+    + 'docs = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(docs)\n'
+    + 'def failure(call):\n    try:\n        call()\n    except docs.LookupFailure as error:\n        return error.code\n';
+  const result = spawnSync(python, ['-B', '-c', setup + code, docsHelper], {
+    cwd: home, env: { PATH: process.env.PATH, HOME: home }, encoding: 'utf8', timeout: 30000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout;
+}
+
 function listing(folder) {
   return readdirSync(folder, { recursive: true }).sort().map(name => {
     const info = lstatSync(join(folder, name));
@@ -216,8 +229,132 @@ test('local-docs orders and bounds results and separates no match from a missing
   }
   const long = find('--limit', '10', 'verbose');
   assert.ok(long.results.length > 0 && long.results.length < 10);
-  assert.equal(long.omittedFiles + long.results.length, 60);
-  assert.equal(long.truncated, true);
+  assert.equal(long.omittedFiles + long.results.length, 40);
+  assert.deepEqual([long.uninspectedFiles, long.truncated, long.incomplete], [20, true, true]);
+});
+
+test('local-docs says when the candidate limit hid pages, also without a result', t => {
+  const home = docsHome(t);
+  const page = (name, script, body) => put(join(home, 'docs', name + '.html'),
+    `<title>${name}</title><script>${script}</script><main><h2>${body}</h2></main>`);
+  for (let index = 0; index < 40; index++) page(`noise${index}`, 'cobalt '.repeat(5), 'Other');
+  const find = () => lookup(home, ['--topic', 'arch', '--root', join(home, 'docs'), 'cobalt']);
+  const complete = find();
+  assert.deepEqual([complete.status, complete.uninspectedFiles, complete.truncated, complete.incomplete], ['no-match', 0, false, false]);
+  page('real', '', 'Cobalt heading');
+  const hidden = find();
+  assert.deepEqual([hidden.status, hidden.omittedFiles, hidden.uninspectedFiles, hidden.truncated, hidden.incomplete],
+    ['no-match', 0, 1, true, true]);
+});
+
+test('local-docs shortens the best result before it gives up on the output limit', t => {
+  const home = docsHome(t);
+  const wide = '\u{1f600}'.repeat(300);
+  const file = put(join(home, '.hyprwiki/content', ...Array(5).fill('\u{1f600}'.repeat(60)), 'wide.md'), `# ${wide}\n\n` + `## cobalt ${wide}\n\n`.repeat(3));
+  const output = lookup(home, ['--topic', 'hyprland', 'cobalt']);
+  assert.equal(output.status, 'found');
+  assert.deepEqual([output.results[0].path, output.results[0].matches.length, output.results[0].matches[0].line], [file, 1, 3]);
+  assert.deepEqual([output.truncated, output.omittedFiles], [true, 0]);
+  checkHelper(home, `
+result = {"path": "/" + "x" * docs.MAX_OUTPUT, "title": "t", "matches": []}
+assert failure(lambda: docs.fit({"results": [result], "omittedFiles": 0, "truncated": False})) == "output-limit"
+`);
+});
+
+test('local-docs checks its deadline while it parses, ranks and finishes', t => {
+  const home = docsHome(t);
+  put(join(home, '.hyprwiki/content/page.md'), '# Cobalt\n');
+  const output = checkHelper(home, `
+class Checks(docs.Deadline):
+    """Expires after a number of checks, so that no test depends on real time."""
+    def __init__(self, count):
+        self.count = count
+    def remaining(self):
+        self.count -= 1
+        if self.count < 0:
+            raise docs.LookupFailure("timeout", "expired")
+        return 10.0
+
+plenty = Checks(10 ** 6)
+text = "cobalt line\\n" * 2000
+page = docs.parse_text(text, "markdown", plenty)
+assert len(page.blocks) == 2000
+assert failure(lambda: docs.parse_text(text, "markdown", Checks(3))) == "timeout"
+assert failure(lambda: docs.parse_html("<p>cobalt</p>" * 2000, Checks(3))) == "timeout"
+assert failure(lambda: docs.parse_html("<pre>" + text + "</pre>", Checks(3))) == "timeout"
+pattern = docs.re.compile("cobalt")
+assert failure(lambda: docs.describe(page, [], pattern, "cobalt", Checks(3))) == "timeout"
+
+# A deadline that passes inside one page ends the lookup. It is not a skipped page.
+def expired(*_):
+    raise docs.LookupFailure("timeout", "expired")
+parse_text, docs.parse_text = docs.parse_text, expired
+assert failure(lambda: docs.search_files("hyprland", "cobalt", None, 5, docs.Deadline(20))) == "timeout"
+docs.parse_text = parse_text
+
+# A deadline that passes while the result is fitted must not print success.
+fit = docs.fit
+def slow_fit(payload):
+    docs.time.monotonic = lambda now=docs.time.monotonic(): now + 60
+    return fit(payload)
+docs.fit = slow_fit
+sys.argv[1:] = ["--topic", "hyprland", "cobalt"]
+assert docs.main() == 1
+`);
+  assert.equal(JSON.parse(output).error.code, 'timeout');
+});
+
+test('local-docs matches punctuation literally and never as an empty name', async t => {
+  const home = docsHome(t);
+  put(join(home, 'docs/Script_only.html'), '<title>Script only</title><script>__x__</script><main><p>Nothing</p></main>');
+  const find = () => lookup(home, ['--topic', 'arch', '--root', join(home, 'docs'), '__']);
+  assert.equal(find().status, 'no-match');
+  put(join(home, 'docs/Literal.html'), '<title>Literal</title><main><h2>Other</h2><p>def __init__</p></main>');
+  assert.deepEqual(find().results.map(result => [result.title, result.matchCount]), [['Literal', 1]]);
+  await writeCorpus(join(home, '.quickshell-docs'));
+  assert.equal(lookup(home, ['--topic', 'quickshell', '__']).status, 'no-match');
+});
+
+test('local-docs keeps reading below the folder it opened when a path is replaced', t => {
+  const home = docsHome(t);
+  const docs = join(home, 'docs');
+  put(join(docs, 'guide/page.md'), 'inside');
+  put(join(home, 'outside/page.md'), 'outside');
+  put(join(home, 'outside/guide/page.md'), 'outside');
+  checkHelper(home, `
+home = os.getcwd()
+root = os.path.join(home, "docs")
+page = os.path.join(root, "guide", "page.md")
+outside = os.path.join(home, "outside")
+assert docs.ANCHORED == (sys.platform != "win32")
+if docs.ANCHORED:
+    with docs.Folder(root) as folder:
+        assert folder.read(page, 100) == b"inside"
+        # The root path now leads elsewhere, but the opened folder does not.
+        os.rename(root, root + "-old")
+        os.symlink(outside, root)
+        assert folder.read(page, 100) == b"inside"
+        os.unlink(root)
+        os.rename(root + "-old", root)
+        # A folder between the root and the page becomes a link.
+        os.rename(os.path.join(root, "guide"), os.path.join(root, "old"))
+        os.symlink(outside, os.path.join(root, "guide"))
+        assert failure(lambda: folder.read(page, 100)) == "unsafe-path"
+        for path in (os.path.join(outside, "page.md"), os.path.join(root, "..", "outside", "page.md"), root):
+            assert failure(lambda: folder.read(path, 100)) == "unsafe-path"
+        assert failure(lambda: folder.read(os.path.join(root, "old"), 100)) == "unsafe-path"
+        assert failure(lambda: folder.read(os.path.join(root, "old", "page.md"), 3)) == "too-large"
+    docs.ANCHORED = False
+with docs.Folder(root) as folder:
+    assert failure(lambda: folder.read(page, 100)) == "unsafe-path"
+    assert folder.read(os.path.join(root, "old", "page.md"), 100) == b"inside"
+`);
+  const note = checkHelper(home, `
+docs.ANCHORED = False
+sys.argv[1:] = ["--topic", "hyprland", "--root", os.path.join(os.getcwd(), "docs", "old"), "inside"]
+assert docs.main() == 0
+`);
+  assert.match(JSON.parse(note).notes.at(-1), /only a copy that nothing else is changing/);
 });
 
 test('local-docs refuses links and unreadable pages and ignores ripgrep settings', t => {
@@ -283,7 +420,7 @@ test('local-docs returns Quickshell pages with their kind, version and source', 
   await writeCorpus(join(home, '.quickshell-docs'));
   const { folder } = snapshot(home);
   put(join(folder, '9999.md'), '# PanelWindow\n\nstray cobalt-stray note\n');
-  const before = listing(home);
+  let before = listing(home);
   const find = (...args) => lookup(home, ['--topic', 'quickshell', ...args]);
 
   const panel = find('PanelWindow');
@@ -305,6 +442,10 @@ test('local-docs returns Quickshell pages with their kind, version and source', 
   assert.equal(find('doc.qt.io').status, 'no-match');
   assert.equal(find('cobalt-stray').status, 'no-match');
 
+  const gaps = Array.from({ length: 7 }, (_, index) => ({ url: `https://doc.qt.io/qt-6/gap${index}.html`, status: 404 }));
+  snapshot(home).manifest(data => { data.unavailableQtPages = gaps; });
+  before = listing(home);
+  assert.deepEqual(find('gap0').unavailableQtPages, { count: 7, first: gaps.slice(0, 5) });
   assert.equal(find('--docs-version', 'v0.3.1', 'PanelWindow').status, 'found');
   docsError(home, ['--topic', 'quickshell', '--docs-version', 'v0.3.2', 'PanelWindow'], 'version-mismatch');
   docsError(home, ['--topic', 'quickshell', 'PanelWindow'], 'version-mismatch', { env: { QUICKSHELL_DOCS_VERSION: 'v0.3.2' } });
@@ -329,8 +470,25 @@ test('local-docs fails closed on a damaged or unsafe Quickshell snapshot', async
     'missing manifest': [/cannot read manifest\.json/, ({ folder }) => rmSync(join(folder, 'manifest.json'))],
     'page count': [/wrong size/, s => s.manifest(data => { data.pageCount++; })],
     'kind count': [/coverage counts/, s => s.manifest(data => { data.counts.qt++; })],
-    'coverage': [/missing coverage metadata/, s => s.manifest(data => { delete data.coverage; })],
+    'coverage': [/malformed coverage metadata/, s => s.manifest(data => { delete data.coverage; })],
     'Qt version': [/wrong version/, s => s.manifest(data => { data.qtVersions = ['6.8.0']; })],
+    'boolean pointer schema': [/current\.json does not select/, ({ folder }) => writeFileSync(join(folder, '../../current.json'),
+      JSON.stringify({ schemaVersion: true, snapshot: 'a'.repeat(32) }))],
+    'boolean manifest schema': [/does not describe the selected/, s => s.manifest(data => { data.schemaVersion = true; })],
+    'fractional schema': [/does not describe the selected/, ({ folder }) => writeFileSync(join(folder, 'manifest.json'),
+      read(join(folder, 'manifest.json')).replace('"schemaVersion":1', '"schemaVersion":1.0'))],
+    'boolean count': [/malformed page counts/, s => s.manifest(data => { data.counts.qt = true; })],
+    'text page count': [/malformed page counts/, s => s.manifest(data => { data.pageCount = String(data.pageCount); })],
+    'missing inventory count': [/malformed page counts/, s => s.manifest(data => { delete data.quickshellInventoryCount; })],
+    'missing download time': [/download time/, s => s.manifest(data => { delete data.downloadedAt; })],
+    'local download time': [/download time/, s => s.manifest(data => { data.downloadedAt = '2026-11-28T00:00:00+01:00'; })],
+    'impossible download time': [/download time/, s => s.manifest(data => { data.downloadedAt = '2026-02-30T00:00:00Z'; })],
+    'repeated Qt version': [/invalid version metadata/, s => s.manifest(data => { data.qtVersions = ['6.11.2', '6.11.2']; })],
+    'unused Qt version': [/Qt versions do not match/, s => s.manifest(data => { data.qtVersions.push('6.8.0'); })],
+    'foreign unavailable page': [/unsupported source URL/, s => s.manifest(data => {
+      data.unavailableQtPages = [{ url: 'https://example.com/x.html', status: 404 }]; })],
+    'unavailable page status': [/malformed coverage metadata/, s => s.manifest(data => {
+      data.unavailableQtPages = [{ url: 'https://doc.qt.io/qt-6/x.html', status: true }]; })],
     'foreign source': [/unsupported source URL/, s => s.pages(data => { page(data, 'qt').sourceUrl = 'https://example.com/qt-6/slider.html'; })],
     'wrong version': [/wrong version/, s => s.pages(data => { page(data, 'quickshell-api').version = 'v0.3.2'; })],
     'wrong kind': [/mislabeled page/, s => s.pages(data => { page(data, 'quickshell-guide').source = 'quickshell-api'; })],
@@ -360,6 +518,62 @@ test('local-docs fails closed on a damaged or unsafe Quickshell snapshot', async
     assert.match(docsError(home, ['--topic', 'quickshell', 'PanelWindow'], 'missing-corpus'), /guide-only/);
   });
 });
+
+// Runs the documented fetch command from a skill with a stand-in for curl.
+function fetchPage(home, entry, { version = '8.4.0', body = 'page', code = 0, http = '200 ' }) {
+  const bin = join(home, 'bin');
+  const args = join(home, 'curl arguments');
+  rmSync(args, { force: true });
+  put(join(bin, 'curl'), `#!/bin/sh
+if [ "$1" = --version ]; then echo 'curl ${version} (fixture)'; exit 0; fi
+printf '%s\\n' "$@" > '${args}'
+while [ $# -gt 0 ]; do [ "$1" = --output ] && printf '%s' '${body}' > "$2"; shift; done
+printf '%s' '${http}'
+exit ${code}
+`);
+  chmodSync(join(bin, 'curl'), 0o755);
+  const pages = join(home, 'pages');
+  rmSync(pages, { recursive: true, force: true });
+  mkdirSync(pages);
+  const recipe = entry.match(/^ {3}```sh\n([\s\S]*?)^ {3}```$/m)[1].replace(/^ {3}/gm, '');
+  const result = spawnSync('/bin/sh', ['-c', recipe], {
+    cwd: home, env: { PATH: bin + ':/usr/bin:/bin', HOME: home, TMPDIR: pages }, encoding: 'utf8', timeout: 30000 });
+  return { ...result, files: readdirSync(pages).map(name => join(pages, name)), args: existsSync(args) ? read(args).split('\n') : null };
+}
+
+function checkFetch(home, entry) {
+  const ok = fetchPage(home, entry, {});
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.files.length, 1);
+  assert.equal(ok.stdout, `Complete page: ${ok.files[0]}\n`);
+  assert.equal(read(ok.files[0]), 'page');
+  assert.equal(ok.args[0], '-q');
+  for (const [flag, value] of [['--proto', '=https'], ['--connect-timeout', '10'], ['--max-time', '30'], ['--max-filesize', '2000000']]) {
+    assert.equal(ok.args[ok.args.indexOf(flag) + 1], value);
+  }
+  assert.ok(ok.args.includes('--fail') && ok.args.includes('--globoff'));
+  assert.ok(!ok.args.some(arg => /^(-L|--location.*)$/.test(arg)));
+  for (const [failed, reason] of [
+    [{ code: 63, body: 'partial' }, /curl: 63/],
+    [{ code: 28, body: 'partial' }, /curl: 28/],
+    [{ code: 22, http: '403 ', body: 'Access denied' }, /curl: 22, HTTP: 403/],
+    [{ code: 6, http: '000 ', body: '' }, /curl: 6, HTTP: 000/],
+    [{ http: '302 https://docs.example/new', body: 'Moved' }, /HTTP: 302 https:\/\/docs\.example\/new/],
+    [{ http: '204 ', body: '' }, /HTTP: 204/],
+    [{ body: '' }, /No page/],
+  ]) {
+    const result = fetchPage(home, entry, failed);
+    assert.notEqual(result.status, 0, JSON.stringify(failed));
+    assert.deepEqual([result.stdout, result.files], ['', []], JSON.stringify(failed));
+    assert.match(result.stderr, reason);
+  }
+  for (const version of ['7.88.1', '8.3.0']) {
+    const old = fetchPage(home, entry, { version });
+    assert.notEqual(old.status, 0);
+    assert.deepEqual([old.args, old.files], [null, []], 'an old curl must not start a transfer');
+  }
+  assert.equal(fetchPage(home, entry, { version: '9.0.1' }).status, 0);
+}
 
 test('an npm consumer can inspect and selectively sync without a Pi install', async t => {
   const home = mkdtempSync(join(tmpdir(), 'forge-skills-'));
@@ -420,10 +634,30 @@ test('an npm consumer can inspect and selectively sync without a Pi install', as
     assert.match(read(join(folder, 'agents/openai.yaml')), /allow_implicit_invocation: false/);
     assert.ok(entry.indexOf('## Lookup order') < entry.indexOf('## Local lookup'));
     assert.match(entry, /official documentation online first/);
-    assert.match(entry, /--connect-timeout 10 --max-time 30 --max-filesize \d+/);
+    checkFetch(docs, entry);
     assert.ok(entry.includes(`scripts/local-docs.py" --topic ${corpora[name]} '`));
     assert.doesNotMatch(entry, /\bTOPIC\b|LOCAL_COPY|\b[a-z]+_(?:wiki|docs)_[a-z]+\b|~\/\.pi/);
     checkLinks(folder);
+    const reference = file => read(join(folder, 'references', file));
+    if (name === 'nixos-local') {
+      const policy = reference('troubleshooting-policy.md');
+      assert.match(policy, /^2\. Follow the lookup order in SKILL\.md, including offline requests\./m);
+      assert.match(policy, /^3\. Extract focused sections from that source\.$/m);
+      assert.doesNotMatch(policy, /local sources|nixoswiki_|^4\. Online/m);
+      const commands = [entry, policy, reference('safety-rules.md'), reference('non-nixos-host-policy.md')].join('\n')
+        .match(/\bnix (?:flake check --no-build|flake metadata|eval|path-info)[^`\n]*[`\n]/g);
+      // The one sentence in SKILL.md that names these commands also gives the flag.
+      assert.deepEqual(commands.filter(command => !command.includes('--no-write-lock-file')),
+        ['nix flake metadata`', 'nix eval`', 'nix path-info`']);
+      assert.ok(commands.length >= 10);
+    }
+    if (name === 'quickshell-local') {
+      const fallback = entry.slice(entry.indexOf('If you cannot run the helper'), entry.indexOf('## Cite'));
+      assert.match(fallback, /do not read or cite the numbered pages/);
+      assert.ok(['`current.json`', '`manifest.json`', 'SHA-256', '`pageCount`', 'quote the `title` and `text` of that record']
+        .every((step, index, steps) => fallback.indexOf(step) > (index ? fallback.indexOf(steps[index - 1]) : 0)));
+      assert.match(fallback, /cannot make one of these checks, report the local copy as unverified and do not cite it/);
+    }
     const args = name === 'arch-linux-local' ? ['--root', join(home, 'arch docs')] : [];
     const output = lookup(docs, ['--topic', corpora[name], ...args, term],
       { env: { HOME: home, USERPROFILE: home }, helper: join(folder, 'scripts/local-docs.py') });

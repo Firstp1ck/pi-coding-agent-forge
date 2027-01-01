@@ -16,11 +16,19 @@ Quickshell and Qt have separate versions. Read `quickshell --version` and the in
 The local copy is a validated snapshot beside the base path in `QUICKSHELL_DOCS_PATH` or `~/.quickshell-docs`, in `<base>.offline/`. `--root` takes the base path. The helper checks the active snapshot, its page inventory and every numbered page before it returns anything. It ignores files outside the inventory and a guide-only checkout at the base path.
 
 - `kind` separates `quickshell-api`, `quickshell-guide` and `qt`. Use `--kind` to search one of them.
+- `unavailableQtPages` counts Qt pages that could not be downloaded and names the first five. A missing type can be one of them.
 - Each page has its own `version` and `sourceUrl`. Use `--docs-version vX.Y.Z` to refuse another Quickshell version. A `QUICKSHELL_DOCS_VERSION` setting does the same.
 - Numbered file names change with each snapshot. Cite the type, member, version and `sourceUrl` with the path.
 - The snapshot has text only, and its Qt part covers QML, Quick, Controls and Layouts. It does not record licences. Upstream Quickshell and Qt terms apply to the text.
 
-If you cannot run the helper, the numbered pages alone are not evidence. Use them only if you can read `current.json`, confirm that the SHA-256 of `pages.json` equals `sha256` in that snapshot's `manifest.json`, and find the page's file, source URL, version and text in `pages.json`. Otherwise report the local copy as unverified and do not cite it.
+If you cannot run the helper, do not read or cite the numbered pages. They are display copies that nothing has checked. Use `pages.json` directly, and only if you can confirm all of this first:
+
+1. `current.json` and the selected folder are not links, and `current.json` has `schemaVersion` 1 and a `snapshot` of 32 hexadecimal characters.
+2. `manifest.json` in `snapshots/<snapshot>/` has `schemaVersion` 1 and the same `snapshot`.
+3. The SHA-256 of `pages.json` in that folder equals `sha256` in the manifest, and its number of records equals `pageCount`.
+4. The record you use has an official `sourceUrl`. Its `version` equals `quickshellVersion`, or is one of `qtVersions` for a Qt page.
+
+Then quote the `title` and `text` of that record and cite its `sourceUrl` and `version`. If you cannot make one of these checks, report the local copy as unverified and do not cite it.
 
 ---
 

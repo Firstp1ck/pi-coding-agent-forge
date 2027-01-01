@@ -10,6 +10,7 @@ failed, 2 for invalid arguments. Every outcome prints one JSON object.
 from __future__ import annotations
 
 import argparse
+import errno
 import glob
 import hashlib
 import html
@@ -24,12 +25,14 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime
 from urllib.parse import urlsplit
 
 MAX_OUTPUT = 16 * 1024
 MAX_PAGE = 2 * 1024 * 1024
 MAX_SEARCH_OUTPUT = 4 * 1024 * 1024
 MAX_CANDIDATES = 40
+CHECK_EVERY = 256
 MAX_MATCHES = 3
 MAX_QUERY = 200
 MAX_TIMEOUT = 30.0
@@ -132,14 +135,27 @@ def failure(code: str, message: str, topic: str | None = None) -> dict:
             "error": {"code": code, "message": clip(message, 500)}}
 
 
+def shorten(result: dict) -> dict:
+    """Keep the parts a reader needs to find the passage. The path is never cut."""
+    matches = [{**match, "heading": clip(match["heading"], 60), "anchor": None, "text": clip(match["text"], 60)}
+               for match in result["matches"][:1]]
+    return {**result, "title": clip(result["title"], 60), "matches": matches}
+
+
 def fit(payload: dict) -> dict:
-    """Drop the lowest-ranked results until the JSON fits the output limit."""
+    """Drop the lowest-ranked results, then shorten the best one, until the JSON fits."""
+    shortened = False
     while len(encode(payload)) > MAX_OUTPUT:
-        if not payload["results"]:
-            raise LookupFailure("output-limit", "The result does not fit the output limit. Use a shorter documentation path.")
-        payload["results"].pop()
-        payload["omittedFiles"] += 1
+        results = payload["results"]
         payload["truncated"] = True
+        if len(results) > 1:
+            results.pop()
+            payload["omittedFiles"] += 1
+        elif results and not shortened:
+            results[0] = shorten(results[0])
+            shortened = True
+        else:
+            raise LookupFailure("output-limit", "The best result does not fit the output limit. Use a copy with a shorter path.")
     return payload
 
 
@@ -214,23 +230,75 @@ def is_link(path: str) -> bool:
     return os.path.islink(path) or junction(path)
 
 
-def read_file(root: str, path: str, limit: int) -> bytes:
-    """Read a regular file below an already resolved root without following links."""
-    inside = os.path.commonpath([root, path]) == root
-    if not inside or os.path.normcase(os.path.realpath(path)) != os.path.normcase(path):
-        raise LookupFailure("unsafe-path", f"Refused a link or a path outside the documentation: {path}")
+# With these calls every folder below the root is opened from its parent, so a link
+# that replaces a folder during the lookup is refused. Windows does not have them.
+ANCHORED = os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_DIRECTORY")
+UNANCHORED_NOTE = ("This platform cannot hold folders open while reading. Links are refused before each read, "
+                   "so use only a copy that nothing else is changing.")
+
+
+def open_flags(*names: str) -> int:
     flags = os.O_RDONLY
-    for name in ("O_NOFOLLOW", "O_NONBLOCK", "O_CLOEXEC", "O_BINARY"):
+    for name in (*names, "O_NOFOLLOW", "O_CLOEXEC"):
         flags |= getattr(os, name, 0)
-    descriptor = os.open(path, flags)
-    with os.fdopen(descriptor, "rb") as file:
+    return flags
+
+
+class Folder:
+    """A documentation root, given as a resolved path, that is read without following links."""
+
+    def __init__(self, root: str):
+        self.root = root
+        self.descriptor = None
+
+    def __enter__(self) -> Folder:
+        if ANCHORED:
+            self.descriptor = os.open(self.root, open_flags("O_DIRECTORY"))
+        return self
+
+    def __exit__(self, *_) -> None:
+        if self.descriptor is not None:
+            os.close(self.descriptor)
+
+    def open(self, path: str, parts: list[str]) -> int:
+        if self.descriptor is None:
+            if os.path.normcase(os.path.realpath(path)) != os.path.normcase(path):
+                raise LookupFailure("unsafe-path", f"Refused a link: {path}")
+            return os.open(path, open_flags("O_NONBLOCK", "O_BINARY"))
+        current = self.descriptor
+        try:
+            for part in parts[:-1]:
+                following = os.open(part, open_flags("O_DIRECTORY"), dir_fd=current)
+                if current != self.descriptor:
+                    os.close(current)
+                current = following
+            return os.open(parts[-1], open_flags("O_NONBLOCK"), dir_fd=current)
+        except OSError as error:
+            # O_NOFOLLOW reports a link as one of these, depending on the system.
+            if error.errno in (errno.ELOOP, errno.EMLINK, errno.ENOTDIR):
+                raise LookupFailure("unsafe-path", f"Refused a link: {path}") from None
+            error.filename = path
+            raise
+        finally:
+            if current != self.descriptor:
+                os.close(current)
+
+    def read(self, path: str, limit: int) -> bytes:
+        """Read at most limit bytes of a regular file below the root."""
+        prefix = os.path.join(self.root, "")
+        parts = path[len(prefix):].split(os.sep)
+        if not path.startswith(prefix) or any(part in {"", ".", ".."} for part in parts):
+            raise LookupFailure("unsafe-path", f"Refused a path outside the documentation: {path}")
+        descriptor = self.open(path, parts)
         info = os.fstat(descriptor)
         if not stat.S_ISREG(info.st_mode):
+            os.close(descriptor)
             raise LookupFailure("unsafe-path", f"Not a regular file: {path}")
-        data = file.read(limit + 1) if info.st_size <= limit else b""
-        if info.st_size > limit or len(data) > limit:
-            raise LookupFailure("too-large", f"File exceeds {limit} bytes: {path}")
-        return data
+        with os.fdopen(descriptor, "rb") as file:
+            data = file.read(limit + 1) if info.st_size <= limit else b""
+            if info.st_size > limit or len(data) > limit:
+                raise LookupFailure("too-large", f"File exceeds {limit} bytes: {path}")
+            return data
 
 
 def documentation_root(topic: str, selected: str | None) -> str:
@@ -256,8 +324,9 @@ class WikiHtml(HTMLParser):
              "article", "blockquote", "main", "figure", "caption", "body"}
     HEADINGS = {"h1", "h2", "h3", "h4", "h5", "h6"}
 
-    def __init__(self, main_only: bool):
+    def __init__(self, main_only: bool, deadline: Deadline):
         super().__init__(convert_charrefs=True)
+        self.deadline = deadline
         self.main_only = main_only
         self.title = ""
         self.license = None
@@ -278,6 +347,7 @@ class WikiHtml(HTMLParser):
         self.blocks.append((self.line, text, self.heading, self.anchor, self.in_heading))
 
     def handle_starttag(self, tag, attrs):
+        self.deadline.remaining()
         if self.skipped or tag in self.SKIP:
             self.skipped += tag in self.SKIP
             return
@@ -319,6 +389,8 @@ class WikiHtml(HTMLParser):
             return
         line = self.getpos()[0]
         for index, part in enumerate(data.split("\n") if self.pre else [data]):
+            if index % CHECK_EVERY == 0:
+                self.deadline.remaining()
             if index:
                 self.flush()
             if not "".join(self.buffer).strip():
@@ -327,8 +399,8 @@ class WikiHtml(HTMLParser):
             self.buffer.append(part)
 
 
-def parse_html(text: str) -> Page:
-    parser = WikiHtml(re.search(r"<main[\s>]", text, re.I) is not None)
+def parse_html(text: str, deadline: Deadline) -> Page:
+    parser = WikiHtml(re.search(r"<main[\s>]", text, re.I) is not None, deadline)
     parser.feed(text)
     parser.close()
     parser.flush()
@@ -342,7 +414,7 @@ def plain_heading(text: str) -> str:
     return clip(re.sub(r"[*`]", "", text))
 
 
-def parse_text(text: str, style: str) -> Page:
+def parse_text(text: str, style: str, deadline: Deadline) -> Page:
     lines = [line.rstrip("\r") for line in text.split("\n")]
     blocks: list[tuple] = []
     title = heading = anchor = pending = fence = ""
@@ -353,6 +425,8 @@ def parse_text(text: str, style: str) -> Page:
             found = re.match(r"title:\s*[\"']?(.+?)[\"']?\s*$", line)
             title = title or (plain_heading(found[1]) if found else "")
     for number, line in enumerate(lines[start:], start + 1):
+        if number % CHECK_EVERY == 0:
+            deadline.remaining()
         found = None
         if style == "asciidoc":
             delimiter = re.fullmatch(r"(-{4,}|\.{4,}|/{4,}|```(?=\w|\s*$))\w*\s*", line)
@@ -392,22 +466,35 @@ def name_key(value: str) -> str:
     return re.sub(r"[\s_-]+", " ", value).strip().casefold()
 
 
-def describe(page: Page, names: list[str], pattern: re.Pattern, query: str) -> tuple[tuple, dict] | None:
+def name_rank(wanted: str, names: list[str]) -> tuple[bool, bool]:
+    """Sort key for an exact name, then a name that contains the term.
+
+    A term such as "__" has no name key. It can only match text literally.
+    """
+    keys = [name_key(name) for name in names] if wanted else []
+    return wanted not in keys, not any(wanted in key for key in keys)
+
+
+def describe(page: Page, names: list[str], pattern: re.Pattern, query: str, deadline: Deadline) -> tuple[tuple, dict] | None:
     """Rank a page and summarize its first matches, preferring headings."""
-    hits = [(block, found) for block in page.blocks if (found := pattern.search(block[1]))]
+    hits = []
+    for index, block in enumerate(page.blocks):
+        if index % CHECK_EVERY == 0:
+            deadline.remaining()
+        if found := pattern.search(block[1]):
+            hits.append((block, found))
     wanted = name_key(query)
-    keys = [name_key(name) for name in names]
-    named = any(wanted in key for key in keys)
-    if not hits and not named:
+    unnamed = name_rank(wanted, names)
+    if not hits and unnamed[1]:
         return None
-    chosen = sorted(hits, key=lambda hit: (not hit[0][4], name_key(hit[0][1]) != wanted, hit[0][0]))[:MAX_MATCHES]
+    chosen = sorted(hits, key=lambda hit: (not hit[0][4], name_rank(wanted, [hit[0][1]])[0], hit[0][0]))[:MAX_MATCHES]
     matches = []
     for (line, text, heading, anchor, _), found in chosen:
         begin = max(0, found.start() - 80)
         matches.append({"line": line, "heading": clip(heading), "anchor": anchor or None,
                         "text": ("…" if begin else "") + clip(text[begin:], 240)})
-    headings = [name_key(block[1]) for block, _ in hits if block[4]]
-    score = (wanted not in keys, not named, wanted not in headings, not headings, -min(len(hits), 50))
+    headings = [block[1] for block, _ in hits if block[4]]
+    score = (*unnamed, name_rank(wanted, headings)[0], not headings, -min(len(hits), 50))
     return score, {"matches": matches, "matchCount": len(hits)}
 
 
@@ -473,40 +560,45 @@ def search_files(topic: str, query: str, selected: str | None, limit: int, deadl
         name = os.path.splitext(os.path.basename(path))[0]
         return os.path.basename(os.path.dirname(path)) if name.casefold() in {"index", "_index"} else name
 
-    found.sort(key=lambda item: (name_key(stem(item[0])) != wanted, wanted not in name_key(stem(item[0])), -item[1], item[0]))
+    found.sort(key=lambda item: (*name_rank(wanted, [stem(item[0])]), -item[1], item[0]))
     pattern = re.compile(re.escape(query), re.I)
     ranked, skipped = [], []
     unreadable = 0
-    for path, _ in found[:MAX_CANDIDATES]:
-        deadline.remaining()
-        try:
-            path.encode("utf-8")
-            text = read_file(root, path, MAX_PAGE).decode("utf-8")
-            if "\0" in text:
-                raise ValueError("binary data")
-            page = parse_html(text) if spec["format"] == "html" else parse_text(text, spec["format"])
-        except (LookupFailure, OSError, ValueError, AssertionError) as error:
-            unreadable += 1
-            reason = error.code if isinstance(error, LookupFailure) else "invalid-text" if isinstance(error, ValueError) else "unreadable"
-            if len(skipped) < 5:
-                skipped.append({"path": clip(path, 300), "reason": reason})
-            continue
-        described = describe(page, [page.title, stem(path)], pattern, query)
-        if not described:
-            continue
-        entry = {"path": path, "title": page.title or stem(path), **described[1]}
-        if topic == "nixos":
-            entry["source"] = os.path.relpath(path, root).split(os.sep)[0]
-        if re.search(r"^include::|\{\{#include |\{=include=\}", text, re.M):
-            entry["includesOtherFiles"] = True
-        entry.update({key: value for key, value in page.extra.items() if value})
-        ranked.append((described[0], path, entry))
+    with Folder(root) as folder:
+        for path, _ in found[:MAX_CANDIDATES]:
+            deadline.remaining()
+            try:
+                path.encode("utf-8")
+                text = folder.read(path, MAX_PAGE).decode("utf-8")
+                if "\0" in text:
+                    raise ValueError("binary data")
+                page = parse_html(text, deadline) if spec["format"] == "html" else parse_text(text, spec["format"], deadline)
+            except (LookupFailure, OSError, ValueError, AssertionError) as error:
+                if isinstance(error, LookupFailure) and error.code == "timeout":
+                    raise
+                unreadable += 1
+                reason = error.code if isinstance(error, LookupFailure) else "invalid-text" if isinstance(error, ValueError) else "unreadable"
+                if len(skipped) < 5:
+                    skipped.append({"path": clip(path, 300), "reason": reason})
+                continue
+            described = describe(page, [page.title, stem(path)], pattern, query, deadline)
+            if not described:
+                continue
+            entry = {"path": path, "title": page.title or stem(path), **described[1]}
+            if topic == "nixos":
+                entry["source"] = os.path.relpath(path, root).split(os.sep)[0]
+            if re.search(r"^include::|\{\{#include |\{=include=\}", text, re.M):
+                entry["includesOtherFiles"] = True
+            entry.update({key: value for key, value in page.extra.items() if value})
+            ranked.append((described[0], path, entry))
     ranked.sort(key=lambda item: item[:2])
     results = [entry for _, _, entry in ranked[:limit]]
-    omitted = len(found) - unreadable - len(results) if results else 0
+    omitted = len(ranked) - len(results)
+    uninspected = max(0, len(found) - MAX_CANDIDATES)
     payload = {"root": root, "freshness": freshness(topic, root, {entry.get("source", "") for entry in results}, deadline),
-               "results": results, "omittedFiles": omitted, "skippedFiles": unreadable, "skipped": skipped,
-               "truncated": omitted > 0 or cut, "incomplete": cut or code not in (0, 1) or unreadable > 0}
+               "results": results, "omittedFiles": omitted, "uninspectedFiles": uninspected, "skippedFiles": unreadable, "skipped": skipped,
+               "truncated": omitted > 0 or uninspected > 0 or cut,
+               "incomplete": cut or code not in (0, 1) or unreadable > 0 or uninspected > 0}
     return payload
 
 
@@ -524,6 +616,25 @@ def load_json(data: bytes, name: str):
         raise invalid(f"{name} is not valid JSON") from None
 
 
+def is_count(value: object) -> bool:
+    # bool is an int in Python, and JSON 1.0 compares equal to 1.
+    return type(value) is int and value >= 0
+
+
+def is_schema(value: object) -> bool:
+    return is_count(value) and value == 1
+
+
+def is_utc_time(value: object) -> bool:
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value):
+        return False
+    try:
+        datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        return False
+    return True
+
+
 def source_kind(url: str, version: str) -> str:
     """Check that a page came from the official site and return its kind."""
     if not re.fullmatch(r"https://[A-Za-z0-9._~/%-]+(?:#[^\s\\]*)?", url) or ".." in url:
@@ -532,7 +643,7 @@ def source_kind(url: str, version: str) -> str:
     if parts.netloc == "doc.qt.io" and re.fullmatch(r"/qt-6/[A-Za-z0-9_.-]+\.html", parts.path):
         return "qt"
     if parts.netloc == "quickshell.org":
-        found = re.match(r"/docs/(v\d+\.\d+\.\d+|master)/(guide|types)(?:/|$)", parts.path)
+        found = re.match(r"/docs/(v[0-9]+\.[0-9]+\.[0-9]+|master)/(guide|types)(?:/|$)", parts.path)
         if found and found[1] == version:
             return "quickshell-api" if found[2] == "types" else "quickshell-guide"
     raise invalid("a page has an unsupported source URL or version")
@@ -547,52 +658,66 @@ def read_snapshot(base: str, deadline: Deadline) -> tuple[str, dict, list[dict]]
         if is_link(entry):
             raise invalid(f"link refused at {entry}")
     try:
-        pointer = load_json(read_file(offline, pointer_path, MAX_POINTER), "current.json")
-        ident = pointer.get("snapshot") if isinstance(pointer, dict) else None
-        if not isinstance(ident, str) or pointer.get("schemaVersion") != 1 or not re.fullmatch(r"[0-9a-f]{32}", ident):
-            raise invalid("current.json does not select a supported snapshot")
-        directory = os.path.join(offline, "snapshots", ident)
-        manifest = load_json(read_file(directory, os.path.join(directory, "manifest.json"), MAX_MANIFEST), "manifest.json")
-        raw = read_file(directory, os.path.join(directory, "pages.json"), MAX_INVENTORY)
-        if not isinstance(manifest, dict) or manifest.get("schemaVersion") != 1 or manifest.get("snapshot") != ident:
-            raise invalid("manifest.json does not describe the selected snapshot")
-        if manifest.get("sha256") != hashlib.sha256(raw).hexdigest():
-            raise invalid("the page inventory does not match its recorded digest")
-        version, qt_versions, counts = (manifest.get(key) for key in ("quickshellVersion", "qtVersions", "counts"))
-        if (not isinstance(version, str) or not re.fullmatch(r"v\d+\.\d+\.\d+|master", version)
-                or not isinstance(qt_versions, list) or not 0 < len(qt_versions) <= 20
-                or not all(isinstance(item, str) and re.fullmatch(r"6\.\d{1,4}(?:\.\d{1,4})?", item) for item in qt_versions)):
-            raise invalid("invalid version metadata")
-        if not isinstance(counts, dict) or not isinstance(manifest.get("coverage"), str) or not isinstance(manifest.get("unavailableQtPages"), list):
-            raise invalid("missing coverage metadata")
-        pages = load_json(raw, "pages.json")
-        if not isinstance(pages, list) or not 0 < len(pages) <= MAX_SNAPSHOT_PAGES or manifest.get("pageCount") != len(pages):
-            raise invalid("the page inventory has the wrong size")
-        files, sources = set(), set()
-        seen = dict.fromkeys(KINDS, 0)
-        for page in pages:
-            deadline.remaining()
-            if (not isinstance(page, dict) or not all(isinstance(page.get(key), str) for key in ("title", "text", "sourceUrl", "source", "version", "file"))
-                    or not isinstance(page.get("links"), list) or not all(isinstance(link, str) for link in page["links"])
-                    or not re.fullmatch(r"[0-9]{4}\.md", page["file"])):
-                raise invalid("malformed page record")
-            kind = source_kind(page["sourceUrl"], version)
-            source = page["sourceUrl"].split("#")[0].rstrip("/")
-            if page["file"] in files or source in sources or page["source"] != kind:
-                raise invalid("duplicate or mislabeled page")
-            if page["version"] not in qt_versions if kind == "qt" else page["version"] != version:
-                raise invalid("a page has the wrong version")
-            files.add(page["file"])
-            sources.add(source)
-            seen[kind] += 1
-            # The numbered files are what a reader opens and cites, so each has
-            # to be exactly the copy that setup wrote for this record.
-            page["display"] = f"# {page['title']}\n\nSource: {page['sourceUrl']}\nVersion: {page['version']}\n\n{page['text']}\n"
-            copy = read_file(directory, os.path.join(directory, page["file"]), 4 * MAX_PAGE)
-            if copy.replace(b"\r\n", b"\n") != page["display"].encode("utf-8"):
-                raise invalid(f"{page['file']} differs from the page inventory")
-        if any(counts.get(kind) != count for kind, count in seen.items()) or manifest.get("quickshellInventoryCount") != len(pages) - seen["qt"]:
-            raise invalid("the coverage counts do not match the pages")
+        with Folder(offline) as folder:
+            pointer = load_json(folder.read(pointer_path, MAX_POINTER), "current.json")
+            ident = pointer.get("snapshot") if isinstance(pointer, dict) else None
+            if not isinstance(ident, str) or not is_schema(pointer.get("schemaVersion")) or not re.fullmatch(r"[0-9a-f]{32}", ident):
+                raise invalid("current.json does not select a supported snapshot")
+            directory = os.path.join(offline, "snapshots", ident)
+            manifest = load_json(folder.read(os.path.join(directory, "manifest.json"), MAX_MANIFEST), "manifest.json")
+            raw = folder.read(os.path.join(directory, "pages.json"), MAX_INVENTORY)
+            if not isinstance(manifest, dict) or not is_schema(manifest.get("schemaVersion")) or manifest.get("snapshot") != ident:
+                raise invalid("manifest.json does not describe the selected snapshot")
+            if manifest.get("sha256") != hashlib.sha256(raw).hexdigest():
+                raise invalid("the page inventory does not match its recorded digest")
+            version, qt_versions, counts = (manifest.get(key) for key in ("quickshellVersion", "qtVersions", "counts"))
+            if (not isinstance(version, str) or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+|master", version)
+                    or not isinstance(qt_versions, list) or not 0 < len(qt_versions) <= 20
+                    or not all(isinstance(item, str) and re.fullmatch(r"6\.[0-9]{1,4}(?:\.[0-9]{1,4})?", item) for item in qt_versions)
+                    or len(set(qt_versions)) != len(qt_versions)):
+                raise invalid("invalid version metadata")
+            if not is_utc_time(manifest.get("downloadedAt")):
+                raise invalid("the download time is missing or not in UTC")
+            unavailable = manifest.get("unavailableQtPages")
+            if (not isinstance(manifest.get("coverage"), str) or not isinstance(unavailable, list) or len(unavailable) > MAX_SNAPSHOT_PAGES
+                    or not all(isinstance(item, dict) and isinstance(item.get("url"), str) and is_count(item.get("status"))
+                               and item["status"] in (404, 410) and source_kind(item["url"], version) == "qt" for item in unavailable)):
+                raise invalid("missing or malformed coverage metadata")
+            if (not isinstance(counts, dict) or set(counts) != set(KINDS)
+                    or not all(is_count(value) for value in (*counts.values(), manifest.get("pageCount"), manifest.get("quickshellInventoryCount")))):
+                raise invalid("malformed page counts")
+            pages = load_json(raw, "pages.json")
+            if not isinstance(pages, list) or not 0 < len(pages) <= MAX_SNAPSHOT_PAGES or manifest.get("pageCount") != len(pages):
+                raise invalid("the page inventory has the wrong size")
+            files, sources, observed = set(), set(), set()
+            seen = dict.fromkeys(KINDS, 0)
+            for page in pages:
+                deadline.remaining()
+                if (not isinstance(page, dict) or not all(isinstance(page.get(key), str) for key in ("title", "text", "sourceUrl", "source", "version", "file"))
+                        or not isinstance(page.get("links"), list) or not all(isinstance(link, str) for link in page["links"])
+                        or not re.fullmatch(r"[0-9]{4}\.md", page["file"])):
+                    raise invalid("malformed page record")
+                kind = source_kind(page["sourceUrl"], version)
+                source = page["sourceUrl"].split("#")[0].rstrip("/")
+                if page["file"] in files or source in sources or page["source"] != kind:
+                    raise invalid("duplicate or mislabeled page")
+                if page["version"] not in qt_versions if kind == "qt" else page["version"] != version:
+                    raise invalid("a page has the wrong version")
+                files.add(page["file"])
+                sources.add(source)
+                seen[kind] += 1
+                if kind == "qt":
+                    observed.add(page["version"])
+                # The numbered files are what a reader opens and cites, so each has
+                # to be exactly the copy that setup wrote for this record.
+                page["display"] = f"# {page['title']}\n\nSource: {page['sourceUrl']}\nVersion: {page['version']}\n\n{page['text']}\n"
+                copy = folder.read(os.path.join(directory, page["file"]), 4 * MAX_PAGE)
+                if copy.replace(b"\r\n", b"\n") != page["display"].encode("utf-8"):
+                    raise invalid(f"{page['file']} differs from the page inventory")
+            if counts != seen or manifest.get("quickshellInventoryCount") != len(pages) - seen["qt"]:
+                raise invalid("the coverage counts do not match the pages")
+            if observed != set(qt_versions):
+                raise invalid("the recorded Qt versions do not match the pages")
     except LookupFailure as error:
         if error.code in {"unsafe-path", "too-large"}:
             raise invalid(str(error)) from None
@@ -606,7 +731,7 @@ def read_snapshot(base: str, deadline: Deadline) -> tuple[str, dict, list[dict]]
 
 def search_snapshot(query: str, selected: str | None, limit: int, kind: str | None, pinned: str | None, deadline: Deadline) -> dict:
     directory, manifest, pages = read_snapshot(documentation_root("quickshell", selected), deadline)
-    version = manifest["quickshellVersion"]
+    version, unavailable = manifest["quickshellVersion"], manifest["unavailableQtPages"]
     if pinned and pinned != "latest" and pinned != version:
         raise LookupFailure("version-mismatch", f"The active snapshot is {version}, not {pinned}. Versions were not mixed.")
     pattern = re.compile(re.escape(query), re.I)
@@ -617,10 +742,10 @@ def search_snapshot(query: str, selected: str | None, limit: int, kind: str | No
             continue
         name = re.sub(r"^Quickshell - ", "", page["title"].split(" | ")[0])
         name = re.sub(r" QML (?:Value )?Type$", "", name)
-        parsed = parse_text(page["display"], "markdown")
+        parsed = parse_text(page["display"], "markdown", deadline)
         # Lines 2 to 5 are the provenance header, not documentation text.
         parsed.blocks = [block for block in parsed.blocks if block[0] == 1 or block[0] > 5]
-        described = describe(parsed, [name, page["title"]], pattern, query)
+        described = describe(parsed, [name, page["title"]], pattern, query, deadline)
         if not described:
             continue
         ranked.append((described[0], page["file"], {
@@ -630,11 +755,13 @@ def search_snapshot(query: str, selected: str | None, limit: int, kind: str | No
     results = [entry for _, _, entry in ranked[:limit]]
     omitted = len(ranked) - len(results)
     return {"root": directory,
-            "freshness": {"snapshot": manifest["snapshot"], "downloadedAt": clip(manifest.get("downloadedAt")),
+            "freshness": {"snapshot": manifest["snapshot"], "downloadedAt": manifest["downloadedAt"],
                           "quickshellVersion": version, "qtVersions": manifest["qtVersions"]},
             "coverage": clip(manifest["coverage"], 400),
+            "unavailableQtPages": {"count": len(unavailable), "first": [
+                {"url": clip(item["url"], 200), "status": item["status"]} for item in unavailable[:5]]},
             "license": "Not recorded in the snapshot. Upstream Quickshell and Qt documentation terms apply; see each sourceUrl.",
-            "results": results, "omittedFiles": omitted, "skippedFiles": 0, "skipped": [],
+            "results": results, "omittedFiles": omitted, "uninspectedFiles": 0, "skippedFiles": 0, "skipped": [],
             "truncated": omitted > 0, "incomplete": False}
 
 
@@ -680,8 +807,11 @@ def main() -> int:
         else:
             found = search_files(topic, options.query, options.root, options.limit, deadline)
         status = "found" if found["results"] else "no-match"
-        emit(fit({"ok": True, "status": status, "topic": topic, "query": options.query,
-                  "source": TOPICS[topic]["source"], **found, "notes": TOPICS[topic]["notes"]}))
+        notes = TOPICS[topic]["notes"] + ([] if ANCHORED else [UNANCHORED_NOTE])
+        payload = fit({"ok": True, "status": status, "topic": topic, "query": options.query,
+                       "source": TOPICS[topic]["source"], **found, "notes": notes})
+        deadline.remaining()
+        emit(payload)
         return 0
     except LookupFailure as error:
         emit(failure(error.code, str(error), topic))
