@@ -91,11 +91,11 @@
 	color: var(--thread-read);
 }
 
-.card:is([data-status="unread"], [data-status="failed"], [data-selected], :hover, :focus-within) [data-coding-row-name] {
+.card:is([data-status="unread"], [data-status="needed"], [data-status="failed"], [data-selected], :hover, :focus-within) [data-coding-row-name] {
 	color: var(--thread-ink);
 }
 
-.card.card:is([data-status="unread"], [data-status="failed"], [data-selected]) [data-coding-row-name] {
+.card.card:is([data-status="unread"], [data-status="needed"], [data-status="failed"], [data-selected]) [data-coding-row-name] {
 	font-weight: 500;
 }
 
@@ -206,6 +206,10 @@
 	color: var(--semantic-color-text-information);
 }
 
+.slot[data-thread-status="needed"] {
+	color: var(--semantic-color-text-warning);
+}
+
 .slot[data-thread-status="failed"] {
 	color: var(--semantic-color-text-negative);
 }
@@ -290,6 +294,7 @@
 
 /* ---- Unsent messages ------------------------------------------------------------------------------------------ */
 
+.needed.needed.needed,
 .drafts.drafts.drafts {
 	margin-block-end: 0.3125rem;
 }

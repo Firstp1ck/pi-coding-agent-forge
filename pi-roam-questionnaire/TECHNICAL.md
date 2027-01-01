@@ -9,6 +9,7 @@
 | Above the message field | The questions of this conversation, one at a time. If the agent has asked twice, the older set comes first. |
 | In the conversation | A card where the agent asked. It points to the panel, or offers **Answer…** when there is no panel. Afterwards it lists your answers. |
 | **Inbox → Waiting for me** | The same questions, without opening the session. |
+| The sidebar, with the [Thread Sidebar](../pi-roam-thread-sidebar/README.md) plugin | The session at the very top, marked **Needed**, until the questions are answered. Pi's own sidebar shows it as working. |
 
 What you have picked and typed stays while you visit another session or hide the panel. Reloading the page clears it, but the questions stay.
 

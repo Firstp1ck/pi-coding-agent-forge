@@ -24,6 +24,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, Gives, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { type Asked, readAsked } from "./asked.ts";
 import { messages } from "./messages.ts";
 import { Snoozed } from "./own.ts";
 import { threadSidebar } from "./plugin.ts";
@@ -85,8 +86,7 @@ function serveShelf(host: FacetHost<PiRoamPrincipal>): void {
 			const store = self.get(SettlementStore, {});
 			const snoozes = self.list("snoozes", [[store.snoozes.of, { person }]]);
 			const inbox = self.get(RequestInbox, {});
-			/** When the newest request the reader can still answer was raised, by session. */
-			const asked = self.writable<ReadonlyMap<SessionId, EpochMs>>(new Map());
+			const asked = self.writable<Asked>(new Map());
 			const clock = self.writable(epochNow());
 
 			// Only the reader's snoozed sessions are in it, so it is read to its end.
@@ -95,18 +95,7 @@ function serveShelf(host: FacetHost<PiRoamPrincipal>): void {
 			});
 			self.on(self.derive([inbox.revision, snoozes.value], ([, { rows }]) => ({ any: rows.length > 0 })), async ({ value }, ctx) => {
 				if (!value.any) return;
-				const newest = new Map<SessionId, EpochMs>();
-				let after: Awaited<ReturnType<typeof inbox.actionablePage>>["next"];
-				do {
-					const page = await inbox.actionablePage({ limit: 100, ...(after === undefined ? {} : { after }) }, ctx);
-					for (const { workspace: at, conversation, raisedAt } of page.rows) {
-						// The session that asks: what it asks for may be another place's, such as its project's.
-						const session = conversation?.session ?? sessionOf(at);
-						if (raisedAt > (newest.get(session) ?? 0)) newest.set(session, raisedAt);
-					}
-					after = page.next;
-				} while (after !== undefined);
-				asked.set(newest);
+				asked.set(await readAsked(inbox, ctx));
 			});
 
 			let timer: ReturnType<typeof setTimeout> | undefined;

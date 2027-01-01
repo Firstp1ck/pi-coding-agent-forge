@@ -36,6 +36,8 @@ export type CardProps = {
 	readonly place: Place["kind"] | undefined;
 	readonly placeName: string | undefined;
 	readonly model: RailModel;
+	/** It waits for an answer of the reader, which comes before whatever else it does. */
+	readonly needed?: boolean | undefined;
 	/** On the Settled shelf: since when, and which settlement. Such a card is one line. */
 	readonly settledAt?: EpochMs | undefined;
 	readonly revision?: number | undefined;
@@ -49,9 +51,9 @@ export type CardProps = {
 /** The host's own words for its statuses. Unread is a read marker: the answer may as well ask something of the reader. */
 const STATUS = { unread: "markUnread", working: "markWorking", failed: "markFailed" } as const;
 
-export const ThreadCard = memo(function ThreadCard({ row, place, placeName, model, settledAt, revision, snoozedAt, snoozedUntil, woken = false }: CardProps) {
+export const ThreadCard = memo(function ThreadCard({ row, place, placeName, model, settledAt, revision, snoozedAt, snoozedUntil, needed = false, woken = false }: CardProps) {
 	const { t } = useMessages(messages);
-	const status = markOf(row);
+	const status = needed ? "needed" : markOf(row);
 	const host = useMessages(sessions).t;
 	const railRow = useMemo(() => railRowOf(row), [row]);
 	const selected = model.state.useSelected(railRow);
@@ -132,14 +134,14 @@ export const ThreadCard = memo(function ThreadCard({ row, place, placeName, mode
 					) : (
 						<>
 							<Icon name={status} />
-							{host(STATUS[status])}
+							{status === "needed" ? t("needed") : host(STATUS[status])}
 						</>
 					)}
 				</span>
 			</div>
 			<RailRowView model={model} row={railRow} />
 			<div className={styles.meta} title={status === "failed" ? reasonOf(row) : undefined}>
-				{seen ? <Below onMaySettle={setMaySettle} place={known} row={row} snoozedUntil={asleep ? snoozedUntil : undefined} /> : null}
+				{seen ? <Below needed={needed} onMaySettle={setMaySettle} place={known} row={row} snoozedUntil={asleep ? snoozedUntil : undefined} /> : null}
 			</div>
 			{asleep ? (
 				wake === undefined ? null : <WakeButton wake={wake} />
@@ -182,10 +184,12 @@ function railRowOf({ row, kind, name, parent, touchedAt, attention, summary, mar
 function Below({
 	row,
 	place,
+	needed,
 	snoozedUntil,
 	onMaySettle,
 }: {
 	readonly row: ThreadRow;
+	readonly needed: boolean;
 	readonly snoozedUntil: EpochMs | undefined;
 	readonly place: Place | undefined;
 	/** Told whether the reader may settle the session: the card's to offer, its holds are here. */
@@ -213,8 +217,8 @@ function Below({
 					<ProviderMark kind={provider.kind} labelled name={provider.name} size="0.875rem" />
 				</span>
 			)}
-			{hovered === undefined ? null : <HoverCard facts={facts} place={place} row={row} snoozedUntil={snoozedUntil} />}
-			{inSheet ? <DetailsSheet facts={facts} place={place} row={row} snoozedUntil={snoozedUntil} /> : null}
+			{hovered === undefined ? null : <HoverCard facts={facts} needed={needed} place={place} row={row} snoozedUntil={snoozedUntil} />}
+			{inSheet ? <DetailsSheet facts={facts} needed={needed} place={place} row={row} snoozedUntil={snoozedUntil} /> : null}
 		</>
 	);
 }

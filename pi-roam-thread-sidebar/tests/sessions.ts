@@ -3,18 +3,22 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Ctx, type EpochMs, BACKGROUND_CONTEXT as context, idOf, type JsonValue, type PiRoamPrincipal, type SessionId, sessionOf, ThingsList, until, uuidv7, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
+import { type Ctx, type EpochMs, BACKGROUND_CONTEXT as context, idOf, type JsonValue, type PiRoamPrincipal, Request, RequestInbox, type SessionId, sessionOf, ThingsList, until, uuidv7, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, AgentKind, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids, owner as machineOwner, type PagePerson, TEST_MODEL_PROVIDER, type TestServer, testModelProvider, testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { NeededShelf } from "../src/own.ts";
 import { MAY_SETTLE, Reopening, Settling } from "../src/settlement.ts";
 import { SettlementStore } from "../src/settlement-store.ts";
 import { SnoozedShelf, Snoozing } from "../src/snooze.ts";
 import { testPluginFrom } from "../../dev/pi-roam/test-fixture.mts";
 
 export const PLUGIN = testPluginFrom(new URL("..", import.meta.url));
+/** The Questionnaire plugin, whose tool keeps its session working while it waits for an answer. */
+export const QUESTIONNAIRE = testPluginFrom(new URL("../../pi-roam-questionnaire/", import.meta.url));
+export const QUESTIONS = { questions: [{ id: "db", prompt: "Which database?", type: "single", options: [{ id: "a", label: "SQLite" }, { id: "b", label: "PostgreSQL" }] }] };
 export const WEBHOOK = { kind: "plugin", plugin: "firstpick.thread-sidebar", name: "Webhook" } as unknown as InputAuthor;
 
 export async function kit(more: readonly string[] = []) {
@@ -112,6 +116,20 @@ export async function kit(more: readonly string[] = []) {
 				const { rows, woken } = await until(shelf.page, () => true, within("the shelf", ctx));
 				const has = (list: typeof rows) => list.find(({ row }) => sessionOf(row.row as WorkspaceId) === session);
 				return has(rows) ? "asleep" : has(woken) ? "woken" : undefined;
+			}),
+		/** The sessions that wait for an answer of `who`, as their shelf has them, and what Pi says they do. */
+		needed: (who: PagePerson = owner, workspace = home) =>
+			as(who, async (ctx) => {
+				const shelf = await ctx.get(NeededShelf, { screen: "test", workspace });
+				const { rows } = await until(shelf.page, () => true, within("the shelf", ctx));
+				return rows.map(({ row, attention }) => ({ session: sessionOf(row as WorkspaceId), attention }));
+			}),
+		/** Dismisses what `session` asks `who`. */
+		decline: (session: SessionId, who: PagePerson = owner) =>
+			as(who, async (ctx) => {
+				const { rows } = await (await ctx.get(RequestInbox, {})).actionablePage({ limit: 100 }, ctx);
+				const { request } = rows.find(({ conversation }) => conversation?.session === session)!;
+				await (await ctx.get(Request, { request })).decline!({}, ctx);
 			}),
 		wake: (session: SessionId, who: PagePerson = owner) =>
 			as(who, async (ctx) => {

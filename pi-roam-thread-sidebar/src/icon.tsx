@@ -7,6 +7,7 @@ const NAMES = {
 	panel: styles.panel,
 	unread: styles.unread,
 	working: styles.working,
+	needed: styles.needed,
 	failed: styles.failed,
 	noProject: styles.noProject,
 	chevron: styles.chevron,

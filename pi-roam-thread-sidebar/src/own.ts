@@ -65,6 +65,16 @@ export const Every = threadSidebar.selection("every", {
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
 
+/**
+ * The latest sessions, whatever they do: what the ones that wait for an answer are found in. Apart from `Every`, as it is
+ * held for the page's life and read no further than a budget, and that one to its end, only while Settled is open.
+ */
+export const Latest = threadSidebar.selection("latest", {
+	kinds: [SessionWorkspace],
+	depth: "below",
+	sort: [{ by: "touchedAt", dir: "desc" }],
+});
+
 const PARAMS = { screen: str({ max: 200 }), workspace: WorkspaceId };
 
 /**
@@ -84,6 +94,19 @@ export const Shelf = threadSidebar.remote("shelf", {
 		),
 	},
 	methods: { more: method() },
+});
+
+/**
+ * The sessions under `workspace` that wait for an answer the person holding it can give, whatever Pi says they do, the
+ * newest question first. Without the settled ones; a snoozed one is in it too, as the page parts those. They are looked
+ * for among the latest sessions only: one further back stays where it is in the other lists.
+ */
+export const NeededShelf = threadSidebar.remote("needed-shelf", {
+	version: 1,
+	params: PARAMS,
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { page: whileFollowed(obj({ rows: arr(SelectionRow) })) },
 });
 
 /** A settled session as its reader's own list has it. */

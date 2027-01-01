@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, PersonsRemoved, serveMarks, serveSelections, ServerRuntime, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
-import { Every, Snoozed, Threads, Working } from "./own.ts";
+import { Every, Latest, Snoozed, Threads, Working } from "./own.ts";
 import { threadSidebar } from "./plugin.ts";
 import { InputCheck, InputFeed, MAY_SETTLE, Reopening } from "./settlement.ts";
 import { serveSettlementStore, SettlementStore } from "./settlement-store.ts";
@@ -23,7 +23,7 @@ import { serveSnoozes } from "./snoozed.ts";
 
 export default defineFacet((host, self) => {
 	serveMarks(host, [SNOOZED]);
-	serveSelections(host, [Threads, Working, Snoozed, Every]);
+	serveSelections(host, [Threads, Working, Snoozed, Latest, Every]);
 	serveSettlementStore(host);
 	serveShelves(host);
 	serveSnoozes(host);

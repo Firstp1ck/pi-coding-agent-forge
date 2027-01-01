@@ -21,6 +21,8 @@ type Props = {
 	readonly row: ThreadRow;
 	readonly place: Place | undefined;
 	readonly facts: Facts;
+	/** It waits for an answer of the reader. */
+	readonly needed: boolean;
 	/** Until when the reader snoozed it, while it is asleep. */
 	readonly snoozedUntil: EpochMs | undefined;
 };
@@ -94,11 +96,11 @@ export function DetailsSheet(props: Props) {
 	);
 }
 
-function Lines({ row, place, facts, snoozedUntil }: Props) {
+function Lines({ row, place, facts, needed, snoozedUntil }: Props) {
 	const { t } = useMessages(messages);
 	const host = useMessages(sessions).t;
 	const { machine, folder, branch, model, provider } = facts;
-	const status = markOf(row);
+	const status = needed ? "needed" : markOf(row);
 	const reason = reasonOf(row);
 	return (
 		<dl className={styles.lines}>
@@ -156,7 +158,9 @@ function Lines({ row, place, facts, snoozedUntil }: Props) {
 						? host("markWorking")
 						: status === "unread"
 							? host("markUnread")
-							: null}
+							: status === "needed"
+								? t("neededThreads")
+								: null}
 				{status === "idle" ? <TimeAgo at={row.touchedAt} /> : null}
 			</Line>
 			{snoozedUntil === undefined ? null : (

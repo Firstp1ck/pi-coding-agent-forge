@@ -18,9 +18,10 @@ If Pi Roam reports that npm is unavailable, see the [folder install option](TECH
 
 ## What you see
 
-- **Cards**, newest activity first, pinned ones on top. The status is Pi's own: Working, Failed or Unread. Otherwise the card shows the session's age.
+- **Cards**, newest activity first, pinned ones on top. The status is Pi's own, Working, Failed or Unread, or **Needed**. Otherwise the card shows the session's age.
+- **Needed** marks a session that waits for your answer, such as questions from the [Questionnaire](../pi-roam-questionnaire/README.md) plugin or an approval. It moves to the very top, above pinned ones and drafts, and returns to its place once the question is answered.
 - **The third line** is the git branch of the session's folder on this device. Where there is none, or you may not read it, it is the machine. A session without a project has no third line unless its folder has a branch.
-- **Working** collects running sessions on a shelf at the bottom. Folded, it still shows the one you are reading.
+- **Working** collects running sessions on a shelf at the bottom, without the ones that need you. Folded, it still shows the one you are reading.
 - **Snoozed** collects the sessions you put off, each with the time left until it comes back. It shows while you have any. See [Snooze](#snooze).
 - **Settled** collects the sessions you are done with for now, the last one settled first. It is folded each time you load the page. Open, it shows their number and the first ten.
 - **Drafts** are messages you wrote and haven't sent. See [Drafts](#drafts).

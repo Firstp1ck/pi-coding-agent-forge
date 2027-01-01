@@ -13,6 +13,10 @@ PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=/usr/bin/chromium npm run screenshots
 
 The development lockfile uses the public Pi Roam 1.12.0 SDK. Runtime Pi Roam supplies its own host packages. To live-link the checkout rather than install a copy, follow the [Forge development sync instructions](../DEVELOPMENT.md#pi-roam-plugin-development). To inspect exactly what npm will ship, run `npm pack --dry-run` from the package directory.
 
+## Needed
+
+No session of Pi's reports `needs-you`: one that waits in a tool call stays `working`. So `NeededShelf` (`src/shelves.ts`) reads the reader's `RequestInbox` at each revision (`src/asked.ts`, shared with the snoozes) and finds the asking sessions in the Selection `Latest`, a page at a time up to `LIST_BUDGET`. The Active and Working shelves still have those rows. The page takes out the ones `NeededShelf` gives it, so a session it doesn't reach is still drawn somewhere. A request counts for the session that raised it; any request type does, so asking plugins need nothing of their own. The tests use the Questionnaire plugin from this repository.
+
 ## Snoozing
 
 - `src/snooze.ts` has the contracts, `src/snoozed.ts` the server side, `src/snooze-times.ts` the menu's and typed times, and `src/snooze.tsx` the button, menu and dialog. The records are a table of `SettlementStore`, so a message, a settle and a snooze are ordered by the same transactions.

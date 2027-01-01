@@ -25,6 +25,10 @@
 	mask-image: url("./icons/working.svg");
 }
 
+.needed {
+	mask-image: url("./icons/needed.svg");
+}
+
 .failed {
 	mask-image: url("./icons/failed.svg");
 }

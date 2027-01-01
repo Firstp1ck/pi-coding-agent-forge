@@ -16,6 +16,7 @@ import { type Browser, type OpenedPage, openPage, owner, person, TEST_MODEL_PROV
 import { testPluginFrom } from "../../dev/pi-roam/test-fixture.mts";
 
 export const PLUGIN = testPluginFrom(new URL("..", import.meta.url));
+const QUESTIONNAIRE = testPluginFrom(new URL("../../pi-roam-questionnaire/", import.meta.url));
 export const LONG = "Investigate why the nightly import drops rows with unusually long customer names";
 
 const BY = { kind: "manual" } as const;
@@ -69,6 +70,8 @@ type Options = {
 	readonly pinned?: boolean;
 	/** What the first provider's model answers in turn, for a session that really works; "ok" without it. */
 	readonly script?: readonly string[];
+	/** With the Questionnaire plugin, for a session that waits for an answer. */
+	readonly questionnaire?: boolean;
 	/** Extra sessions in the first project, for scrolling. */
 	readonly many?: number;
 };
@@ -91,7 +94,7 @@ export async function world(options: Options): Promise<World> {
 	};
 	const page = await openPage(
 		{
-			plugins: [...(options.plugin === false ? [] : [PLUGIN]), ...(neighbour === undefined ? [] : [neighbour]), TEST_MODEL_PROVIDER],
+			plugins: [...(options.plugin === false ? [] : [PLUGIN]), ...(neighbour === undefined ? [] : [neighbour]), ...(options.questionnaire === true ? [QUESTIONNAIRE] : []), TEST_MODEL_PROVIDER],
 			viewport: options.viewport,
 			colorScheme: options.colorScheme ?? "dark",
 			allowWarnings: "the host's own pages are not under test",

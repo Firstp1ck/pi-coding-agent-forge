@@ -59,6 +59,10 @@
 		color: var(--semantic-color-text-negative);
 	}
 
+	&[data-status="needed"] :is(dd, .icon) {
+		color: var(--semantic-color-text-warning);
+	}
+
 	&:is([data-status="working"], [data-status="unread"]) :is(dd, .icon) {
 		color: var(--semantic-color-text-information);
 	}

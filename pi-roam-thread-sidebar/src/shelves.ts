@@ -12,13 +12,15 @@ import {
 	deny,
 	type FacetHost,
 	type PiRoamPrincipal,
+	RequestInbox,
 	SelectionList,
 	sessionOf,
 	type SessionId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, Gives } from "@earendil-works/pi-roam/v1/server";
-import { Every, PINNED, SettledOne, SettledShelf, Shelf, Threads, Working } from "./own.ts";
+import { type Asked, readAsked } from "./asked.ts";
+import { Every, Latest, NeededShelf, PINNED, SettledOne, SettledShelf, Shelf, Threads, Working } from "./own.ts";
 import { threadSidebar } from "./plugin.ts";
 import { SettlementStore } from "./settlement-store.ts";
 import { SNOOZED } from "./snooze.ts";
@@ -47,6 +49,7 @@ function admitPresent({ workspace }: { readonly workspace: WorkspaceId }, princi
 export function serveShelves(host: FacetHost<PiRoamPrincipal>): void {
 	serveShelf(host);
 	serveSettled(host);
+	serveNeeded(host);
 	host.serve(
 		SettledOne,
 		({ session }, _principal, _admitted, self) => {
@@ -112,6 +115,47 @@ function serveShelf(host: FacetHost<PiRoamPrincipal>): void {
 					return null;
 				},
 			};
+		},
+		{ admit: admitPresent },
+	);
+}
+
+function serveNeeded(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(
+		NeededShelf,
+		({ screen, workspace }, _principal, _admitted, self) => {
+			const list = self.get(SelectionList, {
+				screen: `${threadSidebar.id("shelf")}:needed:${screen}`,
+				selection: Latest.name,
+				workspace,
+			});
+			const settlements = self.list("settlements", [[self.get(SettlementStore, {}).settlements.settled, {}]]);
+			// The person's own, as this object is held for them.
+			const inbox = self.get(RequestInbox, {});
+			const asked = self.writable<Asked>(new Map());
+			self.on(inbox.revision, async (_revision, ctx) => asked.set(await readAsked(inbox, ctx)));
+			const found = self.derive([list.list, settlements.value, asked], ([held, settled, questions]) => {
+				const isSettled = new Set<SessionId>(settled.rows.map(({ session }) => session));
+				// The Selection's kinds are sessions, whose rows are workspaces.
+				const waiting = held.rows.flatMap((row) => {
+					const session = sessionOf(row.row as WorkspaceId);
+					const at = questions.get(session);
+					return at === undefined ? [] : [{ at, row, settled: isSettled.has(session) }];
+				});
+				return {
+					rows: waiting
+						.filter((each) => !each.settled)
+						.sort((a, b) => b.at - a.at)
+						.map(({ row }) => row),
+					// One that isn't found may be below another place, so this stops at the budget.
+					short: waiting.length < questions.size && held.moreAfter && held.rows.length < LIST_BUDGET,
+					read: held.rows.length,
+				};
+			});
+			self.on(found, async ({ value }, ctx) => {
+				if (value.short) await list.more(ctx);
+			});
+			return { page: self.derive([found], ([{ rows }]) => ({ rows })) };
 		},
 		{ admit: admitPresent },
 	);
