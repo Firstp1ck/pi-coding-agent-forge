@@ -9,6 +9,7 @@ Choose a setup guide with a first task for [Codex](https://paf.firstpick.dev/age
 - Review an architecture, explore an unfamiliar repository or plan a refactor.
 - Use the same review and Git workflows in several editors.
 - Install a writing skill with its guides, or a research skill with its local helpers.
+- Answer Arch Linux, Hyprland, NixOS, Raspberry Pi and Quickshell questions from the official documentation, with a local copy as the offline fallback.
 - Inspect a workflow before making it visible to an agent.
 - Copy individual skills from the portable ZIP without installing npm packages.
 

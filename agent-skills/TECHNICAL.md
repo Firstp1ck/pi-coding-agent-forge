@@ -75,11 +75,43 @@ The filter matches the npm name and optionally one skill after `#`. Using just `
 
 - Use the maintained names for merged skills and the short names for former prompt aliases. For example, use `review`, `pr`, `summary` and `performance-boost`. The Rust skill is `rewrite-in-rust`.
 - The writer skills use ordinary project files. Select `writer-workflow` and any specialties you want. The guided Pi menu and project manager stay in Pi.
-- For local documentation, provide a readable corpus. The skills search files and cite headings. They do not set up or update the corpus.
+- The five documentation skills check the official documentation online first and can fall back to a local copy. See [Documentation lookup](#documentation-lookup).
 - `repo-explorer`, `skill-evaluator` and archive maintenance need Python 3.10+. Use a dedicated private archive for `LEARNINGS_DIR`. Refreshing it copies Markdown notes and rebuilds indexes. Memory skills ask for a separate private root containing MEMORY.md and memory/. T3 registry commands require an explicit private `--env-file` path.
 - `brave-search` sends queries to Brave using an existing `BRAVE_SEARCH_API_KEY`. It can incur charges. Model comparisons, web research, GUI checks and media generation require the corresponding tools and permissions. Do not assume a provider, browser or sandbox is available.
 - Git review, release planning, questionnaires, interviews and checklist execution use the host's conversation and tools. They do not provide automatic enforcement, unattended continuation or Pi dialogs. Native DOCX and workbook editors require their original validation and commit tools. The bundle excludes both.
 - Provider authentication, model controls, tool restrictions, rollback history, session interfaces, voice, themes and Web UIs require host-specific integrations. Keep those in their supported hosts.
+
+## Documentation lookup
+
+`arch-linux-local`, `hyprland-local`, `nixos-local`, `raspberrypi-local` and `quickshell-local` run only when you ask for them. They look for the version you use, search the official documentation with your agent's web tools, and cite the page and heading. They use `curl` only for a known official HTTPS address that the page reader cannot open. If the web is unavailable or does not cover your version, they search a local copy. Ask for an offline lookup to skip the web.
+
+Web searches send your question's terms to your agent's search provider. The skills tell the agent to leave private logs, host names and configuration out of them, but cannot enforce it. Local lookups use no network.
+
+You provide the local copy. The skills never install, download or update one.
+
+| `--topic` | Default location | Change it with | What is missing |
+| --- | --- | --- | --- |
+| `arch` | `/usr/share/doc/arch-wiki/html/en/` from the `arch-wiki-docs` package | `--root` | Other languages and other distributions' documentation |
+| `hyprland` | `~/.hyprwiki/content/` | `--root` | Pages for older releases |
+| `nixos` | `~/.nixoswiki/` | `--root` or `NIXOSWIKI_DOCS_PATH` | Generated option lists, `nix3` command pages and Home Manager |
+| `raspberrypi` | `~/.raspberrypiwiki/documentation/asciidoc/` | `--root` | Datasheets, SDK reference pages and images |
+| `quickshell` | `~/.quickshell-docs.offline/` | `--root` or `QUICKSHELL_DOCS_PATH`, without `.offline` | Most Qt modules other than QML, Quick, Controls and Layouts |
+
+Each skill folder contains a lookup helper that also works on its own. It needs Python 3.10 or newer. All topics except Quickshell also need ripgrep (`rg`). Run it from a copied or linked skill folder.
+
+```sh
+python3 scripts/local-docs.py --topic hyprland 'Static effects'
+```
+
+- The search is for one literal term of 2 to 200 characters, without regard to case. It is not a question or pattern search. In HTML pages, a phrase that is split by formatting or a line break can be missed.
+- `--limit` returns 1 to 10 pages (default 5). `--timeout` sets the time limit in seconds, up to 30 (default 10).
+- The result is at most 16 KiB. It names the pages, headings and lines, says when more pages matched, and lists pages it could not read. Pages above 2 MiB and links that leave the documentation are refused.
+- "No match" is a completed lookup. A missing copy, a missing program, a timeout or a failed check is reported as an error.
+- For Hyprland, NixOS and Raspberry Pi, the result shows the commit of a Git checkout. It does not detect local edits.
+
+For Quickshell, the helper checks the whole snapshot before it answers, and one changed page stops the lookup. Create the snapshot again with the tool that made it. A guide-only checkout is not used, because its version cannot be verified. `--kind` limits the search to `quickshell-api`, `quickshell-guide` or `qt`. `--docs-version v0.3.1`, or `QUICKSHELL_DOCS_VERSION`, refuses a snapshot of another Quickshell version. The snapshot records no licence, so check the upstream terms before you republish its text.
+
+The helper was tested on Linux. macOS and Windows are untested.
 
 ## Updates, removal and troubleshooting
 

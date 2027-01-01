@@ -6,7 +6,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Build and verify
 
-Use a Git checkout of this monorepo, Node.js 22.20+, npm and Python 3.10+. From this directory on Linux, run the following commands.
+Use a Git checkout of this monorepo, Node.js 22.20+, npm, Python 3.10+ and ripgrep. From this directory on Linux, run the following commands.
 
 ```sh
 npm ci --ignore-scripts
@@ -39,7 +39,7 @@ Packing regenerates `dist/catalog.json` and the skill folders from scratch. The 
 
 ## Review adapted workflows
 
-Use existing skill instructions whenever possible. For a workflow tied to host tools, put the portable description on the first line of `adapters/<name>.md`, then the body after a blank line. The builder adds explicit invocation metadata. Local documentation skills share a file-search workflow. Writer references, scanner documentation and helper scripts ship inside each selected folder so copying one skill preserves its resources. The nested authoring guide is a reference. Keep it out of skill discovery.
+Use existing skill instructions whenever possible. For a workflow tied to host tools, put the portable description on the first line of `adapters/<name>.md`, then the body after a blank line. The builder adds explicit invocation metadata. The five documentation skills are [composed from two adapters](#documentation-skills). Writer references, scanner documentation and helper scripts ship inside each selected folder so copying one skill preserves its resources. The nested authoring guide is a reference. Keep it out of skill discovery.
 
 Each replacement has a source in `adapters.lock.json`. For a new adapter, add its source path and stage the adapter. Use the original SKILL.md for a replacement or the extension directory for a standalone workflow. The check covers the original instructions, including the canonical Pi versions of generated lifecycle skills. For standalone extensions it covers README, TECHNICAL and tracked JavaScript, TypeScript, Python and shell code outside tests, fixtures and vendor trees. Package version bumps alone need no review.
 
@@ -52,6 +52,25 @@ npm test
 ```
 
 Each acknowledgement updates just the named entries. Any outstanding reviews keep the check red. A digest detects changed inputs. It cannot tell whether a workflow is equivalent.
+
+## Documentation skills
+
+`corpora` in `catalog.mjs` maps each of the five skills to the helper's `--topic`. The builder composes each `SKILL.md` from `adapters/local-docs.md`, the shared online-first workflow, and `adapters/<name>.md`. A topic adapter starts with the description line. Its body has exactly three parts separated by `---` lines: the target and official sources, the local copy, and safety with any extra checks. The build fails if the parts are missing.
+
+The native Pi skills describe a local-first workflow with Pi tools. `onlineFirst` in `build.mjs` adapts those statements in the copied references and stops the build if one is left over. When a native reference changes, run `node build.mjs` and read the matching files in `dist/skills/<name>/references/`. `adapters.lock.json` only covers the native `SKILL.md`.
+
+The builder copies `scripts/local-docs.py` into all five skills. Keep it a single file that uses only the Python standard library, because a copied skill cannot import anything else.
+
+- It prints one JSON object of at most 16 KiB and exits with 0 for `found` or `no-match`, 1 for a failed lookup and 2 for invalid arguments. Error codes are `usage`, `timeout`, `missing-corpus`, `empty-corpus`, `search-unavailable`, `search-failed`, `invalid-snapshot`, `version-mismatch`, `output-limit` and `read-failed`.
+- Ordinary topics run ripgrep with fixed arguments, without its config file and without following links. The helper parses at most 40 candidate pages and ranks name matches, then headings, then the number of matches. Equal pages are sorted by path.
+- Every page is read through one function that checks the resolved path, file type and size. A watchdog ends the process one second after the deadline if a read hangs.
+- Quickshell validation repeats the checks in the snapshot reader and setup command of `pi-extension-quickshell-wiki-local`. Change both when the snapshot format changes. The helper searches only inventory records and requires every numbered page to match its record exactly. Lower limits than the setup command's would reject valid snapshots.
+
+Run the focused tests after a change to the helper or its adapters.
+
+```sh
+node --test --test-name-pattern='local-docs|an npm consumer' test.mjs
+```
 
 ## Release
 
@@ -67,7 +86,7 @@ On first publication the coordinator uses the manifest version. Later it compare
 
 ## Compatibility checks
 
-The consumer test installs the real archive offline in a temporary project with a private home. It exercises filtered sync, dry run, a pre-existing skill, removal, copy mode, invocation policies, local references, CLI inspection and representative Node and Python helpers. It checks that every top-level skill is selected or explicitly excluded. The excluded names cover retired skills, duplicate aliases and editors requiring native safety tools. Native provider integrations, session controls, UI extensions and the shared runtime library have no standalone skill entry.
+The consumer test installs the real archive offline in a temporary project with a private home. It exercises filtered sync, dry run, a pre-existing skill, removal, copy mode, invocation policies, local references, CLI inspection and representative Node and Python helpers. It also installs each documentation skill alone in a path with spaces, removes the bundle and runs the copied helper. It checks that every top-level skill is selected or explicitly excluded. The excluded names cover retired skills, duplicate aliases and editors requiring native safety tools. Native provider integrations, session controls, UI extensions and the shared runtime library have no standalone skill entry.
 
 The release tests run the repository workflow against a disposable Git repository and a local registry fixture. They cover initial release, unchanged content, sibling changes, scoped adapter review, blocked packaging and the absence of uploads.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -44,13 +44,14 @@ function fixture(t) {
     lock[name] = { source: pkg + '/skills/' + name + '/SKILL.md' };
   }
   put('agent-skills/adapters.lock.json', JSON.stringify(lock));
-  for (const file of ['build.mjs', 'catalog.mjs', 'list.mjs', 'adapters/local-docs.md']) {
-    copyFileSync(join(root, file), join(cwd, file));
+  for (const file of ['build.mjs', 'catalog.mjs', 'list.mjs', 'scripts/local-docs.py', 'adapters/local-docs.md',
+    ...Object.keys(corpora).map(name => 'adapters/' + name + '.md')]) {
+    put('agent-skills/' + file, read(join(root, file)));
   }
   const manifest = JSON.parse(read(join(root, 'package.json')));
   put('agent-skills/package.json', JSON.stringify({ ...manifest, version: '0.1.0' }));
   run('git', 'init', '-q', '..');
-  const stage = () => run('git', 'add', '--', '../' + pkg, 'adapters', 'adapters.lock.json');
+  const stage = () => run('git', 'add', '--', '../' + pkg, 'adapters', 'scripts', 'adapters.lock.json');
   stage();
   const check = (...args) => run(process.execPath, 'catalog.mjs', ...args);
   check('--accept', ...Object.keys(lock));

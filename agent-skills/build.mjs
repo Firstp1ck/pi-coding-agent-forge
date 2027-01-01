@@ -38,6 +38,8 @@ function build(pkg, name) {
     } else if (relative.endsWith('/SKILL.md')) {
       // An authoring reference must never become a second installable skill.
       put(relative.replace(/SKILL\.md$/, 'guide.md'), source(file));
+    } else if (Object.hasOwn(corpora, name)) {
+      put(relative, onlineFirst(file, source(file).toString()));
     } else {
       put(relative, source(file));
     }
@@ -45,16 +47,19 @@ function build(pkg, name) {
 
   const adapter = 'agent-skills/adapters/' + name + '.md';
   let text;
-  if (tracked.has(adapter)) {
+  if (Object.hasOwn(corpora, name)) {
+    const [description, ...body] = source(adapter).toString().split('\n');
+    const parts = body.join('\n').split('\n---\n');
+    if (parts.length !== 3) throw new Error('Expected target, local copy and safety parts in ' + adapter);
+    const [target, localCopy, rest] = parts.map(part => part.trim());
+    const workflow = source('agent-skills/adapters/local-docs.md').toString().trim()
+      .replace('--topic TOPIC', () => '--topic ' + corpora[name])
+      .replace('LOCAL_COPY', () => localCopy);
+    text = manual(name, description, [target, workflow, rest].join('\n\n'));
+    put('scripts/local-docs.py', source('agent-skills/scripts/local-docs.py'));
+  } else if (tracked.has(adapter)) {
     const [description, ...body] = source(adapter).toString().split('\n');
     text = manual(name, description, body.join('\n'));
-  } else if (Object.hasOwn(corpora, name)) {
-    const description = source(prefix + 'SKILL.md').toString().match(/^description: (.+)$/m)[1];
-    const portable = description.replace(/^(Always use|Use automatically)/, 'Use')
-      .replace(/ via \w+ tools/, '').replace(/; the user.*$/, '.');
-    text = manual(name, portable,
-      'Look for the requested documentation in a user-selected local copy or ' + corpora[name] + '.\n\n' +
-      source('agent-skills/adapters/local-docs.md').toString());
   } else {
     text = source(prefix + 'SKILL.md').toString();
   }
@@ -113,6 +118,32 @@ function build(pkg, name) {
     put('agents/openai.yaml', 'policy:\n  allow_implicit_invocation: false\n');
   }
   put('SKILL.md', text);
+}
+
+// The original references assume Pi's lookup tools and local-first order. Adapt
+// those statements in the portable copy and stop the build when new ones appear.
+function onlineFirst(file, text) {
+  const adapted = text
+    .replace(/^- Use local ArchWiki first for Arch Linux questions and cite exact local files\.$/m,
+      '- Use the official online ArchWiki first and cite the page and heading.')
+    .replace(/^- Use local NixOS\/Nix documentation first and cite exact local files\/sections\.$/m,
+      '- Use the official online manuals for the target version first and cite the page and heading.')
+    .replace(/^- Fall back to official online (?:ArchWiki|NixOS\/Nix docs) only when local docs are missing, stale, or insufficient\.$/m,
+      '- Fall back to the local copy for offline work, or when the online source is unavailable or does not cover the target.')
+    .replace('1. Local docs from `~/.nixoswiki` via `nixoswiki_*` tools.', '1. Official online documentation for the target version.')
+    .replace('4. Online official docs only when local docs are insufficient.',
+      '4. The local copy when working offline or when the online source is unavailable or insufficient.')
+    .replace('2. Search local docs using', '2. Search the official docs using')
+    .replace('answer from local docs and project files', 'answer from the documentation and project files')
+    .replace('- Cite local docs as `<path> — <section>`.', '- Cite the official URL and heading, or the local path and heading.')
+    .replace(/^The `(?:archwiki|nixoswiki)_search` tool expands [^\n]+\n\n(?:This file is generated[^\n]*\nRun [^\n]*\n|Keep this file aligned[^\n]*\n)/m,
+      'Related terms for web searches and for the local lookup. Search for one term at a time.\n')
+    .replace(/^# Local (?=ArchWiki|NixOS)/m, '# ')
+    .replaceAll('Cite local ArchWiki files/sections', 'Cite the ArchWiki page and section')
+    .replaceAll('local ArchWiki', 'ArchWiki');
+  const leftover = /\b(?:archwiki|hyprwiki|nixoswiki|raspberrypi_wiki|quickshell_wiki)_|\blocal (?:ArchWiki|docs|documentation|NixOS)\b|index\.ts|npm run|only when local/i.exec(adapted);
+  if (leftover) throw new Error('Adapt Pi-only or local-first text in ' + file + ': ' + leftover[0]);
+  return adapted;
 }
 
 function privateRegistry(text) {
