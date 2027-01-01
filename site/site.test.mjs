@@ -33,6 +33,11 @@ function cards(html) {
 // Every plugin directory in the checkout, so a new one can't be forgotten. Snapshots live under dev/.
 const roamIds = readdirSync(join(import.meta.dirname, '..')).filter(id => id.startsWith('pi-roam-'));
 
+// Card commands split the package name from the rest. Copy and selection use the text alone.
+function cardCommands(card) {
+  return [...card.matchAll(/<code>(.*?)<\/code>/g)].map(m => m[1].replace(/<[^>]+>/g, ''));
+}
+
 function listing(html, id) {
   return html.split(`id="card-${id}">`)[1].split('</article>')[0];
 }
@@ -103,9 +108,13 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
         assert.ok(link[3].includes(encoded), id);
       }
     }
-    assert.ok(item.includes(`href="https://www.npmjs.com/package/${name}"`), id);
-    assert.ok(item.includes(`/tree/main/${id}"`), id);
-    assert.ok(item.includes(`/issues/new?title=${encodeURIComponent(name + ': ')}"`), id);
+    assert.match(item, new RegExp(`/tree/main/${id}"><svg.*</svg>Source</a>`), id);
+    assert.doesNotMatch(item, /npmjs\.com|issues\/new/, id);
+    assert.match(item, /<\/h3>\s*<div class="compatibility"><span class="kind">/, id);
+    const shown = [...item.matchAll(/style="--name: (\d+)">[^<]+\/<\/span><span class="command-name">([^<]+)</g)];
+    assert.equal(shown.length, cardCommands(item).length, id);
+    for (const [, length, pkg] of shown) assert.equal(Number(length), pkg.length, id);
+    if (shown.length) assert.equal('@firstpick/' + shown.at(-1)[2], name);
     assert.doesNotMatch(item, /<a [^>]*>(?:(?!<\/a>)[\s\S])*?<(?:a |button )/, id);
   }
   for (const [id, path] of [
@@ -118,14 +127,14 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
   }
   assert.match(listing(home, 'pi-extension-git-footer-status'), /src="images\/pi-extension-git-footer-status.png\?v=[a-f0-9]{12}"/);
   assert.match(listing(home, 'pi-package-webui'), /src="web-ui.png\?v=[a-f0-9]{12}"/);
-  assert.match(listing(home, 'agent-skills'), /npm install -D --ignore-scripts skills @firstpick\/agent-skills/);
-  assert.deepEqual([...listing(home, 'pi-package-remote-webui').matchAll(/<code>(.*?)<\/code>/g)].map(m => m[1]),
+  assert.deepEqual(cardCommands(listing(home, 'agent-skills')), ['npm install -D --ignore-scripts skills @firstpick/agent-skills']);
+  assert.deepEqual(cardCommands(listing(home, 'pi-package-remote-webui')),
     ['pi install npm:@firstpick/pi-package-webui', 'pi install npm:@firstpick/pi-package-remote-webui']);
   for (const id of ['pi-skill-sailfishos', 'pi-skill-t3-environment-setup', 'pi-extension-model-research',
     'pi-package-writer', 'pi-extension-quickshell-wiki-local']) {
-    const install = '<code>pi install npm:@firstpick/' + id + '</code>';
-    assert.ok(listing(home, id).includes(install), id);
-    assert.ok(read('packages/' + id + '/index.html').includes(install), id);
+    const install = 'pi install npm:@firstpick/' + id;
+    assert.deepEqual(cardCommands(listing(home, id)), [install], id);
+    assert.ok(read('packages/' + id + '/index.html').includes(`<code>${install}</code>`), id);
   }
   const inline = home.match(/<style>(.*?)<\/style>/s)?.[1] ?? '';
   assert.match(inline, /details\[open\] \.show-all,\s*details:not\(\[open\]\) \.show-fewer\s*\{\s*display:\s*none/,
@@ -213,7 +222,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
     for (const [anchor, link, text] of html.matchAll(/<a [^>]*?href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
       const arrow = text.match(/[→↗↓↑]/)?.[0];
       if (!arrow) {
-        assert.doesNotMatch(anchor, /class="(entry|guide-card|nav-external|btn-secondary)"/, `${file}: no arrow → ${link}`);
+        assert.doesNotMatch(anchor, /class="(entry|nav-external|btn-secondary)"/, `${file}: no arrow → ${link}`);
         continue;
       }
       const expected = /^https?:/.test(link) ? ['↗'] : link.startsWith('#') ? ['↓', '↑'] : ['→'];
@@ -447,11 +456,10 @@ test('rank weekly npm totals by exact catalog name, separating zero from missing
   assert.ok(!highlights.includes('class="total"'), 'the highlights have no count badge');
   assert.match(html, /Weekly totals as of 19 Dec 2026 UTC/);
   const docx = listing(html, 'pi-extension-docx');
-  assert.match(docx, /test&lt;user&gt;/);
-  assert.match(docx, /6,123\/mo/);
+  assert.doesNotMatch(docx, /test&lt;user|6,123/);
   assert.match(docx, /datetime="2026-12-06".*13d ago/);
   assert.match(listing(html, 'agent-skills'), /&lt;1d ago/);
-  assert.doesNotMatch(listing(html, 'pi-package-webui'), /\/mo|<time/);
+  assert.doesNotMatch(listing(html, 'pi-package-webui'), /<time/);
   assert.doesNotMatch(html, /class="specimen-badge"/, 'partial data cannot establish the overall rank');
   assert.match(docx, />1,245<\/strong> downloads \/ wk/);
   assert.match(listing(html, 'pi-extension-grill-me'), />0<\/strong> downloads \/ wk</);
@@ -496,7 +504,6 @@ test('the Web UI preview reflects the actual weekly ranking, independently of mo
   t.after(() => rmSync(out, {recursive: true, force: true}));
   const html = readFileSync(join(out, 'index.html'), 'utf8');
   assert.match(html, /#2 in catalog · 1 npm download\/wk/);
-  assert.match(listing(html, 'pi-package-webui'), />0\/mo</);
 });
 
 test('a public npm outage retains the catalog without claiming a ranking', async t => {
@@ -569,6 +576,8 @@ test('list the Pi Roam plugins in the catalog and on their own page, and give ea
   const overview = read('pi-roam/index.html');
   assert.deepEqual([...overview.matchAll(/class="entry" href="\.\.\/packages\/([^/]+)\//g)].map(m => m[1]).sort(), [...roamIds].sort());
   for (const id of roamIds) assert.ok(listing(overview, id).includes(`src="../images/${id}.png?v=`), id);
+  assert.match(overview, /class="grid plugin-grid"/);
+  assert.doesNotMatch(home, /plugin-grid/);
   assert.ok(overview.includes('<dialog class="lightbox"'));
 });
 
@@ -652,6 +661,7 @@ test('offer an npm command for a Pi Roam plugin only after the registry confirms
   }
   const registry = packages => async () => Response.json({time: '2026-12-29T12:00:00Z', objects: packages.map(pkg => ({package: pkg}))});
   function checkUnconfirmed({card, install}, id) {
+    assert.deepEqual(cardCommands(card), [], id);
     for (const html of [card, install]) {
       assert.ok(!html.includes('npmjs.com/package/' + name(id)), id);
       assert.ok(!html.includes('npm:' + name(id)), id);
@@ -662,9 +672,9 @@ test('offer an npm command for a Pi Roam plugin only after the registry confirms
     assert.ok(install.includes(`<code>pi-roam plugin install &quot;$PWD/${id}&quot;</code>`), id);
   }
   function checkReleased({card, install}, id) {
-    const command = `<code>pi-roam plugin install npm:${name(id)}</code>`;
-    assert.ok(card.includes(command) && install.includes(command), id);
-    assert.ok(card.includes(`href="https://www.npmjs.com/package/${name(id)}"`), id);
+    const command = 'pi-roam plugin install npm:' + name(id);
+    assert.deepEqual(cardCommands(card), [command], id);
+    assert.ok(install.includes(`<code>${command}</code>`), id);
     assert.doesNotMatch(card + install, /git clone|from source|haven’t confirmed/, id);
   }
 
