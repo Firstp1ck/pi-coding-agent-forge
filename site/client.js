@@ -296,7 +296,7 @@ function setupPreviews(dialog) {
   const image = dialog.querySelector('img');
   const error = dialog.querySelector('[role=status]');
 
-  for (const link of document.querySelectorAll('a.art')) {
+  for (const link of document.querySelectorAll('a[data-preview]')) {
     link.setAttribute('aria-haspopup', 'dialog');
     link.addEventListener('click', event => {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;

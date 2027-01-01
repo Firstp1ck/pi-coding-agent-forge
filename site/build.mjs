@@ -11,6 +11,7 @@ import { guides } from './guides.mjs';
 import { agents, installBundle, invocation, linkSkill, syncSkill } from './agents.mjs';
 import { groupNotes, noteHeadings } from './notes.mjs';
 import { portableArguments, portableExamples } from './portable-examples.mjs';
+import { relatedTools } from './related.mjs';
 import { roamPlugins } from './roam.mjs';
 
 const repo = 'https://github.com/Firstp1ck/pi-coding-agent-forge';
@@ -540,11 +541,11 @@ function setup(entry, download) {
   </section>`;
 }
 
-function screenshot({src, alt}, badge, address) {
+function screenshot(title, {src, alt}, badge, address) {
   return `<figure class="preview-frame">
     ${specimenBar(badge, address)}
-    <img class="preview" src="../../${src}" alt="${escape(alt)}" loading="lazy">
-    <figcaption>${escape(alt)}</figcaption>
+    <a href="../../${src}" data-preview="${escape(title)}" aria-label="Enlarge ${escape(title)} screenshot"><img class="preview" src="../../${src}" alt="${escape(alt)}" loading="lazy"></a>
+    <figcaption>${escape(alt)} <span class="zoom" aria-hidden="true"><span>Open larger view</span>${glyph('zoom')}</span></figcaption>
   </figure>`;
 }
 
@@ -598,7 +599,37 @@ function portableDownload(download) {
       </article>`;
 }
 
-function ompSetup({id, type, skills, version, ompVersion}, docs) {
+/**
+ * Form that opens a prefilled GitHub issue about an unchecked version. It sends nothing to
+ * this site, so a page can only change when a maintainer updates the record in omp.md.
+ */
+function ompRequest({name, version}) {
+  const tool = `${name} ${version}`;
+  // Without the backticks, GitHub would notify the account that has the name of the npm scope.
+  const template = `Package: \`${name}\`
+Version: ${version}
+OMP version:
+What I tried:
+What happened:`;
+  return `<details class="omp-request">
+      <summary>Ask for a check or report that it works</summary>
+      <form method="get" action="${repo}/issues/new" target="_blank" rel="noopener">
+        <fieldset>
+          <legend>What do you want to send?</legend>
+          <label><input type="radio" name="title" value="${escape('OMP check request: ' + tool)}" checked> Please check ${escape(version)}</label>
+          <label><input type="radio" name="title" value="${escape('Works in OMP: ' + tool)}"> ${escape(version)} works for me</label>
+        </fieldset>
+        <label class="omp-details"><span>Details</span>
+          <textarea name="body" rows="6" maxlength="4000" aria-describedby="omp-secrets">${escape(template)}</textarea></label>
+        <p id="omp-secrets"><strong>The issue is public.</strong> Don’t paste passwords, tokens or other secrets.</p>
+        <button aria-describedby="omp-next">Continue on GitHub ${externalArrow}</button>
+        <p id="omp-next">This opens a new GitHub issue in a new tab. You can edit it, and you have to send it there. This page changes only after the maintainer has confirmed the check.</p>
+      </form>
+    </details>`;
+}
+
+function ompSetup(entry, docs) {
+  const {id, type, skills, version, ompVersion} = entry;
   if (!ompVersion) return '';
   const reference = {
     'pi-package-webui': 'README.md#use-omp',
@@ -609,21 +640,36 @@ function ompSetup({id, type, skills, version, ompVersion}, docs) {
     'pi-extension-cursor-composer': 'README.md#omp',
   }[id] ?? 'README.md#install';
   const converted = id.startsWith('pi-package-prompts-') || id === 'pi-package-learnings';
-  const evidence = converted
-    ? 'The earlier OMP check covered prompt templates. Start the new skills with <code>/skill:&lt;name&gt;</code>.'
-    : `The local check used package ${escape(ompVersion)} with OMP 19.2.1.${version === ompVersion ? '' : ' This page describes ' + escape(version) + '.'}`;
+  // The check of a converted package covered its prompt templates, whatever the version number says.
+  const checked = version === ompVersion && !converted;
   return `<section class="rail-card" id="omp">
     <h2>Set up in OMP</h2>
+    <dl class="omp-check">
+      <div><dt>Last checked</dt><dd>${escape(ompVersion)} on OMP 19.2.1</dd></div>
+      <div class="${checked ? 'is-checked' : 'is-unchecked'}"><dt>This page</dt><dd>${escape(version)}, ${checked ? 'checked' : 'not checked yet'}</dd></div>
+    </dl>
+    ${converted ? '<p>The earlier OMP check covered prompt templates. Start the new skills with <code>/skill:&lt;name&gt;</code>.</p>' : ''}
     <p><a href="${docs}${reference}">Check the OMP instructions ${externalArrow}</a></p>
     ${type === 'Skill' ? `<p>From the root of your Forge checkout, link this skill for your OMP user. The link applies across projects. Keep the checkout in place.</p>
       ${command('omp plugin link "$PWD/' + id + '"')}
       <p>Start a new session. To check which instructions OMP found, run this in your terminal.</p>
       ${command('omp read skill://' + skills[0])}` : ''}
-    <p>${evidence} <a href="${repo}/blob/main/omp.md">See the test record ${externalArrow}</a></p>
+    <p><a href="${repo}/blob/main/omp.md">See the test record ${externalArrow}</a></p>
+    ${checked ? '' : ompRequest(entry)}
   </section>`;
 }
 
-function detail(entry, ranking, assets) {
+function relatedSection(picks) {
+  return `<section class="related" aria-labelledby="related-heading">
+    <h2 id="related-heading">Related tools</h2>
+    <ul>${picks.map(({id, title, type, reason}) => `<li><a href="../${id}/index.html">
+      <strong>${escape(title)}${type === 'Plugin' ? ' <small>for Pi Roam</small>' : ''} ${internalArrow}</strong>
+      <span>${escape(reason)}</span>
+    </a></li>`).join('')}</ul>
+  </section>`;
+}
+
+function detail(entry, related, ranking, assets) {
   const {title, description, name, id, type, features, hosts, skills, npm} = entry;
   const guide = guides.find(g => g.pkg === id);
   const docs = `${repo}/blob/main/${id}/`;
@@ -631,6 +677,8 @@ function detail(entry, ranking, assets) {
   const fresh = newRelease(ranking, name);
   const plugin = type === 'Plugin';
   const notes = groupNotes(id, entry.notes);
+  const shot = id === webUI ? screenshot(title, {src: assets.preview, alt: previewAlt}, 'Local workspace') :
+    plugin && entry.image ? screenshot(title, entry.image, 'Pi Roam', '127.0.0.1:8799') : '';
   return `<article class="tool-page">
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row">
@@ -653,8 +701,7 @@ function detail(entry, ranking, assets) {
       ${safety(entry, notes, guide)}
       ${setup(entry, assets.download)}
       <div class="detail-main">
-        ${id === webUI ? screenshot({src: assets.preview, alt: previewAlt}, 'Local workspace') : ''}
-        ${type === 'Plugin' && entry.image ? screenshot(entry.image, 'Pi Roam', '127.0.0.1:8799') : ''}
+        ${shot}
         ${id === bundle ? agentLinks('../../') : ''}
         ${guide ? `<a class="guide-link" href="../../guides/${guide.id}/index.html">Guide · ${escape(guide.title)} →</a>` : ''}
         ${features.length ? `<section class="panel-card">
@@ -677,8 +724,10 @@ function detail(entry, ranking, assets) {
           </div>
         </section>
       </aside>
+      ${related.length ? relatedSection(related) : ''}
     </div>
-  </article>`;
+  </article>
+  ${shot ? lightbox() : ''}`;
 }
 
 // Escape first, so that the guide text can't add markup of its own.
@@ -698,6 +747,7 @@ function guideStep({title, body}) {
 
 function tutorial(guide, entry, assets) {
   const next = guide.next.map(id => guides.find(other => other.id === id));
+  const shot = entry.id === webUI ? screenshot(entry.title, {src: assets.preview, alt: previewAlt}, 'Local workspace') : '';
   return `<article>
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row">
@@ -713,7 +763,7 @@ function tutorial(guide, entry, assets) {
       <aside class="safety-banner">${escape(guide.caution)}</aside>
       ${setup(entry)}
       <div class="guide-main">
-        ${entry.id === webUI ? screenshot({src: assets.preview, alt: previewAlt}, 'Local workspace') : ''}
+        ${shot}
         <section>
           <h2>Try it in Pi</h2>
           <ol class="guide-steps">${guide.steps.map(guideStep).join('')}</ol>
@@ -727,7 +777,8 @@ function tutorial(guide, entry, assets) {
         <a class="all-guides" href="../../index.html#guides">All ${guides.length} guides ${internalArrow}</a>
       </nav>
     </div>
-  </article>`;
+  </article>
+  ${shot ? lightbox() : ''}`;
 }
 
 export async function build(verification = '', fetcher, releaseFetcher) {
@@ -764,11 +815,16 @@ export async function build(verification = '', fetcher, releaseFetcher) {
   }
   emit('Catalog', '', 'Extensions, skills and packages', 'Search Pi coding agent extensions, skills, packages and Pi Roam plugins by task. Find install commands and check agent compatibility.', home(entries, plugins, ranking, assets));
   emit('Pi Roam', 'pi-roam/', 'Pi Roam plugins', 'Browse ' + plugins.length + ' plugins for Pi Roam, the browser workspace for the Pi coding agent, and see how to install each one.', roamPage(plugins, ranking, assets));
-  for (const entry of [...entries, ...plugins]) {
+  const tools = new Map([...entries, ...plugins].map(entry => [entry.id, entry]));
+  for (const entry of tools.values()) {
+    const related = (relatedTools[entry.id] ?? []).map(([id, reason]) => {
+      if (!tools.has(id)) throw Error(`Unknown related tool ${id} for ${entry.id}`);
+      return {...tools.get(id), reason};
+    });
     if (noteHeadings[entry.id] && !groupNotes(entry.id, entry.notes).fits) {
       console.warn(`Notes of ${entry.id} changed. Its page shows all of them until you update site/notes.mjs.`);
     }
-    emit(entry.type === 'Plugin' ? 'Pi Roam' : 'Catalog', `packages/${entry.id}/`, entry.title, entry.description, detail({...entry, npm: released.get(entry.name)}, ranking, assets));
+    emit(entry.type === 'Plugin' ? 'Pi Roam' : 'Catalog', `packages/${entry.id}/`, entry.title, entry.description, detail({...entry, npm: released.get(entry.name)}, related, ranking, assets));
   }
   emit('Other agents', 'agents/', 'Agent compatibility', 'Compare Pi, Oh My Pi and portable skill setup for ' + agents.map(a => a.name).join(', ') + '.', compatibilityPage());
   for (const agent of agents) {

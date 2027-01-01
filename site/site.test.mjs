@@ -11,6 +11,7 @@ import { examples } from './examples.mjs';
 import { guides } from './guides.mjs';
 import { fingerprint, groupNotes, noteHeadings, splitNotes } from './notes.mjs';
 import { portableArguments, portableExamples } from './portable-examples.mjs';
+import { relatedTools } from './related.mjs';
 import { roamPlugins } from './roam.mjs';
 
 const agentGuides = [
@@ -225,10 +226,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       assert.ok(skill && existsSync(join(import.meta.dirname, '..', entry.id, 'skills', skill, 'SKILL.md')), entry.id);
     }
   }
-  const qt = read('packages/pi-package-qt-webui/index.html');
-  assert.match(qt, /0\.2\.7 with OMP 19\.2\.1/);
-  const qtVersion = JSON.parse(readFileSync(join(import.meta.dirname, '../pi-package-qt-webui/package.json'), 'utf8')).version;
-  if (qtVersion !== '0.2.7') assert.ok(qt.includes('This page describes ' + qtVersion));
+  assert.match(read('packages/pi-package-qt-webui/index.html'), /<dt>Last checked<\/dt><dd>0\.2\.7 on OMP 19\.2\.1</);
   assert.match(read('packages/pi-package-learnings/index.html'), /earlier OMP check covered prompt templates/);
   assert.match(read('packages/pi-package-remote-webui/index.html'), /TECHNICAL.md#omp-setup/);
   assert.equal(setupLink('pi-skill-unslop', 'Codex', 'codex'), 'packages/pi-skill-unslop/index.html#portable-codex');
@@ -471,6 +469,78 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
       }
     }
   }
+});
+
+test('show which version was checked in OMP and offer a request for an unchecked one', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  let checked = 0, unchecked = 0;
+  for (const {id, name, version, ompVersion} of catalog()) {
+    const html = readFileSync(join(out, 'packages', id, 'index.html'), 'utf8');
+    const form = html.match(/<form method="get"[\s\S]*?<\/form>/)?.[0];
+    if (!ompVersion) {
+      assert.ok(!html.includes('id="omp"') && !form, id);
+      continue;
+    }
+    assert.ok(html.includes(`<dt>Last checked</dt><dd>${ompVersion} on OMP 19.2.1</dd>`), id);
+    const converted = html.includes('earlier OMP check covered prompt templates');
+    if (version === ompVersion && !converted) {
+      checked++;
+      assert.ok(html.includes(`<dt>This page</dt><dd>${version}, checked</dd>`) && !form, id);
+      continue;
+    }
+    unchecked++;
+    assert.ok(html.includes(`<dt>This page</dt><dd>${version}, not checked yet</dd>`), id);
+    assert.match(form, /^<form method="get" action="https:\/\/github\.com\/Firstp1ck\/pi-coding-agent-forge\/issues\/new" target="_blank"/, id);
+    assert.deepEqual([...form.matchAll(/type="radio" name="title" value="([^"]+)"/g)].map(m => m[1]),
+      [`OMP check request: ${name} ${version}`, `Works in OMP: ${name} ${version}`], id);
+    const body = form.match(/<textarea name="body"[^>]*>([^<]*)<\/textarea>/)[1];
+    // A bare @name in an issue notifies that GitHub account.
+    assert.ok(body.startsWith(`Package: \`${name}\`\nVersion: ${version}\nOMP version:`), id);
+    assert.match(form, /Don’t paste passwords[\s\S]*only after the maintainer has confirmed/, id);
+  }
+  assert.ok(checked && unchecked);
+});
+
+test('end tool pages with two or three related tools that exist', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const ids = new Set([...catalog(), ...roamPlugins()].map(entry => entry.id));
+  for (const [id, picks] of Object.entries(relatedTools)) {
+    const targets = picks.map(([target]) => target);
+    assert.ok(ids.has(id), id);
+    assert.ok(picks.length === 2 || picks.length === 3, id);
+    assert.ok(!targets.includes(id), id + ' points to itself');
+    assert.equal(new Set(targets).size, targets.length, id + ' repeats a tool');
+    for (const [target, reason] of picks) {
+      assert.ok(ids.has(target), `${id} points to unknown ${target}`);
+      assert.ok(reason?.trim(), `${id} gives no reason for ${target}`);
+    }
+  }
+  for (const id of ids) {
+    const section = readFileSync(join(out, 'packages', id, 'index.html'), 'utf8').split('class="related"')[1]?.split('</section>')[0];
+    assert.deepEqual([...(section ?? '').matchAll(/href="\.\.\/([^/]+)\/index\.html"/g)].map(m => m[1]),
+      (relatedTools[id] ?? []).map(([target]) => target), id);
+  }
+});
+
+test('open each large screenshot from one link, with a dialog only where there is one', async t => {
+  const out = await build();
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  let shots = 0;
+  for (const file of readdirSync(out, {recursive: true}).filter(f => /^(packages|guides)\/.*index\.html$/.test(f.replaceAll('\\', '/')))) {
+    const html = readFileSync(join(out, file), 'utf8');
+    const frame = html.split('<figure class="preview-frame">')[1]?.split('</figure>')[0];
+    assert.equal(html.includes('<dialog class="lightbox"'), Boolean(frame), file);
+    if (!frame) continue;
+    shots++;
+    const [, href, title, label, src] = frame.match(/<a href="([^"]+)" data-preview="([^"]+)" aria-label="([^"]+)"><img class="preview" src="([^"]+)"/);
+    assert.equal(href, src, file);
+    assert.equal(label, `Enlarge ${title} screenshot`, file);
+    assert.ok(existsSync(join(out, dirname(file), href.split('?')[0])), file);
+    assert.doesNotMatch(frame, /<button/, file);
+  }
+  assert.ok(shots > roamIds.length);
 });
 
 test('each practical guide is reachable from its package and includes a verified first task', async t => {
