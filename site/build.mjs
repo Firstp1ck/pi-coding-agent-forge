@@ -132,12 +132,23 @@ function guideCard(guide) {
   </a>`;
 }
 
+function newRelease(ranking, name) {
+  const release = ranking?.metadata.get(name)?.release;
+  return ranking?.counts.get(name) === 0 && release?.days <= 30 ? release : undefined;
+}
+
+function releaseAge({date, days}) {
+  return `<time datetime="${date}" title="Published ${date} UTC">${days ? days + 'd ago' : '&lt;1d ago'}</time>`;
+}
+
 function listing(e, ranking, assets, root = '') {
   const plugin = e.type === 'Plugin';
   const href = `${root}packages/${e.id}/index.html`;
   const meta = ranking?.metadata.get(e.name);
   const weekly = ranking?.counts.get(e.name);
+  const fresh = newRelease(ranking, e.name);
   const total = weekly === undefined ? 'Downloads unavailable' :
+    fresh ? `<strong class="new">New</strong> released ${releaseAge(fresh)}` :
     `<strong>${weekly.toLocaleString('en-US')}</strong> ${weekly === 1 ? 'download' : 'downloads'} / wk`;
   const monthly = meta?.monthly;
   const age = meta?.release;
@@ -163,7 +174,7 @@ function listing(e, ranking, assets, root = '') {
       <div class="metadata">
         <span>${escape(meta?.publisher || e.name.split('/')[0])}</span>
         ${monthly === undefined ? '' : `<span title="Monthly npm downloads">${monthly.toLocaleString('en-US')}/mo</span>`}
-        ${age ? `<time datetime="${age.date}" title="Published ${age.date} UTC">${age.days ? age.days + 'd ago' : '&lt;1d ago'}</time>` : ''}
+        ${age && !fresh ? releaseAge(age) : ''}
       </div>
       <div class="compatibility"><span class="kind">${e.type}</span> ${hosts.join(' · ')}</div>
       <div class="resources">
@@ -512,12 +523,13 @@ function detail(entry, ranking, assets) {
   const guide = guides.find(g => g.pkg === id);
   const docs = `${repo}/blob/main/${id}/`;
   const count = ranking?.counts.get(name);
+  const fresh = newRelease(ranking, name);
   return `<article>
     <div class="detail-hero"><div class="wrap">
       <div class="crumb-row">
         <a class="back-link" href="../../index.html#catalog">← Catalog</a>
         <span class="type-pill"><i class="${type}" aria-hidden="true"></i>${type}</span>
-        ${count !== undefined ? `<span class="metric-pill">${count.toLocaleString('en-US')} weekly npm ${count === 1 ? 'download' : 'downloads'} · ${ranking.date} UTC</span>` : ''}
+        ${fresh ? `<span class="metric-pill"><strong>New</strong> · released ${releaseAge(fresh)}</span>` : count !== undefined ? `<span class="metric-pill">${count.toLocaleString('en-US')} weekly npm ${count === 1 ? 'download' : 'downloads'} · ${ranking.date} UTC</span>` : ''}
       </div>
       <h1>${escape(title)}</h1><p class="intro">${escape(description)}</p>
       <div class="meta-strip">

@@ -425,6 +425,34 @@ test('rank weekly npm totals by exact catalog name, separating zero from missing
   assert.doesNotMatch(html, /70,000|9,000/);
 });
 
+test('show New instead of zero downloads for a release of the last 30 days', async t => {
+  const row = (id, weekly, date) => ({package: {name: '@firstpick/' + id, date, version: '1.0.0'}, downloads: {weekly}});
+  const out = await build('', async () => Response.json({time: '2026-12-31T12:00:00Z', objects: [
+    row('pi-extension-docx', 0, '2026-12-01T12:00:00Z'), row('pi-extension-notes', 0, '2026-11-30T12:00:00Z'),
+    row('pi-extension-btw', 1, '2026-12-30T12:00:00Z'), row('pi-extension-grill-me', 0),
+    row('pi-extension-workbook', undefined, '2026-12-30T12:00:00Z'), row('pi-roam-usage', 0, '2026-12-31T06:00:00Z'),
+  ]}));
+  t.after(() => rmSync(out, {recursive: true, force: true}));
+  const home = readFileSync(join(out, 'index.html'), 'utf8');
+  const views = id => [listing(home, id), readFileSync(join(out, 'packages', id, 'index.html'), 'utf8').split('class="detail-hero">')[1].split('<h1>')[0]];
+  for (const [id, age] of [['pi-extension-docx', '30d ago'], ['pi-roam-usage', '&lt;1d ago']]) {
+    for (const html of views(id)) {
+      assert.match(html, />New<\/strong>/, id);
+      assert.equal(html.split(age + '</time>').length, 2, id);
+      assert.doesNotMatch(html, />0<|>0 weekly/, id);
+    }
+  }
+  for (const id of ['pi-extension-notes', 'pi-extension-grill-me']) {
+    const [card, page] = views(id);
+    assert.match(card, />0<\/strong> downloads \/ wk/, id);
+    assert.match(page, />0 weekly npm downloads/, id);
+  }
+  for (const html of views('pi-extension-btw')) assert.doesNotMatch(html, />New</);
+  const [card, page] = views('pi-extension-workbook');
+  assert.match(card, /Downloads unavailable/);
+  assert.doesNotMatch(card + page, />New</);
+});
+
 test('the Web UI preview reflects the actual weekly ranking, independently of monthly counts', async t => {
   const out = await build('', async () => {
     return Response.json({time: '2026-12-19T23:45:50Z', objects: catalog().map(({name}) => ({

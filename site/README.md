@@ -37,7 +37,7 @@ The default local build works offline. Run `node site/build.mjs --with-downloads
 
 The catalog highlights up to six packages with the most weekly downloads for the selected agent. The remaining packages, extensions and skills appear once each, grouped by type and ordered by downloads, with ties in npm name order. Selecting a type brings all its matches together. A text search puts all matches in one section by relevance and uses downloads to break ties.
 
-The date is the UTC time of the registry snapshot. Cards also show the npm publisher, monthly downloads and time since publication at that snapshot. Only weekly downloads affect the ranking. If metadata is missing, the card uses the npm scope and omits unavailable monthly counts or dates. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded.
+The date is the UTC time of the registry snapshot. Cards also show the npm publisher, monthly downloads and time since publication at that snapshot. A package with no weekly downloads shows **New** instead of 0 if its latest release is at most 30 days old. Only weekly downloads affect the ranking. If metadata is missing, the card uses the npm scope and omits unavailable monthly counts or dates. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded.
 
 The page flags partial coverage. Missing or invalid totals appear last as unavailable. If no counts are available, the page keeps the usual catalog order until the next build. Check the build log for the coverage or failure reason.
 

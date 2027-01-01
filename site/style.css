@@ -767,6 +767,7 @@ html:has(.lightbox[open]) { overflow: hidden }
   text-wrap: balance;
 }
 .downloads strong { display: block; font-size: .94rem; color: var(--ink-soft) }
+.downloads .new { color: var(--tint) }
 [data-group="popular"] .grid { counter-reset: rank }
 [data-group="popular"] .listing { counter-increment: rank }
 [data-group="popular"] .thumbnail::before {
@@ -1109,6 +1110,7 @@ details:not([open]) .show-fewer {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+.metric-pill strong { color: var(--ink) }
 
 .detail-hero h1 {
   font-family: var(--font-display);
