@@ -39,7 +39,7 @@ Packing regenerates `dist/catalog.json` and the skill folders from scratch. The 
 
 ## Review adapted workflows
 
-Use existing skill instructions whenever possible. For a workflow tied to host tools, put the portable description on the first line of `adapters/<name>.md`, then the body after a blank line. The builder adds explicit invocation metadata. The five documentation skills are [composed from two adapters](#documentation-skills). Writer references, scanner documentation and helper scripts ship inside each selected folder so copying one skill preserves its resources. The nested authoring guide is a reference. Keep it out of skill discovery.
+Use existing skill instructions whenever possible. For a workflow tied to host tools, put the portable description on the first line of `adapters/<name>.md`, then the body after a blank line. The builder makes adapted workflows explicit-only by default. The five documentation skills [allow automatic invocation](#documentation-skills). Writer references, scanner documentation and helper scripts ship inside each selected folder so copying one skill preserves its resources. The nested authoring guide is a reference. Keep it out of skill discovery.
 
 Each replacement has a source in `adapters.lock.json`. For a new adapter, add its source path and stage the adapter. Use the original SKILL.md for a replacement or the extension directory for a standalone workflow. The check covers the original instructions, including the canonical Pi versions of generated lifecycle skills. For standalone extensions it covers README, TECHNICAL and tracked JavaScript, TypeScript, Python and shell code outside tests, fixtures and vendor trees. Package version bumps alone need no review.
 
@@ -56,6 +56,8 @@ Each acknowledgement updates just the named entries. Any outstanding reviews kee
 ## Documentation skills
 
 `corpora` in `catalog.mjs` maps each of the five skills to the helper's `--topic`. The builder composes each `SKILL.md` from `adapters/local-docs.md`, the shared online-first workflow, and `adapters/<name>.md`. A topic adapter starts with the description line. Its body has exactly three parts separated by `---` lines: the target and official sources, the local copy, and safety with any extra checks. The build fails if the parts are missing.
+
+The five generated skills omit `disable-model-invocation` and set `policy.allow_implicit_invocation: true` in `agents/openai.yaml`. Their descriptions let the host select a skill when the prompt matches its topic. The generated file always includes the host-permissions instruction.
 
 The native Pi skills describe a local-first workflow with Pi tools. `onlineFirst` in `build.mjs` adapts those statements in the copied references and stops the build if one is left over, or if a read-only flake command lacks `--no-write-lock-file`. When a native reference changes, run `node build.mjs` and read the matching files in `dist/skills/<name>/references/`. `adapters.lock.json` only covers the native `SKILL.md`.
 

@@ -5,11 +5,11 @@ import { catalogFromSources, corpora, source, tracked } from './catalog.mjs';
 const catalog = catalogFromSources();
 const output = join(import.meta.dirname, 'dist');
 const marker = join(output, '.forge-generated');
-function manual(name, description, body) {
+function adaptedSkill(name, description, body, { explicitOnly = true } = {}) {
   return [
     '---', 'name: ' + name, 'description: ' + JSON.stringify(description),
-    'disable-model-invocation: true', '---', '',
-    'Use only on explicit user request. Follow the host permissions and project rules.', '',
+    ...(explicitOnly ? ['disable-model-invocation: true'] : []), '---', '',
+    (explicitOnly ? 'Use only on explicit user request. ' : '') + 'Follow the host permissions and project rules.', '',
     body.trim(), '',
   ].join('\n');
 }
@@ -55,11 +55,12 @@ function build(pkg, name) {
     const workflow = source('agent-skills/adapters/local-docs.md').toString().trim()
       .replace('--topic TOPIC', () => '--topic ' + corpora[name])
       .replace('LOCAL_COPY', () => localCopy);
-    text = manual(name, description, [target, workflow, rest].join('\n\n'));
+    text = adaptedSkill(name, description, [target, workflow, rest].join('\n\n'), { explicitOnly: false });
+    put('agents/openai.yaml', 'policy:\n  allow_implicit_invocation: true\n');
     put('scripts/local-docs.py', source('agent-skills/scripts/local-docs.py'));
   } else if (tracked.has(adapter)) {
     const [description, ...body] = source(adapter).toString().split('\n');
-    text = manual(name, description, body.join('\n'));
+    text = adaptedSkill(name, description, body.join('\n'));
   } else {
     text = source(prefix + 'SKILL.md').toString();
   }

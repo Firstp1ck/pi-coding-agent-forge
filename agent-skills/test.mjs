@@ -665,8 +665,9 @@ test('an npm consumer can inspect and selectively sync without a Pi install', as
     // The copied folder has to work without the bundle, this repository or Pi.
     rmSync(join(docs, 'node_modules'), { recursive: true });
     const entry = read(join(folder, 'SKILL.md'));
-    assert.match(entry, /^disable-model-invocation: true$/m);
-    assert.match(read(join(folder, 'agents/openai.yaml')), /allow_implicit_invocation: false/);
+    assert.doesNotMatch(entry, /^disable-model-invocation:/m, name);
+    assert.doesNotMatch(entry, /Use only on explicit user request/, name);
+    assert.equal(read(join(folder, 'agents/openai.yaml')), 'policy:\n  allow_implicit_invocation: true\n', name);
     assert.ok(entry.indexOf('## Lookup order') < entry.indexOf('## Local lookup'));
     assert.match(entry, /official documentation online first/);
     checkFetch(docs, entry);

@@ -83,7 +83,7 @@ The filter matches the npm name and optionally one skill after `#`. Using just `
 
 ## Documentation lookup
 
-`arch-linux-local`, `hyprland-local`, `nixos-local`, `raspberrypi-local` and `quickshell-local` run only when you ask for them. They look for the version you use, search the official documentation with your agent's web tools, and cite the page and heading. They use `curl` 8.4.0 or newer only for a known official HTTPS address that the page reader cannot open, and discard the file unless the whole page arrived. If the web is unavailable or does not cover your version, they search a local copy. Ask for an offline lookup to skip the web.
+Once installed, `arch-linux-local`, `hyprland-local`, `nixos-local`, `raspberrypi-local` and `quickshell-local` can activate automatically when your question matches their topic. You can also ask for one by name. They look for the version you use, search the official documentation with your agent's web tools, and cite the page and heading. They use `curl` 8.4.0 or newer only for a known official HTTPS address that the page reader cannot open, and discard the file unless the whole page arrived. If the web is unavailable or does not cover your version, they search a local copy. Ask for an offline lookup to skip the web.
 
 Web searches send your question's terms to your agent's search provider. The skills tell the agent to leave private logs, host names and configuration out of them, but cannot enforce it. Local lookups use no network.
 
