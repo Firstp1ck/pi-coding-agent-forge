@@ -3,9 +3,12 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/pi-roam/v1";
-import { callAnswer, person } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { callAnswer, person, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { SettlementStore } from "../src/settlement-store.ts";
+import { SnoozedShelf } from "../src/snooze.ts";
 import { type Kit, kit } from "./sessions.ts";
 
 const HOUR = 3_600_000;
@@ -64,6 +67,30 @@ describe("snoozing", () => {
 		await is(session, "woken", 5_000);
 		await k.wake(session);
 		await is(session, undefined);
+	});
+
+	it("is over for a failure at once and for good: the shelf never takes the session away again", async () => {
+		const store = await thingsStore(k.t.host, context);
+		for (let round = 0; round < 5; round++) {
+			const session = await asleep();
+			const row = session as unknown as WorkspaceId;
+			const seen = await k.as(k.owner, async (ctx) => {
+				const shelf = await ctx.get(SnoozedShelf, { screen: `failing-${round}`, workspace: k.home });
+				const states: string[] = [];
+				const has = (list: readonly { readonly row: { readonly row: string } }[]) => list.some((each) => each.row.row === row);
+				const watch = await shelf.page.watch(ctx);
+				watch.start(async (call) => {
+					if (call.kind === "value") states.push(has(call.value.rows) ? "asleep" : has(call.value.woken) ? "woken" : "nowhere");
+				});
+				const [facts] = await k.asServer(async (own) => (await own.get(Things, {})).factsOf({ rows: [row] }, own));
+				await store.setFacts({ ...facts!, row, kind: SessionWorkspace.name, attention: "failed" }, context);
+				await k.eventually("woken", async () => states.includes("woken"));
+				await pause(200);
+				await watch.stop();
+				return states;
+			});
+			assert.deepEqual(seen.slice(seen.indexOf("woken")).filter((state) => state !== "woken"), [], `${seen}`);
+		}
 	});
 
 	it("is over while a question asked since is open, not for one that was open already", async () => {

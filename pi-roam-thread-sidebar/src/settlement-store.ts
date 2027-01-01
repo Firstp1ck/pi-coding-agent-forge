@@ -179,8 +179,8 @@ export function serveSettlementStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const snooze = await tx.get(snoozed, { person, session });
 					if (snooze === undefined || snooze.at !== at || snooze.failed === failed) return null;
-					const now = epochNow();
-					tx.put(snoozed, { ...snooze, failed, until: failed && snooze.until > now ? now : snooze.until });
+					// Ended by a failure, its end is its start, not the time now: a shelf's clock may still be behind that.
+					tx.put(snoozed, { ...snooze, failed, until: failed && snooze.until > epochNow() ? at : snooze.until });
 					return null;
 				}, ctx),
 			written: self.queries(

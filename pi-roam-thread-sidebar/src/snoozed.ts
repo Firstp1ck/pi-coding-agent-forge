@@ -143,7 +143,7 @@ function serveShelf(host: FacetHost<PiRoamPrincipal>): void {
 						const row = mine.get(snooze.session);
 						if (row === undefined) return [];
 						const { until, at, failed } = snooze;
-						const over = until <= now || (row.attention === "failed" && !failed) || (questions.get(snooze.session) ?? 0) > at;
+						const over = until <= at || until <= now || (row.attention === "failed" && !failed) || (questions.get(snooze.session) ?? 0) > at;
 						return [{ over, item: { until, at, row } }];
 					});
 					const rows = all.filter(({ over }) => !over).map(({ item }) => item);

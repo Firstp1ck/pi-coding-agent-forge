@@ -10,7 +10,7 @@ export const SNOOZED = threadSidebar.mark("snoozed", bool(), false);
 /** The time of a snooze that ends by hand only: the last one a `Date` can say. */
 export const FOREVER = 8_640_000_000_000_000 as EpochMs;
 
-/** One person's snooze: `at` names it, `failed` says that the session's last run had failed already. */
+/** One person's snooze: `at` names it, `until` is never after it once a failure ended it, `failed` says that the session's last run had failed already. */
 export const Snooze = obj({ session: SessionId, until: EpochMs, at: EpochMs, failed: bool() });
 export type Snooze = Static<typeof Snooze>;
 
