@@ -1436,6 +1436,22 @@ code {
 .main-command { margin-top: .85rem }
 .main-command .command { margin-top: 0 }
 
+/* On tool pages the main install command has the only orange button. */
+.tool-page {
+  .detail-body a { color: var(--ink); text-decoration-color: var(--muted) }
+  .detail-body a:hover { text-decoration-color: currentColor }
+  .cap-list li::before { background: var(--edge-hi) }
+  .specimen-badge { color: var(--muted) }
+  .portable-section summary, .portable-section details[open] > summary::after { color: var(--ink) }
+  .guide-link, .portable-notice { background: var(--surface); border-color: var(--edge) }
+  .guide-link:hover { background: var(--surface-hi); border-color: var(--edge-hi) }
+  .command button:hover { border-color: var(--muted); background: var(--edge); color: var(--ink) }
+  .command button[data-copied="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg) }
+  .main-command .command { border-color: rgba(244, 162, 89, 0.5) }
+  .main-command .command button { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
+  .main-command .command button:hover { background: var(--accent-bright); border-color: var(--accent-bright); color: var(--accent-ink) }
+}
+
 .feedback {
   font: 550 .83rem/1.4 var(--font-mono);
   min-height: 1.35rem;
