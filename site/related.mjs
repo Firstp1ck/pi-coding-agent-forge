@@ -435,6 +435,10 @@ export const relatedTools = {
     ['pi-extension-safety-guard', 'Decide yourself about risky commands in the Pi terminal.'],
     ['pi-extension-small-modal-reliability', 'Confirm writes and shell commands of a smaller model yourself.'],
   ],
+  'pi-roam-scoped-models': [
+    ['pi-roam-usage', 'See what each model costs you.'],
+    ['pi-roam-session-titles', 'Choose which model writes your session titles.'],
+  ],
   'pi-roam-session-titles': [
     ['pi-roam-thread-sidebar', 'See the titles in one list, with status and, where available, branch.'],
     ['pi-roam-overview', 'See the branch and changes of the open session.'],

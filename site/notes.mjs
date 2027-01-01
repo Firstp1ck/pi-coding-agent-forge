@@ -65,6 +65,7 @@ export const noteHeadings = {
   'pi-roam-thread-sidebar': ['5ddcfdde', tip],
   'pi-roam-usage': ['625e6568', 'Costs are estimates', 'Models without a price', key, 'Use of your sign-ins', key, key],
   'pi-roam-themes': ['b7f2ad2e', key, tip, tip],
+  'pi-roam-scoped-models': ['1d69c35e', tip, key],
   'pi-roam-questionnaire': ['4e4d2b70', key, 'Messages wait too', tip],
 };
 

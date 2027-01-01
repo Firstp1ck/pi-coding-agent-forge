@@ -744,7 +744,7 @@ test('list the Pi Roam plugins in the catalog and on their own page, and give ea
   t.after(() => rmSync(out, {recursive: true, force: true}));
   const read = file => readFileSync(join(out, file), 'utf8');
   const home = read('index.html');
-  assert.equal(roamIds.length, 10);
+  assert.equal(roamIds.length, 11);
   assert.doesNotMatch(home, /roam-card|roam-install/);
   const group = home.split('<section data-group="Plugin" id="pi-roam"')[1].split('</section>')[0];
   assert.deepEqual(cards(group).sort(), [...roamIds].sort());
@@ -879,6 +879,7 @@ test('keep each note on its tool page, beside one main install command', async t
 
 test('offer an npm command for a Pi Roam plugin only after the registry confirms a release', async t => {
   const name = id => '@firstpick/' + id;
+  const hosts = new Map(roamPlugins().map(plugin => [plugin.id, plugin.host]));
   async function roam(fetcher) {
     const out = await build('', fetcher);
     t.after(() => rmSync(out, {recursive: true, force: true}));
@@ -896,7 +897,7 @@ test('offer an npm command for a Pi Roam plugin only after the registry confirms
       assert.ok(!html.includes('npm:' + name(id)), id);
     }
     assert.match(card, /#install">Install from source/, id);
-    assert.match(install, /Pi Roam 1\.10\.0 or a later 1\.x/, id);
+    assert.ok(install.includes(`Pi Roam ${hosts.get(id)} or a later 1.x`), id);
     assert.match(install, /haven’t confirmed an npm release[\s\S]*<code>git clone https:\/\/github\.com\/Firstp1ck\/pi-coding-agent-forge\.git/, id);
     assert.ok(install.includes(`<code>pi-roam plugin install &quot;$PWD/${id}&quot;</code>`), id);
   }

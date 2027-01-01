@@ -1,0 +1,478 @@
+/* The button. A toolbar's has no fill until the pointer is on it, a form's is a field, a settings row's is the row. */
+.trigger {
+	display: inline-flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--semantic-dimension-space-control-gap-small);
+	box-sizing: border-box;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	margin: 0;
+	padding: 0 var(--semantic-dimension-space-control-padding-inline-small);
+	border: var(--semantic-dimension-border-width-default) solid transparent;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+	text-align: start;
+}
+
+button.trigger {
+	position: relative;
+	cursor: pointer;
+}
+
+/* The toolbar stays as low as its text; the press area is as tall as Pi Roam's own. */
+button.trigger[data-variant="ghost"]::before {
+	position: absolute;
+	inset: calc(-1 * var(--semantic-dimension-space-control-padding-block-small)) 0;
+	content: "";
+}
+
+button.trigger:disabled {
+	cursor: default;
+}
+
+.trigger > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+button.trigger[data-variant="field"] {
+	padding-block: var(--semantic-dimension-space-control-padding-block-small);
+	border-color: var(--semantic-color-border-edge);
+	background: var(--semantic-color-background-fill-secondary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.trigger[data-variant="rows"] {
+	position: static;
+	padding-inline: 0;
+	color: var(--semantic-color-text-secondary);
+}
+
+/* The whole row is the button: the row is its containing block. */
+button.trigger[data-variant="rows"]::after {
+	position: absolute;
+	inset: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	content: "";
+}
+
+@media (hover: hover) {
+	button.trigger[data-variant="ghost"]:hover:enabled,
+	button.trigger[data-variant="rows"]:hover:enabled::after {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+
+	button.trigger[data-variant="field"]:hover:enabled {
+		background: var(--semantic-color-background-fill-secondary-hover);
+	}
+}
+
+.trigger[data-variant="ghost"][data-popup-open] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.trigger:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+.trigger[data-variant="rows"]:focus-visible {
+	outline: none;
+}
+
+.trigger[data-variant="rows"]:focus-visible::after {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+/* In a narrow row the provider's name gives way first, then the model's. The level stays. */
+.name,
+.provider {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.provider {
+	flex-shrink: 1000;
+}
+
+.provider,
+.level {
+	color: var(--semantic-color-text-secondary);
+}
+
+.level {
+	flex: none;
+}
+
+@container (inline-size <= 30rem) {
+	.trigger[data-variant="ghost"] .provider {
+		display: none;
+	}
+}
+
+.mark {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+}
+
+.badge {
+	position: absolute;
+	inset-block-end: -0.3rem;
+	inset-inline-end: -0.45rem;
+	padding-inline: 0.125rem;
+	border-radius: 0.1875rem;
+	background: var(--semantic-color-background-fill-inverse);
+	color: var(--semantic-color-text-on-inverse-fill);
+	font-size: 0.5rem;
+	font-weight: 700;
+	line-height: 0.6875rem;
+}
+
+/* The window. One height, so another provider or model never moves what is under the pointer. */
+.popup.popup {
+	overflow: hidden;
+	max-inline-size: var(--available-width);
+	padding: 0;
+	background: var(--semantic-color-background-surface);
+}
+
+.window {
+	--head: 2.625rem;
+
+	display: grid;
+	grid-template-columns: 2.75rem minmax(0, 20rem) 12rem;
+	flex: 0 1 22rem;
+	min-block-size: 0;
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+}
+
+.rail {
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	padding: 0.25rem;
+}
+
+.railTabs {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: 0.25rem;
+	min-block-size: 0;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+	/* Without a bar in this narrow strip, a faded edge says that there is more. */
+	mask-image: linear-gradient(to bottom, #000 calc(100% - 1rem), transparent);
+}
+
+.railTabs > hr {
+	flex: none;
+	inline-size: 100%;
+	margin: 0;
+	border: 0;
+	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.railTabs > :last-child {
+	margin-block-end: 1rem;
+}
+
+.railButton {
+	position: relative;
+	display: grid;
+	flex: none;
+	place-items: center;
+	box-sizing: border-box;
+	inline-size: 100%;
+	block-size: 2.25rem;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	cursor: pointer;
+}
+
+.railButton > svg {
+	inline-size: 1.25rem;
+	block-size: 1.25rem;
+}
+
+.railButton[data-scoped-models-tab="add"] {
+	color: var(--semantic-color-icon-secondary);
+}
+
+.railButton[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+}
+
+.railButton[aria-pressed="true"]::after {
+	position: absolute;
+	inset-block: 0.5rem;
+	inset-inline-end: 0;
+	inline-size: 0.1875rem;
+	border-radius: 1rem;
+	background: var(--semantic-color-background-fill-primary);
+	content: "";
+}
+
+.railButton:focus-visible,
+.levelRow:focus-visible,
+.none:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}
+
+.models,
+.levels {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+	border-inline-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.head.head {
+	flex: none;
+	box-sizing: border-box;
+	block-size: var(--head);
+	padding-block: 0;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.head.head,
+.head.head input,
+.head.head span {
+	font: inherit;
+}
+
+.list.list {
+	flex: 1 1 0;
+	max-block-size: none;
+}
+
+.list.list[data-empty] {
+	flex: none;
+}
+
+.row.row {
+	gap: 0.5rem;
+	min-block-size: 2.125rem;
+	padding-block: 0.25rem;
+	cursor: pointer;
+	/* A provider can offer hundreds: those out of sight cost nothing. */
+	content-visibility: auto;
+	contain-intrinsic-block-size: auto 2.125rem;
+}
+
+.row > svg,
+.none > svg,
+.levelRow > svg {
+	flex: none;
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.rowText {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	line-height: 1.3;
+}
+
+.rowProvider {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.star {
+	display: grid;
+	flex: none;
+	place-items: center;
+	box-sizing: border-box;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	margin-inline-start: auto;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-icon-secondary);
+	cursor: pointer;
+	opacity: 0;
+}
+
+.star > svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+}
+
+.star[aria-pressed="true"] {
+	color: var(--semantic-color-icon-warning);
+}
+
+/* Among the favorites every star is on: there it shows where it can be pressed. */
+.list:not([data-scoped-models-list="favorites"]) .star[aria-pressed="true"],
+.row:hover .star,
+.row[data-highlighted] .star {
+	opacity: 1;
+}
+
+@media (hover: hover) {
+	.star:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.key.key {
+	flex: none;
+	border-color: transparent;
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.6875rem;
+	cursor: inherit;
+}
+
+.none {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 0.5rem;
+	min-block-size: 2.25rem;
+	padding-inline: calc(
+		var(--semantic-dimension-space-padding-x-small) +
+		var(--semantic-dimension-space-control-padding-inline-small)
+	);
+	border: 0;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.empty {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0.75rem;
+	margin: 0;
+	padding: 0.75rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.empty > p {
+	margin: 0;
+}
+
+.levelsHead {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding-inline: 0.75rem;
+	color: var(--semantic-color-text-secondary);
+	white-space: nowrap;
+}
+
+.levelsModel {
+	min-inline-size: 0;
+	margin-inline-start: auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.levelList {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-xx-small);
+	min-block-size: 0;
+	padding: var(--semantic-dimension-space-padding-x-small);
+	overflow: hidden auto;
+}
+
+.levelRow {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	min-block-size: 2.125rem;
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.railButton:hover,
+	.none:hover,
+	.levelRow:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.standard {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.unseen {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* No pointer to hover with, and no keys to press. */
+@media (pointer: coarse) {
+	.star {
+		inline-size: 2.5rem;
+		block-size: 2.5rem;
+		opacity: 1;
+	}
+
+	.key {
+		display: none;
+	}
+
+	.row.row,
+	.railButton,
+	.levelRow {
+		min-block-size: 2.75rem;
+	}
+}
+
+/* The levels under the models. */
+@media (width <= 40rem) {
+	.window {
+		grid-template-columns: 2.75rem minmax(0, 1fr);
+		grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+		inline-size: calc(100vw - 1rem);
+		flex-basis: 32rem;
+	}
+
+	.levels {
+		grid-column: 1 / -1;
+		border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+		border-inline-start: 0;
+	}
+}

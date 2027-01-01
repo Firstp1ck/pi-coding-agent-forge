@@ -1,0 +1,87 @@
+{
+	"name": "@firstpick/pi-roam-scoped-models",
+	"version": "0.1.0",
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.12.0"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.12.0",
+		"@types/node": "22.19.19",
+		"typescript": "6.0.3"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 --test-timeout=180000 --test-force-exit \"tests/*.test.ts\"",
+		"screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
+	},
+	"description": "Star your favorite models and pick them first: a model picker for Pi Roam with a favorites tab, a tab per provider, shortcuts and reasoning levels in one window.",
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+		"directory": "pi-roam-scoped-models"
+	},
+	"homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-roam-scoped-models#readme",
+	"bugs": {
+		"url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
+	},
+	"keywords": [
+		"pi-roam-plugin",
+		"pi-roam",
+		"models",
+		"favorites",
+		"model-picker",
+		"scoped-models"
+	],
+	"files": [
+		"src",
+		"plugin.json",
+		"CHANGELOG.md",
+		"tsconfig.json",
+		"TECHNICAL.md",
+		"docs/screenshots",
+		"DEVELOPMENT.md",
+		"!**/__pycache__",
+		"!**/*.py[cod]",
+		"!**/*$py.class",
+		"!**/.pytest_cache",
+		"!**/.mypy_cache",
+		"!**/.ruff_cache",
+		"!**/.cache",
+		"!**/.eslintcache",
+		"!**/*.tsbuildinfo",
+		"!**/.nyc_output",
+		"!**/.coverage",
+		"!**/.coverage.*",
+		"!**/coverage",
+		"!**/coverage.xml",
+		"!**/test-results",
+		"!**/playwright-report",
+		"!**/*.bak",
+		"!**/*.tmp",
+		"!**/*~",
+		"!**/.*.swo",
+		"!**/*.rej",
+		"!**/*.log",
+		"!**/Thumbs.db",
+		"!**/desktop.ini",
+		"!**/.idea",
+		"!**/.vscode",
+		"!**/.venv",
+		"!**/.tox",
+		"!**/.env",
+		"!**/.env.local",
+		"!**/.env.*.local",
+		"!**/handoffs",
+		"!**/plans/archive"
+	]
+}

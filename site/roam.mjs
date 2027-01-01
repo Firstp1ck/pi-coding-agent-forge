@@ -66,6 +66,10 @@ const cards = {
     icon: 'ask',
     shot: ['single-dark.png', 'A chat in Pi Roam with a question and three options in a panel above the message box, one marked as recommended'],
   },
+  'pi-roam-scoped-models': {
+    icon: 'list',
+    shot: ['favorites-dark.png', 'The model picker above the message box in Pi Roam, with five favorite models, a key for each and the reasoning levels of the chosen one'],
+  },
   'pi-roam-session-titles': {
     icon: 'pen',
     note: 'Each new session’s first prompt goes to its model provider for a title. Generate sends text from the whole main conversation to the provider of the model you pick. Both may cost money.',
