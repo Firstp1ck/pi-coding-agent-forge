@@ -13,13 +13,17 @@ node site/build.mjs
 
 The build prints the path of a fresh temporary directory. Open its `index.html` locally. Search for `/webui-start`, open Pi Web UI and return with Back. Combine an agent and type filter, search for a nonexistent name and clear the filters. Check the mobile view and keyboard focus. Copy a command on a secure origin and confirm that blocked clipboard access leaves it selected for manual copying.
 
-Each section previews up to six cards. The count beside a type or search heading includes collapsed cards. Use **Show all** and **Show fewer** to expand and collapse a section, even with JavaScript disabled. Search includes collapsed cards. With JavaScript enabled, the URL fragment keeps the query, filters and expanded sections for shared links and Back navigation. Changing the query or filters resets the previews.
+Each section previews up to six cards. On phones, each type previews two until you search or pick a type. The count beside a type or in a search heading includes collapsed cards. Use **Show … more** and **Show fewer** to expand and collapse a section, even with JavaScript disabled. Search includes collapsed cards. With JavaScript enabled, the URL fragment keeps the query, filters and expanded sections for shared links and Back navigation. Changing the query or filters resets the previews.
+
+Search for `git`. Tools with the term in their name come first under their own heading, and whole words rank before parts of words. Scroll down and check that the bar stays in reach on one line without moving the page. Below 1061 pixels, **Filters** opens the type and agent choices there. Search again from far down the page and check that the results start below the bar.
+
+Search for a nonexistent name and try the suggestions. They come from `suggestions` in [the build](build.mjs), and the tests check that a tool is named after each term. Then pick **Plugins** and a coding agent, and check that the message names the filters as the cause.
 
 Open a screenshot or illustrated example from a filtered or expanded section. Check that Escape, the close button and a click outside the preview return focus to the same thumbnail without changing the results. Dragging from inside to outside should leave the preview open. With JavaScript disabled, the thumbnail links directly to the image.
 
 Reload the catalog with `#q=stats`, then clear the search. Open the Pi Web UI screenshot and copy its install command to verify that cards outside the initial results still work.
 
-Copy the installer command from **Install the portable skills bundle** on the homepage. Follow **Setup and ZIP download** to check the project requirements and find the ZIP.
+Copy the installer command from **Install the skills bundle** on the homepage. Follow **Setup and ZIP download** to check the project requirements and find the ZIP.
 
 Select OMP and check that the setup link replaces the Pi command on each card. Open a skill and check that the link and read commands use its actual package directory and skill name.
 
@@ -37,7 +41,7 @@ The build adds a content hash to the stylesheet and script URLs so browsers fetc
 
 The default local build works offline. Run `node site/build.mjs --with-downloads` to build the same ranking as Pages. The build makes one request to the [public npm registry](https://registry.npmjs.org/-/v1/search?text=%40firstpick&size=250) with a 12-second timeout. It matches the first 250 search results to the catalog by exact npm package name. No credentials or private traffic data are needed.
 
-The catalog highlights up to six packages with the most weekly downloads for the selected agent. The remaining packages, extensions and skills appear once each, grouped by type and ordered by downloads, with ties in npm name order. Selecting a type brings all its matches together. A text search puts all matches in one section by relevance and uses downloads to break ties.
+The catalog highlights up to six packages with the most weekly downloads for the selected agent. The remaining packages, extensions and skills appear once each, grouped by type and ordered by downloads, with ties in npm name order. Selecting a type brings all its matches together. A text search lists tools named after the term before tools that only mention it, ranks whole words first in both groups and uses downloads to break ties. The counts on the type filters follow the search and the selected agent.
 
 The date is the UTC time of the registry snapshot. Cards also show the time since publication at that snapshot. A package with no weekly downloads shows **New** instead of 0 if its latest release is at most 30 days old. Only weekly downloads affect the ranking. If a publication date is missing, the card omits it. Downloads can include automated installs and repeat downloads. The library `@firstpick/pi-utils` is excluded.
 

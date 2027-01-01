@@ -1,8 +1,36 @@
 const previewSize = 6;
 const tokens = value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-function catalogSections(matches, {query, type} = {}) {
+// Null unless every term occurs. Terms that are whole words outrank terms inside longer words.
+function matchQuery({title, id, name, search}, query) {
+  const terms = query.split(' ');
+  const shortId = id.replace(/^pi-(skill|package|extension|roam)-/, '');
+  const label = tokens(title + ' ' + shortId);
+  const text = tokens(search);
+  if (!terms.every(term => text.includes(term))) return null;
+  const exact = [title, id, name, shortId].map(tokens).includes(query);
+  const named = exact || terms.every(term => label.includes(term));
+  const words = new Set((named ? label : text).split(' '));
+  const whole = terms.filter(term => words.has(term)).length;
+  const inLabel = terms.filter(term => label.includes(term)).length;
+  return {named, score: exact ? Infinity : whole * (terms.length + 1) + inLabel};
+}
+
+// Keeps the given npm order within equal matches.
+function findMatches(rows, query) {
+  if (!query) return rows.map(row => ({...row, named: false, score: 0}));
+  return rows.map(row => ({...row, ...matchQuery(row, query)})).filter(row => row.score !== undefined)
+    .sort((a, b) => b.score === a.score ? 0 : b.score - a.score);
+}
+
+// On phones a full preview of every type would push the later types several screens down.
+function catalogSections(matches, {query, type, term = query, phone} = {}) {
   const popular = query || type ? [] : matches.filter(row => row.ranked).slice(0, previewSize);
+  const named = query ? matches.filter(row => row.named) : [];
+  const mentioned = query ? matches.filter(row => !row.named) : [];
+  const tools = count => count + (count === 1 ? ' tool' : ' tools');
+  const mention = (named.length ? mentioned.length + ' more' : tools(mentioned.length))
+    + (mentioned.length === 1 ? ' mentions' : ' mention');
   const groups = [
     ['popular', 'Most downloaded on npm', popular],
     ...['Package', 'Extension', 'Skill', 'Plugin'].map(kind => {
@@ -10,16 +38,18 @@ function catalogSections(matches, {query, type} = {}) {
       const title = more ? 'More ' + kind.toLowerCase() + 's' : kind === 'Plugin' ? 'Pi Roam plugins' : kind + 's';
       return [kind, title, query ? [] : matches.filter(row => row.type === kind && !popular.includes(row))];
     }),
-    ['search', 'Search results', query ? matches : []],
+    ['named', `${tools(named.length)} named “${term}”`, named],
+    ['mentioned', `${mention} “${term}”`, mentioned],
   ];
   return groups.map(([id, title, rows]) => {
-    const noun = id === 'search' ? 'results' : id.toLowerCase() + 's';
-    const extra = rows.slice(previewSize);
+    const size = phone && !query && !type && id !== 'popular' ? 2 : previewSize;
+    const noun = query ? 'result' : id.toLowerCase();
+    const extra = rows.slice(size);
     return {
       id, title: rows.length ? title : '', count: rows.length,
-      preview: rows.slice(0, previewSize), extra,
-      showAll: extra.length ? `Show all ${rows.length} ${noun}` : '',
-      showFewer: extra.length ? 'Show fewer ' + noun : '',
+      preview: rows.slice(0, size), extra,
+      showAll: extra.length ? `Show ${extra.length} more ${noun}${extra.length === 1 ? '' : 's'}` : '',
+      showFewer: extra.length ? `Show fewer ${noun}s` : '',
     };
   });
 }
@@ -38,35 +68,88 @@ function markSection() {
   current.setAttribute('aria-current', 'page');
 }
 
+// Shrinks the search bar once it sticks. The dock keeps the full height, so the page never jumps.
+function setupDock(form) {
+  const dock = form.parentElement;
+  const toggle = document.getElementById('filter-toggle');
+
+  function expand(open) {
+    form.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', open);
+  }
+  function update() {
+    const stuck = dock.parentElement.getBoundingClientRect().top < parseFloat(getComputedStyle(dock).top);
+    if (stuck === form.classList.contains('stuck')) return;
+    dock.style.height = stuck ? dock.getBoundingClientRect().height + 'px' : '';
+    form.classList.toggle('stuck', stuck);
+    if (!stuck) expand(false);
+  }
+  function measure() {
+    form.classList.remove('stuck');
+    dock.style.height = '';
+    update();
+  }
+
+  toggle.addEventListener('click', () => expand(!form.classList.contains('open')));
+  form.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !form.classList.contains('open')) return;
+    // Escape would also clear the search field.
+    event.preventDefault();
+    toggle.focus();
+    expand(false);
+  });
+  // The open filters cover more than the scroll margin allows for, so they must not outlast their use.
+  for (const type of ['pointerdown', 'focusin']) {
+    document.addEventListener(type, event => { if (!form.contains(event.target)) expand(false); });
+  }
+  window.addEventListener('scroll', update, {passive: true});
+  window.addEventListener('resize', measure);
+  return measure;
+}
+
 function setupFilters(form) {
-  const reset = document.getElementById('reset');
-  const dockCount = document.getElementById('dock-count');
-  const order = document.getElementById('order');
+  const byId = id => document.getElementById(id);
+  const reset = byId('reset');
+  const order = byId('order');
   const defaultOrder = order?.textContent;
+  const results = document.querySelector('.results');
+  const empty = byId('empty');
+  const agentLinks = document.querySelector('#catalog > .agent-links');
+  const phone = window.matchMedia('(max-width: 680px)');
   const sections = [...document.querySelectorAll('section[data-group]')];
-  const rows = JSON.parse(document.getElementById('index').textContent).map(item => ({
-    ...item, element: document.getElementById('card-' + item.id), text: tokens(item.search),
-    labels: [item.title, item.id, item.name, item.id.replace(/^pi-(skill|package|extension|roam)-/, '')].map(tokens),
-  }));
+  const rows = JSON.parse(byId('index').textContent)
+    .map(item => ({...item, element: byId('card-' + item.id)}));
   const inputs = form.elements;
 
-  function render(open = []) {
+  function showEmpty(term, type, host, unfiltered) {
+    const kind = type ? type.toLowerCase() + 's' : 'tools';
+    empty.querySelector('h2').textContent = `No ${kind}${host ? ' for ' + host : ''}${term ? ` match “${term}”` : ''}`;
+    const filtered = type || host;
+    const blocked = filtered && term && unfiltered;
+    byId('empty-hint').textContent = blocked
+      ? `${unfiltered} ${unfiltered === 1 ? 'tool matches' : 'tools match'} “${term}” without the filters.`
+      : term ? 'Check the spelling, or start from one of these tasks.' : 'No tool fits both filters. Change one of them or clear both.';
+    byId('suggestions').hidden = byId('ask').hidden = blocked || !term;
+    const request = new URL(byId('ask').href);
+    request.searchParams.set('title', 'Tool request: ' + term);
+    byId('ask').href = request;
+    byId('drop-filters').hidden = !blocked;
+    byId('clear-all').textContent = filtered ? 'Clear search and filters' : 'Clear search';
+  }
+
+  function render({open = [], save = true, align = false} = {}) {
     const data = new FormData(form);
-    const query = tokens(data.get('q'));
-    const terms = query.split(' ');
+    const term = data.get('q').trim();
+    const query = tokens(term);
     const host = data.get('host');
     const type = data.get('type');
-    const matches = [];
+    const found = findMatches(rows, query);
     const portable = inputs.host.selectedOptions[0]?.dataset.guide;
-    const guide = document.getElementById('agent-guide');
+    const guide = byId('agent-guide');
     guide.hidden = !portable;
     guide.href = portable ? `agents/${portable}/index.html` : 'agents/index.html';
     guide.textContent = portable ? `${host} setup →` : 'All supported agents →';
-    for (const row of rows) {
-      if ((host && !row.hosts.includes(host)) || (type && row.type !== type)
-        || !terms.every(term => row.text.includes(term))) continue;
-      row.score = row.labels.includes(query) ? 100 :
-        terms.filter(term => row.labels.some(label => label.includes(term))).length;
+    for (const row of found) {
       const setup = row.element.querySelector('.host-setup');
       if (setup) {
         const href = setupLink(row.id, host, portable);
@@ -77,18 +160,19 @@ function setupFilters(form) {
           setup.textContent = `Set up in ${host} →`;
         }
       }
-      matches.push(row);
     }
-    // Stable sorting preserves the build's npm ranking within each relevance score.
-    if (order) order.textContent = query ? 'Best matches · npm downloads' : defaultOrder;
-    matches.sort((a, b) => b.score - a.score);
-    for (const group of catalogSections(matches, {query, type})) {
+    const forHost = found.filter(row => !host || row.hosts.includes(host));
+    const matches = forHost.filter(row => !type || row.type === type);
+    for (const input of inputs.type) {
+      input.nextElementSibling.querySelector('b').textContent =
+        forHost.filter(row => !input.value || row.type === input.value).length;
+    }
+    const groups = catalogSections(matches, {query, type, term, phone: phone.matches});
+    for (const group of groups) {
       const section = sections.find(node => node.dataset.group === group.id);
       const details = section.querySelector('details');
       section.hidden = !group.count;
-      // Cached pages from before asset versioning put the title directly in the h2.
-      const title = section.querySelector('.group-name') ?? section.querySelector('h2');
-      title.textContent = group.title;
+      section.querySelector('.group-name').textContent = group.title;
       const total = section.querySelector('.total');
       if (total) total.textContent = group.count;
       section.querySelector('.grid').replaceChildren(...group.preview.map(row => row.element));
@@ -98,20 +182,39 @@ function setupFilters(form) {
       details.querySelector('.show-all').textContent = group.showAll;
       details.querySelector('.show-fewer').textContent = group.showFewer;
     }
-    const label = matches.length + (matches.length === 1 ? ' result' : ' results');
-    document.getElementById('count').textContent = label;
-    if (dockCount) dockCount.textContent = label;
-    document.getElementById('empty').hidden = matches.length !== 0;
-    reset.hidden = !(data.get('q') || type || host);
-    saveState();
+    const ranked = groups.some(group => group.id === 'popular' && group.count);
+    const filters = [type, host].filter(Boolean).length;
+    byId('count').textContent = matches.length + (matches.length === 1 ? ' result' : ' results');
+    if (order) {
+      order.textContent = query ? 'Best matches · npm downloads' : defaultOrder;
+      // The popular group shows the date below its own heading.
+      order.parentElement.hidden = ranked;
+    }
+    results.classList.toggle('idle', !matches.length || (ranked && !filters));
+    empty.hidden = matches.length !== 0;
+    if (!matches.length) showEmpty(term, type, host, found.length);
+    agentLinks.hidden = !!(query || filters);
+    // The empty message has its own button, and the results row is out of sight then.
+    reset.hidden = !filters || !matches.length;
+    byId('clear-search').hidden = !data.get('q');
+    byId('filter-toggle').textContent = filters ? `Filters · ${filters}` : 'Filters';
+    measureDock();
+    if (align) {
+      // At the page end the catalog's own end pushes the bar above the place where it sticks.
+      const bar = form.getBoundingClientRect();
+      const barTop = Math.max(bar.top, parseFloat(getComputedStyle(form.parentElement).top));
+      const covered = results.getBoundingClientRect().top - barTop - bar.height;
+      if (covered < 0) window.scrollBy({top: covered, behavior: 'instant'});
+    }
+    if (save) saveState();
   }
+
+  const openGroups = () => sections.filter(section => section.querySelector('details').open).map(section => section.dataset.group);
 
   function saveState() {
     // Fragments keep searches out of requests and referrer headers.
     const state = new URLSearchParams([...new FormData(form)].filter(([, value]) => value));
-    for (const section of sections) {
-      if (section.querySelector('details').open) state.append('open', section.dataset.group);
-    }
+    for (const group of openGroups()) state.append('open', group);
     const hash = state.size ? '#' + state : '#catalog';
     if (location.hash !== hash) {
       try { history.replaceState(null, '', hash); } catch { /* Some local file viewers block same-document updates. */ }
@@ -119,7 +222,7 @@ function setupFilters(form) {
     markSection();
   }
 
-  function restore() {
+  function restore({align = false} = {}) {
     // Older links to the plugin section, which also work without JavaScript.
     const roam = location.hash === '#pi-roam';
     const scroll = roam || /^#host=(Pi|OMP)$/.test(location.hash);
@@ -131,23 +234,38 @@ function setupFilters(form) {
         inputs[key].value = state.get(key);
       }
     }
-    render(state.getAll('open'));
-    if (scroll) form.scrollIntoView({behavior: 'instant'});
+    const open = state.getAll('open');
+    // Older links expanded one list that held all search results.
+    if (open.includes('search')) open.push('named', 'mentioned');
+    render({open, align});
+    if (scroll) byId('catalog').scrollIntoView({behavior: 'instant'});
   }
 
   form.hidden = false;
+  const measureDock = setupDock(form);
   // A reload can precede the queued toggle event. Save as soon as the open attribute changes.
   const expansion = new MutationObserver(saveState);
   for (const section of sections) {
     expansion.observe(section.querySelector('details'), {attributeFilter: ['open']});
   }
-  form.addEventListener('input', () => render());
+  form.addEventListener('input', () => render({align: true}));
   form.addEventListener('submit', event => event.preventDefault());
-  reset.addEventListener('click', () => {
-    form.reset();
-    render();
+  function change(clear) {
+    clear();
+    render({align: true});
     inputs.q.focus();
-  });
+  }
+  const clearFilters = () => {
+    // Chromium ignores an empty value set on a radio group.
+    inputs.type[0].checked = true;
+    inputs.host.value = '';
+  };
+  byId('clear-search').addEventListener('click', () => change(() => { inputs.q.value = ''; }));
+  byId('drop-filters').addEventListener('click', () => change(clearFilters));
+  for (const button of [reset, byId('clear-all')]) {
+    button.addEventListener('click', () => change(() => form.reset()));
+  }
+  phone.addEventListener('change', () => render({open: openGroups(), save: false}));
 
   document.addEventListener('keydown', event => {
     if (event.key !== '/' || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
@@ -160,10 +278,14 @@ function setupFilters(form) {
   });
 
   if (location.hash.includes('=') || location.hash === '#pi-roam') restore();
+  else if (phone.matches) render({save: false});
+  else measureDock();
   markSection();
   window.addEventListener('hashchange', () => {
     markSection();
-    if (location.hash.includes('=') || ['', '#catalog', '#pi-roam'].includes(location.hash)) restore();
+    if (location.hash.includes('=') || ['', '#catalog', '#pi-roam'].includes(location.hash)) {
+      restore({align: location.hash.includes('=')});
+    }
   });
 }
 
@@ -248,7 +370,7 @@ function setupCopyButton(button) {
 
 // Keep the local file preview usable without a module server.
 if (typeof module === 'object') {
-  module.exports = {catalogSections, setupLink};
+  module.exports = {catalogSections, findMatches, setupLink};
 } else {
   function openAgent() {
     const target = document.getElementById(location.hash.slice(1));
