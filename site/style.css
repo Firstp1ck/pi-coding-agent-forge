@@ -1206,6 +1206,7 @@ details:not([open]) .show-fewer {
   font-size: .92rem;
   color: var(--muted);
 }
+.agent-names { flex-basis: 100%; order: 1 }
 .compat-line a { color: var(--ink-soft); text-decoration: underline }
 .compat-line a:hover { color: var(--accent-bright) }
 
@@ -1240,10 +1241,20 @@ details:not([open]) .show-fewer {
 }
 
 @media (min-width: 1061px) {
-  .tool-page .detail-layout { grid-template-rows: auto 1fr; row-gap: 1.65rem }
-  .tool-page .safety-card, .tool-page .detail-main { grid-column: 1 }
-  .tool-page .detail-main:nth-child(2) { grid-row: 1 }
-  .tool-page .detail-rail { grid-area: 1 / 2 / span 2 }
+  /* Three rows keep both columns gapless: the taller of warning and install card spans the middle one. */
+  .tool-page .detail-layout { grid-template-rows: auto auto 1fr; row-gap: 0; align-items: stretch }
+  .tool-page .safety-card, .tool-page #install { margin-bottom: 1.65rem }
+  .tool-page .safety-card { grid-area: 1 / 1 }
+  .tool-page #install { grid-area: 1 / 2 / span 2 }
+  .tool-page .detail-main { grid-area: 2 / 1 / span 2 }
+  .tool-page .detail-rail { grid-area: 3 / 2; align-self: start }
+  .tool-page :is(.long-warning, .long-when-open:has(.more-notes [open])) .safety-card { grid-row: 1 / span 2 }
+  .tool-page :is(.long-warning, .long-when-open:has(.more-notes [open])) #install { grid-row: 1 }
+  .tool-page :is(.long-warning, .long-when-open:has(.more-notes [open])) .detail-main { grid-row: 3 }
+  .tool-page :is(.long-warning, .long-when-open:has(.more-notes [open])) .detail-rail { grid-row: 2 / span 2 }
+  .tool-page #install:first-child { grid-row: 1 }
+  .tool-page #install:first-child ~ .detail-main { grid-row: 1 / span 3 }
+  .tool-page #install:first-child ~ .detail-rail { grid-row: 2 / span 2 }
 }
 
 .detail-rail {
@@ -1661,10 +1672,7 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   .detail-layout,
   .guide-layout { grid-template-columns: minmax(0, 1fr) }
   .detail-rail { position: static }
-  /* The install card follows the warning, the other rail cards close the page. */
   .tool-page .detail-layout { gap: 1.65rem }
-  .tool-page .detail-rail { display: contents }
-  .tool-page .rail-card:not(#install) { order: 1 }
 }
 
 @media (max-width: 900px) {
@@ -1745,6 +1753,7 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   .tool-page :is(.back-link, a.pkg-name, .compat-line a, .docs-links a, .command button) { min-height: 2.75rem }
   .tool-page :is(.back-link, a.pkg-name, .compat-line a) { display: inline-flex; align-items: center; gap: .3rem }
   .tool-page .meta-strip { row-gap: .1rem }
+  .tool-page .safety-card > p a { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem }
   .more-notes summary, .portable-section summary { min-height: 2.75rem }
   .breadcrumb a { display: inline-flex; align-items: center; min-height: 2.75rem }
 

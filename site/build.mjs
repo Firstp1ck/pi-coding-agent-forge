@@ -498,9 +498,29 @@ function screenshot({src, alt}, badge, address) {
   </figure>`;
 }
 
-function safety({id, type}, {open, folded}, guide) {
-  const caution = guide && (id === webUI || !open.length && !folded.length) ? [guide.caution] : [];
-  const visible = [...caution, ...open];
+function visibleNotes(id, {open, folded}, guide) {
+  return guide && (id === webUI || !open.length && !folded.length) ? [guide.caution, ...open] : open;
+}
+
+/**
+ * Estimate whether the warning is taller than the install card beside it, in lines of text.
+ * The desktop grid needs to know, because CSS can't compare two cards. A wrong guess near
+ * the limit costs a line or two of empty space in the shorter card.
+ */
+function warningClass({id, type, commands, npm}, notes, guide) {
+  const lines = text => Math.ceil(text.length / 88);
+  const plugin = type === 'Plugin';
+  const visible = visibleNotes(id, notes, guide);
+  const warning = visible.reduce((sum, text) => sum + lines(text) + .4, plugin ? 3 : 0) + notes.folded.length * 1.5;
+  const install = plugin ? (npm ? 17 : 28) : id === bundle || commands.length > 1 ? 11 : 6.5;
+  if (warning > install) return ' long-warning';
+  const shortest = Math.min(...notes.folded.map(({text}) => lines(text)));
+  return notes.folded.length && warning + shortest > install ? ' long-when-open' : '';
+}
+
+function safety({id, type}, notes, guide) {
+  const {folded} = notes;
+  const visible = visibleNotes(id, notes, guide);
   if (!visible.length && !folded.length && type !== 'Plugin') return '';
   return `<section class="safety-card">
     <h2><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -572,23 +592,13 @@ function detail(entry, ranking, assets) {
       <div class="meta-strip">
         <span class="type-pill"><i class="${type}" aria-hidden="true"></i>${type}</span>
         ${npm ? `<a class="pkg-name" href="https://www.npmjs.com/package/${name}">${escape(name)} ${externalArrow}</a>` : `<code class="pkg-name">${escape(name)}</code>`}
-        <p class="compat-line">${type === 'Plugin' ? `Pi Roam ${entry.host} or a later 1.x version` : id === bundle ? hosts.join(' · ') : 'Pi'}${entry.ompVersion ? ' · <a href="#omp">OMP setup and limits ↓</a>' : ''}</p>
+        <p class="compat-line${id === bundle ? ' agent-names' : ''}">${type === 'Plugin' ? `Pi Roam ${entry.host} or a later 1.x version` : id === bundle ? hosts.join(' · ') : 'Pi'}${entry.ompVersion ? ' · <a href="#omp">OMP setup and limits ↓</a>' : ''}</p>
         ${fresh ? `<span class="metric-pill"><strong>New</strong> · released ${releaseAge(fresh)}</span>` : count !== undefined ? `<span class="metric-pill">${count.toLocaleString('en-US')} weekly npm ${count === 1 ? 'download' : 'downloads'} · ${ranking.date}</span>` : ''}
       </div>
     </div></div>
-    <div class="wrap detail-body detail-layout">
+    <div class="wrap detail-body detail-layout${warningClass(entry, notes, guide)}">
       ${safety(entry, notes, guide)}
-      <aside class="detail-rail" aria-label="Installation and documentation">
-        ${setup(entry)}
-        ${ompSetup(entry, docs)}
-        <section class="rail-card"><h2>Documentation</h2>
-          <div class="docs-links">
-            <a href="${docs}README.md">Full usage guide ${externalArrow}</a>
-            <a href="${docs}TECHNICAL.md">Technical reference ${externalArrow}</a>
-            <a href="${repo}/issues/new?title=${encodeURIComponent(name + ': ')}">Report a problem ${externalArrow}</a>
-          </div>
-        </section>
-      </aside>
+      ${setup(entry)}
       <div class="detail-main">
         ${id === webUI ? screenshot({src: assets.preview, alt: previewAlt}, 'Local workspace') : ''}
         ${type === 'Plugin' && entry.image ? screenshot(entry.image, 'Pi Roam', '127.0.0.1:8799') : ''}
@@ -608,6 +618,16 @@ function detail(entry, ranking, assets) {
         </section>` : ''}
         ${skills.length ? portableSetup(skills) : ''}
       </div>
+      <aside class="detail-rail" aria-label="OMP setup and documentation">
+        ${ompSetup(entry, docs)}
+        <section class="rail-card"><h2>Documentation</h2>
+          <div class="docs-links">
+            <a href="${docs}README.md">Full usage guide ${externalArrow}</a>
+            <a href="${docs}TECHNICAL.md">Technical reference ${externalArrow}</a>
+            <a href="${repo}/issues/new?title=${encodeURIComponent(name + ': ')}">Report a problem ${externalArrow}</a>
+          </div>
+        </section>
+      </aside>
     </div>
   </article>`;
 }

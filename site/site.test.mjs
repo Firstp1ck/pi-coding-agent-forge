@@ -640,13 +640,17 @@ test('keep each note on its tool page, beside one main install command', async t
     const install = html.split('id="install">')[1].split('</section>')[0];
     assert.equal(html.split('class="main-command"').length, 2, id);
     assert.match(install.split('class="main-command">')[1], type === 'Plugin' ? /^<div class="command"><code>pi-roam plugin install / : new RegExp(`^<div class="command"><code>[^<]*${pkg}<`), id);
-    if (warning) assert.ok(html.indexOf('class="safety-card"') < html.indexOf('id="install"'), id);
+    const order = ['class="safety-card"', 'id="install"', 'class="detail-main"', 'class="detail-rail"', '<h2>Documentation</h2>'].map(part => html.indexOf(part));
+    assert.deepEqual(order.slice(warning ? 0 : 1), order.slice(warning ? 0 : 1).toSorted((a, b) => a - b), id);
+    assert.ok(order[1] > 0, id);
     assert.ok(html.includes(`/issues/new?title=${encodeURIComponent(pkg + ': ')}">Report a problem`), id);
     const facts = html.split('class="meta-strip">')[1].split('</div>')[0];
     assert.ok(facts.includes(`</i>${type}</span>`) && facts.includes(pkg), id);
     assert.equal(facts.includes(`href="https://www.npmjs.com/package/${pkg}"`), ['pi-skill-unslop', 'pi-roam-cite'].includes(id), id);
   }
   assert.doesNotMatch(read('pi-skill-html-report'), /safety-card/);
+  assert.match(read('pi-extension-safety-guard'), /detail-layout long-warning"/);
+  assert.match(read('pi-extension-stats'), /detail-layout"/);
   assert.match(read('pi-package-webui'), /Before you start<\/h2>\s*<p class="note">Keep the default local address/);
   for (const {id} of guides) {
     const guide = readFileSync(join(out, 'guides', id, 'index.html'), 'utf8');

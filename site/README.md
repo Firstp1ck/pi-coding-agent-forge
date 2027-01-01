@@ -25,7 +25,7 @@ Select OMP and check that the setup link replaces the Pi command on each card. O
 
 Choose a portable agent in the catalog filter. Check the setup link, including Grok Build CLI, whose guide URL uses `grok`. A matching Pi package should now link to setup for that agent. Clear the filter to restore the Pi command. From each agent guide, filter the skill directory by task, clear it and follow a link to a skill in a multi-skill package. Check that the matching agent and skill open together. Without JavaScript, use the disclosure headings to reach the same instructions.
 
-Open the Pi Web UI page at 1440×900. The warning and the install command should sit side by side on the first screen. Open a folded note with the mouse and the keyboard, also with JavaScript disabled. On a phone, check that the warning comes directly before the install card. Only the Copy button of the main install command is orange.
+Open the Pi Web UI page at 1440×900. The warning and the install command should sit side by side on the first screen. Open a folded note with the mouse and the keyboard, also with JavaScript disabled. On a phone, check that the warning comes directly before the install card and that Tab follows the visual order. On a desktop, compare a short warning with a long one, such as Safety Guard. Neither column should have a large gap. Only the Copy button of the main install command is orange.
 
 Choose the Pi Roam plugins button on the homepage. Check that the page lists every plugin with a large screenshot, that a screenshot opens and closes, and that a card opens the plugin's own page.
 
