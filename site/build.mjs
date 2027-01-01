@@ -70,10 +70,18 @@ ${path ? '' : '<style>details[open] .show-all, details:not([open]) .show-fewer {
 </body></html>`;
 }
 
-function filters(name, label, choices) {
-  return `<fieldset><legend>${label}</legend>${['All', ...choices].map((choice, i) =>
-    `<label><input type="radio" name="${name}" value="${i ? choice : ''}" ${i ? '' : 'checked'}><span>${choice}</span></label>`
-  ).join('')}</fieldset>`;
+// Searches offered when nothing matches. A test checks that each one names at least one tool.
+export const suggestions = [
+  ['git', 'Git and pull requests'], ['workbook', 'Excel workbooks'], ['search', 'Web search'],
+  ['review', 'Code review'], ['remote', 'Use Pi from a phone'],
+];
+
+function filters(entries) {
+  const choices = [['', 'All'], ['Extension', 'Extensions'], ['Skill', 'Skills'], ['Package', 'Packages'], ['Plugin', 'Plugins']];
+  return `<fieldset><legend>Type</legend>${choices.map(([type, label]) => {
+    const count = type ? entries.filter(entry => entry.type === type).length : entries.length;
+    return `<label><input type="radio" name="type" value="${type}"${type ? '' : ' checked'}><span>${type ? `<i class="${type}" aria-hidden="true"></i>` : ''}<span class="type-name">${label}</span> <b>${count}</b></span></label>`;
+  }).join('')}</fieldset>`;
 }
 
 function specimenBar(badge, title = '127.0.0.1:31415') {
@@ -94,11 +102,6 @@ function hero(entries, plugins, ranking, assets) {
     const higher = ranked.filter(e => ranking.counts.get(e.name) > count);
     badge = `#${higher.length + 1} in catalog · ${count.toLocaleString('en-US')} npm ${count === 1 ? 'download' : 'downloads'}/wk`;
   }
-  const items = [...entries, ...plugins];
-  const inventory = [['Package', 'pkg'], ['Extension', 'ext'], ['Skill', 'skill'], ['Plugin', 'roam']].map(([type, key]) => {
-    const total = items.filter(e => e.type === type).length;
-    return `<span><i class="dot-${key}" aria-hidden="true"></i>${total} ${type.toLowerCase()}${total === 1 ? '' : 's'}</span>`;
-  });
   return `<div class="mast">
     <div class="wrap">
       <div class="mast-copy">
@@ -106,18 +109,18 @@ function hero(entries, plugins, ranking, assets) {
         <h1>Tools for your<br>Pi coding agent<span>.</span></h1>
         <p class="lead">Find Pi extensions, skills and packages by task.<br>Check OMP or portable skill setup, then copy the install command.</p>
         <div class="hero-actions">
-          <a class="btn-primary" href="#catalog">Browse ${items.length} tools <span aria-hidden="true">↓</span></a>
+          <a class="btn-primary" href="#catalog">Browse ${entries.length + plugins.length} tools <span aria-hidden="true">↓</span></a>
           ${guide ? `<a class="btn-secondary" href="guides/${guide.id}/index.html">${escape(guide.title)} ${internalArrow}</a>` : ''}
           <a class="btn-secondary" href="pi-roam/index.html">Pi Roam plugins ${internalArrow}</a>
         </div>
         <section class="hero-install" aria-labelledby="bundle-install-heading">
-          <h2 id="bundle-install-heading">Install the portable skills bundle</h2>
-          <p>Run from any directory with <code>curl</code>, <code>sh</code>, Node.js and npm. The installer downloads the skills for your user without enabling them.</p>
-          ${command(`curl -fsSL ${origin}${installer} | sh`)}
-          <a href="packages/${bundle}/index.html#install">Setup and ZIP download ${internalArrow}</a>
+          <div class="hero-install-head">
+            <h2 id="bundle-install-heading">Install the skills bundle</h2>
+            <a href="packages/${bundle}/index.html#install">Setup and ZIP download ${internalArrow}</a>
+          </div>
+          <p>Needs curl, sh, Node.js and npm. Downloads the skills without enabling them.</p>
+          ${command(`curl -fsSL ${origin}${installer} | sh`).replace(origin, origin + '<wbr>')}
         </section>
-        <div class="hero-inventory">${inventory.join('')}<span>${guides.length} guides</span></div>
-        ${agentLinks('')}
       </div>
       ${featured ? `<div class="hero-specimen">
         ${specimenBar(badge)}
@@ -243,50 +246,67 @@ function home(packages, plugins, ranking, assets) {
   // Counts exist only for released packages, so an unreleased plugin is not missing data.
   const released = packages.length + plugins.filter(plugin => plugin.npm).length;
   let summary = '';
+  let asOf = '';
   if (ranking) {
     const {counts, date} = ranking;
     const count = entry => counts.get(entry.name) ?? -1;
     entries = [...entries].sort((a, b) => count(b) - count(a) || a.name.localeCompare(b.name, 'en'));
-    summary = `<p class="ranking"><strong id="order">npm downloads</strong> · Weekly totals as of ${date} UTC${counts.size === released ? '' : ' · Data for ' + counts.size + ' of ' + released + ' packages'}</p>`;
+    asOf = `Weekly totals as of ${date} UTC${counts.size === released ? '' : ' · Data for ' + counts.size + ' of ' + released + ' packages'}`;
+    summary = `<p class="ranking" hidden><strong id="order">npm downloads</strong> · ${asOf}</p>`;
   } else if (ranking === null) {
     summary = '<p class="ranking">npm downloads unavailable</p>';
   }
   entries = entries.map(entry => ({...entry, ranked: ranking?.counts.has(entry.name)}));
   const index = entries.map(({title, id, name, type, hosts, search, ranked}) => ({title, id, name, type, hosts, search, ranked}));
-  const sections = catalogSections(entries).map(group => `
+  const groups = catalogSections(entries);
+  const popular = groups.some(group => group.id === 'popular' && group.count);
+  const sections = groups.map(group => `
     <section data-group="${group.id}"${group.id === 'Plugin' ? ' id="pi-roam"' : ''} aria-labelledby="title-${group.id}"${group.count ? '' : ' hidden'}>
       <h2 class="section-title" id="title-${group.id}">
-        <span class="group-name">${group.title}</span>${group.id === 'popular' ? '' : ` <span class="total">${group.count}</span>`}
-      </h2>
+        <span class="group-name">${group.title}</span>${['popular', 'named', 'mentioned'].includes(group.id) ? '' : ` <span class="total">${group.count}</span>`}
+      </h2>${group.id === 'popular' && asOf ? `
+      <p class="ranking">${asOf}</p>` : ''}
       <div class="grid">${group.preview.map(e => listing(e, ranking, assets)).join('')}</div>
       <details${group.extra.length ? '' : ' hidden'}>
         <summary><span class="show-all">${group.showAll}</span><span class="show-fewer">${group.showFewer}</span></summary>
         <div class="grid">${group.extra.map(e => listing(e, ranking, assets)).join('')}</div>
       </details>
-    </section>`).join('');
+    </section>${group.id === 'popular' ? agentLinks('') : ''}`).join('');
   return `${hero(packages, plugins, ranking, assets)}
   <div class="wrap" id="catalog">
-    <form id="filters" role="search" hidden>
-      <label class="search">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l7 7"/></svg>
-        <input type="search" aria-label="Search packages and documentation" aria-keyshortcuts="/" placeholder="Search packages or tasks…" name="q" autocomplete="off">
-        <kbd class="kbd" aria-hidden="true">/</kbd>
-        <span class="dock-count" id="dock-count" aria-hidden="true">${entries.length} results</span>
-      </label>
-      <div class="filter-controls">
-        ${filters('type', 'Type', ['Extension', 'Skill', 'Package', 'Plugin'])}
-        <label class="host-choice">Agent
+    <div class="dock"><form id="filters" role="search" hidden>
+      <div class="search-row">
+        <label class="search">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l7 7"/></svg>
+          <input type="search" aria-label="Search packages and documentation" aria-keyshortcuts="/" placeholder="Search packages or tasks…" name="q" autocomplete="off">
+          <kbd class="kbd" aria-hidden="true">/</kbd>
+        </label>
+        <button type="button" id="clear-search" aria-label="Clear search" hidden>×</button>
+        <button type="button" id="filter-toggle" aria-expanded="false" aria-controls="filter-controls">Filters</button>
+      </div>
+      <div class="filter-controls" id="filter-controls">
+        ${filters(entries)}
+        <label class="host-choice"><span>Agent</span>
           <select name="host"><option value="">All agents</option><option>Pi</option><option>OMP</option><option>Pi Roam</option>
             ${agents.map(agent => `<option data-guide="${agent.id}">${agent.name}</option>`).join('')}
           </select>
         </label>
         <a id="agent-guide" href="agents/index.html" hidden>All supported agents →</a>
       </div>
-    </form>
+    </form></div>
     <noscript>Browse the full catalog below. Enable JavaScript for search and filters.</noscript>
-    <div class="results"><div><p role="status" id="count">${entries.length} results</p>${summary}</div><button id="reset" hidden>Clear search and filters</button></div>
+    <div class="results${popular ? ' idle' : ''}"><div><p role="status" id="count">${entries.length} results</p>${summary}</div><button id="reset" hidden>Clear search and filters</button></div>
     ${sections}
-    <p id="empty" hidden>Try fewer words or clear the filters to browse everything.</p>
+    <div id="empty" hidden>
+      <h2></h2>
+      <p id="empty-hint"></p>
+      <div id="suggestions">${suggestions.map(([term, label]) => `<a href="#q=${encodeURIComponent(term)}">${label}</a>`).join('')}</div>
+      <div class="empty-actions">
+        <button type="button" id="drop-filters">Remove the filters</button>
+        <button type="button" id="clear-all">Clear search and filters</button>
+        <a id="ask" href="${repo}/issues/new?title=${encodeURIComponent('Tool request: ')}">Ask for this tool on GitHub ${externalArrow}</a>
+      </div>
+    </div>
     <section id="guides" aria-labelledby="guides-heading">
       <h2 id="guides-heading">Practical guides</h2>
       <p class="guides-sub">Pick a task to walk through setup, safety checks and a first run in Pi.</p>

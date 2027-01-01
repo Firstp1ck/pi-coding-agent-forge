@@ -4,9 +4,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { build } from './build.mjs';
+import { build, suggestions } from './build.mjs';
 import { catalog } from './catalog.mjs';
-import { catalogSections, setupLink } from './client.js';
+import { catalogSections, matchQuery, setupLink } from './client.js';
 import { examples } from './examples.mjs';
 import { guides } from './guides.mjs';
 import { portableArguments, portableExamples } from './portable-examples.mjs';
@@ -50,13 +50,44 @@ test('highlight six ranked matches once and preserve all results across views', 
   assert.deepEqual(filtered.map(group => group.title), ['Skills']);
   assert.deepEqual(filtered[0].preview, skills);
 
-  const results = visible({query: 'editor'});
-  assert.deepEqual(results.map(group => group.title), ['Search results']);
+  const results = visible({query: 'editor', term: 'Editor'});
+  assert.deepEqual(results.map(group => group.title), ['9 tools mention “Editor”']);
   assert.deepEqual(results[0].preview, matches.slice(0, 6));
   assert.deepEqual(results[0].extra, matches.slice(6));
-  assert.equal(results[0].showAll, 'Show all 9 results');
+  assert.equal(results[0].showAll, 'Show 3 more results');
   assert.equal(results[0].showFewer, 'Show fewer results');
   assert.ok(catalogSections([], {query: 'absent'}).every(group => !group.count));
+});
+
+test('list tools named after the search before tools that only mention it', () => {
+  const search = (rows, query) => rows
+    .map(([title, text]) => ({title, id: 'pi-skill-' + title.toLowerCase().replaceAll(' ', '-'), name: '@firstpick/x', search: title + ' ' + text}))
+    .map(row => ({...row, ...matchQuery(row, query)})).filter(row => row.score !== undefined)
+    .sort((a, b) => b.score === a.score ? 0 : b.score - a.score);
+  const rows = search([
+    ['Other', 'digital'], ['Digital', ''], ['Commit', 'uses Git'], ['Git Footer', ''], ['Guided Git', ''], ['Git', ''],
+    ['Absent', ''], ['Late', 'git'],
+  ], 'git');
+  const sections = list => catalogSections(list, {query: 'git'}).filter(group => group.count);
+  assert.deepEqual(sections(rows).map(group => [group.title, group.preview.map(row => row.title)]), [
+    ['4 tools named “git”', ['Git', 'Git Footer', 'Guided Git', 'Digital']],
+    ['3 more mention “git”', ['Commit', 'Late', 'Other']],
+  ]);
+  assert.deepEqual(sections(rows.slice(0, 1)).map(group => group.title), ['1 tool named “git”']);
+  assert.deepEqual(sections(rows.filter(row => row.title === 'Late')).map(group => group.title), ['1 tool mentions “git”']);
+  assert.equal(matchQuery({title: 'DOCX', id: 'pi-extension-docx', name: '@firstpick/pi-extension-docx', search: 'pi-extension-docx'}, 'pi extension docx').named, true);
+  assert.equal(matchQuery({title: 'Notes', id: 'pi-skill-notes', name: '@firstpick/pi-skill-notes', search: 'pi-skill-notes'}, 'skill').named, false,
+    'the package type is no part of a tool’s name');
+});
+
+test('phones preview two tools per type but keep the whole ranking and every result', () => {
+  const rows = Array.from({length: 16}, (_, id) => ({id, type: 'Skill', ranked: id < 7}));
+  const view = options => catalogSections(rows, {phone: true, ...options}).filter(group => group.count)
+    .map(group => [group.id, group.preview.length, group.showAll]);
+  assert.deepEqual(view(), [['popular', 6, ''], ['Skill', 2, 'Show 8 more skills']]);
+  assert.deepEqual(view({type: 'Skill'}), [['Skill', 6, 'Show 10 more skills']]);
+  assert.deepEqual(view({query: 'x'}), [['mentioned', 6, 'Show 10 more results']]);
+  assert.equal(catalogSections(rows.slice(0, 7), {type: 'Skill'})[3].showAll, 'Show 1 more skill');
 });
 
 test('publish only the maintained catalog, guides and explicit assets', async t => {
@@ -139,7 +170,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
     if (expected.length > 6) {
       assert.ok(extra.startsWith('>'), 'disclosure available and closed without JavaScript');
       const summary = extra.match(/<summary>(.*?)<\/summary>/s)[1];
-      assert.ok(summary.includes(`class="show-all">Show all ${expected.length} ${type.toLowerCase()}s`));
+      assert.ok(summary.includes(`class="show-all">Show ${expected.length - 6} more ${type.toLowerCase()}`));
       assert.ok(summary.includes(`class="show-fewer">Show fewer ${type.toLowerCase()}s`));
     } else {
       assert.ok(extra.startsWith(' hidden>'));
@@ -226,6 +257,8 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       if (fragment?.startsWith('host=')) {
         assert.equal(target, join(out, 'index.html'));
         assert.ok(home.includes(`<option>${fragment.slice(5)}</option>`), file + ' → ' + link);
+      } else if (fragment?.startsWith('q=')) {
+        assert.ok(file === 'index.html' && suggestions.some(([term]) => fragment === 'q=' + encodeURIComponent(term)), link);
       } else if (fragment) {
         assert.ok(readFileSync(target, 'utf8').includes(`id="${fragment}"`), file + ' → ' + link);
       }
@@ -301,7 +334,8 @@ test('keep Pi first and link every portable skill to a single-agent setup and ex
   const manifest = JSON.parse(readFileSync(join(import.meta.dirname, '../agent-skills/package.json'), 'utf8'));
   assert.equal(manifest.homepage, 'https://paf.firstpick.dev/packages/agent-skills/');
   const heroInstall = home.split('id="bundle-install-heading">')[1].split('</section>')[0];
-  assert.ok(heroInstall.includes('<code>curl -fsSL https://paf.firstpick.dev/install.sh | sh</code>'));
+  assert.ok(heroInstall.replace('<wbr>', '').includes('<code>curl -fsSL https://paf.firstpick.dev/install.sh | sh</code>'));
+  assert.match(heroInstall, /Needs curl, sh, Node\.js and npm\. Downloads the skills without enabling them[^]*<code>/);
   assert.match(heroInstall, /href="packages\/agent-skills\/index\.html#install">Setup and ZIP download/);
   const install = bundle.split('id="install">')[1].split('</section>')[0];
   assert.match(install, /without enabling them[\s\S]*npm install -D --ignore-scripts skills @firstpick\/agent-skills/);
@@ -443,7 +477,7 @@ test('rank weekly npm totals by exact catalog name, separating zero from missing
   assert.equal(new Set(ids).size, ids.length);
   assert.match(html, /Most downloaded on npm/);
   assert.ok(!highlights.includes('class="total"'), 'the highlights have no count badge');
-  assert.match(html, /Weekly totals as of 19 Dec 2026 UTC/);
+  assert.match(highlights, /Most downloaded on npm<\/span>\s*<\/h2>\s*<p class="ranking">Weekly totals as of 19 Dec 2026 UTC · Data for 4 of /);
   const docx = listing(html, 'pi-extension-docx');
   assert.match(docx, /test&lt;user&gt;/);
   assert.match(docx, /6,123\/mo/);
@@ -535,7 +569,13 @@ test('list the Pi Roam plugins in the catalog and on their own page, and give ea
   assert.deepEqual(plugins.map(entry => entry.id).sort(), [...roamIds].sort());
   assert.ok(plugins.every(entry => entry.hosts.join() === 'Pi Roam' && entry.search.includes(entry.title)));
   assert.match(plugins.find(entry => entry.id === 'pi-roam-message-actions').search, /worktree/);
-  assert.ok(home.includes(`</i>${roamIds.length} plugins</span>`));
+  for (const type of ['Extension', 'Skill', 'Package', 'Plugin']) {
+    const count = entries.filter(entry => entry.type === type).length;
+    assert.ok(home.includes(`<i class="${type}" aria-hidden="true"></i><span class="type-name">${type}s</span> <b>${count}</b>`), type);
+  }
+  for (const [term] of suggestions) {
+    assert.ok(entries.some(entry => matchQuery(entry, term)?.named), 'nothing is named ' + term);
+  }
   assert.ok(home.includes(`Browse ${entries.length} tools`));
   assert.match(home, /name="type" value="Plugin"/);
   assert.ok(home.includes('<option>Pi Roam</option>'));

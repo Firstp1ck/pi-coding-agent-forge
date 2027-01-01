@@ -27,7 +27,9 @@
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
-html { scroll-behavior: smooth; scroll-padding-top: 5.25rem }
+html { scroll-behavior: smooth; scroll-padding-top: 5.25rem; --dock-top: 69px }
+/* While the search bar sticks, anchors and keyboard focus need to stay clear of it too. */
+html:has(#filters:not([hidden])) { scroll-padding-top: calc(var(--dock-top) + 5rem) }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto } }
 
 body {
@@ -256,36 +258,12 @@ h1, h2, h3, h4, p { margin: 0 }
 }
 
 .hero-install { margin-top: 1.5rem }
-.hero-install h2 { font-size: 1.1rem }
-.hero-install p { margin-top: .25rem; color: var(--ink-soft); font-size: .9rem }
-.hero-install > a { display: inline-block; margin-top: .45rem; font-size: .9rem }
-
-.hero-inventory {
-  margin-top: 1.45rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: .4rem 1.1rem;
-  font: 500 .86rem/1.4 var(--font-mono);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.hero-inventory span {
-  display: inline-flex;
-  align-items: center;
-  gap: .42rem;
-}
-
-.dot-pkg, .dot-ext, .dot-skill, .dot-roam {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  display: inline-block;
-}
-.dot-pkg { background: var(--pkg) }
-.dot-ext { background: var(--ext) }
-.dot-skill { background: var(--skill) }
-.dot-roam { background: var(--roam) }
+.hero-install-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem }
+.hero-install h2 { font-size: 1rem }
+.hero-install a { font-size: .9rem }
+.hero-install p { color: var(--ink-soft); font-size: .88rem }
+.hero-install .command { margin-top: .5rem; padding: .4rem .45rem .4rem .85rem }
+.hero-install .command code { font-size: .84rem }
 
 .hero-specimen {
   position: relative;
@@ -409,6 +387,8 @@ h1, h2, h3, h4, p { margin: 0 }
   position: relative;
   z-index: 5;
   margin-top: -2.45rem;
+  /* The bar itself is the target here, so undo the room reserved for it. */
+  scroll-margin-top: -4rem;
 }
 
 noscript {
@@ -421,7 +401,15 @@ noscript {
   color: var(--ink-soft);
 }
 
+.dock {
+  position: sticky;
+  top: var(--dock-top);
+  z-index: 20;
+  pointer-events: none;
+}
+
 #filters {
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -432,6 +420,15 @@ noscript {
   box-shadow: var(--shadow-dock), inset 0 1px 0 rgba(255, 255, 255, 0.07);
   overflow: hidden;
 }
+
+.search-row { display: flex; align-items: center; padding-right: .75rem; gap: .5rem }
+#filters .search { flex: 1; min-width: 0 }
+#clear-search, #filter-toggle { flex: none; border-color: var(--edge); background: var(--surface-hi); color: var(--ink) }
+#clear-search { width: 2.35rem; padding: 0; font-size: 1.3rem; line-height: 1 }
+#clear-search:hover, #filter-toggle:hover { border-color: var(--accent); color: var(--accent-bright) }
+#filter-toggle { display: none }
+input[type=search]::-webkit-search-cancel-button { display: none }
+.search-row:has(#clear-search:not([hidden])) .kbd { display: none }
 
 .search {
   width: 100%;
@@ -489,17 +486,6 @@ input[type=search]::placeholder {
   font: 600 .78rem/1 var(--font-mono);
 }
 
-.dock-count {
-  flex-shrink: 0;
-  padding: .28rem .65rem;
-  border-radius: 999px;
-  background: rgba(244, 162, 89, 0.12);
-  border: 1px solid rgba(244, 162, 89, 0.28);
-  color: var(--accent);
-  font: 600 .8rem/1.2 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
 .filter-controls {
   display: flex;
   flex-wrap: wrap;
@@ -522,15 +508,7 @@ fieldset {
   font-size: .88rem;
 }
 
-legend {
-  float: left;
-  margin-right: .5rem;
-  padding-block: .48rem;
-  font: 650 .78rem/1 var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: .06em;
-  color: var(--muted);
-}
+legend { position: absolute; clip-path: inset(50%) }
 
 input[type=radio] {
   position: absolute;
@@ -541,7 +519,7 @@ input[type=radio] {
 
 fieldset label { display: inline-flex }
 
-fieldset span,
+fieldset label > span,
 button {
   display: inline-flex;
   align-items: center;
@@ -555,22 +533,50 @@ button {
   user-select: none;
 }
 
-fieldset span {
-  border: 1px solid transparent;
+fieldset label > span {
+  gap: .5rem;
+  border: 1px solid var(--edge);
   background: rgba(255, 255, 255, 0.025);
 }
 
-fieldset span:hover {
+fieldset label > span:hover {
   background: var(--surface-hi);
-  border-color: var(--edge);
+  border-color: var(--edge-hi);
   color: var(--ink);
 }
 
 input:checked + span {
-  background: var(--accent);
+  background: rgba(244, 162, 89, .14);
   border-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 700;
+  color: var(--ink);
+}
+
+fieldset i { width: 10px; height: 10px; flex: none }
+fieldset b {
+  color: var(--muted);
+  font: 600 .78rem/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  /* Counts follow the search, and the row must not move while typing. */
+  min-width: 2ch;
+}
+input:checked + span b { color: var(--accent) }
+
+#filters.stuck { box-shadow: var(--shadow-card) }
+#filters.stuck .search { min-height: 3.4rem }
+#filters.stuck .kbd, #filters.stuck #agent-guide { display: none }
+@media (min-width: 901px) {
+  #filters.stuck { flex-direction: row; align-items: center }
+  #filters.stuck .search-row { flex: 1; min-width: 0 }
+  #filters.stuck .filter-controls { flex: none; flex-wrap: nowrap; gap: .75rem; padding: 0 .9rem 0 0; border: 0; background: none }
+  #filters.stuck fieldset { flex-wrap: nowrap }
+  #filters.stuck .host-choice > span { position: absolute; clip-path: inset(50%) }
+}
+@media (min-width: 901px) and (max-width: 1060px) {
+  #filters.stuck :is(fieldset i, fieldset b) { display: none }
+}
+@media (max-width: 900px) {
+  #filters.stuck #filter-toggle { display: inline-flex }
+  #filters.stuck:not(.open) .filter-controls { display: none }
 }
 
 button {
@@ -588,8 +594,11 @@ button {
   padding-block: 1.25rem .85rem;
   margin-top: .75rem;
   border-bottom: 1px solid var(--line);
-  min-height: 68px;
+  min-height: 3.5rem;
 }
+.results > div { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem 1rem }
+/* The live region stays in place when it has nothing to add to the page. */
+.results.idle { position: absolute; clip-path: inset(50%); height: 1px; min-height: 0; overflow: hidden }
 
 #count {
   font-family: var(--font-display);
@@ -605,7 +614,7 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-.ranking { margin-top: .15rem }
+[data-group] .ranking { margin-top: -.95rem; margin-bottom: 1.25rem }
 .ranking strong { color: var(--ink-soft); font-weight: 620 }
 
 #reset {
@@ -843,9 +852,6 @@ html:has(.lightbox[open]) { overflow: hidden }
   text-overflow: ellipsis;
 }
 .quick-install .command button { width: auto; padding-inline: .72rem }
-@media (min-width: 431px) {
-  #filters:not([hidden]) ~ .results #count { position: absolute; clip-path: inset(50%) }
-}
 .feedback:empty,
 .command:has([data-copied]) + .feedback {
   position: absolute;
@@ -955,11 +961,28 @@ details:not([open]) .show-fewer {
   padding: 2rem 1.5rem;
   text-align: center;
   background: var(--surface);
-  border: 1px dashed var(--edge);
+  border: 1px solid var(--edge);
   border-radius: .95rem;
   color: var(--ink-soft);
-  font-size: 1.02rem;
 }
+#empty h2 { color: var(--ink); font: 760 1.5rem/1.25 var(--font-display); letter-spacing: -.03em }
+#empty p { margin-top: .4rem }
+#suggestions, .empty-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .55rem; margin-top: 1.15rem }
+#suggestions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: .5rem .95rem;
+  border: 1px solid var(--edge);
+  border-radius: .6rem;
+  background: var(--surface-hi);
+  color: var(--ink);
+  font-size: .93rem;
+  text-decoration: none;
+}
+#suggestions a:hover { border-color: var(--accent); color: var(--accent-bright) }
+.empty-actions button { min-height: 2.75rem; border-color: var(--accent) }
+.empty-actions a { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem; margin-left: .45rem; color: var(--ink-soft); font-size: .92rem }
 
 #guides {
   margin-top: clamp(2.8rem, 5vw, 4rem);
@@ -1600,7 +1623,9 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   .wrap { width: min(1200px, calc(100% - 1.5rem)) }
 
   /* The sections take a second row, so anchors need more room below the sticky header. */
-  html { scroll-padding-top: 7rem }
+  html { scroll-padding-top: 7rem; --dock-top: 0px }
+  /* Two header rows and the search bar together would fill too much of a phone. */
+  html:has(#filters:not([hidden])) header { position: static }
   header nav {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -1619,19 +1644,33 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   .mast .lead { font-size: .96rem; margin-top: .9rem }
   .hero-actions { margin-top: 1.25rem }
   .btn-primary, .btn-secondary { width: 100%; justify-content: center }
-  .hero-inventory { gap: .35rem .8rem; font-size: .78rem }
+  .hero-actions { display: grid; grid-template-columns: 1fr 1fr }
+  .hero-actions > a { padding-inline: .4rem; font-size: .9rem }
+  .hero-actions .btn-primary { grid-column: 1 / -1 }
+  .hero-install { margin-top: .9rem }
+  .hero-install-head { align-items: center; gap: 0 .4rem }
+  .hero-install h2 { font-size: .92rem }
+  .hero-install a { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem; font-size: .8rem }
   .mast-blueprint { display: none }
 
   #catalog { margin-top: -2rem }
   .search { min-height: 3.55rem; padding-inline: .9rem; gap: .6rem }
   input[type=search] { font-size: 1rem }
   .kbd { display: none }
-  .dock-count { font-size: .74rem; padding: .24rem .52rem }
+  #clear-search, #filter-toggle { min-height: 2.75rem }
+  #clear-search { width: 2.75rem }
 
   .filter-controls { padding: .75rem .9rem .85rem; gap: .65rem }
-  fieldset { width: 100%; gap: .3rem; font-size: .84rem }
-  legend { float: none; width: 100%; padding-block: 0 .15rem; margin-right: 0 }
-  fieldset span { min-height: 2.25rem; padding: .35rem .68rem }
+  fieldset { width: 100%; flex-wrap: nowrap; gap: .25rem }
+  fieldset label { flex: auto }
+  fieldset label > span { flex: 1; flex-wrap: wrap; gap: .15rem .3rem; min-height: 2.9rem; padding: .3rem .2rem; font-size: .8rem; line-height: 1.2 }
+  .type-name { order: -1; width: 100%; text-align: center }
+  fieldset i { width: 9px; height: 9px }
+  fieldset b { min-width: 0 }
+  .host-choice { width: 100% }
+  .host-choice select { flex: 1; min-height: 2.75rem; font-size: 1rem }
+  #agent-guide { display: inline-flex; align-items: center; min-height: 2.75rem }
+  #reset { min-height: 2.75rem }
 
   .results { padding-block: 1rem .75rem }
   .grid { grid-template-columns: minmax(0, 1fr); gap: .85rem }
@@ -1651,6 +1690,9 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   }
   .command code { font-size: .82rem }
   .command button { width: 100% }
+  .hero-install .command { flex-direction: row; align-items: center; gap: .5rem; padding: .25rem .3rem .25rem .7rem }
+  .hero-install .command code { font-size: .75rem }
+  .hero-install .command button { width: auto; min-width: 4rem; min-height: 2.75rem; padding-inline: .6rem }
 
   .guide-steps li {
     grid-template-columns: 2rem minmax(0, 1fr);
@@ -1671,14 +1713,10 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   footer nav a { display: flex; align-items: center; gap: .3rem; min-height: 2.75rem }
 }
 
-@media (max-width: 430px) {
-  .dock-count { display: none }
-}
-
 @media (max-width: 360px), (max-height: 440px) {
   header { position: static }
   .nav-sections a:not(.brand) { padding-inline: .35rem }
-  html { scroll-padding-top: 1rem }
+  html { scroll-padding-top: 1rem; --dock-top: 0px }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1692,7 +1730,7 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   .command button,
   [data-group] summary,
   [data-group] summary::after,
-  fieldset span,
+  fieldset label > span,
   header nav a {
     transition:
       transform .18s cubic-bezier(0.22, 1, 0.36, 1),
@@ -1716,7 +1754,8 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   border-block: 1px solid var(--edge);
   padding-block: .85rem;
 }
-.mast .agent-links { margin-top: 1.5rem }
+#catalog .agent-links { margin-top: 2.5rem; padding: 1.1rem 1.3rem; border: 1px solid var(--line); border-radius: .95rem; background: var(--surface) }
+@media (max-width: 680px) { #catalog .agent-links a { min-height: 2.75rem } }
 .agent-links h2, .detail-body .agent-links h2 {
   margin: 0;
   font: 680 .97rem/1.4 var(--font-display);
