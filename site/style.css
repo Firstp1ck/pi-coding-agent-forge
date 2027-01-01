@@ -988,10 +988,11 @@ details:not([open]) .show-fewer {
 }
 
 #guides .guide-card {
-  display: flex;
-  flex-direction: column;
-  gap: .55rem;
-  padding: 1.35rem 1.45rem;
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  align-content: start;
+  gap: .25rem 1rem;
+  padding: 1.1rem 1.25rem;
   border: 1px solid var(--line);
   border-radius: .95rem;
   background: linear-gradient(180deg, #161c26 0%, #121720 100%);
@@ -1007,24 +1008,17 @@ details:not([open]) .show-fewer {
   box-shadow: var(--shadow-card);
 }
 
-.guide-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .75rem;
-}
-
 .guide-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
+  grid-row: 1 / 3;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: .6rem;
   background: rgba(244, 162, 89, 0.12);
   border: 1px solid rgba(244, 162, 89, 0.28);
   color: var(--accent);
-  flex-shrink: 0;
 }
 
 .guide-icon svg {
@@ -1039,15 +1033,14 @@ details:not([open]) .show-fewer {
 
 .guide-card-title {
   font-family: var(--font-display);
-  font-size: 1.18rem;
+  font-size: 1.1rem;
+  line-height: 1.3;
   font-weight: 720;
   letter-spacing: -.025em;
   color: var(--ink);
-  margin-top: .25rem;
 }
 
-#guides .guide-card:hover .guide-card-title,
-#guides .guide-card:hover .arrow {
+#guides .guide-card:hover .guide-card-title {
   color: var(--accent-bright);
 }
 
@@ -1637,7 +1630,6 @@ footer nav a { display: block; width: fit-content; padding-block: .28rem }
   .grid { grid-template-columns: minmax(0, 1fr); gap: .85rem }
 
   .guides-grid { grid-template-columns: minmax(0, 1fr); gap: .85rem }
-  #guides .guide-card { padding: 1.15rem }
 
   .detail-hero { padding-block: 1.5rem 1.75rem }
   .detail-hero h1 { font-size: clamp(1.85rem, 8.2vw, 2.5rem) }

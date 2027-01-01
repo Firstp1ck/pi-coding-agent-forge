@@ -144,9 +144,7 @@ function guideCard(guide) {
     'design-a-web-interface': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M13 13h4M13 16h2"/>',
   };
   return `<a class="guide-card" href="guides/${guide.id}/index.html">
-    <div class="guide-card-top">
-      <span class="guide-icon">${icons[guide.id] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[guide.id]}</svg>` : packageIcon(guide.pkg)}</span>${internalArrow}
-    </div>
+    <span class="guide-icon">${icons[guide.id] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[guide.id]}</svg>` : packageIcon(guide.pkg)}</span>
     <span class="guide-card-title">${escape(guide.title)}</span>
     <span class="guide-card-desc">${escape(guide.intro)}</span>
   </a>`;

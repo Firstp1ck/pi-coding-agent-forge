@@ -211,7 +211,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
     for (const [anchor, link, text] of html.matchAll(/<a [^>]*?href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)) {
       const arrow = text.match(/[→↗↓↑]/)?.[0];
       if (!arrow) {
-        assert.doesNotMatch(anchor, /class="(entry|guide-card|nav-external|btn-secondary)"/, `${file}: no arrow → ${link}`);
+        assert.doesNotMatch(anchor, /class="(entry|nav-external|btn-secondary)"/, `${file}: no arrow → ${link}`);
         continue;
       }
       const expected = /^https?:/.test(link) ? ['↗'] : link.startsWith('#') ? ['↓', '↑'] : ['→'];
