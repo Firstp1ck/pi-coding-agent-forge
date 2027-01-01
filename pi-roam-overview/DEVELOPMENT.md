@@ -66,7 +66,7 @@ The Git snapshot carries a `base.breakdown` with aggregate line counts only. `ch
 
 ## Subagent details
 
-`web/subagent-details.tsx` is the tooltip of a row under Lineage. It shows what the row already holds (`SubagentRow`) and, only while it is open, reads the session's models and the provider's name for the model line. A finished run has no duration there, only when it was last active, because Pi Roam reports a start time for busy runs alone. `lineage.test.ts` covers a running, a finished and a failed run, by pointer and by keyboard.
+`web/subagent-details.tsx` is the tooltip of a row under Lineage. It shows what the row already holds (`SubagentRow`) and, only while it is open, reads the session's models and the provider's name for the model line. A finished run has no duration there, only when it was last active, because Pi Roam reports a start time for busy runs alone. `lineage.test.ts` covers a running, a finished and a failed run, by pointer and by keyboard. The lockfile's SDK has `shownChoice` and `useFailureWords` for the model and the failure, but Pi Roam 1.10 doesn't export them, so this file does without. The test passes on 1.10.0 and 1.12.0.
 
 ## Drawer, panel and surfaces
 

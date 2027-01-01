@@ -10,7 +10,7 @@ import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as ctx, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import type { ConversationKey, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
+import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -157,7 +157,7 @@ export async function world(options: {
 			throw new Error("the stand-in model provider was not made");
 		};
 		const standing = await declared();
-		const make = (name: string, model: string, from = provider, thinking: ThinkingLevel = "off") =>
+		const make = (name: string, model: string, from = provider, thinking: ModelChoice["thinking"] = "off") =>
 			store.makeWorkspace(
 				{
 					kind: SessionWorkspace.name,

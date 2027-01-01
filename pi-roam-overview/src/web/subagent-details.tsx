@@ -4,8 +4,8 @@ import { type EpochMs, NO_TIME, type SessionId } from "@earendil-works/pi-roam/v
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
 import { useMessages, useTargetNames } from "@earendil-works/pi-roam/v1/web";
-import { ProviderMark, shownChoice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
-import { TimeAgo, useFailureWords } from "@earendil-works/pi-roam/v1/web/sessions";
+import { ProviderMark, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useState } from "react";
 import { messages } from "../messages.ts";
@@ -17,13 +17,23 @@ export const isRunning = (row: SubagentRow) =>
 
 export const stateOf = (row: SubagentRow) => (isRunning(row) ? "running" : row.run.kind === "failed" ? "failed" : "ok");
 
+/** Reasons whose detail is another code or a bare count, which says nothing to a person. */
+const WORDLESS: readonly string[] = ["orphaned", "turn_limit"];
+
+/** Pi Roam 1.10 exports no words for a failure, so only its own text is shown. */
+const failureOf = ({ run }: SubagentRow) =>
+	run.kind === "failed" && !WORDLESS.includes(run.reason) ? run.detail || undefined : undefined;
+
 /** Mounted only while the tooltip shows, so a resting card reads and ticks nothing for it. */
 export function SubagentDetails({ session, row }: { readonly session: SessionId; readonly row: SubagentRow }) {
 	const { t } = useMessages(messages);
 	const { run } = row;
 	const state = stateOf(row);
-	const why = useFailureWords(run.kind === "failed" ? run : undefined);
-	const words = { running: t("subagentRunning"), failed: why ?? t("subagentFailed"), ok: t("subagentDone") };
+	const words = {
+		running: t("subagentRunning"),
+		failed: failureOf(row) ?? t("subagentFailed"),
+		ok: t("subagentDone"),
+	};
 	return (
 		<div className={styles.subagent} data-overview-subagent={row.conversation}>
 			<div className={styles.subagentName} dir="auto">
@@ -48,18 +58,24 @@ export function SubagentDetails({ session, row }: { readonly session: SessionId;
 function Model({ session, choice }: { readonly session: SessionId; readonly choice: ModelChoice }) {
 	const models = useSessionModels(session, "own");
 	const provider = useTargetNames({ things: [choice.provider] }).things.get(choice.provider);
-	const { name, thinking } = shownChoice(models.kind === "ready" ? models.rows : undefined, choice);
+	const offered =
+		models.kind === "ready"
+			? models.rows
+					.find((row) => row.provider === choice.provider)
+					?.models.find((info) => info.model === choice.model)
+			: undefined;
+	const thinks = choice.thinking !== "off" && offered?.reasoning !== false;
 	return (
 		<div className={styles.subagentLine}>
 			<span className={styles.icon}>
 				{provider === undefined ? null : <ProviderMark kind={provider.kind} name={provider.name} size="0.875rem" />}
 			</span>
 			<span className={styles.subagentFact}>
-				{name}
-				{thinking === "off" ? null : (
+				{offered?.name ?? choice.model}
+				{!thinks ? null : (
 					<>
 						{" · "}
-						<span className={styles.thinking}>{thinking}</span>
+						<span className={styles.thinking}>{choice.thinking}</span>
 					</>
 				)}
 			</span>
