@@ -145,7 +145,7 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
       assert.ok(extra.startsWith(' hidden>'));
     }
   }
-  assert.deepEqual(readdirSync(out).sort(), ['agents', 'client.js', 'forge.svg', 'guides', 'images', 'index.html', 'install.sh', 'layers.svg', 'packages', 'sitemap.xml', 'style.css', 'web-ui.png']);
+  assert.deepEqual(readdirSync(out).sort(), ['agents', 'client.js', 'forge.svg', 'guides', 'images', 'index.html', 'install.sh', 'layers.svg', 'packages', 'pi-roam', 'sitemap.xml', 'style.css', 'web-ui.png']);
   assert.equal(read('install.sh'), readFileSync(join(import.meta.dirname, '..', 'install.sh'), 'utf8'));
   assert.ok(!/#find-what-you-need|\/home\/\w|\/Users\/\w|\/mnt\/\w/.test(home), 'Unexpected catalog footer or local path');
 
@@ -195,14 +195,14 @@ test('publish only the maintained catalog, guides and explicit assets', async t 
 
   const sitemap = read('sitemap.xml');
   const pages = readdirSync(out, {recursive: true}).filter(f => f.endsWith('index.html'));
-  assert.equal(pages.length, ids.size + roamIds.length + guides.length + agentGuides.length + 2);
+  assert.equal(pages.length, ids.size + roamIds.length + guides.length + agentGuides.length + 3);
   assert.equal((sitemap.match(/<loc>/g) || []).length, pages.length);
   const version = file => createHash('sha256').update(readFileSync(join(out, file))).digest('hex').slice(0, 12);
   const css = version('style.css');
   const js = version('client.js');
   for (const file of pages) {
     const html = read(file);
-    const root = file === 'index.html' ? './' : file === 'agents/index.html' ? '../' : '../../';
+    const root = file === 'index.html' ? './' : ['agents/index.html', 'pi-roam/index.html'].includes(file.replaceAll('\\', '/')) ? '../' : '../../';
     assert.ok(html.includes(`href="${root}style.css?v=${css}"`), file);
     assert.ok(html.includes(`src="${root}client.js?v=${js}"`), file);
     const url = 'https://paf.firstpick.dev/' + file.replaceAll('\\', '/').replace(/index.html$/, '');
@@ -454,7 +454,7 @@ test('link the latest complete skills download across unrelated releases', async
   assert.ok(html.includes('href="' + url + '.sha256"'));
 });
 
-test('list the Pi Roam plugins in the catalog only and give each one its own page', async t => {
+test('list the Pi Roam plugins in the catalog and on their own page, and give each one a page', async t => {
   const out = await build();
   t.after(() => rmSync(out, {recursive: true, force: true}));
   const read = file => readFileSync(join(out, file), 'utf8');
@@ -491,7 +491,12 @@ test('list the Pi Roam plugins in the catalog only and give each one its own pag
     }
     for (const html of [item, page]) assert.ok(!html.includes('pi install npm:') && !html.includes('npmjs.com/package/@firstpick'), id);
   }
-  assert.match(home, /class="hero-roam">[^<]*<a href="#pi-roam">/);
+  const actions = home.split('class="hero-actions">')[1].split('</div>')[0];
+  assert.match(actions, /<a class="btn-secondary" href="pi-roam\/index\.html">Pi Roam plugins/);
+  const overview = read('pi-roam/index.html');
+  assert.deepEqual([...overview.matchAll(/class="entry" href="\.\.\/packages\/([^/]+)\//g)].map(m => m[1]).sort(), [...roamIds].sort());
+  for (const id of roamIds) assert.ok(listing(overview, id).includes(`src="../images/${id}.png?v=`), id);
+  assert.ok(overview.includes('<dialog class="lightbox"'));
   for (const [file, root] of [['index.html', './'], ['agents/index.html', '../'], ['packages/pi-package-webui/index.html', '../../']]) {
     const nav = read(file).split('aria-label="Main">')[1].split('</nav>')[0];
     assert.ok(nav.includes(`<a href="${root}index.html#pi-roam">Pi Roam</a>`), file);

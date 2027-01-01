@@ -25,6 +25,8 @@ Select OMP and check that the setup link replaces the Pi command on each card. O
 
 Choose a portable agent in the catalog filter. Check the setup link, including Grok Build CLI, whose guide URL uses `grok`. A matching Pi package should now link to setup for that agent. Clear the filter to restore the Pi command. From each agent guide, filter the skill directory by task, clear it and follow a link to a skill in a multi-skill package. Check that the matching agent and skill open together. Without JavaScript, use the disclosure headings to reach the same instructions.
 
+Choose the Pi Roam plugins button on the homepage. Check that the page lists every plugin, that a screenshot opens and closes, and that a card opens the plugin's own page.
+
 Choose **Pi Roam** in the navigation, from the homepage and from a package page. Check that the catalog shows only plugins, also when another filter was active, and that a card opens the plugin's own page. Without JavaScript, the link leads to the plugin section of the full catalog. Search for `worktree`, open a plugin and return with Back to the same search. Open a plugin screenshot with the keyboard and close it with Escape.
 
 The build adds a content hash to the stylesheet and script URLs so browsers fetch changed assets after deployment. Block the stylesheet and check that each disclosure still shows only the action available in its current state.

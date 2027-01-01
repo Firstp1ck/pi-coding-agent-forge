@@ -205,9 +205,10 @@ h1, h2, h3, h4, p { margin: 0 }
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: .8rem;
+  gap: .6rem;
   margin-top: 1.75rem;
 }
+.hero-actions > a { padding-inline: 1.05rem }
 
 .btn-primary,
 .btn-secondary {
@@ -1747,5 +1748,4 @@ footer a:first-child {
   .portable-section details { padding-inline: .7rem }
 }
 
-.hero-roam { margin-top: 1rem; color: var(--ink-soft); font-size: .94rem }
-.hero-roam a { font-weight: 620 }
+.roam-page { padding-block: 2.5rem 4rem }
