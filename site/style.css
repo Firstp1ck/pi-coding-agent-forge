@@ -1287,6 +1287,9 @@ details:not([open]) .show-fewer {
   gap: 1.15rem;
 }
 
+/* The full-width skill list follows in the same grid, so a sticky column would slide over it. */
+.detail-layout:has(> .workflow-index) .detail-rail { position: static }
+
 .panel-card {
   background: linear-gradient(180deg, #171d29 0%, #131822 100%);
   border: 1px solid var(--line);

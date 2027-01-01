@@ -408,6 +408,10 @@ function setupAgentPicker(section) {
   picker.hidden = false;
   show(panels[0]);
   openAgent();
+  // The browser still scrolls to the address's own target while the page loads, which hides the picker.
+  if (performance.getEntriesByType('navigation')[0]?.type === 'navigate') {
+    window.addEventListener('load', () => requestAnimationFrame(openAgent), {once: true});
+  }
   window.addEventListener('hashchange', openAgent);
 }
 
