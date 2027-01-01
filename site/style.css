@@ -902,6 +902,7 @@ html:has(.lightbox[open]) { overflow: hidden }
 .plugin-grid .listing-body { display: flex; flex: 1 }
 /* The button sits beside the title, so it hides nothing in the screenshot. */
 .plugin-grid a.art .zoom { position: absolute; top: calc(100% + 1rem); right: 1.2rem; width: 1.65rem; height: 1.65rem; border: 1px solid var(--edge-hi); background: var(--surface) }
+@media (max-width: 680px) { .plugin-grid .zoom::after { content: ""; position: absolute; inset: -.65rem } }
 .plugin-grid .listing h3 { padding-right: 2.4rem }
 .plugin-grid .downloads { margin-top: .3rem; font: .8rem/1.5 var(--font-mono) }
 .plugin-grid .downloads strong { display: inline; font-size: inherit }
