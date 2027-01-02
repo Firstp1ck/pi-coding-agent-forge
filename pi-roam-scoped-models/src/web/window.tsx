@@ -79,15 +79,17 @@ export function ModelWindow({
 		if (window.current !== null) announce(text, window.current);
 	};
 	const star = (model: Listed) => {
-		if (change((now) => toggled(now, asFavorite(model))))
-			say(t(keys.has(model.key) ? "unstarred" : "starred", model.info.name));
+		const text = t(keys.has(model.key) ? "unstarred" : "starred", model.info.name);
+		void change((now) => toggled(now, asFavorite(model))).then((saved) => {
+			if (saved) say(text);
+		});
 	};
 	const move = (model: Listed, by: 1 | -1) => {
 		const shownKeys = starred.map(({ key }) => key);
 		const to = shownKeys.indexOf(model.key) + by;
 		if (to < 0 || to >= shownKeys.length) return;
 		say(t("movedTo", model.info.name, to + 1, shownKeys.length));
-		change((now) => moved(now, model.key, by, shownKeys));
+		void change((now) => moved(now, model.key, by, shownKeys));
 		// The list marks a place, not a model, and has no other way to move the mark along than its own arrow key.
 		const key = by === 1 ? "ArrowDown" : "ArrowUp";
 		search.current?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -220,7 +222,7 @@ export function ModelWindow({
 							{searching || tabs.length === 0 ? null : (
 								<ScopeOffer
 									onTake={(scope) => {
-										change((now) => [
+										void change((now) => [
 											...now,
 											...scope.filter((each) => !now.some((has) => keyOf(has) === keyOf(each))),
 										]);

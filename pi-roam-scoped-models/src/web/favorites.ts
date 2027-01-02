@@ -11,7 +11,7 @@ type Change = (favorites: readonly Favorite[]) => readonly Favorite[];
 export type Mine = ReturnType<typeof useFavorites>;
 
 /**
- * A change shows at once. The preference is stored whole, so each change starts from the
+ * A change shows at once and goes back if it isn't saved. The preference is stored whole, so each change starts from the
  * one before, sent or not. One that would be too many isn't made.
  */
 export function useFavorites() {
@@ -22,8 +22,8 @@ export function useFavorites() {
 	const action = useAction();
 	/** How many the last change wanted to add, where that was too many. */
 	const [wanted, setWanted] = useState(0);
-	/** Whether the change is made. */
-	const change = (make: Change): boolean => {
+	/** Answers whether the change is saved. */
+	const change = async (make: Change): Promise<boolean> => {
 		const before = latest.current ?? stored;
 		const next = make(before);
 		if (next === before) return false;
@@ -32,18 +32,16 @@ export function useFavorites() {
 		if (tooMany) return false;
 		latest.current = next;
 		setShown(next);
-		void action
-			.overlap((ctx: Context) => {
-				const turn = sent.current.then(() => set([...next], ctx));
-				sent.current = turn.catch(() => undefined);
-				return turn;
-			})
-			.then(() => {
-				if (latest.current !== next) return;
-				latest.current = undefined;
-				setShown(undefined);
-			});
-		return true;
+		const { kind } = await action.overlap((ctx: Context) => {
+			const turn = sent.current.then(() => set([...next], ctx));
+			sent.current = turn.catch(() => undefined);
+			return turn;
+		});
+		if (latest.current === next) {
+			latest.current = undefined;
+			setShown(undefined);
+		}
+		return kind === "done";
 	};
 	const favorites = shown ?? stored;
 	/** How many to remove before the last change fits; none once there is room. */

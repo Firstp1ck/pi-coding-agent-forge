@@ -279,6 +279,41 @@ it("says how many favorites are too many for an import, hidden ones too", { skip
 	await press("Escape");
 });
 
+it("says that a favorite is added once it is saved, and takes it back if not", { skip: BROWSER_SKIP }, async () => {
+	await w.store([w.model("lmstudio", "Qwen4 35B"), w.model("OpenAI", "GPT-7 Sol")]);
+	await openSession();
+	await openWindow();
+	await write("claude-test-opus");
+	await shows("claude-test-opus");
+	const star = '[data-providers-model="claude-test-opus"] [data-scoped-models-star]';
+	const pressed = (on: boolean) => wait(`document.querySelector('${star}')?.getAttribute("aria-pressed") === "${on}"`);
+	// The region is there from the first thing said on.
+	const said = `document.querySelector("[data-elanor-announcer]")`;
+	await evaluate(`{
+		const send = WebSocket.prototype.send;
+		WebSocket.prototype.send = function (data) {
+			if (window.refuse) data = data.replace('"claude-test-opus"', '""');
+			if (window.held) window.held.push(() => send.call(this, data));
+			else send.call(this, data);
+		};
+		window.refuse = true;
+	}`);
+	await w.page.browser.click(star);
+	await wait(`document.querySelector("${WINDOW} [role=alert]")`);
+	await pressed(false);
+	assert.equal(await evaluate(`!!${said}`), false);
+	await evaluate(`{ window.refuse = false; window.held = []; }`);
+	await w.page.browser.click(star);
+	await pressed(true);
+	assert.equal(await evaluate(`!!${said}`), false);
+	await evaluate(`{ const { held } = window; window.held = undefined; for (const send of held) send(); }`);
+	await wait(`${said}?.textContent.includes("Claude Opus 7 added to favorites")`);
+	await pressed(true);
+	assert.deepEqual(await w.stored(), ["qwen4-35b-a3b", "gpt-test-sol", "claude-test-opus"]);
+	await openSession();
+	await w.store([w.model("lmstudio", "Qwen4 35B"), w.model("OpenAI", "GPT-7 Sol")]);
+});
+
 it("leaves the arrows to a key of two steps beside the search too", { skip: BROWSER_SKIP }, async () => {
 	await w.addKeys({ "firstpick.scoped-models.pick-1": ["mod+shift+8 down"] });
 	await openSession();
