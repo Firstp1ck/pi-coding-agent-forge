@@ -44,7 +44,7 @@ export function ModelWindow({
 	readonly search: RefObject<HTMLInputElement | null>;
 }) {
 	const { t } = useMessages(messages);
-	const { favorites, change, full, error } = mine;
+	const { favorites, change, excess, error } = mine;
 	const keys = useMemo(() => new Set(favorites.map(keyOf)), [favorites]);
 	const starred = useMemo(() => favoritesIn(tabs, favorites), [tabs, favorites]);
 	const [query, setQuery] = useState("");
@@ -251,7 +251,11 @@ export function ModelWindow({
 						))}
 					</SearchableDropdown.List>
 				</SearchableDropdown.Root>
-				<ErrorLine text={full ? t("fullFavorites", MOST_FAVORITES) : error} />
+				<ErrorLine
+					text={
+						excess === 0 ? error : t("fullFavorites", MOST_FAVORITES, excess, favorites.length > starred.length)
+					}
+				/>
 			</div>
 			<Levels chosen={chosen} focusSearch={focusSearch} onChange={onChange} value={value} />
 		</div>

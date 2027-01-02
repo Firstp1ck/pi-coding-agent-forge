@@ -240,7 +240,7 @@ it("says that the favorites are full, and adds one again once there is room", { 
 	await shows("claude-test-opus");
 	const star = '[data-providers-model="claude-test-opus"] [data-scoped-models-star]';
 	await w.page.browser.click(star);
-	await wait(`document.querySelector("${WINDOW} [role=alert]")?.innerText.includes("up to 200 favorites")`);
+	await wait(`document.querySelector("${WINDOW} [role=alert]")?.innerText.includes("Remove one first")`);
 	assert.equal(await evaluate(`document.querySelector('${star}').getAttribute("aria-pressed")`), "false");
 	await evaluate(`document.querySelector("${SEARCH}").select()`);
 	await write("lmstudio qwen4");
@@ -257,6 +257,26 @@ it("says that the favorites are full, and adds one again once there is room", { 
 	await saved("gpt-test-sol", ...others.map(({ model }) => model), "claude-test-opus");
 	await press("Escape");
 	await w.store([w.model("lmstudio", "Qwen4 35B"), w.model("OpenAI", "GPT-7 Sol")]);
+});
+
+it("says how many favorites are too many for an import, hidden ones too", { skip: BROWSER_SKIP }, async () => {
+	const { provider } = w.model("OpenRouter", "MoonshotAI: Kimi");
+	const hidden = Array.from({ length: 199 }, (_, at) => ({ provider, model: `other-${at}` }) as never);
+	scopeTerminal("anthropic/claude-test-opus", "lmstudio/qwen4-35b-a3b", "openai/gpt-test-sol");
+	await w.store(hidden);
+	await openSession();
+	await openWindow();
+	await w.page.browser.click('[data-scoped-models-tab="favorites"]');
+	await wait(`document.querySelector("[data-scoped-models-import]")`);
+	await w.page.browser.click("[data-scoped-models-import]");
+	const alert = `document.querySelector("${WINDOW} [role=alert]")?.innerText`;
+	await wait(`${alert}?.includes("Remove 2 first") && ${alert}.includes("not offered here count too")`);
+	// Room made in another browser.
+	await w.store(hidden.slice(2));
+	await wait(`!document.querySelector("${WINDOW} [role=alert]")`);
+	await w.page.browser.click("[data-scoped-models-import]");
+	await shows("claude-test-opus", "qwen4-35b-a3b", "gpt-test-sol");
+	await press("Escape");
 });
 
 it("leaves the arrows to a key of two steps beside the search too", { skip: BROWSER_SKIP }, async () => {

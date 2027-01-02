@@ -13,7 +13,7 @@ On a phone, the thinking levels are below the models, and every star shows. Open
 ## Favorites
 
 - They belong to you, not to a session or project. Every browser you sign in with has the same ones. Other people on the same Pi have their own.
-- You can keep up to 200. Then remove one before you add another.
+- You can keep up to 200. Then remove one before you add another. Favorites that aren't shown in a place count too. You can remove them where their model is offered.
 - A favorite belongs to one provider you signed in to. If that provider isn't available in a place, the favorite isn't shown there. It comes back where the provider is available.
 - If you remove a provider and add it again, star its models again. Pi Roam treats it as a new provider.
 - If you change favorites in two browsers at the same moment, the later change wins.
@@ -41,7 +41,7 @@ Entries for providers or models you don't have in Pi Roam are skipped.
 
 Only the levels the chosen model has are listed. If you choose a model without your current level, it runs at the next higher one it has, or at its highest. Your own level is kept and used again with the next model that has it. This is Pi Roam's rule.
 
-If the chosen model is no longer offered, no level can be set. The picker says so until you choose another model.
+If the chosen model is no longer offered, no level can be set. The picker says so until you choose another model or this one is offered again.
 
 **Default** marks the level that Pi Roam gives a model if none was chosen before. Your **Session defaults** can say otherwise.
 

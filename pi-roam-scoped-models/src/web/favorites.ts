@@ -10,21 +10,25 @@ type Change = (favorites: readonly Favorite[]) => readonly Favorite[];
 
 export type Mine = ReturnType<typeof useFavorites>;
 
-/** A change shows at once, or isn't made where it would be too many (`full`, until the next one). The preference is stored whole, so each change starts from the one before, sent or not. */
+/**
+ * A change shows at once. The preference is stored whole, so each change starts from the
+ * one before, sent or not. One that would be too many isn't made.
+ */
 export function useFavorites() {
 	const [stored, set] = usePreference(Favorites);
 	const [shown, setShown] = useState<readonly Favorite[]>();
 	const latest = useRef<readonly Favorite[]>(undefined);
 	const sent = useRef<Promise<unknown>>(Promise.resolve());
 	const action = useAction();
-	const [full, setFull] = useState(false);
+	/** How many the last change wanted to add, where that was too many. */
+	const [wanted, setWanted] = useState(0);
 	/** Whether the change is made. */
 	const change = (make: Change): boolean => {
 		const before = latest.current ?? stored;
 		const next = make(before);
 		if (next === before) return false;
 		const tooMany = next.length > MOST_FAVORITES;
-		setFull(tooMany);
+		setWanted(tooMany ? next.length - before.length : 0);
 		if (tooMany) return false;
 		latest.current = next;
 		setShown(next);
@@ -41,5 +45,8 @@ export function useFavorites() {
 			});
 		return true;
 	};
-	return { favorites: shown ?? stored, change, full, error: action.error };
+	const favorites = shown ?? stored;
+	/** How many to remove before the last change fits; none once there is room. */
+	const excess = wanted === 0 ? 0 : Math.max(0, favorites.length + wanted - MOST_FAVORITES);
+	return { favorites, change, excess, error: action.error };
 }
