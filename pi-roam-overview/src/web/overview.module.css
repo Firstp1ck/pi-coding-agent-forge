@@ -485,6 +485,10 @@ button.row:hover,
 	padding: 0.375rem 0.5rem;
 }
 
+.form [readonly] {
+	color: var(--semantic-color-text-secondary);
+}
+
 .form textarea {
 	resize: vertical;
 }

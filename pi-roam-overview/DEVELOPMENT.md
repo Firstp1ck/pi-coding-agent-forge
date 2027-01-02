@@ -44,6 +44,10 @@ For commit drafts, the Overview server checks session Configure and machine Use,
 
 `tryPush` tells a push that the remote refused for being behind (`[rejected]` in the porcelain output, asked for in English) from one a hook refused (`[remote rejected]`). Only for the first, and only where `@{push}` is `@{upstream}`, it fetches.
 
+## New worktrees
+
+The form of a worktree that was sent is kept in `web/worktree-form.ts`, by conversation (on a start screen by place), not in the card. Cards close, open again and can show twice, while the request goes on and moves the session at its end. Until then every card shows that form frozen and offers no other.
+
 ## Usage limits
 
 Reading, renewing, waiting and keeping are `@firstpick/pi-utils/usage-limits`, which the Usage plugin shares; its [development guide](../pi-utils/DEVELOPMENT.md#usage-limits) has the rules and why they are so. Each plugin has readings of its own: two that ask for one account in the same minute send two requests. What is left here:

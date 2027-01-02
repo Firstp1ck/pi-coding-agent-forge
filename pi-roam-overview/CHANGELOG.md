@@ -23,7 +23,7 @@
 - On a phone, the title bar's button also shows the card from another view, and looks pressed only while the card shows.
 - Buttons of the card are named by what they show, such as **Run test**, for screen readers and voice control.
 - Moving a block of the card with Alt+↑/↓ keeps the focus on it.
-- A name Git refuses for a new worktree stays in the form, to correct it.
+- A name Git refuses for a new worktree stays in the form, to correct it. While the worktree is being made, the form can't be changed or cancelled.
 - Project scripts run in a terminal beside the chat instead of in the background with a log.
 - Hover or focus the Changes row to see added and removed lines by category.
 - Hover or focus a subagent under Lineage to see its full name, model, thinking level and how its run goes.

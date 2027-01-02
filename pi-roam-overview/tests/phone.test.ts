@@ -1,6 +1,7 @@
 // The card and the launcher on a phone, which shows one view at a time.
 
 import assert from "node:assert/strict";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/pi-roam/v1";
@@ -58,6 +59,43 @@ describe("on a phone", { skip: BROWSER_SKIP }, () => {
 		await w.page.browser.call("Input.insertText", { text: "good-name" });
 		await press(submit);
 		await wait(`${CARD}?.innerText.includes("good-name") && ${input} === null`);
+		await w.page.browser.click(TOGGLE);
+		await wait(`${CARD} === null`);
+	});
+
+	it("keeps the form of a worktree still being made as it was sent, and offers no second one", async () => {
+		const FORM = "[data-overview-float] form";
+		const input = `document.querySelector("${FORM} input")`;
+		const frozen = `${input}?.readOnly === true && ${input}.value === "slow-one" && [...document.querySelectorAll("${FORM} button")].every((each) => each.disabled) && document.querySelector("${FORM}").innerText.includes("Creating worktree")`;
+		const hook = join(w.folder, ".git", "hooks", "post-checkout");
+		const go = join(w.folder, "..", "go");
+		await writeFile(hook, `#!/bin/sh\nuntil [ -e '${go}' ]; do sleep 0.05; done\n`, { mode: 0o755 });
+		try {
+			await w.page.browser.click(TOGGLE);
+			await press(button("[data-overview-float]", "good-name"));
+			await press(button("[data-overview-menu]", "New worktree"));
+			await w.page.browser.type(`${FORM} input`, "slow-one");
+			await w.page.browser.enter();
+			await wait(frozen);
+			await w.page.browser.call("Input.insertText", { text: "-more" });
+			await w.page.browser.enter();
+			await shot("phone-worktree-making");
+			// Closed and opened again, the card still holds that form.
+			await w.page.browser.click(TOGGLE);
+			await wait(`${CARD} === null`);
+			await w.page.browser.click(TOGGLE);
+			await wait(frozen);
+			await press(button("[data-overview-float]", "good-name"));
+			const item = button("[data-overview-menu]", "New worktree");
+			await wait(`!!(${item})`);
+			assert.equal(await w.page.browser.evaluate(`(${item}).disabled`), true);
+			await press(button("[data-overview-float]", "good-name"));
+			await writeFile(go, "");
+			await wait(`${CARD}?.innerText.includes("slow-one") && ${input} === null`);
+		} finally {
+			await writeFile(go, "");
+			await rm(hook);
+		}
 		await w.page.browser.click(TOGGLE);
 		await wait(`${CARD} === null`);
 	});

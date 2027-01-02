@@ -28,6 +28,7 @@ import { ITEMS, type Item, isShown, moved, orderOf, resetPrefs, setPrefs, usePre
 import { ContextWindow, Lineage, MachineLoad, Servers, UsageLimits } from "./session.tsx";
 import { MenuItem, Row } from "./ui.tsx";
 import { Environment, OpenIn, Scripts, Workspace } from "./workspace.tsx";
+import { formKey, useSentWorktree } from "./worktree-form.ts";
 
 const NO_READ = [] as const;
 
@@ -154,14 +155,16 @@ function Loaded({
 	);
 	const [failure, setFailure] = useState<string>();
 	const { overlap } = action;
-	const [pending, setPending] = useState(false);
+	// Actions overlap: one is out until the last has ended.
+	const [out, setOut] = useState(0);
+	const pending = (useSentWorktree(formKey({ of, workspace }))?.making ?? false) || out > 0;
 	const act = useCallback(
 		async (call: (ctx: Context) => Promise<unknown>) => {
 			setFailure(undefined);
 			setSaid(undefined);
-			setPending(true);
+			setOut((count) => count + 1);
 			const result = await overlap(call);
-			setPending(false);
+			setOut((count) => count - 1);
 			setActions((count) => count + 1);
 			if (result.kind === "failed") setFailure(result.error);
 			return result.kind === "done";

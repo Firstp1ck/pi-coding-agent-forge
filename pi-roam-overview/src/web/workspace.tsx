@@ -22,6 +22,7 @@ import { messages } from "../messages.ts";
 import { useCard, useLoaded } from "./context.ts";
 import styles from "./overview.module.css";
 import { InlineForm, Menu, MenuItem, Row, SplitRow } from "./ui.tsx";
+import { formKey, tellWorktree, useSentWorktree } from "./worktree-form.ts";
 
 export function Environment() {
 	const { machineName, location, snapshot } = useCard();
@@ -33,9 +34,13 @@ export function Environment() {
 }
 
 export function Workspace() {
-	const { snapshot, overview, location, act, move, working, pending } = useCard();
+	const card = useCard();
+	const { snapshot, overview, location, act, move, working, pending, of } = card;
 	const { t } = useMessages(messages);
 	const [adding, setAdding] = useState(false);
+	const key = formKey(card);
+	const sent = useSentWorktree(key);
+	const making = sent?.making === true;
 	const { git } = snapshot;
 	const current = git?.worktrees.find((tree) => tree.current);
 	const name = current === undefined ? baseName(location.folder) : current.main ? t("checkout") : current.name;
@@ -56,7 +61,8 @@ export function Workspace() {
 						{git.worktrees.map((tree) => (
 							<MenuItem
 								checked={tree.current}
-								disabled={working}
+								// A start screen keeps the folder picked last; a session would be moved on from it.
+								disabled={working || (making && of.kind === "session")}
 								hint={tree.branch}
 								key={tree.path}
 								onPress={() => {
@@ -68,7 +74,7 @@ export function Workspace() {
 							</MenuItem>
 						))}
 						<MenuItem
-							disabled={working || git.head === ""}
+							disabled={working || making || git.head === ""}
 							onPress={() => {
 								close();
 								setAdding(true);
@@ -82,20 +88,35 @@ export function Workspace() {
 			>
 				{name}
 			</SplitRow>
-			{adding ? (
+			{adding || sent !== undefined ? (
 				<InlineForm
 					cancel={t("cancel")}
-					fields={[{ name: "branch", label: t("branchName"), required: true }]}
-					onCancel={() => setAdding(false)}
+					fields={[{ name: "branch", label: t("branchName"), value: sent?.branch ?? "", required: true }]}
+					onCancel={() => {
+						setAdding(false);
+						tellWorktree(key, undefined);
+					}}
 					onSubmit={({ branch = "" }) => {
 						void act(async (ctx) => {
-							const made = await overview.addWorktree({ at: location, branch: branch.trim() }, ctx);
-							setAdding(false);
-							await move(made.folder, ctx);
+							tellWorktree(key, { branch, making: true });
+							let made: { readonly folder: string };
+							try {
+								made = await overview.addWorktree({ at: location, branch: branch.trim() }, ctx);
+							} catch (error) {
+								tellWorktree(key, { branch, making: false });
+								throw error;
+							}
+							// The form goes with the move, not before: one opened in between would go with it too.
+							try {
+								await move(made.folder, ctx);
+							} finally {
+								setAdding(false);
+								tellWorktree(key, undefined);
+							}
 						});
 					}}
 					pending={pending}
-					submit={t("createWorktree")}
+					submit={t(making ? "creatingWorktree" : "createWorktree")}
 				/>
 			) : null}
 		</>
@@ -141,7 +162,7 @@ export function OpenIn() {
 }
 
 export function Scripts() {
-	const { snapshot, overview, location, act, notice } = useCard();
+	const { snapshot, overview, location, act, notice, pending } = useCard();
 	const { t } = useMessages(messages);
 	const [editing, setEditing] = useState<Pick<Script, "id" | "name" | "command">>();
 	const { scripts, runs, platform } = snapshot;
@@ -270,6 +291,7 @@ export function Scripts() {
 					]}
 					key={editing.id}
 					onCancel={() => setEditing(undefined)}
+					pending={pending}
 					onSubmit={({ name = "", command = "" }) => {
 						void save({ id: editing.id, name: name.trim(), command }).then((ok) => {
 							if (ok) setEditing(undefined);

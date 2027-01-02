@@ -7,6 +7,7 @@
 - Commit and push: open the form, type a message and submit; the commit is on the remote.
 - Recover from a refused push: submit **Commit and Push** to a remote that refuses, read the card, press **Push**; the saved commit reaches the remote.
 - Recover from a remote that moved on: submit **Commit and Push**, read the card, press **Pull** and then **Push**; the remote has both sides' commits.
+- Wait for a slow worktree: submit a name, close and reopen the card before Git is done; the same form waits there, then the session works in that worktree.
 - Pull: press **Pull** and inspect the folder; the remote's commits are there, or the card names the files that conflict.
 - Compare with another branch: open Changes and pick a branch; the pane and the card count against it.
 - Change the worktree: open the checkout's menu, name a new worktree and create it; the session works there.
@@ -30,6 +31,7 @@
 | Run a project script | PASS |
 | Commit and push | PASS |
 | Recover from a refused push | FIXED |
+| Wait for a slow worktree | FIXED |
 | Pull | PASS |
 | Compare with another branch | PASS |
 | Change the worktree | PASS |

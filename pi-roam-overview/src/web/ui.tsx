@@ -198,7 +198,7 @@ export function InlineForm({
 	readonly onSubmit: (values: Record<string, string>) => void;
 	readonly onCancel: () => void;
 	readonly extra?: ReactNode;
-	/** What was sent is still being done: it can't be sent again. */
+	/** What was sent is still being done: until then it can't be changed, sent again or cancelled. */
 	readonly pending?: boolean;
 }) {
 	const [values, setValues] = useState<Record<string, string>>(() =>
@@ -210,13 +210,15 @@ export function InlineForm({
 		if (ready) onSubmit(values);
 	};
 	return (
-		<form className={styles.form} onSubmit={send}>
+		<form aria-busy={pending} className={styles.form} onSubmit={send}>
 			{fields.map((field, index) => {
 				const props = {
 					"aria-label": field.label,
 					autoFocus: index === 0,
 					name: field.name,
 					placeholder: field.label,
+					// Not disabled, which would take the focus from who is to correct it.
+					readOnly: pending,
 					value: values[field.name] ?? "",
 					onChange: (event: { target: { value: string } }) => {
 						const { value } = event.target;
@@ -238,11 +240,11 @@ export function InlineForm({
 			})}
 			<div className={styles.formActions}>
 				{extra}
-				<button className={styles.quiet} onClick={onCancel} type="button">
+				<button className={styles.quiet} disabled={pending} onClick={onCancel} type="button">
 					{cancel}
 				</button>
 				<button className={styles.primary} disabled={!ready} type="submit">
-					{submit}
+					<span aria-live="polite">{submit}</span>
 				</button>
 			</div>
 		</form>
