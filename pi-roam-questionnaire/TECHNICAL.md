@@ -32,7 +32,7 @@ To use other keys, change **Questionnaire: pick option 1** to **9** in Pi Roam's
 - A question takes one answer or several. Your own words replace the option in a question with one answer. In a question with several they count as one more.
 - The agent can set how many answers a question needs, and can turn off your own words for it.
 - A question that takes several answers and sets no minimum accepts none. The agent then gets an empty answer.
-- One call holds up to 20 questions with 50 options each. Your own answer can have 4,000 characters.
+- One call holds up to 20 questions with 50 options each. Your own answer can have 4,000 characters. An emoji put together from several, such as a family or a flag, counts as several characters.
 
 ## Who may answer
 

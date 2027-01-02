@@ -256,6 +256,19 @@ describe("the panel", { skip: process.env.PI_ROAM_BROWSER_TESTS !== "1" }, () =>
 		assert.equal((await answers(w)).answers[0].selected[0].id, "data");
 	});
 
+	it("takes 4,000 emoji as one's own answer, as many characters as it says", async () => {
+		const w = await asked({ questions: QUESTIONS.slice(2) });
+		const { browser } = w;
+		await browser.click(OTHER);
+		await write(browser, "🧪".repeat(4_001));
+		await browser.wait(there(`${PANEL} [role=alert]`));
+		await press(browser, "Backspace");
+		await browser.wait(`document.querySelector("${OTHER}").value === "🧪".repeat(4_000)`);
+		assert.equal(await browser.evaluate(there(`${PANEL} [role=alert]`)), false);
+		await press(browser, "Enter");
+		assert.equal((await answers(w)).answers[0].other, "🧪".repeat(4_000));
+	});
+
 	it("leaves no gap under the composer, and scrolls a long list in itself", async () => {
 		const options = Array.from({ length: 30 }, (_, index) => ({ id: `o${index}`, label: `Option ${index + 1}` }));
 		const w = await asked({ questions: [{ id: "many", prompt: "Which one?", type: "single", options }] });

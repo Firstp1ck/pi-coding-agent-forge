@@ -3,8 +3,11 @@
 
 import { arr, bool, described, int, obj, oneOf, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 
-/** The bounds, those of the Pi questionnaire package this format comes from. */
+/** The bounds, those of the Pi questionnaire package this format comes from. Of text in characters, as `isLonger` counts them. */
 export const LIMITS = { questions: 20, options: 50, id: 128, label: 200, prompt: 2_000, description: 500, other: 4_000 } as const;
+
+/** Whether `text` has more than `max` characters, counted as the schemas do: Unicode code points. */
+export const isLonger = (text: string, max: number): boolean => text.length > max && Array.from(text).length > max;
 
 const Id = str({ min: 1, max: LIMITS.id });
 
@@ -95,7 +98,7 @@ export function problemOf(question: Question, { selected, other }: Draft): Probl
 	const words = other.trim();
 	const { min, max } = bounds(question);
 	const count = selected.length + (words === "" ? 0 : 1);
-	if (words.length > LIMITS.other) return { kind: "long", bound: LIMITS.other };
+	if (isLonger(words, LIMITS.other)) return { kind: "long", bound: LIMITS.other };
 	if (count < min) return { kind: "few", bound: min };
 	return count > max ? { kind: "many", bound: max } : undefined;
 }

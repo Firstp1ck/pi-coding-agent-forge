@@ -4,11 +4,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkValue } from "@earendil-works/pi-roam/v1";
 import {
+	Answer,
 	answeredWith,
 	answersOf,
 	areAnswers,
 	draftOf,
 	EMPTY,
+	LIMITS,
 	pick,
 	problemOf,
 	type Question,
@@ -77,6 +79,23 @@ describe("a draft", () => {
 		assert.deepEqual(pick(multi, both, "pg").selected, ["sqlite"]);
 		assert.equal(problemOf({ ...multi, minSelections: undefined } as unknown as Question, EMPTY), undefined);
 		assert.equal(problemOf(single, write(single, EMPTY, "x".repeat(4_001)))?.kind, "long");
+	});
+});
+
+describe("one's own words", () => {
+	it("are too long for the page and the server exactly where the schema refuses them, an emoji one character", () => {
+		for (const character of ["a", "語", "🧪"])
+			for (const [fits, length] of [
+				[true, LIMITS.other],
+				[false, LIMITS.other + 1],
+			] as const) {
+				const drafts = { db: write(single, EMPTY, character.repeat(length)) };
+				const answers = answersOf([single], drafts);
+				const saying = `${length} times ${character}`;
+				assert.equal(problemOf(single, drafts.db) === undefined, fits, saying);
+				assert.equal(checkValue(Answer, answers[0]) === undefined, fits, saying);
+				assert.equal(areAnswers([single], answers), fits, saying);
+			}
 	});
 });
 
