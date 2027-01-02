@@ -44,6 +44,7 @@ export type Colors = Readonly<Record<ColorRole, string>>;
 /** The mode a theme is for: its background's. A file has no other place to say it. */
 export const modeOf = (canvas: string): Mode => (luminance(canvas) > 0.35 ? "light" : "dark");
 
+/** `name`: as it is shown, not as the file has it for Pi. */
 export type ReadTheme = { readonly name: string; readonly mode: Mode; readonly colors: Colors };
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -112,12 +113,14 @@ export function readPiTheme(file: unknown): ReadTheme | undefined {
 	const accent = named(FROM_PI.accent);
 	if (typeof theme.name !== "string" || theme.name.trim() === "" || canvas === undefined || accent === undefined)
 		return undefined;
+	const own = vars[NAME_HERE];
 	const mode = modeOf(canvas);
 	const text = named(FROM_PI.text) ?? (mode === "light" ? "#1f1f1f" : "#f0f0f0");
 	const muted = named(FROM_PI.muted) ?? mix(text, canvas, 0.3);
 	const read = (role: keyof typeof FROM_PI, otherwise: string) => named(FROM_PI[role]) ?? otherwise;
 	return {
-		name: theme.name.trim(),
+		// A file that was renamed for Pi has a new name here too.
+		name: typeof own === "string" && fileNameOf(own) === theme.name ? own : titleOf(theme.name.trim()),
 		mode,
 		colors: {
 			canvas,
@@ -145,6 +148,9 @@ export function readPiTheme(file: unknown): ReadTheme | undefined {
 	};
 }
 
+/** The variable of a saved file with the theme's name as it is here. */
+const NAME_HERE = "pi-roam-name";
+
 /** The theme as a Pi theme file, with every color Pi asks for: `readPiTheme` gives the same colors back. */
 export function writePiTheme(theme: ReadTheme): string {
 	const c = theme.colors;
@@ -152,6 +158,8 @@ export function writePiTheme(theme: ReadTheme): string {
 		{
 			$schema: "https://pi.dev/schemas/theme.schema.json",
 			name: fileNameOf(theme.name),
+			// Pi takes a file with no members but its own. A variable that no color uses can hold any text.
+			vars: { [NAME_HERE]: theme.name },
 			colors: {
 				accent: c.accent,
 				border: c.accent,

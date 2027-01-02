@@ -1,18 +1,19 @@
 // Writes src/palettes.ts from the theme bundle, which stays the source of the colors. `--check`: only compares.
 
 import { readdir, readFile, writeFile } from "node:fs/promises";
-import { readPiTheme, titleOf } from "../src/pi-theme.ts";
+import { readPiTheme } from "../src/pi-theme.ts";
 
 const themes = new URL("../../pi-package-themes-bundle/themes/", import.meta.url);
 const target = new URL("../src/palettes.ts", import.meta.url);
 
 const read = [];
 for (const file of (await readdir(themes)).filter((name) => name.endsWith(".json")).sort()) {
-	const theme = readPiTheme(JSON.parse(await readFile(new URL(file, themes), "utf8")));
+	const pi = JSON.parse(await readFile(new URL(file, themes), "utf8"));
+	const theme = readPiTheme(pi);
 	if (theme === undefined) throw new Error(`${file} can't be read as a theme`);
 	read.push({
-		id: theme.name,
-		name: titleOf(theme.name).replace(/^Rose /, "Rosé "),
+		id: pi.name,
+		name: theme.name.replace(/^Rose /, "Rosé "),
 		mode: theme.mode,
 		colors: theme.colors,
 	});

@@ -536,7 +536,7 @@ it("adds a Pi theme file and refuses another file", async () => {
 		"harbor.json",
 		writePiTheme({ name: "harbor-lights", mode: "dark", colors: { ...dawn.colors, canvas: "#0b1622" } }),
 	);
-	await wait(card("Harbor Lights"));
+	await wait(card("harbor-lights"));
 	await canvasIs("#0b1622");
 	assert.equal(await evaluate(`document.querySelector("[data-error-line]")`), null);
 });

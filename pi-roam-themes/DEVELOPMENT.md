@@ -74,6 +74,8 @@ An agent is refused. The rows of a person removed from the Pi are deleted. A pag
 
 `npm run generate` writes `src/palettes.ts` after a change to the theme bundle, and `npm run check` fails if it differs. To put two new themes on one card, add them to `PAIRS` in `src/theme.ts`.
 
+A saved file has the theme's own name in `vars` as `pi-roam-name`, because Pi refuses members it doesn't know and any `/` in `name`. No color uses the variable. It counts only while `name` is still the one made from it.
+
 The canvas is the bundle's `cardBg` and the sidebar its `pageBg`, as in the Web UI.
 
 ## After a Pi Roam upgrade

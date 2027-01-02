@@ -6,17 +6,7 @@ import { it } from "node:test";
 import { contrast, hexOf } from "../src/color.ts";
 import { chosenOf, lookSheet, PLAIN } from "../src/look.ts";
 import { PALETTES } from "../src/palettes.ts";
-import {
-	CODE_ROLES,
-	COLOR_ROLES,
-	type Colors,
-	fileNameOf,
-	type Mode,
-	modeOf,
-	readPiTheme,
-	titleOf,
-	writePiTheme,
-} from "../src/pi-theme.ts";
+import { CODE_ROLES, COLOR_ROLES, type Colors, type Mode, modeOf, readPiTheme, writePiTheme } from "../src/pi-theme.ts";
 import { familiesOf, STOCK } from "../src/theme.ts";
 import { SHAPE, TEXT, tokensOf } from "../src/tokens.ts";
 
@@ -204,24 +194,24 @@ it("reads variables, numbers and files with gaps, and refuses what is no theme",
 		assert.equal(readPiTheme(none), undefined);
 });
 
-it("brings a theme's name back from its file, in any script", () => {
+it("brings a theme's name back from its file as it was", () => {
 	const { mode, colors } = PALETTES[0]!;
-	for (const name of [
+	const names = [
 		"雪夜",
-		"夜明け",
 		"ガラス",
-		"Ночная смена",
 		"снег-лёд",
-		"Grün",
 		"Rosé Pine · 2",
 		"XP blue",
 		"🌙",
-	]) {
-		const read = readPiTheme(JSON.parse(writePiTheme({ name, mode: mode as Mode, colors })))!;
-		assert.equal(titleOf(read.name), name);
-	}
+		"night-shift",
+		"Blue/Green",
+		"Blue:Green",
+	];
+	const saved = (name: string) => JSON.parse(writePiTheme({ name, mode: mode as Mode, colors })) as { name: string };
+	for (const name of names) assert.equal(readPiTheme(saved(name))?.name, name);
 	// Pi finds a theme by its file's name, and takes no "/" in it.
-	assert.equal(fileNameOf("../Day/Night: 2?"), "-Day-Night- 2-");
-	assert.equal(fileNameOf(" .. "), "theme");
-	assert.equal(titleOf("tokyo-night"), "Tokyo Night");
+	assert.equal(saved("../Day/Night: 2?").name, "-Day-Night- 2-");
+	assert.equal(saved(" .. ").name, "theme");
+	// Renamed in the file, and a file that Pi's own themes have.
+	assert.equal(readPiTheme({ ...saved("night-shift"), name: "late-shift" })?.name, "Late Shift");
 });

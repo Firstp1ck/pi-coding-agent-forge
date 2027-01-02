@@ -21,7 +21,7 @@ import { CODE_SIZES, CONTRAST, chosenOf, type LookPart, type LookValue, PLAIN } 
 import { messages } from "../messages.ts";
 import { MOST_THEMES } from "../own.ts";
 import { PALETTES } from "../palettes.ts";
-import { fileNameOf, type Mode, readPiTheme, titleOf, writePiTheme } from "../pi-theme.ts";
+import { fileNameOf, type Mode, readPiTheme, writePiTheme } from "../pi-theme.ts";
 import { type Family, familiesOf, STOCK, type Theme } from "../theme.ts";
 import styles from "./appearance.module.css";
 import { FontField } from "./font-field.tsx";
@@ -500,7 +500,7 @@ async function themeIn(file: File): Promise<Theme | undefined> {
 		const theme = readPiTheme(JSON.parse(await file.text()));
 		return theme === undefined
 			? undefined
-			: { id: uuidv7(), name: titleOf(theme.name).slice(0, 60), mode: theme.mode, colors: theme.colors };
+			: { id: uuidv7(), name: theme.name.slice(0, 60), mode: theme.mode, colors: theme.colors };
 	} catch {
 		return undefined;
 	}
