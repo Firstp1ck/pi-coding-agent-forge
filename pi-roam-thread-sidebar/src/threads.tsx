@@ -443,6 +443,11 @@ function useFocusKept(list: RefObject<HTMLElement | null>, now: Shelved, waiting
 		const next = [id, ...old.slice(at + 1), ...old.slice(0, Math.max(at, 0)).reverse()].find((other) => left.includes(other));
 		const find = (selector: string) => list.current?.querySelector<HTMLElement>(selector);
 		const link = next === undefined ? undefined : find(`[data-thread-card="${CSS.escape(next)}"] a`);
-		(link ?? find(`[data-thread-shelf="${part}"] > button`) ?? find('[data-thread-shelf="settled"] > button'))?.focus();
+		const target = link ?? find(`[data-thread-shelf="${part}"] > button`) ?? find('[data-thread-shelf="settled"] > button');
+		// At once, or a phone's drawer finds nothing focused and takes the focus itself.
+		target?.focus();
+		// And once more: a dialog that goes in this commit gives the focus back in a microtask of its own. With the row gone
+		// that is to whatever had it before, such as the button behind the drawer.
+		queueMicrotask(() => target?.focus());
 	}, [now, list, waiting]);
 }

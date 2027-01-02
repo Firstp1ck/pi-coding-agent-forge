@@ -444,6 +444,9 @@ describe("Settled", { skip: BROWSER_SKIP }, () => {
 		await still(browser, `[data-coding-action="${settle}"]`);
 		await browser.click(`[data-coding-action="${settle}"]`);
 		await left(w, name);
+		// Two frames on: a drawer that finds nothing focused takes the focus itself.
+		await browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+		assert.ok(await focused(browser), "a neighbour has the focus");
 		await browser.wait(`!document.querySelector("[data-coding-menu-sheet]")`);
 		await browser.click(HEAD);
 		await browser.wait(inSettled(w, name));

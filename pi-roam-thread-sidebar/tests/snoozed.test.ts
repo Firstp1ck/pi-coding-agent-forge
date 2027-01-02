@@ -365,6 +365,11 @@ describe("Snoozed", { skip: BROWSER_SKIP }, () => {
 		await browser.click(`${DIALOG} ${choice("forever")}`);
 		await left(w, name);
 		await browser.wait(`document.querySelector('${SNOOZED}')?.innerText.includes("Zurückgestellt")`);
+		await browser.wait(`!document.querySelector('${DIALOG}') && document.activeElement !== document.body`);
+		assert.ok(
+			await browser.evaluate(`document.activeElement.matches("[data-coding-drawer] [data-thread-card] a")`),
+			"the neighbour has the focus, not what is behind the drawer",
+		);
 		noErrors(w);
 	});
 });
