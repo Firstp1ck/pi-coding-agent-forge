@@ -43,6 +43,13 @@
 	outline: none;
 }
 
+/* A finger needs more room than a mouse: 24 pixels, WCAG 2.5.8. */
+@media (pointer: coarse) {
+	.line {
+		block-size: var(--semantic-dimension-size-small);
+	}
+}
+
 .line::before {
 	content: "";
 	inline-size: var(--semantic-dimension-size-xx-small);

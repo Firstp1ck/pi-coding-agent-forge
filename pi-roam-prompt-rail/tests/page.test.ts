@@ -435,6 +435,18 @@ describe("its room", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await displayed(browser), false);
 	});
 
+	it("is enough for a finger on a wide touch screen: a tap a little off a line still goes to its prompt", async () => {
+		const { browser, prompts } = await chat(turns(45), { viewport: { width: 1440, height: 900, phone: true } });
+		assert.equal(await browser.evaluate(`matchMedia("(pointer: coarse)").matches`), true);
+		const entry = prompts.at(-4)!;
+		const { x, y, width, height } = await browser.box(lineOf(entry));
+		await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + width / 2, y: y + height / 2 + 6 }] });
+		await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await browser.wait(`location.pathname.includes("/~entry/")`);
+		assert.match(await browser.evaluate<string>("location.pathname"), new RegExp(`/~entry/${entry}$`));
+		assert.ok(height >= 24, `${height} pixels high`);
+	});
+
 	it("leaves the sidebar's grip to be pulled beside it", async () => {
 		const { browser } = await chat(turns(5));
 		const { x, y, height } = await browser.box(RAIL);
