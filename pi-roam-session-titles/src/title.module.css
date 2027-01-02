@@ -1,3 +1,10 @@
+/* The footer lines its items up by their text; an icon has none, so the host centres its own icon there too. */
+.trigger {
+	flex: none;
+	align-self: center;
+	overflow: visible;
+}
+
 .popup {
 	inline-size: min(23rem, calc(100vw - 1.5rem));
 	max-block-size: min(32rem, 75dvh);

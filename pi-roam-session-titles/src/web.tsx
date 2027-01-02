@@ -45,7 +45,15 @@ function SessionTitleButton({ session }: { readonly session: SessionId }) {
 	return (
 		<Popover.Root popup={popup}>
 			<Popover.Trigger
-				render={<IconButton aria-label={LABEL} title={LABEL} density="compact" hierarchy="tertiary" />}
+				render={
+					<IconButton
+						aria-label={LABEL}
+						className={styles.trigger}
+						title={LABEL}
+						density="compact"
+						hierarchy="tertiary"
+					/>
+				}
 			>
 				<AutoAwesomeIcon />
 			</Popover.Trigger>
