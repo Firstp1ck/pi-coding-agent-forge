@@ -18,6 +18,7 @@
 - **Open a surface** in an empty right panel: Browser, Terminal, Files, Diff, Pull request, Linked items, Subagents and Side chat.
 - A Browser tab for servers on this device. Pi Roam's page may now embed pages from `localhost` and `127.0.0.1`.
 - Side chats: ask something beside the conversation while the agent works.
+- When **Commit and Push** commits but can't push, the form closes and the card says that the commit is saved and **Push** tries again. What an action came to stays in sight while the card scrolls.
 - Project scripts run in a terminal beside the chat instead of in the background with a log.
 - Hover or focus the Changes row to see added and removed lines by category.
 - Hover or focus a subagent under Lineage to see its full name, model, thinking level and how its run goes.

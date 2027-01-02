@@ -196,6 +196,10 @@ export const Started = obj({ terminal: opt(TerminalId) });
 /** What a command that changed something said. */
 export const Done = obj({ output: str() });
 
+/** A commit that was made; `unpushed`: the push asked for with it failed, never ran, or can't be told to have sent it. */
+export const Committed = obj({ output: str(), unpushed: opt(oneOf("failed", "stopped", "unconfirmed")) });
+export type Committed = Static<typeof Committed>;
+
 const At = { at: LocationInput };
 const CommitBase = obj({ branch: str(), head: str() });
 
@@ -204,7 +208,7 @@ const CommitBase = obj({ branch: str(), head: str() });
  * use (Use) the machine the location names: every read and action runs on that machine at the folder, anew at each call.
  */
 export const Overview = overviewPlugin.remote("overview", {
-	version: 6,
+	version: 7,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -227,7 +231,7 @@ export const Overview = overviewPlugin.remote("overview", {
 		),
 		commit: method(
 			obj({ ...At, message: str({ min: 1, max: 20_000 }), push: bool(), expected: opt(CommitBase) }),
-			Done,
+			Committed,
 		),
 		push: method(obj(At), Done),
 		pull: method(obj(At), Done),

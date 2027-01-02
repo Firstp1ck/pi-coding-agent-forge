@@ -169,6 +169,7 @@ function Loaded({
 		[overlap],
 	);
 	const notice = useCallback((text: string) => setSaid(text), []);
+	const warn = useCallback((text: string) => setFailure(text), []);
 	const value = snapshot.value;
 	const runs = value?.runs.some((run) => run.running) === true;
 	if (runs !== running) setRunning(runs);
@@ -188,10 +189,11 @@ function Loaded({
 						act,
 						pending,
 						notice,
+						warn,
 						compose: (text) => composeIn(of.kind === "session" ? { workspace, ...of } : { workspace }, text),
 						generation,
 					},
-		[of, workspace, location, machineName, overview, value, working, move, act, pending, notice, generation],
+		[of, workspace, location, machineName, overview, value, working, move, act, pending, notice, warn, generation],
 	);
 	if (card === undefined)
 		return snapshot.error === undefined ? (
@@ -207,13 +209,15 @@ function Loaded({
 	return (
 		<CardContext value={card}>
 			<Blocks />
-			{pending ? <p className={styles.note}>{t("loading")}</p> : null}
-			{said === undefined ? null : <output className={styles.note}>{said}</output>}
-			{(failure ?? snapshot.error) === undefined ? null : (
-				<div className={styles.note}>
-					<ErrorLine text={failure ?? snapshot.error} />
-				</div>
-			)}
+			<div className={styles.foot}>
+				{pending ? <p className={styles.note}>{t("loading")}</p> : null}
+				{said === undefined ? null : <output className={styles.note}>{said}</output>}
+				{(failure ?? snapshot.error) === undefined ? null : (
+					<div className={styles.note}>
+						<ErrorLine text={failure ?? snapshot.error} />
+					</div>
+				)}
+			</div>
 		</CardContext>
 	);
 }

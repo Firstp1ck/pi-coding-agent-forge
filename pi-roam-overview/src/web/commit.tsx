@@ -2,16 +2,23 @@ import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useRef, useState } from "react";
 import { type CommitModel, latestLuna } from "../commit-draft.ts";
+import type { Committed } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { useCard } from "./context.ts";
 import styles from "./overview.module.css";
 import { setPrefs, usePrefs } from "./prefs.ts";
 
 const AUTO = "auto";
+/** What to say of a commit that was made while its push was not, or may not have been. */
+const UNPUSHED = {
+	failed: "commitSavedPushFailed",
+	stopped: "commitSavedNotPushed",
+	unconfirmed: "commitSavedPushUnconfirmed",
+} as const satisfies Record<NonNullable<Committed["unpushed"]>, string>;
 const keyOf = (choice: CommitModel) => JSON.stringify([choice.provider, choice.model]);
 
 export function CommitForm({ push, close }: { readonly push: boolean; readonly close: () => void }) {
-	const { of, snapshot, overview, location, act, pending } = useCard();
+	const { of, snapshot, overview, location, act, pending, warn } = useCard();
 	const { t } = useMessages(messages);
 	const { commitModel } = usePrefs();
 	// The session's worker asks the model: before there is a session, the person writes the message.
@@ -37,6 +44,7 @@ export function CommitForm({ push, close }: { readonly push: boolean; readonly c
 		if (unavailable || submitting.current) return;
 		submitting.current = true;
 		try {
+			let unpushed: Committed["unpushed"];
 			const ok = await act(async (ctx) => {
 				let text = message;
 				if (blank && chosen) {
@@ -48,9 +56,11 @@ export function CommitForm({ push, close }: { readonly push: boolean; readonly c
 					setMessage(text);
 					setGenerating(false);
 				}
-				return overview.commit({ at: location, message: text, push, expected }, ctx);
+				unpushed = (await overview.commit({ at: location, message: text, push, expected }, ctx)).unpushed;
 			});
-			if (ok) close();
+			if (!ok) return;
+			close();
+			if (unpushed !== undefined) warn(t(UNPUSHED[unpushed]));
 		} finally {
 			submitting.current = false;
 			setGenerating(false);
@@ -114,7 +124,7 @@ export function CommitForm({ push, close }: { readonly push: boolean; readonly c
 					value={message}
 				/>
 			</label>
-			{stale ? <output className={styles.commitHint}>{t("commitBaseChanged")}</output> : null}
+			{stale && !pending ? <output className={styles.commitHint}>{t("commitBaseChanged")}</output> : null}
 			<div className={styles.formActions}>
 				<button className={styles.quiet} disabled={pending} onClick={close} type="button">
 					{t("cancel")}

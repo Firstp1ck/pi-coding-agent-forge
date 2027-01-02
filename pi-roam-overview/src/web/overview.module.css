@@ -42,6 +42,20 @@
 	position: relative;
 }
 
+.foot {
+	/* What an action came to is seen wherever the card is scrolled. */
+	position: sticky;
+	inset-block-end: 0;
+	z-index: 1;
+	max-block-size: 12rem;
+	overflow-y: auto;
+	background: var(--semantic-color-background-surface);
+}
+
+.foot:not(:empty) {
+	border-block-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+}
+
 .section {
 	padding: 0.5rem 0.625rem;
 }

@@ -304,17 +304,13 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 								line.startsWith(`[${current.branch} (root-commit) ${current.head}]`),
 						);
 					if (current.branch !== base.branch || !current.oid || current.oid === base.oid || !matchesCommit)
-						throw invalid("args", "overview: committed locally but checkout changed", {
-							message: messages.message("commitSavedNotPushed"),
-						});
+						return { ...done(made), unpushed: "stopped" };
 					let pushed: string;
 					try {
 						pushed = await git.push(shell);
 					} catch {
 						ctx.abortSignal?.throwIfAborted();
-						throw invalid("args", "overview: committed locally but push failed", {
-							message: messages.message("commitSavedPushFailed"),
-						});
+						return { ...done(made), unpushed: "failed" };
 					}
 					const after = await git.commitBase(shell);
 					if (
@@ -322,9 +318,7 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 						after.branch !== current.branch ||
 						!git.confirmsPush(pushed, current.branch)
 					)
-						throw invalid("args", "overview: committed locally but push not confirmed", {
-							message: messages.message("commitSavedPushUnconfirmed"),
-						});
+						return { ...done(`${made}\n${pushed}`), unpushed: "unconfirmed" };
 					return done(`${made}\n${pushed}`);
 				},
 				push: async ({ at: location }, ctx) => done(await git.push(await at(location, ctx))),

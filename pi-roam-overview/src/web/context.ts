@@ -27,6 +27,8 @@ export type Card = {
 	readonly act: (call: (ctx: Context) => Promise<unknown>) => Promise<boolean>;
 	readonly pending: boolean;
 	readonly notice: (text: string) => void;
+	/** Says at the card's foot what went wrong in an action that did a part of its work. */
+	readonly warn: (text: string) => void;
 	/** Puts `text` into the message box; `false`: the person can't send here. */
 	readonly compose: (text: string) => boolean;
 	/** Changes when the run ends and after every action: reads keyed by it happen again. */

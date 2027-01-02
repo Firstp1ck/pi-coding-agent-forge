@@ -93,7 +93,7 @@ A side chat uses the session's model, so its messages cost money like any other.
 1. Review the repository in **Changes**, then open **Commit and Push**. Use **Commit only** in the Git actions menu if you want to keep the commit local.
 2. The commit message model defaults to **Latest GPT Luna** available to the session. Pick another model if you prefer; the card remembers your choice in this browser without changing the chat model.
 3. Type a commit message, or leave it blank to have the selected model write it when you submit. If you leave it blank, changed file names and part of the tracked diff go to the provider and the request may cost money. Type a message to avoid sharing the diff.
-4. Confirm **Commit and Push** to stage and commit all current changes, including untracked files, then push. If the model can't write a message, nothing is staged. If the push fails, your local commit stays.
+4. Confirm **Commit and Push** to stage and commit all current changes, including untracked files, then push. If the model can't write a message, nothing is staged. If only the push fails, the card says that your commit is saved. Press **Push** to try again.
 
 ## Before enabling usage limits
 

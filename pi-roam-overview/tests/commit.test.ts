@@ -199,19 +199,40 @@ test(
 				await writeFile(join(origin, "hooks/pre-receive"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
 				await writeFile(join(w.folder, "cart.js"), "export const cart = new Set();\n");
 				answer = "Keep the commit on push failure";
+				const size = (height: number) =>
+					browser.call("Emulation.setDeviceMetricsOverride", {
+						width: DESKTOP.width,
+						height,
+						deviceScaleFactor: 1,
+						mobile: false,
+					});
+				// Low enough that the card scrolls.
+				await size(500);
 				await open();
 				await press("Commit and Push", CARD);
 				await press("Commit and Push");
 				await browser.wait('document.body.innerText.includes("Commit saved locally, but the push failed")');
 				assert.equal(await git("log", "-1", "--format=%s"), answer);
-				assert.equal(
-					await browser.evaluate(`${textarea}.value`),
-					answer,
-					"the generated message stays visible on Git failure",
-				);
+				// Only the push is left to do, and the card says so where it is scrolled to.
+				await browser.wait(`!${form} && !!(${find("Push 1", CARD)})`);
+				assert.doesNotMatch(await browser.evaluate<string>("document.body.innerText"), /The checkout changed/);
+				const said = await browser.evaluate<{ scrolls: boolean; seen: boolean }>(`(() => {
+					const card = document.querySelector(${JSON.stringify(CARD)});
+					card.scrollTop = 0;
+					const text = [...card.querySelectorAll("*")].findLast((each) => each.textContent.includes("the push failed"));
+					const box = text.getBoundingClientRect();
+					const around = card.getBoundingClientRect();
+					return { scrolls: card.scrollHeight > card.clientHeight, seen: box.top >= around.top && box.bottom <= around.bottom };
+				})()`);
+				assert.deepEqual(said, { scrolls: true, seen: true });
 				assert.equal(requests.length, 4);
 				assert.equal(await remoteHead(), saved);
 				assert.equal(await git("status", "--porcelain"), "");
+				await rm(join(origin, "hooks/pre-receive"));
+				await press("Push 1", CARD);
+				await browser.wait(`!document.body.innerText.includes("the push failed") && !(${find("Push 1", CARD)})`);
+				assert.equal(await remoteHead(), await git("rev-parse", "HEAD"));
+				await size(DESKTOP.height);
 
 				// For an unpublished branch, honor Git's pushRemote instead of guessing origin.
 				const fork = join(w.folder, "../fork.git");
@@ -240,6 +261,7 @@ test(
 				await browser.wait(
 					'document.body.innerText.includes("Overview could not confirm it included this commit")',
 				);
+				await browser.wait(`!${form}`);
 				assert.notEqual(await git("--git-dir", fork, "rev-parse", "private-work"), await git("rev-parse", "HEAD"));
 
 				// A hook rejecting the commit leaves the index intact for the user to inspect.
