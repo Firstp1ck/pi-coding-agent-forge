@@ -61,6 +61,15 @@ export async function pointAt(browser: Browser, entry: EntryId) {
 	return at;
 }
 
+/** A finger put down at `at` and lifted, or drawn `by` pixels down first. */
+export async function touch(browser: Browser, { x, y }: { readonly x: number; readonly y: number }, by = 0): Promise<void> {
+	const send = (type: string, touchPoints: readonly object[]) => browser.call("Input.dispatchTouchEvent", { type, touchPoints });
+	await send("touchStart", [{ x, y }]);
+	for (let step = 1; by !== 0 && step <= 10; step++) await send("touchMove", [{ x, y: y + (by * step) / 10 }]);
+	await send("touchEnd", []);
+	await browser.evaluate(PAINTED);
+}
+
 export async function away(browser: Browser): Promise<void> {
 	await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...ASIDE });
 	await browser.evaluate(PAINTED);

@@ -100,7 +100,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 	const positioner = useRef<HTMLDivElement>(null);
 	const answer = useId();
 	const close = useCallback(() => setOpen(false), []);
-	/** Where the pointer was last seen. */
+	/** Where the pointer was last seen; a finger isn't anywhere once it is lifted. */
 	const pointer = useRef<{ readonly x: number; readonly y: number }>(undefined);
 	/** The line whose card was put away last and stays closed, and whether the pointer is off the rail since. */
 	const quiet = useRef<{ readonly entry: EntryId; left: boolean }>(undefined);
@@ -113,7 +113,11 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		[close],
 	);
 	/** Whether the pointer is on the rail or its card. */
-	const isPointed = useCallback(() => [rail, positioner].some(({ current }) => current?.matches(":hover") === true), []);
+	const isPointed = useCallback(
+		// What was tapped last keeps matching `:hover`.
+		() => pointer.current !== undefined && [rail, positioner].some(({ current }) => current?.matches(":hover") === true),
+		[],
+	);
 	/** Whether the rail keeps the current line in view: not once a person moved or used it, until they read on. */
 	const follows = useRef(true);
 
@@ -151,9 +155,9 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		setOpen(true);
 	};
 	/** Whether the pointer stands still since it was last seen: the rail moved under it. */
-	const isStill = ({ clientX: x, clientY: y }: PointerEvent) => {
+	const isStill = ({ clientX: x, clientY: y, pointerType }: PointerEvent) => {
 		const was = pointer.current;
-		pointer.current = { x, y };
+		pointer.current = pointerType === "touch" ? undefined : { x, y };
 		return was?.x === x && was.y === y;
 	};
 	const onPointerOver = (event: PointerEvent) => {

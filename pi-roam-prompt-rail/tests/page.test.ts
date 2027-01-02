@@ -24,6 +24,7 @@ import {
 	RAIL,
 	rowOf,
 	SCROLLER,
+	touch,
 	wheel,
 } from "./hands.ts";
 import { answered, said, step } from "./history.ts";
@@ -440,11 +441,27 @@ describe("its room", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await browser.evaluate(`matchMedia("(pointer: coarse)").matches`), true);
 		const entry = prompts.at(-4)!;
 		const { x, y, width, height } = await browser.box(lineOf(entry));
-		await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x + width / 2, y: y + height / 2 + 6 }] });
-		await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await touch(browser, { x: x + width / 2, y: y + height / 2 + 6 });
 		await browser.wait(`location.pathname.includes("/~entry/")`);
 		assert.match(await browser.evaluate<string>("location.pathname"), new RegExp(`/~entry/${entry}$`));
 		assert.ok(height >= 24, `${height} pixels high`);
+	});
+
+	it("keeps the current line in view after a tap too", async () => {
+		const { browser, prompts } = await chat(turns(45), { viewport: { width: 1440, height: 900, phone: true } });
+		const { x, y, height } = await browser.box(RAIL);
+		const at = { x: x + 16, y: y + 50 };
+		await touch(browser, at, 300);
+		await browser.wait(`document.querySelector("${RAIL}").scrollTop < document.querySelector("${RAIL}").scrollHeight - 1.5 * ${height}`);
+		// A tap on a rail still gliding only stops it.
+		await pause(700);
+		await touch(browser, at);
+		await browser.wait(`location.pathname.endsWith("/" + document.querySelector("${LINES}[aria-current]").dataset.promptRailLine)`);
+		await pause(500);
+		await browser.evaluate(`document.querySelector("${SCROLLER}").scrollTop = 1e9`);
+		await browser.wait(isCurrent(prompts.at(-1)!));
+		const line = await browser.box(lineOf(prompts.at(-1)!));
+		assert.ok(line.y + line.height <= y + height + 1, `its line ends at ${line.y + line.height}, the rail at ${y + height}`);
 	});
 
 	it("leaves the sidebar's grip to be pulled beside it", async () => {
