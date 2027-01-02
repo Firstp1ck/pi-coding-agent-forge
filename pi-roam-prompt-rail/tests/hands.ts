@@ -68,9 +68,9 @@ export async function away(browser: Browser): Promise<void> {
 
 export const click = async (browser: Browser, entry: EntryId) => pressAt(browser, await pointAt(browser, entry));
 
-export async function pressAt(browser: Browser, at: { readonly x: number; readonly y: number }): Promise<void> {
+export async function pressAt(browser: Browser, at: { readonly x: number; readonly y: number }, clickCount = 1): Promise<void> {
 	for (const type of ["mousePressed", "mouseReleased"])
-		await browser.call("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+		await browser.call("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount });
 }
 
 const CODES: Readonly<Record<string, number>> = { Enter: 13, Escape: 27, Tab: 9, ArrowUp: 38, ArrowDown: 40, Home: 36, End: 35 };

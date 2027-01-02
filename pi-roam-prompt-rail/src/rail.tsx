@@ -9,6 +9,7 @@ import {
 	type FocusEvent,
 	type KeyboardEvent,
 	memo,
+	type MouseEvent,
 	type PointerEvent,
 	useCallback,
 	useEffect,
@@ -133,6 +134,10 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		else close();
 		showCurrent();
 	};
+	const onClick = (event: MouseEvent) => {
+		// The second click of a double-click: the chat may have moved the rail, and another line is under it.
+		if (event.detail > 1) event.preventDefault();
+	};
 	const onFocus = ({ target }: FocusEvent) => {
 		const line = lineOf(target);
 		if (line === null) return;
@@ -171,6 +176,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 			className={styles.rail}
 			data-prompt-rail=""
 			onBlur={onBlur}
+			onClick={onClick}
 			onFocus={onFocus}
 			onKeyDown={onKeyDown}
 			onPointerLeave={onPointerLeave}

@@ -139,6 +139,20 @@ describe("a jump", { skip: BROWSER_SKIP }, () => {
 		await browser.wait(isCurrent(prompts.at(-1)!));
 	});
 
+	it("goes to the line pressed when it is pressed twice quickly", async () => {
+		const { browser, prompts } = await chat(turns(45), { viewport: { width: 1600, height: 900, phone: false } });
+		const entry = prompts[3]!;
+		const before = await browser.evaluate<number>("history.length");
+		const at = await pointAt(browser, entry);
+		await pressAt(browser, at);
+		await pressAt(browser, at, 2);
+		await browser.wait(there(rowOf(entry)));
+		await pause(800);
+		assert.match(await browser.evaluate<string>("location.pathname"), new RegExp(`/~entry/${entry}$`));
+		assert.equal(await browser.evaluate("history.length"), before + 1);
+		assert.equal(await current(browser), entry);
+	});
+
 	it("B4: stays where it went while an answer is written", async () => {
 		// Short paragraphs: the chat grows many times a second, and its list follows the end.
 		const answer = Array.from({ length: 900 }, (_, at) => `Row ${at}.`).join("\n\n");
