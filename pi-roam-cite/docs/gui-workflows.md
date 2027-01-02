@@ -4,6 +4,8 @@
 
 - **Cite part of an answer:** select text in an answer, press Cite, save or send. The message holds exactly the selected text.
 - **Cite by keyboard:** extend the selection with Shift and the arrows, press Tab into the toolbar, press Enter. The comment opens on the words selected at that moment.
+- **Press Cite after the selection is gone:** select text, take the selection away by keyboard, press Cite or Ask in side chat at once. Nothing is cited and the toolbar goes.
+- **Extend past the answer by keyboard:** select text, press Tab into the toolbar, extend over another message, press Enter. Nothing is cited, and the focus is in the message.
 - **Leave the toolbar by keyboard:** select text, press Tab past the toolbar's last button. The focus is in the message.
 - **Write a comment:** press Cite, type one or more lines, press Enter. A chip in the draft shows the comment and is still there after a reload.
 - **Reach the comment's limit:** paste more than 4,000 characters, emoji included, then shorten it. Save and Send are off above the limit and on at it.
@@ -16,7 +18,7 @@
 - **Recover from a side chat that can't open:** press Ask in side chat without an available model, then press Cite. The reason shows at the selection, and the citation is saved.
 - **Cite without the right to open side chats:** as a Participant, select text and send the citation. Only Cite is offered. A Viewer gets no toolbar.
 - **Fill a message with citations:** add 20 citations, try another, remove one and add it again. The toolbar says why the 21st is refused.
-- **Cite on a phone:** select text, tap Cite, write a comment, tap Save or Cancel. The toolbar and the comment fit the screen.
+- **Cite at phone size:** with text selected in a phone-size window, tap Cite, write a comment, tap Save or Cancel. The toolbar and the comment fit the screen.
 
 ## Workflows tested
 
@@ -24,6 +26,8 @@
 | --- | --- |
 | Cite part of an answer | PASS |
 | Cite by keyboard | FIXED |
+| Press Cite after the selection is gone | FIXED |
+| Extend past the answer by keyboard | FIXED |
 | Leave the toolbar by keyboard | FIXED |
 | Write a comment | PASS |
 | Reach the comment's limit | FIXED |
@@ -36,7 +40,7 @@
 | Recover from a side chat that can't open | PASS |
 | Cite without the right to open side chats | PASS |
 | Fill a message with citations | PASS |
-| Cite on a phone | PASS |
+| Cite at phone size | PASS |
 
 ## Potential workflows
 
