@@ -31,7 +31,7 @@ A shell in a test is a real login shell, and what it starts is real too: `read -
 | `Forks` | `server.ts`, server | makes the new session as the person who asks, then copies the history as the server |
 | `History` | `history.ts`, session worker | reads and appends entries, for the server alone |
 | Snapshots | `snapshots.ts`, `files.ts`, `scripts.ts` | hooks on each model request and run end, shell scripts run through Pi's execution environment |
-| Run button | `run-buttons.tsx`, `offer-run.tsx`, `commands.ts` | finds the shell blocks from the answer's Markdown, as the page draws a block without its language |
+| Run button | `run-buttons.tsx`, `offer-run.tsx`, `commands.ts` | finds the shell blocks in the answer's Markdown with the page's own parser (`@earendil-works/elanor-markdown/core`, a host package), as the page draws a block without its language. Blocks that show the same are told apart by their order; if the page draws more or fewer of them, none of those gets a button |
 | `Runs`, `Shell` | `run-server.ts`, `shell.ts`, `terminal.ts` | the server checks the person's Use of the machine, the session's worker opens the terminal |
 | Fork button | `foot.tsx` | replaces the `AnswerFoot` token and hands `BuiltIn` one more button |
 | Skill card | `skill-chips.tsx`, `skills.ts` | hears presses on skill chips in the view; the `Skills` object on the session worker finds the file |

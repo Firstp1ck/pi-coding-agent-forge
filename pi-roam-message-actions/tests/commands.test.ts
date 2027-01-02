@@ -2,10 +2,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { blockKey, commandsIn } from "../src/commands.ts";
+import { codeBlocksIn, commandsShown } from "../src/commands.ts";
 import { hidesSomething } from "../src/terminal.ts";
 
-const run = (markdown: string) => [...commandsIn(markdown)].map(([shown, { text }]) => [shown, text]);
+/** Each block that can be run: what it shows, and what runs. */
+const run = (markdown: string) => codeBlocksIn(markdown).flatMap(({ code, command }) => (command === undefined ? [] : [[code, command.text]]));
+const fenced = (language: string, code: string) => `\`\`\`${language}\n${code}\n\`\`\``;
 
 describe("an answer's commands", () => {
 	it("are its shell blocks alone, whole", () => {
@@ -33,7 +35,22 @@ describe("an answer's commands", () => {
 	});
 
 	it("say which shell they are for", () => {
-		assert.deepEqual([...commandsIn("```fish\nset x 1\n```\n```zsh\nprint x\n```\n```bash\nx=1\n```").values()].map(({ syntax }) => syntax), ["fish", "zsh", "posix"]);
+		assert.deepEqual(codeBlocksIn("```fish\nset x 1\n```\n```zsh\nprint x\n```\n```bash\nx=1\n```").map(({ command }) => command?.syntax), ["fish", "zsh", "posix"]);
+	});
+});
+
+describe("blocks that show the same", () => {
+	const shown = (markdown: string, texts: readonly string[]) => commandsShown(codeBlocksIn(markdown), texts).map((command) => command?.syntax);
+
+	it("go by their own language each", () => {
+		const markdown = [fenced("text", "ls"), `> ${fenced("bash", "ls").replaceAll("\n", "\n> ")}`, fenced("fish", "ls"), "    ls", fenced("zsh", "x")].join("\n\n");
+		assert.deepEqual(shown(markdown, ["ls\n", "ls", "ls", "ls", "x"]), [undefined, "posix", "fish", undefined, "zsh"]);
+	});
+
+	it("run nothing where the page draws more or fewer of them", () => {
+		const markdown = [fenced("text", "ls"), fenced("bash", "ls"), fenced("bash", "x")].join("\n\n");
+		assert.deepEqual(shown(markdown, ["ls", "x"]), [undefined, "posix"]);
+		assert.deepEqual(shown(markdown, ["ls", "ls", "ls", "x"]), [undefined, undefined, undefined, "posix"]);
 	});
 });
 
@@ -42,6 +59,4 @@ describe("hidden characters", () => {
 		for (const text of ["a\u001b[201~b", "a\rb", "a\u202eb", "a\u200bb", "a\u0000"]) assert.ok(hidesSomething(text), JSON.stringify(text));
 		assert.ok(!hidesSomething("für\tx\n| 語 ✓"));
 	});
-
-	it("make no difference to finding a block at its end", () => assert.equal(blockKey("ls\n\n"), "ls"));
 });

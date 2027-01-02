@@ -111,6 +111,7 @@ A terminal opens with your own shell in the conversation's folder. Run starts th
 - A block with several lines is typed as one. A command that asks for something, such as a password, waits for you.
 - Where a block shows prompts (`$ npm test`), only the lines after a prompt run, not the output shown.
 - A block with hidden control or reordering characters isn't run.
+- Each block goes by its own language, also where two blocks show the same text, and inside a list or a quotation.
 - Blocks with no language or another one have no button, nor do an agent's notes while it still works.
 - Each press opens a new terminal. Pi Roam counts it as opened by the agent, which can read what it shows. Pi allows eight of those per session. At the limit, Run closes its own oldest terminal that is waiting at a prompt.
 - Run needs Pi Roam's own Terminals plugin and a machine that can keep terminals. If a later Pi Roam changes its terminals, Run says that they don't answer. Copy the command then.

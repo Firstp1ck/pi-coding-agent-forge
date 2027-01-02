@@ -3,7 +3,7 @@
 import { IconButton } from "@earendil-works/elanor-react";
 import { createPortal, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useLayoutEffect, useMemo, useState } from "react";
-import { blockKey, type Command, commandsIn } from "./commands.ts";
+import { codeBlocksIn, type Command, commandsShown } from "./commands.ts";
 import styles from "./message-actions.module.css";
 import { RunIcon } from "./icons.tsx";
 import { messages } from "./messages.ts";
@@ -21,18 +21,20 @@ export function RunButtons(props: {
 }) {
 	const { foot, markdown, run, onFailed } = props;
 	const { t } = useMessages(messages);
-	const commands = useMemo(() => commandsIn(markdown), [markdown]);
+	const written = useMemo(() => codeBlocksIn(markdown), [markdown]);
 	const [blocks, setBlocks] = useState<readonly Block[]>([]);
 	const [running, setRunning] = useState<Element>();
 	useLayoutEffect(() => {
-		if (commands.size === 0) return;
+		if (written.every(({ command }) => command === undefined)) return;
+		const drawn = codeBlocks(foot);
+		const commands = commandsShown(written, drawn.map(({ code }) => code));
 		setBlocks(
-			codeBlocks(foot).flatMap(({ code, actions }) => {
-				const command = commands.get(blockKey(code));
+			drawn.flatMap(({ actions }, at) => {
+				const command = commands[at];
 				return command === undefined ? [] : [{ actions, command }];
 			}),
 		);
-	}, [foot, commands]);
+	}, [foot, written]);
 	const press = async ({ actions, command }: Block) => {
 		if (running !== undefined) return;
 		setRunning(actions);
