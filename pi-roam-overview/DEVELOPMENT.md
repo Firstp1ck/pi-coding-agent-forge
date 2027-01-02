@@ -18,7 +18,7 @@ npm pack --pack-destination /tmp ../pi-utils
 npm install --no-save /tmp/firstpick-pi-utils-*.tgz
 ```
 
-Don't link it: tests and Pi Roam are to see what npm ships. Publish `pi-utils` before this package. Until its version in the lockfile is on npm, `npm ci` fails; its entry there has no `integrity` yet, which `npm install` adds after the release.
+Don't link it: tests and Pi Roam are to see what npm ships. Publish `pi-utils` before this package. Until its version in the lockfile is on npm, `npm ci` fails; its entry there has no `integrity` yet, which `npm install` adds after the release. Pi Roam marks a linked plugin with a packed copy as **Needs install**, because the lockfile names another source; **Apply** builds and loads it all the same.
 
 The development lockfile uses the public Pi Roam 1.12.0 SDK. Runtime Pi Roam supplies its own host packages. To live-link the checkout rather than install a copy, follow the [Forge development sync instructions](../DEVELOPMENT.md#pi-roam-plugin-development). To inspect exactly what npm will ship, run `npm pack --dry-run` from the package directory.
 
