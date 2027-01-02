@@ -80,7 +80,7 @@ Press a row or its letter:
 | Browser | B | A web page from a server on this device. The arrow lists the servers running in the session's folder. |
 | Terminal | T | The terminal drawer. |
 | Files | F | The session's files. |
-| Diff | D | The Changes pane. |
+| Changes | D | The Changes pane, with your diff. |
 | Pull request | P | The branch's pull request on GitHub, in a new browser tab. |
 | Linked items | L | Documents, boards and other things in this session. |
 | Subagents | A | The latest subagent's conversation. The arrow lists the others. |

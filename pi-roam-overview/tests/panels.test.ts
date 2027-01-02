@@ -94,6 +94,7 @@ describe("the drawer and the panel", { skip: BROWSER_SKIP }, () => {
 	let w: World;
 	let server: ChildProcess;
 	let port: string;
+	let diff: string;
 	const LIST = "[data-overview-surfaces]";
 	const TERMINALS = "[data-terminals-pane]";
 	const FILES = '[data-coding-view="side:pi.files.pane"]';
@@ -162,6 +163,9 @@ describe("the drawer and the panel", { skip: BROWSER_SKIP }, () => {
 		await wait(`${there(`${surface("pullRequest")}:not([aria-disabled])`)}`);
 		await wait(`document.querySelector("${LIST} [aria-label^=Browser]") !== null`);
 		await shot("launcher");
+		diff = await w.page.browser.evaluate<string>(
+			`document.querySelector("${surface("diff")} > :nth-child(2)").innerText.trim()`,
+		);
 		const off = await w.page.browser.evaluate<string[]>(
 			`[...document.querySelectorAll("${LIST} [data-surface][aria-disabled]")].map((each) => each.dataset.surface)`,
 		);
@@ -223,6 +227,13 @@ describe("the drawer and the panel", { skip: BROWSER_SKIP }, () => {
 		);
 		await wait(there('[data-coding-view="side:pi.vcs.changes"]'));
 		await pressed("panel", true);
+		assert.equal(
+			await w.page.browser.evaluate(
+				`document.querySelector('[data-pane-tab="side:pi.vcs.changes"]').innerText.trim()`,
+			),
+			diff,
+			"the tab is named as the launcher's row",
+		);
 	});
 
 	const closeAll = async () => {

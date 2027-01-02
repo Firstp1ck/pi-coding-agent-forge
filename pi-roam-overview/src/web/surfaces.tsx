@@ -255,7 +255,7 @@ function useSurfaces(session: SessionId, conversation: ConversationKey) {
 			id: "diff",
 			key: "D",
 			icon: <ChangesIcon />,
-			label: t("diff"),
+			label: t("changes"),
 			why: nowhere ? t("noLocation") : git === false ? t("diffNoGit") : undefined,
 			open: leaving(() => side?.open(ChangesPaneToken, conversation)),
 		},

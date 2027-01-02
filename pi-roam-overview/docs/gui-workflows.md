@@ -31,6 +31,7 @@
 | Run a project script | PASS |
 | Commit and push | PASS |
 | Recover from a refused push | FIXED |
+| Recover from a remote that moved on | FIXED |
 | Wait for a slow worktree | FIXED |
 | Pull | PASS |
 | Compare with another branch | PASS |
