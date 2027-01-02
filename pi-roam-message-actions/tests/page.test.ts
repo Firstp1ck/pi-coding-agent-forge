@@ -175,6 +175,66 @@ describe("edit from here", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
+	/** Types a draft, asks to edit the second message, and presses for it right after `atPress`. */
+	const draftAndPress = async ({ browser }: World, atPress = "") => {
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 2`);
+		await browser.evaluate(`document.querySelector("${PROMPT}").focus()`);
+		await browser.call("Input.insertText", { text: "A draft" });
+		await click(browser, EDIT, 1);
+		await browser.wait(enabled("[data-message-actions-keep]"));
+		await browser.evaluate(`{ ${atPress}; document.querySelector("[data-message-actions-keep]").click(); }`);
+	};
+	const reload = async ({ browser }: World) => {
+		await browser.evaluate("window.before = true");
+		await browser.call("Page.reload");
+		await browser.wait(`window.before === undefined && ${there(PROMPT)}`);
+	};
+	const both = `${QUESTIONS[1]}\nA draft`;
+	const drafted = async ({ browser }: World) => (await text(browser, PROMPT)).replace(/\n+/g, "\n");
+
+	it("brings the message and the draft back when the page goes before the new composer shows", async () => {
+		const w = await chat();
+		const { browser } = w;
+		await draftAndPress(w);
+		await reload(w);
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 1`);
+		await browser.wait(`document.querySelector("${PROMPT}")?.innerText.trim() !== ""`);
+		assert.equal(await drafted(w), both);
+		await reload(w);
+		await browser.wait(`document.querySelector("${PROMPT}")?.innerText.includes("A draft")`);
+		await pause(500);
+		assert.equal(await drafted(w), both, "once");
+		noErrors(w);
+	});
+
+	it("brings them back when the connection drops before the answer", async () => {
+		const w = await chat();
+		const { browser } = w;
+		await draftAndPress(w, `const { send } = WebSocket.prototype;
+			WebSocket.prototype.send = function (data) {
+				send.call(this, data);
+				WebSocket.prototype.send = send;
+				setTimeout(() => this.close());
+			}`);
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 1 && document.querySelector("${PROMPT}")?.innerText.trim() !== ""`);
+		assert.equal(await drafted(w), both);
+	});
+
+	it("leaves the chat and the draft when the page goes and the rewind never came, and forgets it once the chat goes on", async () => {
+		const w = await chat();
+		const { browser } = w;
+		const kept = `Object.keys(localStorage).some((key) => key.includes("handed-draft"))`;
+		await draftAndPress(w, "WebSocket.prototype.send = () => {}");
+		await reload(w);
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 2 && document.querySelector("${PROMPT}").innerText.trim() === "A draft"`);
+		assert.equal(await browser.evaluate(kept), true, "the rewind could still come");
+		assert.equal(await w.main(), ROOT_MAIN);
+		await w.say("Go on");
+		await browser.wait(`!${kept}`);
+		assert.equal(await text(browser, PROMPT), "A draft");
+		noErrors(w);
+	});
+
 	it("goes back to the very start from the first message, and again after that", async () => {
 		const w = await chat();
 		const { browser } = w;

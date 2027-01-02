@@ -2,10 +2,10 @@
 // button for them waits for it, and says why where they can't go back.
 
 import { Button, Composer, type ComposerChip, Modal } from "@earendil-works/elanor-react";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
-import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { isChordError, type SessionId } from "@earendil-works/pi-roam/v1";
+import { type Access, ErrorLine, slotOf, useAction, useHost, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useState } from "react";
-import { before, draftOf, hand, isUploading } from "./draft.ts";
+import { before, draftOf, hand, HandedDraft, isUploading } from "./draft.ts";
 import styles from "./message-actions.module.css";
 import { messages } from "./messages.ts";
 import type { Files, Look, Rewind, Target } from "./own.ts";
@@ -22,6 +22,7 @@ export function EditDialog(props: {
 	const { session, target, rewind, open, onClose } = props;
 	const { t } = useMessages(messages);
 	const actions = Composer.useActions<ComposerChip>();
+	const handed = slotOf(useHost(), HandedDraft, session);
 	const asking = useAction(rewind);
 	const [look, setLook] = useState<Found<Look>>();
 	const [files, setFiles] = useState<Files>();
@@ -58,14 +59,19 @@ export function EditDialog(props: {
 		if (isUploading(draft)) return setFailed(t("uploading"));
 		setDoing(how);
 		setFailed(undefined);
-		const takeBack = hand(session, target.conversation, before(draftOf(look.value), draft));
-		const state = how === "revert" && files?.kind === "ready" ? { files: files.state } : {};
 		const { last } = look.value;
-		const done = await asking.overlap((ctx) => rewind.rewind({ ...target, last, ...state }, ctx));
+		const takeBack = hand(handed, { left: target.conversation, last, draft: before(draftOf(look.value), draft) });
+		const state = how === "revert" && files?.kind === "ready" ? { files: files.state } : {};
+		const done = await asking.overlap((ctx) =>
+			rewind.rewind({ ...target, last, ...state }, ctx).catch((error: unknown) => {
+				// Any other failure, such as a lost connection, doesn't say whether the chat was rewound.
+				if (isChordError(error, "invalid") || isChordError(error, "forbidden")) takeBack();
+				throw error;
+			}),
+		);
 		setDoing(undefined);
 		if (done.kind === "done") return onClose();
-		takeBack();
-		if (done.kind === "failed") setFailed(done.error);
+		setFailed(done.error);
 		askAgain((times) => times + 1);
 	};
 

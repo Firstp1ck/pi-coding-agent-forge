@@ -10,8 +10,10 @@ import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/
 import {
 	createPortal,
 	EditIcon,
+	slotOf,
 	useAction,
 	useHeld,
+	useHost,
 	useLinks,
 	useMessages,
 	useSheet,
@@ -20,9 +22,9 @@ import {
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { EntryId } from "@earendil-works/pi-roam/v1/worker";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { CopyMessage } from "./copy-message.tsx";
-import { take } from "./draft.ts";
+import { dropRefused, HandedDraft, take } from "./draft.ts";
 import { EditDialog } from "./edit-dialog.tsx";
 import styles from "./message-actions.module.css";
 import { messages } from "./messages.ts";
@@ -79,9 +81,12 @@ const MAKES = ["makes"] as const;
 
 function Main({ session, conversation, view }: InView) {
 	const actions = Composer.useActions<ComposerChip>();
+	const handed = slotOf(useHost(), HandedDraft, session);
+	// After a page load the stored draft can be read a moment later than the composer shows.
+	const ready = useSyncExternalStore(handed.subscribe, handed.ready);
 	useEffect(() => {
-		if (take(session, conversation, actions) && !matchMedia("(pointer: coarse)").matches) actions.focus({ at: "end" });
-	}, [session, conversation, actions]);
+		if (ready && take(handed, conversation, actions) && !matchMedia("(pointer: coarse)").matches) actions.focus({ at: "end" });
+	}, [ready, handed, conversation, actions]);
 	return <OfferFork conversation={conversation} session={session} view={view} />;
 }
 
@@ -120,6 +125,10 @@ function MessageButtons({ session, conversation, view, isMain }: InView & { read
 	const can = hold.kind === "ready" ? hold.held.can : undefined;
 	const rewind = can?.send === undefined ? undefined : can.configure;
 	const said = useSaid(view);
+	const handed = slotOf(useHost(), HandedDraft, session);
+	useEffect(() => {
+		if (isMain) dropRefused(handed, conversation, [...said.values()].map(({ entry }) => entry));
+	}, [isMain, handed, conversation, said]);
 	const sheet = useSheet();
 	const [editing, setEditing] = useState<EntryId>();
 	return (
