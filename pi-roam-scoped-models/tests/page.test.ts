@@ -259,10 +259,37 @@ it("says that the favorites are full, and adds one again once there is room", { 
 	await w.store([w.model("lmstudio", "Qwen4 35B"), w.model("OpenAI", "GPT-7 Sol")]);
 });
 
+it("leaves the arrows to a key of two steps beside the search too", { skip: BROWSER_SKIP }, async () => {
+	await w.addKeys({ "firstpick.scoped-models.pick-1": ["mod+shift+8 down"] });
+	await openSession();
+	for (const [side, first] of [
+		["ArrowLeft", '[data-scoped-models-tab="favorites"]'],
+		["ArrowRight", "[data-scoped-models-level]"],
+	] as const) {
+		await openWindow();
+		await shows("qwen4-35b-a3b", "gpt-test-sol");
+		await press("2", CTRL);
+		await triggerSays("GPT-7 Sol");
+		await w.page.browser.click(SEARCH);
+		await focused(SEARCH);
+		await press(side);
+		await focused(first);
+		await press("8", CTRL | SHIFT);
+		await wait(`document.querySelector("[data-key-pending]")`);
+		await press("ArrowDown");
+		await triggerSays("Qwen4 35B");
+		await press("Escape");
+		await wait(`!document.querySelector("${WINDOW}")`);
+	}
+	await w.addKeys({});
+});
+
 it("offers no level for a model that is gone, and lets another be chosen", { skip: BROWSER_SKIP }, async () => {
 	await openSession();
 	await openWindow();
 	await shows("qwen4-35b-a3b", "gpt-test-sol");
+	await press("2", CTRL);
+	await triggerSays("GPT-7 Sol");
 	await wait(`document.querySelector("${WINDOW} [data-scoped-models-level]")`);
 	await w.withdraw("gpt-test-sol");
 	await shows("qwen4-35b-a3b");

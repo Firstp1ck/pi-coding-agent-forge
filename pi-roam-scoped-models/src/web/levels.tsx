@@ -4,7 +4,7 @@ import { CheckIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ModelPickerProps } from "@earendil-works/pi-roam/v1/web/providers";
 import { DEFAULT_LEVEL, levelRunAt, levelsOf } from "../levels.ts";
 import { messages } from "../messages.ts";
-import { arrows } from "./arrows.ts";
+import { useArrows } from "./arrows.ts";
 import styles from "./picker.module.css";
 import type { Chosen } from "./picker.tsx";
 
@@ -20,6 +20,7 @@ export function Levels({
 	readonly focusSearch: () => void;
 }) {
 	const { t } = useMessages(messages);
+	const onArrows = useArrows({ key: "ArrowLeft", leave: focusSearch });
 	const model = chosen?.model.info;
 	const levels = value === null ? [] : levelsOf(model);
 	const now = value === null ? undefined : levelRunAt(value.thinking, model);
@@ -35,12 +36,7 @@ export function Levels({
 					{t(value === null ? "chooseFirst" : model === undefined ? "notOffered" : "noLevels")}
 				</p>
 			) : (
-				<div
-					aria-label={t("thinkingLevel")}
-					className={styles.levelList}
-					onKeyDown={(event) => arrows(event, { key: "ArrowLeft", leave: focusSearch })}
-					role="radiogroup"
-				>
+				<div aria-label={t("thinkingLevel")} className={styles.levelList} onKeyDown={onArrows} role="radiogroup">
 					{levels.map((level) => (
 						// biome-ignore lint/a11y/useSemanticElements: a radio input would change the level as the arrows pass it.
 						<button

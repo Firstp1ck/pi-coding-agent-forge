@@ -6,7 +6,7 @@ import { AddIcon, useMessages, useNarrowViewport } from "@earendil-works/pi-roam
 import type { ReactNode } from "react";
 import { messages } from "../messages.ts";
 import type { ProviderTab } from "../models.ts";
-import { arrows } from "./arrows.ts";
+import { useArrows } from "./arrows.ts";
 import { StarIcon } from "./icons.tsx";
 import { Mark } from "./mark.tsx";
 import styles from "./picker.module.css";
@@ -32,6 +32,7 @@ export function Rail({
 	readonly focusSearch: () => void;
 }) {
 	const { t } = useMessages(messages);
+	const onArrows = useArrows({ key: "ArrowRight", leave: focusSearch });
 	const first = searching ? FAVORITES : open;
 	return (
 		<div
@@ -39,7 +40,7 @@ export function Rail({
 			aria-orientation="vertical"
 			className={styles.rail}
 			data-scoped-models-rail=""
-			onKeyDown={(event) => arrows(event, { key: "ArrowRight", leave: focusSearch })}
+			onKeyDown={onArrows}
 			role="toolbar"
 		>
 			<div className={styles.railTabs}>
