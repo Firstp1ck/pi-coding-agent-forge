@@ -18,7 +18,7 @@ An answer counts once, also if a resumed or forked session holds a copy of it. S
 
 History is kept for 92 days, also after the program has deleted it. Claude Code, for example, deletes sessions after 30 days by default. Only what was there at some read can be kept.
 
-**7, 30 and 90 days** are whole days in your browser's time zone, with today as the last. **Past 24h** is the last 24 hours. Times are kept by the quarter hour, so it starts at the quarter hour those 24 hours began in and can count up to 15 minutes more. That quarter hour is the first point of the chart and a row of its own. The 24 hours after it are named by their start, and the last one is still running.
+**7, 30 and 90 days** are whole days in your browser's time zone, with today as the last. **Past 24h** is the last 24 hours. Times are kept by the quarter hour, so it starts at the quarter hour those 24 hours began in and can count up to 15 minutes more. That quarter hour is the first point of the chart and a row of its own, named by its start and end. The 24 hours after it are named by their start, and the last one is still running.
 
 Not read: histories of other programs, Codex sessions compressed with Zstandard, and sessions a program was told to keep in a folder other than those above.
 

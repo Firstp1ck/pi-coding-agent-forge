@@ -67,7 +67,7 @@ export function Chart({
 									at > last / 2 ? { insetInlineEnd: `${100 - x(at)}%` } : { insetInlineStart: `${x(at)}%` }
 								}
 							>
-								<strong>{words.period(shown)}</strong>
+								<strong>{words.span(periods, shown)}</strong>
 								{sources.map(({ source, each }) => (
 									<span className={styles.tipRow} key={source}>
 										<i className={styles.dot} data-source={source} />

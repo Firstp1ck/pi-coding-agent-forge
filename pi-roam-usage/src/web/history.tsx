@@ -229,7 +229,9 @@ function Breakdown({
 								))
 							: summary.days.map((each) => (
 									<Table.Row key={each.period}>
-										<Table.Cell className={styles.wide}>{words.period(each.period)}</Table.Cell>
+										<Table.Cell className={styles.wide}>
+											{words.span(summary.periods, each.period)}
+										</Table.Cell>
 										<Amounts of={of} sum={each} whole={summary} words={words} />
 									</Table.Row>
 								))}
