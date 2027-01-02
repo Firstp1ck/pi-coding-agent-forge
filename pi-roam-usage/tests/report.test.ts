@@ -125,11 +125,11 @@ it("takes a program's own cost first, and says which tokens nobody has a price o
 
 it("puts the last 24 hours in 24 hours", () => {
 	const report = reportOf(answer, { range: "24h", until, timeZone: "UTC" }, list);
-	assert.equal(report.periods.length, 24);
-	assert.equal(Number(report.periods[1]) - Number(report.periods[0]), 3_600_000);
+	assert.equal(report.periods.length, 25);
+	assert.equal(Number(report.periods[2]) - Number(report.periods[1]), 3_600_000);
 	assert.deepEqual(
 		[...new Set(report.used.map(({ period }) => period))].sort((a, b) => a - b),
-		[11, 21],
+		[12, 21],
 	);
 });
 
@@ -143,11 +143,27 @@ it("leaves out nothing of the last 24 hours, and counts at most the quarter hour
 		report.used.map(({ period, input }) => [period, input]),
 		[
 			[0, 2 * M],
-			[23, 2 * M],
+			[24, 2 * M],
 		],
 	);
 	assert.equal(report.sources.find(({ source }) => source === "codex")?.sessions, 4);
 	assert.equal(new Date(Number(report.periods[0])).toISOString(), "2026-12-29T03:45:00.000Z");
+});
+
+it("keeps each amount of the last 24 hours within the hour it stands under", () => {
+	for (const time of ["04:15:00", "04:20:00", "04:29:59", "04:30:00"]) {
+		const now = Date.parse(`2026-12-30T${time}Z`);
+		const last = Math.floor(now / 900_000);
+		const rows = Array.from({ length: 97 }, (_, back) => row(0, back, last - back, 0, [1, 0, 0, 0, 0, 0]));
+		for (const each of rows) {
+			const report = reportOf({ ...answer, rows: [each] }, { range: "24h", until: now, timeZone: "UTC" }, list);
+			const [used] = report.used;
+			const start = Number(report.periods[used!.period]);
+			const next = Number(report.periods[used!.period + 1] ?? start + 3_600_000);
+			const at = each[2] * 900_000;
+			assert.ok(start <= at && at + 900_000 <= next && next - start <= 3_600_000, `${time}: ${at} in ${start}`);
+		}
+	}
 });
 
 it("adds machines up, and shows one program alone", () => {

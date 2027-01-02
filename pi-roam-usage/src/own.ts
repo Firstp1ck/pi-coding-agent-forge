@@ -69,7 +69,7 @@ export const Used = obj({
 export type Used = Static<typeof Used>;
 
 export const Report = obj({
-	/** Days as `2026-12-30`; within `24h` the starts of its hours, in milliseconds. */
+	/** Days as `2026-12-30`; within `24h` the starts of its first quarter hour and its 24 hours, in milliseconds. */
 	periods: arr(str()),
 	used: arr(Used),
 	/** The programs with a history on the machine, their sessions within the range, and files that can't be read. */

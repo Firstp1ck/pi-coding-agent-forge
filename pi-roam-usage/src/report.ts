@@ -18,14 +18,14 @@ function periodsOf({ range, until, timeZone }: Asked): {
 } {
 	const end = Math.floor(until / QUARTER_MS) + 1;
 	if (range === "24h") {
-		// From the quarter the 24 hours began in: a later start would leave out some of them. The last hour runs until now.
-		const start = Math.floor(until / QUARTER_MS) - HOURS * QUARTERS;
+		// The hours are cut from the end. Before them comes the quarter the 24 hours began in, a period of its own: without
+		// it, some of them would be missing.
+		const start = end - HOURS * QUARTERS - 1;
 		return {
-			names: Array.from({ length: HOURS }, (_, hour) => String((start + hour * QUARTERS) * QUARTER_MS)),
-			at: (quarter) =>
-				quarter < start || quarter >= end
-					? undefined
-					: Math.min(HOURS - 1, Math.floor((quarter - start) / QUARTERS)),
+			names: Array.from({ length: HOURS + 1 }, (_, place) =>
+				String(Math.max(start, start + 1 + (place - 1) * QUARTERS) * QUARTER_MS),
+			),
+			at: (quarter) => (quarter < start || quarter >= end ? undefined : Math.ceil((quarter - start) / QUARTERS)),
 		};
 	}
 	const format = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });

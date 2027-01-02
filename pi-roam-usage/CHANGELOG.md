@@ -7,7 +7,7 @@
 - The last limits are there again after Pi Roam restarts, and so is the wait after a refusal.
 - An expired Codex or Claude sign-in is renewed by its own program, without a request to a model.
 - Claude's limits are asked for every 5 minutes at most, or every minute with the round arrow. Anthropic often refused more.
-- **Past 24h** no longer leaves out up to 15 minutes at its beginning. It can count up to 15 minutes more instead.
+- **Past 24h** no longer leaves out up to 15 minutes at its beginning. It can count up to 15 minutes more instead, and shows that first quarter hour apart from the hours.
 - After you choose another time range, the last range's numbers no longer stand under it while the new ones are read.
 - **Limits** asks again by itself when the **Next try** it names is due.
 - On a phone, a long model name no longer pushes the numbers out of sight.
