@@ -64,6 +64,7 @@ These are for Pi Roam, not the Pi terminal agent. Install them with `pi-roam plu
 - **[Message Actions](pi-roam-message-actions/README.md)** — Fork a session from any answer, go back to one of your messages and edit it, copy a prompt, or run an answer’s shell commands in a terminal.
 - **[Overview](pi-roam-overview/README.md)** — See a Coding session’s workspace, Git state and project actions in an overlay on the chat, and show or hide a terminal drawer and a right panel.
 - **[People Chat](pi-roam-people-chat/README.md)** — Chat with the other people in a session in an encrypted window the agent doesn’t read, and send it only the messages you pick.
+- **[Prompt Rail](pi-roam-prompt-rail/README.md)** — See every prompt of a long chat as a short line at its left edge, look at it with the start of its answer, and go to it.
 - **[Questionnaire](pi-roam-questionnaire/README.md)** — Let agents ask you several questions at once in a panel above the message field, and wait for your answers.
 - **[Scoped Models](pi-roam-scoped-models/README.md)** — Star your favorite models and pick one with its reasoning level in a single window, instead of scrolling through every model.
 - **[Session Titles](pi-roam-session-titles/README.md)** — Title a new Coding session automatically after its first prompt, and regenerate the title when you want.

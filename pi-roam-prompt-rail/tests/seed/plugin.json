@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "firstpick.prompt-rail-seed",
+	"version": "0.0.0",
+	"title": "Prompt Rail test history",
+	"description": "Writes a history into a session, for Prompt Rail's tests.",
+	"requires": ["pi.sessions"]
+}
