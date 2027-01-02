@@ -306,6 +306,47 @@ describe("the toolbar", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
+	it("cites nothing where the selection went before the press, and what a press itself took away", async () => {
+		const w = await chat();
+		const { browser } = w;
+		// The page is told late of the selection: the toolbar still stands as it is pressed.
+		await browser.evaluate(`window.addEventListener("selectionchange", (event) => globalThis.late && event.stopImmediatePropagation(), true)`);
+		const stale = async () => {
+			await browser.evaluate("late = false");
+			await select(browser, "twice");
+			await browser.wait(there(TOOLBAR));
+			await browser.evaluate("late = true");
+		};
+		const collapse = async () => {
+			await press(browser, "ArrowLeft", "ctrl", "shift");
+			await browser.wait("getSelection().isCollapsed");
+			assert.ok(await shown(browser), "still there");
+		};
+		for (const button of ["[data-cite]", "[data-cite-ask]"]) {
+			for (const way of ["pointer", "key"]) {
+				await stale();
+				await collapse();
+				if (way === "key") {
+					await browser.evaluate(`document.querySelector("${button}").focus()`);
+					await press(browser, "Enter");
+				} else await browser.click(button);
+				await browser.wait(`!${there(TOOLBAR)}`);
+				assert.ok(await browser.evaluate("document.activeElement !== document.body"), `the focus: ${way} on ${button}`);
+				assert.equal(await browser.evaluate(there(COMMENT)), false, `${way} on ${button}`);
+				assert.equal((await w.subagents()).length, 0, `${way} on ${button}`);
+			}
+		}
+		await stale();
+		await press(browser, "ArrowLeft", "shift");
+		await browser.evaluate(`document.addEventListener("mousedown", () => getSelection().removeAllRanges(), { capture: true, once: true })`);
+		await browser.click("[data-cite]");
+		await focused(browser, FIELD);
+		await press(browser, "Enter");
+		await browser.wait(there(CHIP));
+		assert.equal(await draft(browser), "[twic] ");
+		noErrors(w);
+	});
+
 	it("lets Tab out past its last button, to the text", async () => {
 		const w = await chat();
 		const { browser } = w;

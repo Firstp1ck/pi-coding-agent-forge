@@ -46,8 +46,11 @@ export function useCited(
 		setCited(now);
 		return now;
 	}, [within, toolbar]);
+	/** What was selected as the pointer came down on the toolbar: some browsers take the selection away with that press. */
+	const held = useRef<Cited>(undefined);
 	const hide = useCallback(() => {
 		clearTimeout(timer.current);
+		held.current = undefined;
 		setCited(undefined);
 	}, []);
 	useEffect(() => {
@@ -76,7 +79,8 @@ export function useCited(
 		listen("pointerdown", ({ target }) => {
 			pressed = true;
 			before = standing();
-			if (!inside(target)) hide();
+			if (inside(target)) held.current = citedIn(within.current);
+			else hide();
 		});
 		for (const type of ["pointerup", "pointercancel"] as const)
 			listen(type, ({ target }) => {
@@ -105,6 +109,7 @@ export function useCited(
 			if (onTouch()) look(STILL);
 		});
 		listen("keydown", (event) => {
+			held.current = undefined;
 			if (!shown.current || event.isComposing || event.defaultPrevented) return;
 			if (event.key === "Escape") {
 				const had = inside(document.activeElement);
@@ -134,8 +139,7 @@ export function useCited(
 			clearTimeout(timer.current);
 		};
 	}, [within, toolbar, hide, read]);
-	// The toolbar waits for a selection to stand still, a press or a key on it need not. Where the press itself took the
-	// selection away, what it was at is what the toolbar stands at.
-	const current = () => (document.getSelection()?.isCollapsed === false ? read() : cited);
+	// The toolbar waits for a selection to stand still, a press or a key on it need not.
+	const current = () => (document.getSelection()?.isCollapsed === false ? undefined : held.current) ?? read();
 	return [cited, hide, current];
 }
