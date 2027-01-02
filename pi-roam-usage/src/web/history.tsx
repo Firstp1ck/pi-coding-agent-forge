@@ -218,7 +218,7 @@ function Breakdown({
 											<i
 												className={styles.bar}
 												data-source={each.source}
-												style={{ inlineSize: `${part(each, models[0] ?? each, of) * 12}rem` }}
+												style={{ inlineSize: `calc(${part(each, models[0] ?? each, of)} * var(--bar))` }}
 											/>
 										</Table.Cell>
 										<Amounts of={of} sum={each} whole={summary} words={words} />

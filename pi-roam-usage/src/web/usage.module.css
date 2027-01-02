@@ -532,6 +532,7 @@
 }
 
 .table.table {
+	--bar: 12rem;
 	inline-size: 100%;
 	font-variant-numeric: tabular-nums;
 }
@@ -549,6 +550,8 @@
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
+	min-inline-size: 10.5rem;
+	overflow-wrap: anywhere;
 	-webkit-user-select: text;
 	user-select: text;
 }
@@ -699,6 +702,10 @@
 
 	.meter {
 		flex: none;
+	}
+
+	.table.table {
+		--bar: 10.5rem;
 	}
 
 	.plot {
