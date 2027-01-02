@@ -6,7 +6,7 @@ import { type Context, type EpochMs, type Messages, type SessionId, sessionOf, t
 import { ActionRow, CloseIcon, ErrorLine, Menu, RowList, RowSheet, useAction, useHeld, useHost, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import type { RailAction } from "@earendil-works/pi-roam/v1/web/coding";
-import { type FormEvent, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type Dispatch, type FormEvent, type SetStateAction, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type SessionDetails, type SnoozeStep, useSnoozing } from "./details.ts";
 import { Icon } from "./icon.tsx";
 import { messages } from "./messages.ts";
@@ -246,6 +246,8 @@ export function SnoozeDialog({ details }: { readonly details: SessionDetails }) 
 function OpenDialog({ id, first, details }: { readonly id: WorkspaceId; readonly first: SnoozeStep; readonly details: SessionDetails }) {
 	const { t } = useMessages(messages);
 	const [step, setStep] = useState<SnoozeStep | "options">(first);
+	// Here, not in its form: the person comes back to it from the options.
+	const [typed, setTyped] = useState(firstTyped);
 	const title = step === "options" ? "snoozeOptions" : step === "custom" ? "customSnooze" : "snoozeThread";
 	return (
 		<RowSheet
@@ -259,7 +261,7 @@ function OpenDialog({ id, first, details }: { readonly id: WorkspaceId; readonly
 				step === "choices" ? (
 					<DialogChoices close={close} id={id} onCustom={() => setStep("custom")} />
 				) : step === "custom" ? (
-					<CustomForm close={close} id={id} onOptions={() => setStep("options")} />
+					<CustomForm close={close} id={id} onOptions={() => setStep("options")} onTyped={setTyped} typed={typed} />
 				) : (
 					<OptionsForm onBack={() => setStep("custom")} />
 				)
@@ -300,17 +302,31 @@ function DialogChoices({ id, close, onCustom }: { readonly id: WorkspaceId; read
 
 type Typed = { readonly mode: "date" | "duration"; readonly date: string; readonly time: string; readonly amount: string; readonly unit: Unit };
 
-function CustomForm({ id, close, onOptions }: { readonly id: WorkspaceId; readonly close: () => void; readonly onOptions: () => void }) {
+/** What the form starts with: an hour from now, or two hours as a duration. */
+function firstTyped(): Typed {
+	const soon = new Date(Date.now() + 60 * 60_000);
+	return { mode: "date", date: dateOf(soon), time: timeOf(soon), amount: "2", unit: "hours" };
+}
+
+function CustomForm({
+	id,
+	typed,
+	close,
+	onOptions,
+	onTyped,
+}: {
+	readonly id: WorkspaceId;
+	readonly typed: Typed;
+	readonly close: () => void;
+	readonly onOptions: () => void;
+	readonly onTyped: Dispatch<SetStateAction<Typed>>;
+}) {
 	const { t } = useMessages(messages);
 	const snooze = useSnooze(id);
 	const action = useAction();
-	const [typed, setTyped] = useState<Typed>(() => {
-		const soon = new Date(Date.now() + 60 * 60_000);
-		return { mode: "date", date: dateOf(soon), time: timeOf(soon), amount: "2", unit: "hours" };
-	});
 	const [wrong, setWrong] = useState(false);
 	const change = (next: Partial<Typed>) => {
-		setTyped((before) => ({ ...before, ...next }));
+		onTyped((before) => ({ ...before, ...next }));
 		setWrong(false);
 	};
 	const submit = (event: FormEvent) => {

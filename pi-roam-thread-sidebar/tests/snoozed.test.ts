@@ -162,6 +162,29 @@ describe("Snoozed", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
+	it("keeps the time being typed while the person edits the menu's times", async () => {
+		const w = await rail({ viewport: DESKTOP });
+		const { browser } = w;
+		await clock(w, name);
+		await browser.click(`${MENU} ${choice("custom")}`);
+		await browser.wait(`document.querySelector('${DIALOG} [data-thread-snooze-date]')`);
+		await still(browser, `${DIALOG} [data-thread-snooze-go]`);
+		await browser.click('[data-thread-snooze-mode="duration"]');
+		await browser.wait(`document.querySelector("[data-thread-snooze-amount]")`);
+		await fill(browser, "[data-thread-snooze-amount]", "0.75");
+		await fill(browser, "[data-thread-snooze-unit]", "days");
+		await browser.click("[data-thread-snooze-edit]");
+		await browser.wait(`document.querySelector("[data-thread-snooze-back]")`);
+		await still(browser, "[data-thread-snooze-back]");
+		await browser.click("[data-thread-snooze-back]");
+		await browser.wait(`document.querySelector("[data-thread-snooze-go]")`);
+		assert.deepEqual(
+			await browser.evaluate(`["amount", "unit"].map((field) => document.querySelector("[data-thread-snooze-" + field + "]")?.value)`),
+			["0.75", "days"],
+		);
+		noErrors(w);
+	});
+
 	it("offers the times the person chose, kept in the browser", async () => {
 		const w = await rail({ viewport: DESKTOP });
 		const { browser } = w;
