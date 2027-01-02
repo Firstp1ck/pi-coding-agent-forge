@@ -407,6 +407,10 @@ export const relatedTools = {
     ['pi-roam-cite', 'Quote part of an answer in your next message.'],
     ['pi-roam-overview', 'Create a worktree, which reverting files requires.'],
   ],
+  'pi-roam-prompt-rail': [
+    ['pi-roam-message-actions', 'Edit an earlier prompt, or fork the session from an answer.'],
+    ['pi-roam-thread-sidebar', 'Find the right session in one list first.'],
+  ],
   'pi-roam-thread-sidebar': [
     ['pi-roam-session-titles', 'Give new Coding sessions a short, descriptive title.'],
     ['pi-roam-usage', 'See cost, tokens and subscription limits on one page.'],
