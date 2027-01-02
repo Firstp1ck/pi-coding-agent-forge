@@ -2,14 +2,14 @@
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { type Draft, draftOf, inMode, isWrong, shownSide, withChosen, withText } from "../src/draft.ts";
+import { type Draft, draftOf, inMode, isWrong, shownSide, withChosen, withTyped } from "../src/draft.ts";
 import type { ColorRole } from "../src/pi-theme.ts";
 import { STOCK } from "../src/theme.ts";
 
 const color = (draft: Draft, role: ColorRole) => shownSide(draft).colors[role];
 
 it("keeps a code that is none in its mode, through a right one in the other", () => {
-	const dark = withText(draftOf("dark", STOCK.dark), "keyword", "#12345");
+	const dark = withTyped(draftOf("dark", STOCK.dark), "keyword", "#12345");
 	const light = inMode(dark, "light");
 	assert.equal(shownSide(light).typed.keyword, undefined);
 	const back = inMode(withChosen(light, "keyword", "#abcdef", "#abcdef"), "dark");
@@ -34,7 +34,7 @@ it("gives a mode with colors of its own the background alone, as one typed in th
 });
 
 it("makes a mode that had no colors yet from a background typed for it", () => {
-	const light = withChosen(withText(draftOf("dark", STOCK.dark), "accent", "#oops"), "canvas", "#f4efe3");
+	const light = withChosen(withTyped(draftOf("dark", STOCK.dark), "accent", "#oops"), "canvas", "#f4efe3");
 	assert.equal(light.mode, "light");
 	assert.equal(color(light, "keyword"), STOCK.dark.keyword);
 	assert.notEqual(color(light, "side"), STOCK.dark.side);

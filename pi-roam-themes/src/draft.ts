@@ -12,8 +12,13 @@ type Side = {
 	readonly refused?: ColorRole | undefined;
 };
 
-/** `sides` has the shown mode's, and the other's once it was shown. */
-export type Draft = { readonly mode: Mode; readonly sides: { readonly [mode in Mode]?: Side } };
+export type Draft = {
+	readonly mode: Mode;
+	/** The shown mode's, and the other's once it was shown. */
+	readonly sides: { readonly [mode in Mode]?: Side };
+	/** The color being changed, until its field is left, and the draft as it was before. */
+	readonly changing?: { readonly role: ColorRole; readonly before: Draft };
+};
 
 export const draftOf = (mode: Mode, colors: Colors): Draft => ({ mode, sides: { [mode]: { colors, typed: {} } } });
 
@@ -24,20 +29,42 @@ const withSide = (draft: Draft, mode: Mode, side: Side): Draft => ({ mode, sides
 export const isWrong = (typed: string | undefined) => typed !== undefined && hexOf(typed) === undefined;
 
 /** The other mode needs other colors: those it had, or Pi Roam's with the accents kept. */
-export function inMode(draft: Draft, mode: Mode): Draft {
+export function inMode(now: Draft, mode: Mode): Draft {
+	const draft = settled(now);
 	const { accent, accent2, label, link } = shownSide(draft).colors;
 	const colors = { ...STOCK[mode], accent, accent2, label, link };
 	return withSide(draft, mode, draft.sides[mode] ?? { colors, typed: {} });
 }
 
-/** `text` typed as a color's code, with no effect on the color. */
-export function withText(draft: Draft, role: ColorRole, text: string | undefined): Draft {
+/** `text` as a color's code, with no effect on the color. */
+function withText(draft: Draft, role: ColorRole, text: string | undefined): Draft {
 	const side = shownSide(draft);
 	return withSide(draft, draft.mode, { ...side, typed: { ...side.typed, [role]: text } });
 }
 
-export const withRefused = (draft: Draft, role: ColorRole): Draft =>
-	withSide(draft, draft.mode, { ...shownSide(draft), refused: role });
+/** The change of a color ends: a code that is none stays, without the colors passed on the way. */
+export function settled(draft: Draft): Draft {
+	if (draft.changing === undefined) return draft;
+	const { role, before } = draft.changing;
+	const text = shownSide(draft).typed[role];
+	return isWrong(text) ? withText(before, role, text) : withText(draft, role, undefined);
+}
+
+export function withRefused(now: Draft, role: ColorRole): Draft {
+	const draft = settled(now);
+	return withSide(draft, draft.mode, { ...shownSide(draft), refused: role });
+}
+
+const beforeOf = (draft: Draft, role: ColorRole): Draft =>
+	draft.changing?.role === role ? draft.changing.before : settled(draft);
+
+/** `text` typed as a color's code: it counts once it is one. */
+export function withTyped(draft: Draft, role: ColorRole, text: string): Draft {
+	const color = hexOf(text);
+	if (color !== undefined) return withChosen(draft, role, color, text);
+	const before = beforeOf(draft, role);
+	return { ...withText(draft.changing?.role === role ? draft : before, role, text), changing: { role, before } };
+}
 
 const without = (side: Side, role: ColorRole): Side => ({
 	...side,
@@ -46,22 +73,24 @@ const without = (side: Side, role: ColorRole): Side => ({
 });
 
 /**
- * `color` chosen, or typed as `text`. `before`: the draft as the person began with this color, so the codes passed on
- * the way to six digits leave nothing behind.
+ * `color` chosen, or typed as `text`. It is put into the draft as the person began with this color, so the codes passed
+ * on the way to six digits leave nothing behind.
  */
-export function withChosen(before: Draft, role: ColorRole, color: string, text?: string): Draft {
+export function withChosen(draft: Draft, role: ColorRole, color: string, text?: string): Draft {
+	const before = beforeOf(draft, role);
 	const side = shownSide(before);
 	// A dark background makes it a theme for dark mode, whatever it was.
 	const mode = role === "canvas" ? modeOf(color) : before.mode;
 	const there = mode === before.mode ? undefined : before.sides[mode];
 	const left = withSide(before, before.mode, without(side, role));
 	const next = without(there ?? (mode === before.mode ? side : { colors: side.colors, typed: {} }), role);
-	return withSide(left, mode, {
+	const chosen = withSide(left, mode, {
 		...next,
 		// A mode with colors of its own takes the background alone.
 		colors: there === undefined ? withColor(next.colors, role, color, mode) : { ...there.colors, [role]: color },
 		typed: { ...next.typed, [role]: text },
 	});
+	return { ...chosen, changing: { role, before } };
 }
 
 /** A changed main color takes those made from it along; each can still be changed after. */

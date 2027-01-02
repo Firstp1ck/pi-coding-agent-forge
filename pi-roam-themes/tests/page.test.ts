@@ -447,6 +447,25 @@ it("lets no code typed in one mode touch the other's, and saves what each was gi
 	await canvasIs(canvas("nord"));
 });
 
+it("says which code is none as Enter is pressed in another color's field", async () => {
+	await press(labeled("Duplicate Dracula"));
+	await wait(code("Keyword"));
+	const details = `document.querySelector("[data-theme-editor] details")`;
+	await evaluate(`${details}.open = true`);
+	await write("Keyword", "#oops");
+	await evaluate(`${code("Accent")}.focus()`);
+	await evaluate(`${details}.open = false`);
+	await write("Accent", "#e03954");
+	await strike("Enter", 13);
+	await wait(`document.activeElement === ${code("Keyword")} && ${details}.open`);
+	assert.match(
+		await evaluate(`document.querySelector("[data-error-line]")?.innerText ?? "no message"`),
+		/^Keyword has no valid color code/,
+	);
+	assert.equal(await evaluate(`${code("Accent")}.value`), "#e03954");
+	await press(named("Cancel"));
+});
+
 it("leaves the focus on the button that opened the editor after a save on a phone", async () => {
 	const phone = await world({ viewport: PHONE, colorScheme: "dark" });
 	const desktop = w;

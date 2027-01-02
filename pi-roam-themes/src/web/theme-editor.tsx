@@ -4,8 +4,7 @@ import { Button, SegmentedControl } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/pi-roam/v1";
 import { ArrowBackIcon, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { hexOf } from "../color.ts";
-import { type Draft, draftOf, inMode, isWrong, shownSide, withChosen, withRefused, withText } from "../draft.ts";
+import { draftOf, inMode, isWrong, settled, shownSide, withChosen, withRefused, withTyped } from "../draft.ts";
 import { messages } from "../messages.ts";
 import { CODE_ROLES, type ColorRole, type Colors, type Mode } from "../pi-theme.ts";
 import type { Theme } from "../theme.ts";
@@ -39,8 +38,6 @@ export function ThemeEditor({
 	const { t } = useMessages(messages);
 	const [named, setNamed] = useState(theme.name);
 	const [draft, setDraft] = useState(() => draftOf(theme.mode, theme.colors));
-	/** The color being changed, until its field is left, and the draft as it was before. */
-	const changing = useRef<{ readonly role: ColorRole; readonly before: Draft }>(undefined);
 	const form = useRef<HTMLFormElement>(null);
 	const shown = useShownMode();
 	const action = useAction();
@@ -59,41 +56,24 @@ export function ThemeEditor({
 		};
 	}, []);
 	const name = named.trim();
-	/** The draft as the change of a color ends: a code that is none stays, without the colors passed on the way. */
-	const settled = () => {
-		const ended = changing.current;
-		changing.current = undefined;
-		if (ended === undefined) return draft;
-		const text = typed[ended.role];
-		return isWrong(text) ? withText(ended.before, ended.role, text) : withText(draft, ended.role, undefined);
-	};
-	const field = (role: ColorRole) => {
-		const before = () => {
-			if (changing.current?.role !== role) changing.current = { role, before: settled() };
-			return changing.current.before;
-		};
-		return (
-			<Fragment key={role}>
-				<ColorField
-					color={colors[role]}
-					label={t(role)}
-					onChoose={(color) => setDraft(withChosen(before(), role, color))}
-					onLeave={() => setDraft(settled())}
-					onType={(text) => {
-						const start = before();
-						const color = hexOf(text);
-						setDraft(color === undefined ? withText(draft, role, text) : withChosen(start, role, color, text));
-					}}
-					typed={typed[role]}
-				/>
-				{refused === role ? (
-					<div className={styles.colorRefused}>
-						<ErrorLine text={t("notAColor", t(role))} />
-					</div>
-				) : null}
-			</Fragment>
-		);
-	};
+	// Each change is made from the draft as it is by then: one event can bring two, as Enter moves the focus.
+	const field = (role: ColorRole) => (
+		<Fragment key={role}>
+			<ColorField
+				color={colors[role]}
+				label={t(role)}
+				onChoose={(color) => setDraft((now) => withChosen(now, role, color))}
+				onLeave={() => setDraft(settled)}
+				onType={(text) => setDraft((now) => withTyped(now, role, text))}
+				typed={typed[role]}
+			/>
+			{refused === role ? (
+				<div className={styles.colorRefused}>
+					<ErrorLine text={t("notAColor", t(role))} />
+				</div>
+			) : null}
+		</Fragment>
+	);
 	return (
 		<form
 			className={styles.body}
@@ -104,7 +84,7 @@ export function ThemeEditor({
 				if (name === "") return;
 				const wrong = [...MAIN, ...MORE, ...CODE_ROLES].find((role) => isWrong(typed[role]));
 				if (wrong !== undefined) {
-					setDraft(withRefused(settled(), wrong));
+					setDraft((now) => withRefused(now, wrong));
 					const code = form.current?.querySelector<HTMLElement>("[data-color-code][aria-invalid=true]");
 					// In a closed part nothing can be focused.
 					code?.closest("details")?.setAttribute("open", "");
@@ -142,7 +122,7 @@ export function ThemeEditor({
 						aria-label={t("mode")}
 						onValueChange={([next]) => {
 							if (next === undefined || next === mode) return;
-							setDraft(inMode(settled(), next));
+							setDraft((now) => inMode(now, next));
 						}}
 						value={[mode]}
 					>
