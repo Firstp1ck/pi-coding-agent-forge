@@ -39,7 +39,7 @@ The facet finds the file through `pluginFile("src/scan.ts")` from `@earendil-wor
 - **Cache.** `history.json` holds, per file, its records, how far it was read, a hash of the 64 bytes before that, and the parser's state. A file that only grew is read from there. Another inode or hash starts it anew. Raise `CACHE_VERSION` when a record or a parser changes.
 - **Cut off.** A long read writes the cache every ten seconds.
 - **Counting once.** A record's key is a hash of the answer's own id. Copies in other files merge by the largest of each count, since Claude Code writes an answer's usage while it still grows.
-- **Records** are per quarter hour, so days in any time zone can be summed, and carry how many of `PROMPT_STEPS` the prompt was over, for models with a price for long prompts.
+- **Records** are per quarter hour, so days in any time zone can be summed, and carry how many of `PROMPT_STEPS` the prompt was over, for models with a price for long prompts. `24h` counts from the quarter its 24 hours began in. Exact times would need another record and a new cache, which loses what the programs have deleted since.
 - **Codex** lines are judged by their first 400 bytes, as tool output can make them very long. `token_usage_record` lines count by their response id. Older sessions have only `token_count` totals, which repeat, and which a forked session copies within a second of its start.
 - **Antigravity** has no published schema. The protobuf field numbers are in `readAntigravity`.
 - **Pi Roam** has no interface for this. The reader opens each session's `store.sqlite` read-only and reads the table `pi.harness.durable:entries`. A change there makes Pi Roam's usage disappear or show as unreadable files. Check it after each Pi Roam upgrade.

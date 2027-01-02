@@ -129,8 +129,25 @@ it("puts the last 24 hours in 24 hours", () => {
 	assert.equal(Number(report.periods[1]) - Number(report.periods[0]), 3_600_000);
 	assert.deepEqual(
 		[...new Set(report.used.map(({ period }) => period))].sort((a, b) => a - b),
-		[11, 20],
+		[11, 21],
 	);
+});
+
+it("leaves out nothing of the last 24 hours, and counts at most the quarter hour they began in", () => {
+	const now = Date.parse("2026-12-30T03:50:18Z");
+	const DAY = 86_400_000;
+	const times = [now - DAY - 900_000, now - DAY, now - DAY + 581_000, now - 60_000, now];
+	const rows = times.map((time, session) => row(0, session, Math.floor(time / 900_000), 0, [M, 0, 0, 0, 0, 0]));
+	const report = reportOf({ ...answer, rows }, { range: "24h", until: now, timeZone: "UTC" }, list);
+	assert.deepEqual(
+		report.used.map(({ period, input }) => [period, input]),
+		[
+			[0, 2 * M],
+			[23, 2 * M],
+		],
+	);
+	assert.equal(report.sources.find(({ source }) => source === "codex")?.sessions, 4);
+	assert.equal(new Date(Number(report.periods[0])).toISOString(), "2026-12-29T03:45:00.000Z");
 });
 
 it("adds machines up, and shows one program alone", () => {
