@@ -275,6 +275,8 @@ describe("plain", () => {
 		["```py\nx = a**2 + b**2\n```", "x = a**2 + b**2"],
 		["Run:\n```sh\nrm -rf dist/**/*.js tests/**/*.js\n```\n**Done.**", "Run:\nrm -rf dist/**/*.js tests/**/*.js\nDone."],
 		["```\nhandlers[name](event)\n```", "handlers[name](event)"],
+		["1. ```bash\n   npm i\n   ```\n2. **Next** step", "   npm i\nNext step"],
+		["> - ```\n>   a**2 > b**2\n>   ```\n> **Done**", "  a**2 > b**2\nDone"],
 		["~~~\n# never *closed*", "# never *closed*"],
 		["See [the docs](`https://x`) then run `npm test`", "See the docs then run npm test"],
 	] as const)

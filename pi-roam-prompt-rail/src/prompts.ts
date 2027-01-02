@@ -77,17 +77,23 @@ export function plain(markdown: string): string {
 /** `markdown` with the body of each fenced block set `aside`, also of one that never ends, and its fences gone. */
 function withoutFences(markdown: string, aside: (code: string) => string): string {
 	const text: string[] = [];
-	let open: { readonly fence: string; readonly body: string[] } | undefined;
+	let open: { readonly fence: string; readonly quotes: RegExp; readonly body: string[] } | undefined;
 	for (const line of markdown.split("\n")) {
-		const [, fence = "", rest = ""] = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
 		if (open === undefined) {
+			// A block can start on the line of a list item or a quote.
+			const [, lead = "", fence = "", rest = ""] =
+				/^[ \t]*((?:(?:[-*+]|\d{1,9}[.)])[ \t]+|>[ \t]*)*)(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
 			// Backticks after the first ones make it a code span in a line of text.
 			if (fence === "" || (fence.startsWith("`") && rest.includes("`"))) text.push(line);
-			else open = { fence, body: [] };
-		} else if (fence.startsWith(open.fence) && rest.trim() === "") {
+			else open = { fence, quotes: new RegExp(`^(?:[ \\t]*>[ \\t]?){0,${lead.split(">").length - 1}}`), body: [] };
+			continue;
+		}
+		const code = line.replace(open.quotes, "");
+		const end = /^[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(code)?.[1];
+		if (end?.startsWith(open.fence) === true) {
 			text.push(aside(open.body.join("\n")));
 			open = undefined;
-		} else open.body.push(line);
+		} else open.body.push(code);
 	}
 	if (open !== undefined) text.push(aside(open.body.join("\n")));
 	return text.join("\n");
