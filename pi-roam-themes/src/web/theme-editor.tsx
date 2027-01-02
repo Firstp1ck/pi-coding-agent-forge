@@ -65,6 +65,8 @@ export function ThemeEditor({
 	const open = useRef(false);
 	useEffect(() => {
 		open.current = true;
+		// The pressed button is gone with the list, and the keyboard would start over outside.
+		form.current?.querySelector("button")?.focus();
 		return () => {
 			open.current = false;
 			tryTheme(undefined);

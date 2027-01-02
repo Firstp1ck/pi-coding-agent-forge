@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { Theme as Scheme } from "@earendil-works/pi-roam/v1/web/chrome";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { CODE_SIZES, CONTRAST, chosenOf, type LookPart, type LookValue, PLAIN } from "../look.ts";
 import { messages } from "../messages.ts";
 import { MOST_THEMES } from "../own.ts";
@@ -45,12 +45,23 @@ function Appearance({ stored }: { readonly stored: Stored }) {
 	const { look, change, move, settle, error } = useLook(stored);
 	const [scheme, setScheme] = usePreference(Scheme);
 	const [edited, setEdited] = useState<Theme>();
+	/** `data-opens` of the button that opened the editor, for the keyboard to go on from there. */
+	const opener = useRef<string>(undefined);
+	useEffect(() => {
+		if (edited !== undefined || opener.current === undefined) return;
+		document.querySelector<HTMLElement>(`[data-opens="${CSS.escape(opener.current)}"]`)?.focus();
+		opener.current = undefined;
+	}, [edited]);
 	const picking = useAction();
 	const { t } = useMessages(messages);
 	const colorsOf = (mode: Mode) => chosenOf(look, own, mode)?.colors ?? STOCK[mode];
 
 	const keep = async (theme: Theme, ctx: Context) => {
 		await inTurn(() => calls.keep({ themes: [theme], look: { [theme.mode]: theme.id } }, ctx));
+	};
+	const edit = (theme: Theme, from: string) => {
+		opener.current = from;
+		setEdited(theme);
 	};
 	if (edited !== undefined)
 		return (
@@ -87,7 +98,7 @@ function Appearance({ stored }: { readonly stored: Stored }) {
 				</fieldset>
 				<ErrorLine text={picking.error} />
 			</section>
-			<Themes calls={calls} change={change} look={look} onEdit={setEdited} own={own} />
+			<Themes calls={calls} change={change} look={look} onEdit={edit} own={own} />
 			<ErrorLine text={error} />
 			<section className={styles.part}>
 				<h3 className={styles.heading}>{t("interface")}</h3>
@@ -167,7 +178,8 @@ type ThemesProps = {
 	readonly own: readonly Theme[];
 	readonly change: (part: LookPart) => void;
 	readonly calls: Stored["calls"];
-	readonly onEdit: (theme: Theme) => void;
+	/** `from`: the `data-opens` of the button that was pressed. */
+	readonly onEdit: (theme: Theme, from: string) => void;
 };
 
 function Themes({ look, own, change, calls, onEdit }: ThemesProps) {
@@ -177,14 +189,14 @@ function Themes({ look, own, change, calls, onEdit }: ThemesProps) {
 	const files = useRef<HTMLInputElement>(null);
 	const full = own.length >= MOST_THEMES;
 
-	const start = (from: Pick<Theme, "mode" | "colors">, name: string) => {
+	const start = (from: Pick<Theme, "mode" | "colors">, name: string, button: string) => {
 		if (full) return setRefused(t("tooMany", MOST_THEMES));
-		onEdit({ id: uuidv7(), name: name.slice(0, 60), mode: from.mode, colors: from.colors });
+		onEdit({ id: uuidv7(), name: name.slice(0, 60), mode: from.mode, colors: from.colors }, button);
 	};
 	const create = () => {
 		const mode = document.documentElement.dataset.colorScheme ?? deviceMode();
 		const at = mode === "light" ? "light" : "dark";
-		start({ mode: at, colors: chosenOf(look, own, at)?.colors ?? STOCK[at] }, t("newTheme"));
+		start({ mode: at, colors: chosenOf(look, own, at)?.colors ?? STOCK[at] }, t("newTheme"), "create");
 	};
 	/** Reads and stores `list` as one act: the button waits for all of it, and a second one never drops the first. */
 	const add = (list: readonly File[]) => {
@@ -207,7 +219,13 @@ function Themes({ look, own, change, calls, onEdit }: ThemesProps) {
 		<section className={styles.part}>
 			<div className={styles.headingRow}>
 				<h3 className={styles.heading}>{t("themes")}</h3>
-				<Button hierarchy="secondary" iconStart={<BrushIcon />} onClick={create} semantic="neutral">
+				<Button
+					data-opens="create"
+					hierarchy="secondary"
+					iconStart={<BrushIcon />}
+					onClick={create}
+					semantic="neutral"
+				>
 					{t("create")}
 				</Button>
 				<Button
@@ -240,7 +258,7 @@ function Themes({ look, own, change, calls, onEdit }: ThemesProps) {
 					change={change}
 					look={look}
 					name="Pi Roam"
-					onDuplicate={(mode) => start({ mode, colors: STOCK[mode] }, t("copyOf", "Pi Roam"))}
+					onDuplicate={(mode, button) => start({ mode, colors: STOCK[mode] }, t("copyOf", "Pi Roam"), button)}
 					sides={{
 						light: { id: null, colors: STOCK.light },
 						dark: { id: null, colors: STOCK.dark },
@@ -252,9 +270,9 @@ function Themes({ look, own, change, calls, onEdit }: ThemesProps) {
 						key={family.name}
 						look={look}
 						name={family.name}
-						onDuplicate={(mode) => {
+						onDuplicate={(mode, button) => {
 							const theme = family.themes.find((each) => each.mode === mode) ?? family.themes[0]!;
-							start(theme, t("copyOf", theme.name));
+							start(theme, t("copyOf", theme.name), button);
 						}}
 						sides={sidesOf(family)}
 					/>
@@ -265,10 +283,14 @@ function Themes({ look, own, change, calls, onEdit }: ThemesProps) {
 						key={theme.id}
 						look={look}
 						name={theme.name}
-						onDuplicate={() => start(theme, t("copyOf", theme.name))}
+						onDuplicate={(_, button) => start(theme, t("copyOf", theme.name), button)}
 						sides={{ [theme.mode]: theme }}
 					>
-						<IconButton aria-label={t("edit", theme.name)} onClick={() => onEdit(theme)}>
+						<IconButton
+							aria-label={t("edit", theme.name)}
+							data-opens={`edit ${theme.id}`}
+							onClick={() => onEdit(theme, `edit ${theme.id}`)}
+						>
 							<EditIcon />
 						</IconButton>
 						<IconButton aria-label={t("save", theme.name)} onClick={() => download(theme)}>
@@ -312,13 +334,14 @@ function ThemeCard({
 	readonly sides: Sides;
 	readonly look: LookValue;
 	readonly change: (part: LookPart) => void;
-	/** `mode`: the one the page shows, or the one the theme has. */
-	readonly onDuplicate: (mode: Mode) => void;
+	/** `mode`: the one the page shows, or the one the theme has. `button`: its `data-opens`. */
+	readonly onDuplicate: (mode: Mode, button: string) => void;
 	readonly children?: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const modes = (["light", "dark"] as const).filter((mode) => sides[mode] !== undefined);
 	const chosen = (mode: Mode) => look[mode] === sides[mode]?.id;
+	const copies = `copy ${modes.map((mode) => sides[mode]!.id).join(" ")}`;
 	const takeAll = () => change(Object.fromEntries(modes.map((mode) => [mode, sides[mode]!.id])));
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: the name's button does the same for the keyboard.
@@ -369,7 +392,8 @@ function ThemeCard({
 				</button>
 				<IconButton
 					aria-label={t("duplicate", name)}
-					onClick={() => onDuplicate(modes.length === 1 ? modes[0]! : shownMode())}
+					data-opens={copies}
+					onClick={() => onDuplicate(modes.length === 1 ? modes[0]! : shownMode(), copies)}
 				>
 					<CopyIcon />
 				</IconButton>

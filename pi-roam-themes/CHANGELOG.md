@@ -8,6 +8,7 @@
 - Names in any script, spaces and capitals come back from a theme's file.
 - More contrast never makes a line or an outline harder to see.
 - Line numbers on changed lines can be read in every theme.
+- Closing the editor takes the keyboard back to the button that opened it.
 
 ## [0.1.0]
 

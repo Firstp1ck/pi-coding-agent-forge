@@ -403,6 +403,23 @@ it("saves no theme with a color code that is none, and says which", async () => 
 	await canvasIs(canvas("nord"));
 });
 
+it("goes on with the keyboard in the editor, and after it from the button that opened it", async () => {
+	const theme = made("Keyed");
+	await elsewhere((mine, own) => mine.keep!({ themes: [theme], look: {} }, own));
+	await wait(card("Keyed"));
+	for (const opener of [labeled("Edit Keyed"), labeled("Duplicate Keyed"), labeled("Duplicate Pi Roam")])
+		for (const out of ["Back", "Cancel"]) {
+			await press(opener);
+			await wait(`document.querySelector("[data-theme-editor]")`);
+			assert.equal(await evaluate("document.activeElement.innerText.trim()"), "Back");
+			await press(named(out));
+			await wait(`document.querySelector("[data-appearance]")`);
+			assert.equal(await evaluate(`document.activeElement === ${opener}`), true, `${opener} ${out}`);
+		}
+	await elsewhere((mine, own) => mine.remove!({ id: theme.id }, own));
+	await wait(`${card("Keyed")} === null`);
+});
+
 it("makes a theme, changes it, and takes it away again", async () => {
 	await press(labeled("Duplicate Dracula"));
 	await type(`document.querySelector("[data-theme-editor] input[required]")`, "Night shift");
