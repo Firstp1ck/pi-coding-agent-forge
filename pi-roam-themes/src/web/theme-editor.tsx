@@ -51,6 +51,8 @@ export function ThemeEditor({
 }) {
 	const { t } = useMessages(messages);
 	const [draft, setDraft] = useState(theme);
+	/** The draft's colors in the mode it was in before, for when it comes back to it. */
+	const [left, setLeft] = useState<{ readonly [mode in Mode]?: Colors }>({});
 	const action = useAction();
 	const { colors, mode } = draft;
 	useLayoutEffect(() => tryTheme(draft), [draft]);
@@ -64,12 +66,12 @@ export function ThemeEditor({
 		};
 	}, []);
 	const name = draft.name.trim();
-	const set = (role: ColorRole, color: string) =>
-		setDraft((now) => {
-			// A dark background makes it a theme for dark mode, whatever it was.
-			const to = role === "canvas" ? modeOf(color) : now.mode;
-			return { ...now, mode: to, colors: withColor(now.colors, role, color, to) };
-		});
+	const set = (role: ColorRole, color: string) => {
+		// A dark background makes it a theme for dark mode, whatever it was.
+		const to = role === "canvas" ? modeOf(color) : mode;
+		if (to !== mode) setLeft({ ...left, [mode]: colors });
+		setDraft((now) => ({ ...now, mode: to, colors: withColor(now.colors, role, color, to) }));
+	};
 	const field = (role: ColorRole) => (
 		<ColorField color={colors[role]} key={role} label={t(role)} onChange={(color) => set(role, color)} />
 	);
@@ -114,12 +116,13 @@ export function ThemeEditor({
 						aria-label={t("mode")}
 						onValueChange={([next]) => {
 							if (next === undefined || next === mode) return;
-							// The other mode needs other colors: it starts from Pi Roam's, with the accents kept.
+							// The other mode needs other colors: those it had, or Pi Roam's with the accents kept.
 							const { accent, accent2, label, link } = colors;
+							setLeft({ ...left, [mode]: colors });
 							setDraft((now) => ({
 								...now,
 								mode: next,
-								colors: { ...STOCK[next], accent, accent2, label, link },
+								colors: left[next] ?? { ...STOCK[next], accent, accent2, label, link },
 							}));
 						}}
 						value={[mode]}

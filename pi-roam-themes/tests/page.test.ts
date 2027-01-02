@@ -348,6 +348,32 @@ it("shows a theme while it is made, and forgets it if it isn't saved", async () 
 	assert.equal(await evaluate(`localStorage.getItem("${REMEMBERED}").includes("#102030")`), false);
 });
 
+const code = (role: string) => labeled(`${role}, color code`);
+const pick = (mode: string) =>
+	`[...document.querySelectorAll("[data-theme-editor] [aria-pressed]")].find((each) => each.innerText.trim() === "${mode}")`;
+
+it("keeps the colors of a draft through a look at the other mode", async () => {
+	const write = async (role: string, color: string) => {
+		await type(code(role), color);
+		await leave(code(role));
+	};
+	await press(labeled("Duplicate Dracula"));
+	await wait(code("Keyword"));
+	await write("Background", "#223355");
+	await write("Keyword", "#fedcba");
+	await press(pick("Light"));
+	await wait(`${code("Background")}.value === "#fcfcfc"`);
+	await write("Keyword", "#123456");
+	await press(pick("Dark"));
+	await wait(`${code("Background")}.value !== "#fcfcfc"`);
+	const both = `[${code("Background")}.value, ${code("Keyword")}.value].join()`;
+	assert.equal(await evaluate(both), "#223355,#fedcba");
+	await press(pick("Light"));
+	await wait(`${code("Background")}.value !== "#223355"`);
+	assert.equal(await evaluate(both), "#fcfcfc,#123456");
+	await press(named("Cancel"));
+});
+
 it("makes a theme, changes it, and takes it away again", async () => {
 	await press(labeled("Duplicate Dracula"));
 	await type(`document.querySelector("[data-theme-editor] input[required]")`, "Night shift");

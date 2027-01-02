@@ -42,6 +42,11 @@ The [Thread Sidebar](../pi-roam-thread-sidebar/README.md) plugin has a sidebar w
 At 100 % contrast or more, text on the page, on buttons and on messages has a contrast of at least 4.5:1 to its background. Code colors, also on added and removed lines, and the outlines of fields have at least 3:1. Colors that fall short are moved toward black or white until they reach it. If no text color could be read on both the background and the sidebar, the sidebar moves toward the background instead. A contrast setting below 100 % lowers these limits.
 
 The background images that the Web UI has for Catppuccin Mocha and Matrix are not included.
+## The editor
+
+- **Background, Text and Accent** set other colors too, also those you changed before: the background and the text set the sidebar, messages and code, lines and quiet text, and the accent sets the links. Choose these three first.
+- **For** switches the theme between light and dark mode. The other mode starts from Pi Roam's own colors with your accents. Until you close the editor, each mode keeps the colors you gave it. Only the one you see is saved.
+- Two themes can have the same name. Each is kept by itself.
 
 ## Theme files
 
