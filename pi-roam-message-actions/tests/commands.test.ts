@@ -37,6 +37,24 @@ describe("an answer's commands", () => {
 	it("say which shell they are for", () => {
 		assert.deepEqual(codeBlocksIn("```fish\nset x 1\n```\n```zsh\nprint x\n```\n```bash\nx=1\n```").map(({ command }) => command?.syntax), ["fish", "zsh", "posix"]);
 	});
+
+	it("are the whole script where a here-document's text looks like a prompt", () => {
+		for (const [start, end] of [["<<'EOF'", "EOF"], ["<<-\"END\"", "\tEND"], ["<< EOF > a.txt", "EOF"]]) {
+			const script = `cat ${start}\n$ npm test\n${end}\necho done`;
+			assert.deepEqual(run(fenced("bash", script)), [[script, script]]);
+		}
+	});
+
+	it("are none where it is unclear which lines are commands", () => {
+		for (const code of ["npm install\n$ npm test", "echo '\n$ x\n'", "$ cat <<EOF\n$ x\nEOF", "echo '<<EOF'\n$ x", "$ cat a.sh\ncat <<EOF\n$ x\nEOF"])
+			assert.deepEqual(run(fenced("bash", code)), [], code);
+		assert.deepEqual(run(fenced("console", "$ cat <<EOF\n> x\n> EOF\nx")), []);
+	});
+
+	it("are found after a comment's or an output's lines too, where a prompt shows them", () => {
+		assert.deepEqual(run(fenced("bash", "# Test\n$ npm test\nok")), [["# Test\n$ npm test\nok", "npm test"]]);
+		assert.deepEqual(run(fenced("console", "ok\n$ ls")), [["ok\n$ ls", "ls"]]);
+	});
 });
 
 describe("blocks that show the same", () => {

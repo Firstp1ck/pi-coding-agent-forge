@@ -11,8 +11,9 @@ export type Command = { readonly text: string; readonly syntax: Syntax };
 /** A code block of an answer as it is drawn, and what Run runs of it, if anything. */
 export type CodeBlock = { readonly code: string; readonly command: Command | undefined };
 
-/** The languages of a shell's block. A session's record (`console`) shows its commands after a prompt. */
-const SHELLS = new Set(["sh", "bash", "shell", "zsh", "fish", "console", "shellscript", "shellsession", "shell-session"]);
+/** The languages of a shell's script, and those of a session's record, which shows its commands after a prompt. */
+const SCRIPTS = new Set(["sh", "bash", "shell", "zsh", "fish", "shellscript"]);
+const SESSIONS = new Set(["console", "shellsession", "shell-session"]);
 
 /** A block's text as it is compared: the page may end it with or without a line break. */
 const keyOf = (code: string): string => code.replace(/\s+$/, "");
@@ -42,23 +43,46 @@ export function commandsShown(blocks: readonly CodeBlock[], shown: readonly stri
 	});
 }
 
-/** What to run of the block `code` in `language`; none for another language, or without a command. */
+/** What to run of the block `code` in `language`; none for another language, without a command, or where it is unclear. */
 function commandOf(code: string, language: string | null): Command | undefined {
 	// "bash{1,3}" highlights lines.
 	const shell = language?.split("{")[0] ?? "";
-	if (!SHELLS.has(shell)) return undefined;
-	const run = linesToRun(code.split("\n"));
-	if (!run.some((line) => /^\s*[^\s#]/.test(line))) return undefined;
+	const session = SESSIONS.has(shell);
+	if (!session && !SCRIPTS.has(shell)) return undefined;
+	const lines = code.split("\n");
+	const run = linesToRun(lines, session ? new Set() : literalLines(lines), session);
+	if (run?.some((line) => /^\s*[^\s#]/.test(line)) !== true) return undefined;
 	return { text: run.join("\n").trim(), syntax: shell === "fish" || shell === "zsh" ? shell : "posix" };
 }
 
-/** The commands after a `$ ` prompt where `lines` show one, else all of them. */
-function linesToRun(lines: readonly string[]): readonly string[] {
+/** The start of a here-document, and the word that ends it. */
+const HERE_DOCUMENT = /(?<!<)<<(?!<)-?[ \t]*(['"]?)([\w.-]+)\1/;
+
+/** The lines of a script's here-documents, by their place: text for a command, whatever it looks like. */
+function literalLines(lines: readonly string[]): ReadonlySet<number> {
+	const literal = new Set<number>();
+	for (let at = 0; at < lines.length; at += 1) {
+		const word = lines[at]!.match(HERE_DOCUMENT)?.[2];
+		const end = word === undefined ? -1 : lines.findIndex((line, place) => place > at && line.replace(/^\t+/, "") === word);
+		while (at < end) literal.add((at += 1));
+	}
+	return literal;
+}
+
+/**
+ * The commands after a `$ ` prompt where `lines` show one, else all of them. None where it is unclear which lines are
+ * commands: a script with a prompt further down, or a prompt's here-document, whose text and output look alike.
+ */
+function linesToRun(lines: readonly string[], literal: ReadonlySet<number>, session: boolean): readonly string[] | undefined {
+	const isPrompt = (line: string, at: number) => line.startsWith("$ ") && !literal.has(at);
+	if (!lines.some(isPrompt)) return lines;
+	const first = lines.findIndex((line) => /^\s*[^\s#]/.test(line));
+	if (literal.size > 0 || (!session && !isPrompt(lines[first]!, first))) return undefined;
 	let continues = false;
 	const prompted = lines.flatMap((line) => {
 		const said = line.startsWith("$ ") ? line.slice(2) : continues ? line.replace(/^> /, "") : undefined;
 		continues = said?.endsWith("\\") === true;
 		return said === undefined ? [] : [said];
 	});
-	return prompted.length > 0 ? prompted : lines;
+	return prompted.some((line) => /(?<!<)<<(?!<)/.test(line)) ? undefined : prompted;
 }

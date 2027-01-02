@@ -386,21 +386,25 @@ describe("the run button", { skip: TERMINAL_SKIP }, () => {
 		noErrors(w);
 	});
 
-	it("goes by each block's own language where two show the same", async () => {
+	it("goes by each block's own language where two show the same, and runs a here-document's text as text", async () => {
 		const folder = worktree();
 		const block = (language: string, code: string) => `Next:\n\n\`\`\`${language}\n${code}\n\`\`\``;
 		const same = `echo "x$BASH_VERSION" > ${folder}/same.txt`;
-		const w = await chat({ folder, turns: 1, script: [[block("text", same), block("bash", same), block("fish", same)].join("\n\n")] });
+		const here = `cat > ${folder}/here.txt <<'END'\n$ touch ${folder}/ran\nEND`;
+		const w = await chat({ folder, turns: 1, script: [[block("text", same), block("bash", same), block("fish", same), block("bash", here)].join("\n\n")] });
 		const { browser } = w;
 		await browser.wait(there(RUN));
 		const runs = `[...document.querySelectorAll("[data-code-snippet]")].map((block) => block.querySelector("${RUN}") !== null)`;
-		assert.deepEqual(await browser.evaluate(runs), [false, true, true]);
+		assert.deepEqual(await browser.evaluate(runs), [false, true, true, true]);
 		const wrote = async (file: string) => {
 			await eventually(async () => existsSync(join(folder, file)) && readFileSync(join(folder, file), "utf8").endsWith("\n"));
 			return readFileSync(join(folder, file), "utf8");
 		};
 		await click(browser, RUN, 0);
 		assert.match(await wrote("same.txt"), /^x\d/);
+		await click(browser, RUN, 2);
+		assert.equal(await wrote("here.txt"), `$ touch ${folder}/ran\n`);
+		assert.ok(!existsSync(join(folder, "ran")));
 		noErrors(w);
 	});
 
