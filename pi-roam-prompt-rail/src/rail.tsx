@@ -98,6 +98,10 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 	const [open, setOpen] = useState(false);
 	const answer = useId();
 	const close = useCallback(() => setOpen(false), []);
+	/** Where the pointer was last seen. */
+	const pointer = useRef<{ readonly x: number; readonly y: number }>(undefined);
+	/** The line pressed last, whose card stays closed, and whether the pointer is off the rail since. */
+	const pressed = useRef<{ readonly entry: EntryId; left: boolean }>(undefined);
 
 	const showCurrent = useCallback(() => {
 		const element = rail.current;
@@ -124,25 +128,61 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		setShown((now) => (now?.entry === entry && now.line === line ? now : { entry, line }));
 		setOpen(true);
 	};
-	const onPointerOver = ({ target, pointerType }: PointerEvent) => {
-		const line = lineOf(target);
-		if (line !== null && pointerType !== "touch") show(line);
+	/** Whether the pointer stands still since it was last seen: the rail moved under it. */
+	const isStill = ({ clientX: x, clientY: y }: PointerEvent) => {
+		const was = pointer.current;
+		pointer.current = { x, y };
+		return was?.x === x && was.y === y;
 	};
-	const onPointerLeave = () => {
+	const onPointerOver = (event: PointerEvent) => {
+		const still = isStill(event);
+		const line = lineOf(event.target);
+		if (line === null || event.pointerType === "touch") return;
+		const last = pressed.current;
+		if (last !== undefined) {
+			if (still || (!last.left && last.entry === entryOf(line))) {
+				last.left = false;
+				return;
+			}
+			pressed.current = undefined;
+		}
+		show(line);
+	};
+	const onPointerMove = (event: PointerEvent) => {
+		// The line under it may have changed while the card stayed closed; otherwise `onPointerOver` has told.
+		if (pressed.current !== undefined) onPointerOver(event);
+		else isStill(event);
+	};
+	const onPointerLeave = (event: PointerEvent) => {
+		const still = isStill(event);
 		const line = lineOf(document.activeElement);
-		if (line?.matches(":focus-visible") && rail.current?.contains(line)) show(line);
+		if (pressed.current !== undefined) {
+			if (still) pressed.current.left = true;
+			else pressed.current = undefined;
+			close();
+		} else if (line?.matches(":focus-visible") && rail.current?.contains(line)) show(line);
 		else close();
 		showCurrent();
 	};
 	const onClick = (event: MouseEvent) => {
-		// The second click of a double-click: the chat may have moved the rail, and another line is under it.
-		if (event.detail > 1) event.preventDefault();
+		const line = lineOf(event.target);
+		if (line === null) return;
+		if (event.detail > 1) {
+			// The second click of a double-click: the chat may have moved the rail, and another line is under it.
+			event.preventDefault();
+			return;
+		}
+		// The card would cover the prompt gone to.
+		pressed.current = { entry: entryOf(line), left: rail.current?.matches(":hover") !== true };
+		close();
 	};
 	const onFocus = ({ target }: FocusEvent) => {
 		const line = lineOf(target);
 		if (line === null) return;
 		setFocused(entryOf(line));
-		if (line.matches(":focus-visible")) show(line);
+		if (!line.matches(":focus-visible")) return;
+		pressed.current = undefined;
+		show(line);
 	};
 	const onBlur = ({ relatedTarget }: FocusEvent) => {
 		if (relatedTarget instanceof Node && rail.current?.contains(relatedTarget)) return;
@@ -180,6 +220,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 			onFocus={onFocus}
 			onKeyDown={onKeyDown}
 			onPointerLeave={onPointerLeave}
+			onPointerMove={onPointerMove}
 			onPointerOver={onPointerOver}
 			ref={rail}
 		>

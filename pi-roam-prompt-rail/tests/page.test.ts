@@ -243,6 +243,50 @@ describe("the card", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
+describe("the card after a press", { skip: BROWSER_SKIP }, () => {
+	it("stays closed until the pointer goes to another line or comes back", async () => {
+		const { browser, prompts } = await chat();
+		const entry = prompts[3]!;
+		const move = async (x: number, y: number) => {
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+			await pause(300);
+		};
+		const shown = () => browser.evaluate<number>(`Number(document.querySelector("${CARD}")?.dataset.promptRailCard ?? 0)`);
+		const at = await pointAt(browser, entry);
+		assert.equal(await shown(), entry);
+		await pressAt(browser, at);
+		await browser.wait(isCurrent(entry));
+		// The rail moves under the pointer while Pi looks for the message, and back.
+		for (let look = 0; look < 10; look++) {
+			await pause(100);
+			if (look > 2) assert.equal(await shown(), 0, `look ${look}`);
+		}
+		await move(at.x + 3, at.y + 1);
+		assert.equal(await shown(), 0, "moved within the line");
+		await move(at.x + 3, at.y + 10);
+		assert.equal(await shown(), prompts[4]);
+		await pressAt(browser, { x: at.x + 3, y: at.y + 10 });
+		await browser.wait(isCurrent(prompts[4]!));
+		await pause(300);
+		assert.equal(await shown(), 0);
+		await away(browser);
+		await pointAt(browser, prompts[4]!);
+		assert.equal(await shown(), prompts[4], "come back");
+	});
+
+	it("stays closed after Enter until an arrow key", async () => {
+		const { browser, prompts } = await chat();
+		await browser.evaluate(`document.querySelector(${JSON.stringify(lineOf(prompts[3]!))}).focus({ focusVisible: true })`);
+		await browser.wait(there(CARD));
+		await press(browser, "Enter");
+		await browser.wait(isCurrent(prompts[3]!));
+		await pause(500);
+		assert.equal(await count(browser, CARD), 0);
+		await press(browser, "ArrowDown");
+		await browser.wait(there(`${CARD.slice(0, -1)}="${prompts[4]}"]`));
+	});
+});
+
 describe("its room", { skip: BROWSER_SKIP }, () => {
 	/** The chat's width, and how much room is between the rail and what stands left in the chat. */
 	const room = (w: World) =>
