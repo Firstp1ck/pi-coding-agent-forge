@@ -13,7 +13,7 @@
 - Numbers older than 15 minutes show their time beside **Claude** or **Codex**. Without any, the card says when it tries again.
 - Pick the branch the Changes pane compares yours with, at the top of that pane. The card follows, and each branch keeps its own choice.
 - **Pull** also works when your branch has commits of its own: it merges the remote's into them, and **Push** then sends both. If they conflict, nothing changes and the card names the files.
-- If the card on a page that was open during the update doesn't come back by itself, reload the page.
+- Reload a page that was open during the update. Otherwise its card can stay at "Loading…", also after a restart of Pi Roam.
 - Buttons and keys for a terminal drawer (Ctrl+J) and a right panel (Ctrl+Alt+B). Hidden tabs come back as they were.
 - **Open a surface** in an empty right panel: Browser, Terminal, Files, Changes, Pull request, Linked items, Subagents and Side chat.
 - A Browser tab for servers on this device. Pi Roam's page may now embed pages from `localhost` and `127.0.0.1`.
