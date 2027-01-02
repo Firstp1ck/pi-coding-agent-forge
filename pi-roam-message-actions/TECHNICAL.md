@@ -62,7 +62,7 @@ A skill you mention with `@` is a chip. Pressing it shows the skill's name and d
 
 Before the agent reads a message of yours, the plugin saves the worktree's files: tracked and untracked ones, and what is staged. This also happens for a message sent while the agent works. It happens on the machine the session works on, over SSH too. Files that Git ignores are never saved.
 
-**A revert** puts the files and the staging area back to that state and removes files added since. If files changed after the dialog counted them, nothing is reverted. The dialog then shows the new count, and you press again to confirm it. A revert never moves a branch or undoes a commit. Files that Git ignored at the time, such as `.env`, stay as they are, even if they are no longer ignored.
+**A revert** puts the files and the staging area back to that state and removes files added since. The dialog counts each of these files once, also one where only the staging changes. If files changed after the dialog counted them, nothing is reverted. The dialog then shows the new count, and you press again to confirm it. A revert never moves a branch or undoes a commit. Files that Git ignored at the time, such as `.env`, stay as they are, even if they are no longer ignored.
 
 "Revert files too" is unavailable when:
 

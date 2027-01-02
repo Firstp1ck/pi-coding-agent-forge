@@ -113,7 +113,11 @@ if [ -s "$tmp/kept" ]; then
 	GIT_INDEX_FILE="$tmp/index" git update-index -z --force-remove --stdin <"$tmp/kept"
 fi
 files=$(GIT_INDEX_FILE="$tmp/index" git write-tree)
-count=$(git diff-tree -r --no-renames --name-only "$files" "$saved^{tree}" | wc -l)
+# By path, once each: a file can change, its staging, or both.
+count=$({
+	git diff-tree -r --no-renames --name-only "$files" "$saved^{tree}"
+	git diff-tree -r --no-renames --name-only "$staged" "$saved^1^{tree}"
+} | sort -u | wc -l)
 `;
 
 /** Answers `ready <how many files change> <the files' state now>`, changing nothing. */

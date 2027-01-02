@@ -57,6 +57,24 @@ beforeEach(() => {
 	git(main, "worktree", "add", "-q", tree, "-b", "work");
 });
 
+describe("the count", () => {
+	it("has each file once whose content, staging or both would change", () => {
+		const count = () => sh(CHECK, { ENTRY: "1" }).split(" ")[1];
+		sh(SAVE, { ENTRIES: "1" });
+		assert.equal(count(), "0");
+		write("a.txt", "staged\n");
+		git(tree, "add", "a.txt");
+		assert.equal(count(), "1", "both");
+		write("a.txt", "a\n");
+		assert.equal(count(), "1", "its staging alone");
+		write("b.txt", "changed\n");
+		assert.equal(count(), "2");
+		assert.match(sh(REVERT, { ENTRY: "1", STATE: state("1") }), /^done /);
+		assert.equal(git(tree, "show", ":a.txt"), "a");
+		assert.equal(count(), "0");
+	});
+});
+
 describe("a revert", () => {
 	it("puts back changed, deleted, added and staged files, and nothing Git ignores", () => {
 		write("a.txt", "mine\n");
@@ -139,7 +157,7 @@ describe("a revert", () => {
 		write(".gitignore", "\n");
 		write("agent.txt", "agent\n");
 		git(tree, "add", "-A");
-		assert.match(sh(CHECK, { ENTRY: "5" }), /^ready 2 /);
+		assert.match(sh(CHECK, { ENTRY: "5" }), /^ready 5 /, "the three stay, but are staged now");
 		assert.match(sh(REVERT, { ENTRY: "5", STATE: state("5") }), /^done /);
 		for (const path of ["ignored/x", ".env", "a [b] *.log"]) assert.equal(read(path), "secret\n", path);
 		assert.equal(existsSync(join(tree, "agent.txt")), false);
