@@ -73,6 +73,7 @@ export const messages = themesPlugin.messages({
 		number: "Number",
 		type: "Type",
 		colorCode: (role: string) => `${role}, color code`,
+		notAColor: (role: string) => `${role} has no valid color code. Type one like #1e66f5, then save again.`,
 		saveTheme: "Save theme",
 		cancel: "Cancel",
 	},
@@ -146,6 +147,8 @@ export const messages = themesPlugin.messages({
 		number: "Zahl",
 		type: "Typ",
 		colorCode: (role: string) => `${role}, Farbcode`,
+		notAColor: (role: string) =>
+			`${role} hat keinen gültigen Farbcode. Gib einen wie #1e66f5 ein und speichere noch einmal.`,
 		saveTheme: "Theme speichern",
 		cancel: "Abbrechen",
 	},

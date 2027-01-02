@@ -374,6 +374,35 @@ it("keeps the colors of a draft through a look at the other mode", async () => {
 	await press(named("Cancel"));
 });
 
+it("saves no theme with a color code that is none, and says which", async () => {
+	const before = await stored();
+	await press(labeled("Duplicate Dracula"));
+	await wait(code("Keyword"));
+	await type(code("Keyword"), "#123");
+	await type(code("Keyword"), "#12345");
+	await leave(code("Keyword"));
+	await press(named("Save theme"));
+	await wait(`document.querySelector("[data-error-line]") || !document.querySelector("[data-theme-editor]")`);
+	assert.match(
+		await evaluate(`document.querySelector("[data-error-line]")?.innerText ?? "saved"`),
+		/^Keyword has no valid color code/,
+	);
+	// It was in the closed part, and waits there as it was typed.
+	assert.equal(await evaluate(`document.activeElement === ${code("Keyword")} && ${code("Keyword")}.value`), "#12345");
+	assert.deepEqual(await stored(), before);
+	await type(code("Keyword"), "#123456");
+	await wait(`document.querySelector("[data-error-line]") === null`);
+	await type(`document.querySelector("[data-theme-editor] input[required]")`, "Right code");
+	await press(named("Save theme"));
+	await wait(card("Right code"));
+	assert.equal((await stored()).find(({ name }) => name === "Right code")?.colors.keyword, "#123456");
+	await press(labeled("Remove Right code"));
+	await press(named("Remove"));
+	await wait(`${card("Right code")} === null`);
+	await press(labeled("Use Nord in dark mode"));
+	await canvasIs(canvas("nord"));
+});
+
 it("makes a theme, changes it, and takes it away again", async () => {
 	await press(labeled("Duplicate Dracula"));
 	await type(`document.querySelector("[data-theme-editor] input[required]")`, "Night shift");

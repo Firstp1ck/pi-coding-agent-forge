@@ -3,7 +3,7 @@
 import { Button, SegmentedControl } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/pi-roam/v1";
 import { ArrowBackIcon, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { hexOf, mix } from "../color.ts";
 import { messages } from "../messages.ts";
 import { CODE_ROLES, type ColorRole, type Colors, type Mode, modeOf } from "../pi-theme.ts";
@@ -53,6 +53,11 @@ export function ThemeEditor({
 	const [draft, setDraft] = useState(theme);
 	/** The draft's colors in the mode it was in before, for when it comes back to it. */
 	const [left, setLeft] = useState<{ readonly [mode in Mode]?: Colors }>({});
+	/** Color codes as they are being typed. */
+	const [typed, setTyped] = useState<Typed>({});
+	/** The color whose code kept the theme from being saved. */
+	const [refused, setRefused] = useState<ColorRole>();
+	const form = useRef<HTMLFormElement>(null);
 	const action = useAction();
 	const { colors, mode } = draft;
 	useLayoutEffect(() => tryTheme(draft), [draft]);
@@ -73,15 +78,41 @@ export function ThemeEditor({
 		setDraft((now) => ({ ...now, mode: to, colors: withColor(now.colors, role, color, to) }));
 	};
 	const field = (role: ColorRole) => (
-		<ColorField color={colors[role]} key={role} label={t(role)} onChange={(color) => set(role, color)} />
+		<Fragment key={role}>
+			<ColorField
+				color={colors[role]}
+				label={t(role)}
+				onChange={(color) => set(role, color)}
+				onType={(text) => {
+					setTyped((now) => ({ ...now, [role]: text }));
+					if (role === refused && !isWrong(text)) setRefused(undefined);
+				}}
+				typed={typed[role]}
+			/>
+			{refused === role ? (
+				<div className={styles.colorRefused}>
+					<ErrorLine text={t("notAColor", t(role))} />
+				</div>
+			) : null}
+		</Fragment>
 	);
 	return (
 		<form
 			className={styles.body}
 			data-theme-editor=""
+			ref={form}
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (name === "") return;
+				const wrong = [...MAIN, ...MORE, ...CODE_ROLES].find((role) => isWrong(typed[role]));
+				if (wrong !== undefined) {
+					setRefused(wrong);
+					const code = form.current?.querySelector<HTMLElement>("[data-color-code][aria-invalid=true]");
+					// In a closed part nothing can be focused.
+					code?.closest("details")?.setAttribute("open", "");
+					code?.focus();
+					return;
+				}
 				void action
 					.run((ctx) => onSave({ ...draft, name }, ctx))
 					.then((done) => {
@@ -163,37 +194,51 @@ export function ThemeEditor({
 	);
 }
 
-/** A color as the browser's picker and as its code. A code being typed counts once it is one. */
+type Typed = { readonly [role in ColorRole]?: string | undefined };
+
+const isWrong = (typed: string | undefined) => typed !== undefined && hexOf(typed) === undefined;
+
+/** A color as the browser's picker and as its code. A code being typed counts once it is one; one that isn't stays. */
 function ColorField({
 	label,
 	color,
+	typed,
 	onChange,
+	onType,
 }: {
 	readonly label: string;
 	readonly color: string;
+	/** The code being typed; undefined: the color's own shows. */
+	readonly typed: string | undefined;
 	readonly onChange: (color: string) => void;
+	readonly onType: (text: string | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
-	const [typed, setTyped] = useState<string>();
 	return (
 		<div className={styles.color}>
 			<input
 				aria-label={label}
 				className={styles.swatch}
-				onChange={(event) => onChange(event.currentTarget.value)}
+				onChange={(event) => {
+					onType(undefined);
+					onChange(event.currentTarget.value);
+				}}
 				type="color"
 				value={color}
 			/>
 			<span className={styles.colorName}>{label}</span>
 			<input
-				aria-invalid={typed !== undefined && hexOf(typed) === undefined}
+				aria-invalid={isWrong(typed)}
 				aria-label={t("colorCode", label)}
 				className={styles.colorCode}
+				data-color-code=""
 				maxLength={7}
-				onBlur={() => setTyped(undefined)}
+				onBlur={() => {
+					if (!isWrong(typed)) onType(undefined);
+				}}
 				onChange={(event) => {
 					const text = event.currentTarget.value;
-					setTyped(text);
+					onType(text);
 					// Three digits are a color too, and may still become six.
 					const code = hexOf(text);
 					if (code !== undefined) onChange(code);

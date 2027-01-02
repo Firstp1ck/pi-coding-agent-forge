@@ -571,6 +571,11 @@ label.named {
 	min-inline-size: 0;
 }
 
+/* Beside its field, which may be far from the button that was pressed. */
+.colorRefused {
+	grid-column: 1 / -1;
+}
+
 .colorName {
 	flex: 1;
 	min-inline-size: 0;
