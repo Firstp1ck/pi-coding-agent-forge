@@ -23,26 +23,29 @@ const standing = () => {
 /**
  * What the reader selected in an answer of the view `within` stands in, while the `toolbar` for it should show; how to
  * put it away; and how to read what is selected right now, for a button of the toolbar to act on. The keys that reach
- * the toolbar (Tab) and dismiss it (Escape) are handled here.
+ * the toolbar and leave it (Tab) and dismiss it (Escape) are handled here; `toText` gives the focus to the composer.
  */
 export function useCited(
 	within: RefObject<Element | null>,
 	toolbar: RefObject<HTMLElement | null>,
-	escaped: () => void,
+	toText: () => void,
 ): readonly [Cited | undefined, () => void, () => Cited | undefined] {
 	const [cited, setCited] = useState<Cited>();
 	const shown = useRef(false);
-	const latest = useRef(escaped);
+	const latest = useRef(toText);
 	useEffect(() => {
 		shown.current = cited !== undefined;
-		latest.current = escaped;
+		latest.current = toText;
 	});
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+	/** Whether Tab went into the toolbar of this selection: it takes that key from the page once. */
+	const entered = useRef(false);
 	const read = useCallback(() => {
+		entered.current = toolbar.current?.contains(document.activeElement) === true;
 		const now = citedIn(within.current);
 		setCited(now);
 		return now;
-	}, [within]);
+	}, [within, toolbar]);
 	const hide = useCallback(() => {
 		clearTimeout(timer.current);
 		setCited(undefined);
@@ -108,9 +111,16 @@ export function useCited(
 				hide();
 				if (had) latest.current();
 			} else if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
-				const first = toolbar.current?.querySelector("button");
-				if (!first || inside(document.activeElement)) return;
-				first.focus({ preventScroll: true });
+				const buttons = [...(toolbar.current?.querySelectorAll("button") ?? [])];
+				if (!inside(document.activeElement)) {
+					if (entered.current || buttons.length === 0) return;
+					entered.current = true;
+					buttons[0]!.focus({ preventScroll: true });
+				} else if (document.activeElement === buttons.at(-1)) {
+					// The toolbar is the page's last element: the browser's own next step would be out of the page.
+					hide();
+					latest.current();
+				} else return;
 			} else return;
 			// Escape would stop the agent's run, Tab leave the page's order: here they are the toolbar's.
 			event.preventDefault();

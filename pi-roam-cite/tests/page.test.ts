@@ -306,6 +306,37 @@ describe("the toolbar", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
+	it("lets Tab out past its last button, to the text", async () => {
+		const w = await chat();
+		const { browser } = w;
+		await select(browser, "twice");
+		await browser.wait(there(TOOLBAR));
+		await press(browser, "Tab");
+		await focused(browser, "[data-cite]");
+		await press(browser, "Tab");
+		await focused(browser, "[data-cite-ask]");
+		await press(browser, "Tab");
+		assert.ok(await browser.evaluate(`document.activeElement.matches("${PROMPT}")`), "the focus is in the text");
+		await browser.wait(`!${there(TOOLBAR)}`);
+		noErrors(w);
+	});
+
+	it("takes Tab from the page once: after Shift+Tab out of it, Tab goes on where the focus is", async () => {
+		const w = await chat();
+		const { browser } = w;
+		await select(browser, "twice");
+		await browser.wait(there(TOOLBAR));
+		await press(browser, "Tab");
+		await focused(browser, "[data-cite]");
+		await press(browser, "Tab", "shift");
+		await press(browser, "Tab", "shift");
+		const at = `document.activeElement.closest("${TOOLBAR}") === null && document.activeElement !== document.body`;
+		await browser.wait(at);
+		await press(browser, "Tab");
+		assert.ok(await browser.evaluate(at), "the page's own next control");
+		noErrors(w);
+	});
+
 	it("acts on the words selected at the press, also just after the keyboard changed them", async () => {
 		const w = await chat();
 		const { browser } = w;

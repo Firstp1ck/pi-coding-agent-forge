@@ -21,7 +21,7 @@ If Pi Roam reports that npm is unavailable, see the [folder install option](TECH
 
 ## What you do
 
-Select text in one answer, with the mouse, the keyboard or by touch. A toolbar shows below it once the selection is made. Tab goes into the toolbar.
+Select text in one answer, with the mouse, the keyboard or by touch. A toolbar shows below it once the selection is made. Tab goes into the toolbar, and from its last button on to your message.
 
 - **Cite** opens a comment, which may stay empty. Enter saves the citation into your draft, Ctrl+Enter (Cmd+Enter on a Mac) also sends the whole message, Shift+Enter starts a line and Escape cancels.
 - **Ask in side chat** opens a side chat beside the conversation, with the citation in its composer. You type the question there.
