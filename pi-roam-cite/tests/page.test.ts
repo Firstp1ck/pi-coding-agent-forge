@@ -46,7 +46,7 @@ async function show(w: World): Promise<void> {
 	await pause(500);
 }
 
-const there = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
+const there = (selector: string) => `(document.querySelector(${JSON.stringify(selector)}) !== null)`;
 const shown = (browser: Browser) => browser.evaluate<boolean>(there(TOOLBAR));
 /** The toolbar stays away: longer than any selection takes to count as made. */
 const stays = async (browser: Browser, away: string) => {
