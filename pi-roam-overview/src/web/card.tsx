@@ -268,6 +268,14 @@ function Blocks() {
 	const prefs = usePrefs();
 	const [menu, setMenu] = useState<{ x: number; y: number }>();
 	const [dragged, setDragged] = useState<Item>();
+	const blocks = useRef<HTMLDivElement>(null);
+	/** The block moved by keyboard: in another section it is mounted anew, and its grip takes the focus again. */
+	const movedByKey = useRef<Item>(undefined);
+	useLayoutEffect(() => {
+		if (movedByKey.current === undefined) return;
+		blocks.current?.querySelector<HTMLElement>(`[data-overview-block="${movedByKey.current}"] > button`)?.focus();
+		movedByKey.current = undefined;
+	});
 	const order = orderOf(prefs);
 	const shown = order.filter(
 		(item) => isShown(prefs, item) || (item === "git" && isShown(prefs, "changes")),
@@ -312,7 +320,9 @@ function Blocks() {
 						event.preventDefault();
 						const at = shown.indexOf(item) + (event.key === "ArrowUp" ? -1 : 1);
 						const other = shown[at];
-						if (other !== undefined) move(item, order.indexOf(other));
+						if (other === undefined) return;
+						movedByKey.current = item;
+						move(item, order.indexOf(other));
 					}}
 					type="button"
 				>
@@ -339,6 +349,7 @@ function Blocks() {
 				setMenu({ x: event.clientX - box.left, y: event.clientY - box.top });
 			}}
 			className={styles.blocks}
+			ref={blocks}
 		>
 			{sections.map((section) => (
 				<section className={styles.section} key={section[0]}>

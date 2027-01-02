@@ -39,6 +39,22 @@ it("shows the machine, the checkout, the pull request with its failed check and 
 		await shows(text);
 });
 
+it("moves a block by keyboard step by step, in and out of its group, its grip keeping the focus", async () => {
+	const grip = `${CARD}.querySelector('[data-overview-block="environment"] > button')`;
+	const at = `[...${CARD}.querySelectorAll("[data-overview-block]")].findIndex((each) => each.dataset.overviewBlock === "environment")`;
+	const ALT = 1;
+	const step = async (key: string, to: number) => {
+		const event = { key, code: key, windowsVirtualKeyCode: key === "ArrowUp" ? 38 : 40, modifiers: ALT };
+		await w.page.browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event });
+		await w.page.browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+		await w.page.browser.wait(`${at} === ${to}`);
+		assert.equal(await w.page.browser.evaluate(`document.activeElement === ${grip}`), true, `${key} to ${to}`);
+	};
+	await w.page.browser.evaluate(`${grip}.focus()`);
+	for (const to of [1, 2, 3, 4]) await step("ArrowDown", to);
+	for (const to of [3, 2, 1, 0]) await step("ArrowUp", to);
+});
+
 it("writes the fix task into the message box", async () => {
 	await press("Fix");
 	await shows("Added to the message box");
