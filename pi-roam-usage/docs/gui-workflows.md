@@ -14,6 +14,7 @@
 - Choose **Limits** after a failed request and leave the page open: the last numbers stay, and the page asks again when the next try is due.
 - Press **Stop** or **Show limits** while the page reads other limits: it takes effect at once, and a late answer changes nothing.
 - Choose **All environments** after one machine: the numbers make way until every machine has answered, then show their sum.
+- Choose **All environments** and press **Try again** beside a machine that failed: the page keeps naming it until its numbers are added.
 - Use an agent, then press **Refresh**: the new usage is added once.
 - Open **Cost** without a price list, then **Tokens**: the page says why costs are missing, and the tokens are complete.
 - Press the Usage icon in Thread Sidebar's foot, then Escape: the page opens over the session and closes back to it.
@@ -35,6 +36,7 @@
 | Recover from a failed limits request | FIXED |
 | Stop or show limits during a slow read | FIXED |
 | Add up all environments | FIXED |
+| Try a failed machine again | FIXED |
 | Refresh after new usage | PASS |
 | Read usage without a price list | PASS |
 | Open from Thread Sidebar | PASS |
@@ -42,4 +44,4 @@
 
 ## Potential workflows
 
-- Press **Try again** after a machine could not be read: its numbers show, or the reason stays.
+None yet.
