@@ -59,8 +59,7 @@ export function ModelWindow({
 	const window = useRef<HTMLDivElement>(null);
 	const highlighted = useRef<Listed>(undefined);
 
-	const focusLevel = () =>
-		window.current?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')?.focus({ preventScroll: true });
+	const focusLevel = () => window.current?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')?.focus();
 	// The levels are the new model's once the choice comes back.
 	const awaited = useRef<string>(undefined);
 	const current = chosen?.model.key;

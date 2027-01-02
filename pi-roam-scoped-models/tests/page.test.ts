@@ -240,6 +240,24 @@ it("doesn't raise a phone's keyboard, and sets the levels below the models", { s
 			return window.left >= 0 && window.right <= innerWidth && window.top >= 0 && window.bottom <= innerHeight && levels.top >= models.bottom;
 		})()`;
 		assert.ok(await browser.evaluate(fits));
+		// The last level starts below the pane's edge; Right from the search brings it into view.
+		const last = '[data-scoped-models-level="max"]';
+		await browser.evaluate(`document.querySelector('${last}').click()`);
+		await browser.wait(`document.querySelector('${last}').getAttribute("aria-checked") === "true"`);
+		await phone.page.open(`/at/w/${phone.session}?from=pi.coding.app`);
+		await browser.wait(`document.querySelector("${TRIGGER}")?.innerText.includes("Max")`);
+		await browser.click(TRIGGER);
+		await browser.wait(`!!document.querySelector("${SEARCH}")`);
+		await browser.click(SEARCH);
+		const right = { key: "ArrowRight", code: "ArrowRight", windowsVirtualKeyCode: CODES.ArrowRight };
+		await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...right });
+		await browser.wait(`document.activeElement?.matches('${last}')`);
+		const seen = `(() => {
+			const level = document.activeElement.getBoundingClientRect();
+			const pane = document.querySelector("${WINDOW} [role=radiogroup]").getBoundingClientRect();
+			return level.top >= pane.top && level.bottom <= pane.bottom;
+		})()`;
+		assert.ok(await browser.evaluate(seen), "the focused level is out of sight");
 		assert.deepEqual(browser.errors, []);
 	} finally {
 		await phone.page.close(ctx);
