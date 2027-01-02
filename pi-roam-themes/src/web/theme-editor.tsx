@@ -10,7 +10,7 @@ import { CODE_ROLES, type ColorRole, type Colors, type Mode, modeOf } from "../p
 import { STOCK, type Theme } from "../theme.ts";
 import { tokensOf } from "../tokens.ts";
 import styles from "./appearance.module.css";
-import { shownMode } from "./appearance.tsx";
+import { useShownMode } from "./appearance.tsx";
 import { Ball, CodeSample, TextSample, Wireframe } from "./preview.tsx";
 import { tryTheme } from "./tried.ts";
 
@@ -58,6 +58,7 @@ export function ThemeEditor({
 	/** The color whose code kept the theme from being saved. */
 	const [refused, setRefused] = useState<ColorRole>();
 	const form = useRef<HTMLFormElement>(null);
+	const shown = useShownMode();
 	const action = useAction();
 	const { colors, mode } = draft;
 	useLayoutEffect(() => tryTheme(draft), [draft]);
@@ -165,7 +166,7 @@ export function ThemeEditor({
 					</SegmentedControl.Root>
 				</div>
 			</div>
-			<p className={styles.rowText}>{t(mode === shownMode() ? "preview" : "previewOther")}</p>
+			<p className={styles.rowText}>{t(mode === shown ? "preview" : "previewOther")}</p>
 			<div className={styles.editorPreview}>
 				<Wireframe {...{ [mode]: colors }} />
 				<div className={styles.drafted} style={tokenStyle(colors, mode, contrast)}>

@@ -420,6 +420,24 @@ it("goes on with the keyboard in the editor, and after it from the button that o
 	await wait(`${card("Keyed")} === null`);
 });
 
+it("says what the page shows as its mode changes under the editor", async () => {
+	const note = (text: string) => wait(`document.querySelector("[data-theme-editor]").innerText.includes("${text}")`);
+	const device = (value: string) =>
+		w.page.browser.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
+	await press(`document.querySelector('[data-scheme="system"]')`);
+	await wait("document.documentElement.dataset.colorScheme === undefined");
+	await press(named("Create theme"));
+	await wait(`document.querySelector("[data-theme-editor]")`);
+	await note("The page shows your changes");
+	await device("light");
+	await note("isn't in this mode now");
+	await device("dark");
+	await note("The page shows your changes");
+	await press(named("Cancel"));
+	await press(`document.querySelector('[data-scheme="dark"]')`);
+	await wait(`document.documentElement.dataset.colorScheme === "dark"`);
+});
+
 it("makes a theme, changes it, and takes it away again", async () => {
 	await press(labeled("Duplicate Dracula"));
 	await type(`document.querySelector("[data-theme-editor] input[required]")`, "Night shift");

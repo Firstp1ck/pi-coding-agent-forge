@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { Theme as Scheme } from "@earendil-works/pi-roam/v1/web/chrome";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { CODE_SIZES, CONTRAST, chosenOf, type LookPart, type LookValue, PLAIN } from "../look.ts";
 import { messages } from "../messages.ts";
 import { MOST_THEMES } from "../own.ts";
@@ -474,9 +474,23 @@ function Contrast({
 const deviceMode = (): Mode => (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 
 /** The mode the page is in now. */
-export function shownMode(): Mode {
+function shownMode(): Mode {
 	const chosen = document.documentElement.dataset.colorScheme;
 	return chosen === "light" || chosen === "dark" ? chosen : deviceMode();
+}
+
+/** `shownMode`, followed: the device's scheme and the person's choice change under an open editor. */
+export const useShownMode = (): Mode => useSyncExternalStore(followMode, shownMode);
+
+function followMode(read: () => void): () => void {
+	const device = matchMedia("(prefers-color-scheme: dark)");
+	const chosen = new MutationObserver(read);
+	device.addEventListener("change", read);
+	chosen.observe(document.documentElement, { attributes: true, attributeFilter: ["data-color-scheme"] });
+	return () => {
+		device.removeEventListener("change", read);
+		chosen.disconnect();
+	};
 }
 
 async function themeIn(file: File): Promise<Theme | undefined> {

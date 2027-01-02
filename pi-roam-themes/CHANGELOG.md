@@ -9,6 +9,7 @@
 - More contrast never makes a line or an outline harder to see.
 - Line numbers on changed lines can be read in every theme.
 - Closing the editor takes the keyboard back to the button that opened it.
+- The editor's note about the page follows a change between light and dark.
 
 ## [0.1.0]
 
