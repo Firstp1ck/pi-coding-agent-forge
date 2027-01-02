@@ -1,4 +1,4 @@
-// What a phone needs of the page: names that leave room for the numbers.
+// What a phone needs of the page: names that leave room for the numbers, and explanations at a tap.
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -6,7 +6,7 @@ import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { pi, piEntry } from "./histories.ts";
 import { world } from "./world.ts";
 
-it("keeps a cost beside each model however long a name is", async () => {
+it("keeps a cost beside each model however long a name is, and explains the estimate at a tap", async () => {
 	const usage = { input: 4000, output: 0, cost: { total: 1 } };
 	const w = await world({
 		viewport: PHONE,
@@ -27,6 +27,13 @@ it("keeps a cost beside each model however long a name is", async () => {
 			costs.every((right) => right <= PHONE.width),
 			`costs end at ${costs}`,
 		);
+		const explained = `[...document.querySelectorAll("[role=dialog]")].some((each) => each.ariaLabel === "API estimate" && each.checkVisibility())`;
+		assert.equal(await browser.evaluate(explained), false);
+		const box = await browser.box('[data-usage] [aria-label^="API estimate"]');
+		const touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+		await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints });
+		await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+		await browser.wait(explained);
 	} finally {
 		await w.close();
 	}

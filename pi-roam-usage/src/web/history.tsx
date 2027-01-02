@@ -1,6 +1,6 @@
 // Cost and Tokens: what was used in the range, per program, over time, by type, and per model or day.
 
-import { EmptyState, IconButton, SegmentedControl, Table, Tooltip } from "@earendil-works/elanor-react";
+import { EmptyState, IconButton, Popover, SegmentedControl, Table } from "@earendil-works/elanor-react";
 import { InfoIcon } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useState } from "react";
 import type { Range } from "../own.ts";
@@ -105,9 +105,10 @@ function Estimate({ words: { t } }: { readonly words: Words }) {
 	return (
 		<>
 			{` · ${t("apiEstimate")}`}
-			<Tooltip.Root>
-				<Tooltip.Trigger
+			<Popover.Root>
+				<Popover.Trigger
 					delay={150}
+					openOnHover
 					render={
 						<IconButton
 							aria-label={`${t("apiEstimate")}: ${t("estimateMeans")}`}
@@ -118,13 +119,15 @@ function Estimate({ words: { t } }: { readonly words: Words }) {
 					}
 				>
 					<InfoIcon />
-				</Tooltip.Trigger>
-				<Tooltip.Portal>
-					<Tooltip.Positioner className={styles.over} side="bottom">
-						<Tooltip.Popup className={styles.means}>{t("estimateMeans")}</Tooltip.Popup>
-					</Tooltip.Positioner>
-				</Tooltip.Portal>
-			</Tooltip.Root>
+				</Popover.Trigger>
+				<Popover.Portal>
+					<Popover.Positioner className={styles.over} side="bottom">
+						<Popover.Popup aria-label={t("apiEstimate")} className={styles.means}>
+							{t("estimateMeans")}
+						</Popover.Popup>
+					</Popover.Positioner>
+				</Popover.Portal>
+			</Popover.Root>
 		</>
 	);
 }
