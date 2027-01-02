@@ -67,6 +67,12 @@
 	font-size: 0.75rem;
 }
 
+.titles,
+.rows,
+.gate {
+	overflow-wrap: anywhere;
+}
+
 .empty {
 	margin: 0;
 	padding: 0.625rem 0.875rem;
@@ -179,6 +185,10 @@
 	align-items: center;
 	gap: 0.25rem;
 	margin-block-start: 0.25rem;
+}
+
+.shared svg {
+	flex: none;
 }
 
 .writer,

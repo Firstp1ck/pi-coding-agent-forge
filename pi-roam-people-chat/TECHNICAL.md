@@ -16,7 +16,7 @@ There is no separate list of members. Use **Share** on the session to change who
 
 ## What reaches the agent
 
-Only what you pick and send with **Send to Pi**. Up to 50 messages go at once, with a note of up to 10,000 characters. If the agent is working, they wait until it is done. The chat marks them as sent at once, with the name of everyone who sent them. If someone presses **Stop** before the agent took them, Pi Roam puts them back into your message box, and the mark stays.
+Only what you pick and send with **Send to Pi**. Up to 50 messages go at once, with a note of up to 10,000 characters. If the agent is working, they wait until it is done. The chat marks them as sent at once, with the names of those who sent them, as they were at that moment. The mark holds names, not accounts: two people of the same name show as one, and someone who was renamed between two sends shows under both names. If someone presses **Stop** before the agent took them, Pi Roam puts them back into your message box, and the mark stays.
 
 The sent message is an ordinary message of yours in the session's conversation. It stays in the transcript and in the agent's context, and the model provider gets it, unencrypted. A people chat message can't be taken back from there.
 
