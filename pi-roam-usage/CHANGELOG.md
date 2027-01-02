@@ -9,6 +9,7 @@
 - Claude's limits are asked for every 5 minutes at most, or every minute with the round arrow. Anthropic often refused more.
 - **Past 24h** no longer leaves out up to 15 minutes at its beginning. It can count up to 15 minutes more instead.
 - After you choose another time range, the last range's numbers no longer stand under it while the new ones are read.
+- **Limits** asks again by itself when the **Next try** it names is due.
 - Reload a Usage page that was open during the update.
 
 ## [0.1.0]

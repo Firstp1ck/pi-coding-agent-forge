@@ -130,8 +130,21 @@ it("uses no sign-in before the person allows it, sends each to its own company, 
 	await w.page.browser.evaluate(`${refresh}.click()`);
 	await new Promise((done) => setTimeout(done, 300));
 	assert.equal(w.asked.length, asked);
-	Date.now = now;
+	// When the next try is due, the open page asks by itself.
 	w.limits.status = 200;
+	Date.now = () => now() + 36 * 60_000;
+	await w.page.browser.evaluate("(() => { const real = Date.now; Date.now = () => real() + 36 * 60_000; })()");
+	await w.page.browser.wait(
+		`${button("claude", "[data-usage-limit]")} && !document.querySelector("[data-usage-kept]")`,
+	);
+	assert.deepEqual(
+		w.asked
+			.slice(asked)
+			.map(({ url }) => new URL(url).host)
+			.sort(),
+		["api.anthropic.com", "chatgpt.com"],
+	);
+	Date.now = now;
 	const stop = button("claude", '[aria-label^="Stop"]');
 	await w.page.browser.wait(`${stop} && !${stop}.disabled`);
 	await w.page.browser.evaluate(`${stop}.click()`);

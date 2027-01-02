@@ -129,6 +129,9 @@ export function useHistories(machines: readonly MachineId[], range: Range | unde
 	return { ...now, ...(now.reading === undefined ? { of: range } : { reports: kept, of: last.of }), refresh };
 }
 
+/** How often the page looks whether a limit's next try is due. */
+const RETRY_MS = 10_000;
+
 export type LimitAnswer = Limits | { readonly kind: "refused"; readonly words: string };
 
 export type AccountLimits =
@@ -228,6 +231,22 @@ export function useLimits(pi: WorkspaceId, machines: readonly MachineId[], shown
 		);
 		return [...allMachines, ...allPlans];
 	}, [answers, errors, listed.kind, machines, planError, plans]);
+	const retry = useEffectEvent(() => {
+		if (document.visibilityState === "hidden") return;
+		for (const entry of accounts ?? []) {
+			if (!("next" in entry.limits) || entry.limits.next === undefined || entry.limits.next > Date.now()) continue;
+			// `fresh`, or numbers that still stand are answered with their old failure.
+			if (entry.kind === "machine") {
+				const reader = readers.get(entry.machine);
+				if (reader !== undefined) void askMachine(entry.machine, reader, entry.account, true);
+			} else if (planReader !== undefined) void askPlan(entry.provider, entry.name, planReader, true);
+		}
+	});
+	useEffect(() => {
+		if (!shown) return;
+		const timer = setInterval(retry, RETRY_MS);
+		return () => clearInterval(timer);
+	}, [shown]);
 	const allow = (entry: AccountLimits, on: boolean) => {
 		if (entry.kind === "machine") {
 			const reader = readers.get(entry.machine);
