@@ -7,7 +7,7 @@
 import { Button, Checkbox, Chip, IconButton, Input, Radio } from "@earendil-works/elanor-react";
 import type { MessagesOf, RequestId, Static, Translator } from "@earendil-works/pi-roam/v1";
 import { type Command, ExpandLessIcon, ExpandMoreIcon, type RequestFormProps, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type KeyboardEvent, use, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, use, useEffect, useId, useRef, useState } from "react";
 import type { QuestionsRequest } from "./contract.ts";
 import { Docked, useIsDocked } from "./docked.ts";
 import { PICK_OPTION, PickKey } from "./keys.ts";
@@ -32,7 +32,7 @@ type Props = RequestFormProps<Static<typeof QuestionsRequest.input>, Static<type
 
 type Work = { readonly at: number; readonly hidden: boolean; readonly drafts: Readonly<Record<string, Draft>> };
 
-/** How soon a second press is the same double-tap, in ms: a page may get its taps as two single clicks. */
+/** How soon a second tap is the same double-tap, in ms: a touch browser may report its taps as two single clicks. */
 const DOUBLE_TAP = 400;
 
 /** What is picked and typed so far, by request. */
@@ -107,12 +107,13 @@ function Panel(form: Props) {
 	const [tried, setTried] = useState<string>();
 	// A press while the request is read again (another one changed): sent once it may be.
 	const [wanted, setWanted] = useState(false);
-	// When Next brought this question up, while nothing is picked or typed since.
-	const turned = useRef(-Infinity);
+	// What tells a click on Next that belongs to the one before it from a press of its own.
+	// `between`: a key was pressed, or something picked or typed, since that one.
+	const presses = useRef({ touch: false, tapped: -Infinity, between: false });
 	const last = at === questions.length - 1;
 
 	const put = (to: Draft) => {
-		turned.current = -Infinity;
+		presses.current.between = true;
 		setTried(undefined);
 		change({ drafts: { ...drafts, [question.id]: to } });
 	};
@@ -126,10 +127,16 @@ function Panel(form: Props) {
 		if (pending || wanted) return;
 		if (problem !== undefined) setTried(question.id);
 		else if (last) setWanted(true);
-		else {
-			turned.current = performance.now();
-			go(at + 1);
-		}
+		else go(at + 1);
+	};
+	const click = ({ detail, timeStamp }: MouseEvent) => {
+		const { touch, tapped, between } = presses.current;
+		const tap = touch && detail > 0;
+		// A double-click is one press: its second click would answer the question its first has just brought up.
+		const second = !between && (detail > 1 || (tap && timeStamp - tapped < DOUBLE_TAP));
+		if (second) return;
+		presses.current = { touch, tapped: tap ? timeStamp : -Infinity, between: detail === 0 };
+		on();
 	};
 	useEffect(() => {
 		if (!wanted || refreshing) return;
@@ -178,7 +185,9 @@ function Panel(form: Props) {
 				const held = event.key === "Enter" && event.repeat && !event.nativeEvent.isComposing;
 				if (!held && !goesOn(event)) return;
 				event.preventDefault();
-				if (!held) on();
+				if (held) return;
+				presses.current.between = true;
+				on();
 			}}
 			ref={root}
 		>
@@ -264,9 +273,9 @@ function Panel(form: Props) {
 						)}
 						<Button
 							data-questionnaire-next=""
-							// A double-click is one press: its second click would answer the question it has just brought up.
-							onClick={({ detail, timeStamp }) => {
-								if (detail < 2 && timeStamp - turned.current > DOUBLE_TAP) on();
+							onClick={click}
+							onPointerDown={({ pointerType }) => {
+								presses.current.touch = pointerType === "touch";
 							}}
 							pending={pending || wanted}
 						>

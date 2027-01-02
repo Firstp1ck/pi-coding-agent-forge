@@ -21,7 +21,7 @@ What you have picked and typed stays while you visit another session or hide the
 | Enter | Goes to the next question, or sends the answers on the last one. The focus must be on an option or in your own answer. |
 | Tab, arrow keys, Space | Move between options and pick them, as in any form. |
 
-Holding Enter or double-clicking **Next** goes on by one question, and never sends the answers of a question it has just brought up.
+Holding Enter or double-clicking **Next** goes on by one question, and never sends the answers of a question it has just brought up. On a touchscreen, a second tap on the button within 0.4 seconds counts as a double-tap and does the same.
 
 With several conversations side by side, Alt and a digit go to the one you are working in. They do nothing while the panel is hidden or a menu or sheet is open over it. On a device without a keyboard they aren't shown.
 

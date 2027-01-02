@@ -54,13 +54,20 @@ const enterDown = (browser: Browser, autoRepeat: boolean) =>
 	browser.call("Input.dispatchKeyEvent", { type: "keyDown", autoRepeat, ...ENTER, text: "\r" });
 
 /** Two clicks in one place, as close together as a person's double-click. */
-async function doubleClick(browser: Browser, selector: string) {
+async function doubleClick(browser: Browser, selector: string, counts = [1, 2]) {
 	const { x, y, width, height } = await browser.box(selector);
-	const at = { x: x + width / 2, y: y + height / 2, button: "left" };
-	for (const clickCount of [1, 2])
+	for (const clickCount of counts)
 		for (const type of ["mousePressed", "mouseReleased"])
-			await browser.call("Input.dispatchMouseEvent", { type, ...at, clickCount });
+			await browser.call("Input.dispatchMouseEvent", {
+				type,
+				x: x + width / 2,
+				y: y + height / 2,
+				button: "left",
+				clickCount,
+			});
 }
+/** One click the browser still counts as the second in its place. */
+const secondClick = (browser: Browser, selector: string) => doubleClick(browser, selector, [2]);
 
 async function answers({ browser, result }: World) {
 	await browser.wait(`!${there(PANEL)}`);
@@ -162,15 +169,32 @@ describe("the panel", { skip: process.env.PI_ROAM_BROWSER_TESTS !== "1" }, () =>
 		await browser.click(option("data"));
 		await browser.evaluate(`(async () => {
 			const next = document.querySelector("${NEXT}");
-			next.click();
+			const tap = () => {
+				next.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+				next.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+			};
+			tap();
 			await new Promise(requestAnimationFrame);
-			next.click();
+			tap();
 		})()`);
 		assert.match(await text(browser, `${PANEL} header`), /2\/2/);
 		assert.ok(await browser.evaluate(unsent), "sends nothing");
 		await browser.click(option("unit"));
 		await browser.click(NEXT);
 		assert.equal((await answers(w)).answers[1].selected[0].id, "unit", "sent at once after a pick");
+	});
+
+	it("sends at once for a click of its own right after Enter", async () => {
+		const optional = ["first", "second", "third"].map((id) => ({ ...QUESTIONS[1]!, id, minSelections: 0 }));
+		const w = await asked({ questions: optional });
+		const { browser } = w;
+		await browser.click(NEXT);
+		await progress(browser, "2/3");
+		await focused(browser, option("types"));
+		await press(browser, "Enter");
+		await progress(browser, "3/3");
+		await secondClick(browser, NEXT);
+		assert.deepEqual((await answers(w)).answers.map(({ selected }: { selected: unknown[] }) => selected.length), [0, 0, 0]);
 	});
 
 	it("takes one's own words for an option in a single question, and says what is missing or too much", async () => {
