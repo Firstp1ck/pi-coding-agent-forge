@@ -19,6 +19,8 @@
 - Start the chat from Pi's request: pick a message, have someone else start over, open the request and start the chat; nothing stays picked.
 - Notice a new message: close the window, receive a message, open and unlock the window; the dot goes once it is read.
 - Keep the dot behind a dialog: open **Share** over the window, receive a message and close the dialog; the dot stays until then.
+- Keep the dot under another card: open the overview over the window, receive a message and close the overview; the dot stays until then.
+- Keep the dot when the screen shrinks: zoom in on a phone until the last message is off the screen, receive one and zoom out; the dot stays until then.
 - Read older messages: scroll up, press **Show older messages** and receive a new one; the place and the dot stay until the end.
 - Use the chat on a phone: tap the title button, write and send, then tap outside; the message is sent and the window closes.
 - Open the chat from another view on a phone: open Files, then tap the title button; the window shows over the chat.
@@ -26,6 +28,8 @@
 - Use the chat by keyboard: open the window with the title button, write, send and press Escape; the focus returns to the button.
 - Work beside other plugins: open the overview card and the chat's window together; both stay usable.
 - Keep a message while offline: lose the connection and press Enter; the text stays in the field.
+- Send again after a lost answer: lose the connection right after Enter, reconnect and press Enter again; the message is there once.
+- Read a mark with long names: have several people with long names send a message to Pi and read its mark; the names wrap in the window.
 
 ## Workflows tested
 
@@ -48,6 +52,8 @@
 | Start the chat from Pi's request | PASS |
 | Notice a new message | PASS |
 | Keep the dot behind a dialog | FIXED |
+| Keep the dot under another card | FIXED |
+| Keep the dot when the screen shrinks | FIXED |
 | Read older messages | PASS |
 | Use the chat on a phone | PASS |
 | Open the chat from another view on a phone | FIXED |
@@ -55,8 +61,9 @@
 | Use the chat by keyboard | PASS |
 | Work beside other plugins | PASS |
 | Keep a message while offline | PASS |
+| Send again after a lost answer | FIXED |
+| Read a mark with long names | FIXED |
 
 ## Potential workflows
 
-- Send a message again after the connection is back: lose the connection, press Enter, reconnect and read the chat; the message is there once.
 - Send while Pi works, then press **Stop**: pick and send a message during a run and stop it; the message is back in Pi's message box.
