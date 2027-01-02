@@ -3,7 +3,7 @@
 ## Workflows found
 
 - Open **Usage** from the Coding sidebar and choose a time range: the total, the sessions and the chart are of that range.
-- Choose **Past 24h** and compare the total with **Breakdown** by **Hour**: nothing used in the last 24 hours is missing.
+- Choose **Past 24h** and compare the total with **Breakdown** by **Hour**: nothing used in the last 24 hours is missing, and each row holds only what was used in the hour it names.
 - Choose another time range while the numbers of the last one show: they make way until the new ones are there.
 - Move the pointer over the chart, then switch **Breakdown** to **Day**: both say the same for a day.
 - On a phone, choose **Tokens** and scroll to **Breakdown**: each model's cost stands beside its name.
@@ -12,6 +12,8 @@
 - Choose **Cost** and tap or point at the info button: the page explains what the API estimate is.
 - Choose **Limits**, press **Show limits** for a subscription and later **Stop**: its limits show only in between.
 - Choose **Limits** after a failed request and leave the page open: the last numbers stay, and the page asks again when the next try is due.
+- Press **Stop** or **Show limits** while the page reads other limits: it takes effect at once, and a late answer changes nothing.
+- Choose **All environments** after one machine: the numbers make way until every machine has answered, then show their sum.
 - Use an agent, then press **Refresh**: the new usage is added once.
 - Open **Cost** without a price list, then **Tokens**: the page says why costs are missing, and the tokens are complete.
 - Press the Usage icon in Thread Sidebar's foot, then Escape: the page opens over the session and closes back to it.
@@ -31,6 +33,8 @@
 | Read what the API estimate means | FIXED |
 | Show and stop a subscription's limits | PASS |
 | Recover from a failed limits request | FIXED |
+| Stop or show limits during a slow read | FIXED |
+| Add up all environments | FIXED |
 | Refresh after new usage | PASS |
 | Read usage without a price list | PASS |
 | Open from Thread Sidebar | PASS |
@@ -38,5 +42,4 @@
 
 ## Potential workflows
 
-- Choose another machine or **All environments**, then a time range: the numbers of the machines chosen are added up.
 - Press **Try again** after a machine could not be read: its numbers show, or the reason stays.
