@@ -7,7 +7,7 @@ import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { AddThing, Popover, useMessages, usePopup, ValueRow, WarningIcon } from "@earendil-works/pi-roam/v1/web";
 import type { ModelPickerProps } from "@earendil-works/pi-roam/v1/web/providers";
 import { type ReactNode, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { levelRunAt, levelsOf } from "../levels.ts";
+import { levelRunAt } from "../levels.ts";
 import { messages } from "../messages.ts";
 import { type Listed, type ProviderTab, tabsOf } from "../models.ts";
 import { type CloseReason, useCloseFocus } from "./close-focus.ts";
@@ -164,9 +164,9 @@ function Pick({ tabs, chosen, value, onChange, onNone, returnFocus, variant, add
 	);
 }
 
-/** The level a choice runs at; undefined where there is none to show. */
+/** The level a choice runs at, its own where its model is gone; undefined where there is none to show. */
 function levelOf(value: ModelPickerProps["value"], chosen: Chosen | undefined) {
-	if (value === null || levelsOf(chosen?.model.info).length === 0) return undefined;
+	if (value === null || chosen?.model.info.reasoning === false) return undefined;
 	return levelRunAt(value.thinking, chosen?.model.info);
 }
 

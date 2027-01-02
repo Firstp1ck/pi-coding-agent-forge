@@ -65,6 +65,8 @@ export type World = {
 	readonly store: (favorites: readonly Favorite[]) => Promise<void>;
 	/** Keys the person adds under Keyboard shortcuts, by command id. */
 	readonly addKeys: (keys: Readonly<Record<string, readonly string[]>>) => Promise<void>;
+	/** Offers every model again but those of the ids `gone`. */
+	readonly withdraw: (...gone: readonly string[]) => Promise<void>;
 };
 
 export async function world(options: {
@@ -86,7 +88,17 @@ export async function world(options: {
 	const { server, browser } = page;
 	const userAgent = await browser.evaluate<string>("navigator.userAgent");
 	await browser.call("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: options.language ?? "en" });
-	await writeFile(join(server.dataDir, "models.json"), JSON.stringify({ providers: PROVIDERS }));
+	const withdraw = (...gone: readonly string[]) => {
+		const providers = Object.entries(PROVIDERS).map(([id, provider]) => [
+			id,
+			{ ...provider, models: provider.models.filter((each) => !gone.includes(each.id)) },
+		]);
+		return writeFile(
+			join(server.dataDir, "models.json"),
+			JSON.stringify({ providers: Object.fromEntries(providers) }),
+		);
+	};
+	await withdraw();
 	const things = await thingsStore(server.host, ctx);
 	const rows = await server.host.root(async (own): Promise<readonly ProviderRows[]> => {
 		const offered = await own.get(SessionModels, { workspace: things.pi, agents: "new" });

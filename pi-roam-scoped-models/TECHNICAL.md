@@ -41,6 +41,8 @@ Entries for providers or models you don't have in Pi Roam are skipped.
 
 Only the levels the chosen model has are listed. If you choose a model without your current level, it runs at the next higher one it has, or at its highest. Your own level is kept and used again with the next model that has it. This is Pi Roam's rule.
 
+If the chosen model is no longer offered, no level can be set. The picker says so until you choose another model.
+
 **Default** marks the level that Pi Roam gives a model if none was chosen before. Your **Session defaults** can say otherwise.
 
 ## Search

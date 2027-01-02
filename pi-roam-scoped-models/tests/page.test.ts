@@ -259,6 +259,25 @@ it("says that the favorites are full, and adds one again once there is room", { 
 	await w.store([w.model("lmstudio", "Qwen4 35B"), w.model("OpenAI", "GPT-7 Sol")]);
 });
 
+it("offers no level for a model that is gone, and lets another be chosen", { skip: BROWSER_SKIP }, async () => {
+	await openSession();
+	await openWindow();
+	await shows("qwen4-35b-a3b", "gpt-test-sol");
+	await wait(`document.querySelector("${WINDOW} [data-scoped-models-level]")`);
+	await w.withdraw("gpt-test-sol");
+	await shows("qwen4-35b-a3b");
+	await wait(
+		`document.querySelector("${WINDOW} [data-scoped-models-levels]").innerText.includes("This model isn't offered here.")`,
+	);
+	assert.equal(await evaluate(`document.querySelectorAll("${WINDOW} [data-scoped-models-level]").length`), 0);
+	await press("1", CTRL);
+	await triggerSays("Qwen4 35B");
+	await focused("[data-scoped-models-level][aria-checked='true']");
+	await w.withdraw();
+	await shows("qwen4-35b-a3b", "gpt-test-sol");
+	await press("Escape");
+});
+
 it("sets the default model in a settings row, and takes it back", { skip: BROWSER_SKIP }, async () => {
 	const ROW = `${TRIGGER}[data-variant="rows"]`;
 	await w.page.open("/?app=pi.coding.app");

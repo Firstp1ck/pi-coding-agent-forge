@@ -6,9 +6,9 @@ import type { ModelInfo } from "@earendil-works/pi-roam/v1/providers";
 /** The level Pi Roam gives a model that is picked where none was chosen. */
 export const DEFAULT_LEVEL: ThinkingLevel = "medium";
 
-/** The levels to choose from; all of them for a model that isn't offered, as nothing says which it has. */
+/** The levels to choose from; none for a model that isn't offered, as Pi Roam refuses to set one for it. */
 export const levelsOf = (model: ModelInfo | undefined): readonly ThinkingLevel[] =>
-	model === undefined ? THINKING_LEVELS : model.reasoning ? model.thinkingLevels : [];
+	model?.reasoning ? model.thinkingLevels : [];
 
 /** The level a choice of `level` runs at, by Pi's rule: itself, else the next higher the model has, else its highest. */
 export function levelRunAt(level: ThinkingLevel, model: ModelInfo | undefined): ThinkingLevel {

@@ -131,5 +131,6 @@ test("shows the level a choice runs at", () => {
 	assert.equal(levelRunAt("max", some), "high");
 	assert.equal(levelRunAt("max", undefined), "max");
 	assert.deepEqual(levelsOf(model("b", "B", [])), []);
-	assert.equal(levelsOf(undefined).length, 7);
+	// Nothing says which levels a model that isn't offered has, and none can be set for it.
+	assert.deepEqual(levelsOf(undefined), []);
 });

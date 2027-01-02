@@ -31,7 +31,9 @@ export function Levels({
 				<span className={styles.levelsModel}>{model?.name ?? value?.model}</span>
 			</div>
 			{value === null || levels.length === 0 ? (
-				<p className={styles.empty}>{t(value === null ? "chooseFirst" : "noLevels")}</p>
+				<p className={styles.empty}>
+					{t(value === null ? "chooseFirst" : model === undefined ? "notOffered" : "noLevels")}
+				</p>
 			) : (
 				<div
 					aria-label={t("reasoning")}
