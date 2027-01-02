@@ -2,13 +2,12 @@
 
 /*
  * Centred at the box's left edge. No larger than its lines: it stands over the list, and the wheel scrolls the chat
- * only outside it.
+ * only outside it. No z-index: the sidebar's resize grip reaches a few pixels into the chat and stays above the lines.
  */
 .rail {
 	position: absolute;
 	inset-block: 0;
 	inset-inline-start: 0;
-	z-index: 1;
 	display: none;
 	block-size: fit-content;
 	max-block-size: 60%;

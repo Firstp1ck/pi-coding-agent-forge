@@ -274,6 +274,16 @@ describe("its room", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await displayed(browser), false);
 	});
 
+	it("leaves the sidebar's grip to be pulled beside it", async () => {
+		const { browser } = await chat(turns(5));
+		const { x, y, height } = await browser.box(RAIL);
+		const hit = (right: number, selector: string) =>
+			browser.evaluate<boolean>(`document.elementFromPoint(${x + right}, ${y + height / 2}).matches(${JSON.stringify(selector)})`);
+		// The grip's hit area goes 4 pixels into the chat.
+		assert.equal(await hit(2, "[role=separator]"), true, "the grip");
+		assert.equal(await hit(6, LINES), true, "a line right of it");
+	});
+
 	it("leaves the wheel to the chat above and below the lines", async () => {
 		const { browser } = await chat(turns(5));
 		const { x, y, height } = await browser.box(RAIL);
@@ -281,7 +291,10 @@ describe("its room", { skip: BROWSER_SKIP }, () => {
 		const top = () => browser.evaluate<number>(`document.querySelector("${SCROLLER}").scrollTop`);
 		const before = await top();
 		await wheel(browser, -400, { x: x + 10, y: y - 10 });
-		assert.ok((await top()) < before);
+		const above = await top();
+		assert.ok(above < before);
+		await wheel(browser, -200, { x: x + 10, y: y + height + 10 });
+		assert.ok((await top()) < above);
 	});
 });
 
