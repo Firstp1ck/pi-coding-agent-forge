@@ -44,7 +44,7 @@ reorder. Both are kept per browser. Everything is on by default except Machine l
 | Repositories | Submodules, or the repositories in a folder that is none. |
 | Servers | Programs listening from below the folder; open (on the machine itself) or stop them. |
 | Lineage | The session's subagents, the finished ones under **Previous agents**. Hover or tab to one for its full name, model, thinking level, and how long it has been running or why it failed; click to open it. |
-| Usage limits | What is left of the Claude or Codex subscription's windows, by the conversation's model. |
+| Usage limits | What is left of your Claude, Codex or Google AI subscription, by the conversation's model. |
 | Context window | Tokens used of the model's window, with a mark where compaction comes. |
 | Machine load | CPU, memory and disk. |
 
@@ -97,13 +97,15 @@ A side chat uses the session's model, so its messages cost money like any other.
 
 ## Before enabling usage limits
 
-The plugin can run commands on the session machine only if you have **Use** there. **Usage limits** is opt-in: pressing **Allow** lets the plugin use your Claude Code or Codex CLI login to ask its provider for limits. It does not use your Pi Roam login or send the token to the browser.
+The plugin can run commands on the session machine only if you have **Use** there. **Usage limits** is opt-in: pressing **Allow** lets the plugin use your Claude Code or Codex CLI login to ask its provider for limits. It does not use your Pi Roam login for that or send the token to the browser.
+
+Gemini models of the **Google AI Ultra plan** are the exception: their requests count against a monthly allowance that only the plan's login in Pi Roam can ask for. **Allow** uses that login, and sends it to Google alone. Antigravity has limits of its own, which Gemini sessions in Pi Roam don't use. You see those in the [Usage](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-roam-usage/README.md) plugin.
 
 The last numbers and a scrambled account ID are stored in Pi Roam's database, so they are still there after a restart. For Claude, the plugin also looks into `~/.claude.json` for the limits Claude Code last read itself. **Stop reading the sign-in** deletes the stored numbers once nobody else uses them on that machine.
 
 These logins expire after a while. The card then has Claude Code or Codex renew its own, so the limits keep showing. This sends nothing to a model. On Windows, run `claude` or `codex` there yourself.
 
-If the provider can't be asked for a moment, the card keeps the last numbers and tries again by itself. Once they are older than 15 minutes, their time stands beside **Claude** or **Codex**. Hover that row to see why, and when the next try is.
+If the provider can't be asked for a moment, the card keeps the last numbers and tries again by itself. Once they are older than 15 minutes, their time stands beside the subscription's name. Hover that row to see why, and when the next try is.
 
 ## Differences from T3 Code
 

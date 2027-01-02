@@ -47,6 +47,9 @@ export type World = {
 	readonly standIn: ProviderId;
 	/** A second session in the same repository on a Claude model, with a subagent that finished. */
 	readonly claude: WorkspaceId;
+	readonly pi: WorkspaceId;
+	/** One more session in the repository, on `model` of a model provider. */
+	make(name: string, model: string, from: ProviderId): Promise<WorkspaceId>;
 };
 
 export async function world(options: {
@@ -59,6 +62,8 @@ export async function world(options: {
 	 * a test's terminal is a real one, and what it starts is real too.
 	 */
 	shells?: boolean;
+	/** More plugins' folders. */
+	plugins?: readonly string[];
 	/** Local test endpoint serving configurable commit message models. */
 	commitEndpoint?: string;
 }): Promise<World> {
@@ -73,7 +78,7 @@ export async function world(options: {
 	process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 	const page = await openPage(
 		{
-			plugins: [PLUGIN, TEST_MODEL_PROVIDER],
+			plugins: [PLUGIN, TEST_MODEL_PROVIDER, ...(options.plugins ?? [])],
 			viewport: options.viewport,
 			colorScheme: options.colorScheme ?? "dark",
 			allowWarnings: "the host's own pages are not under test",
@@ -180,7 +185,7 @@ export async function world(options: {
 				await agent.addAgent!({ conversation: "2" as ConversationKey, name: "reviewer" }, own);
 			}, ctx);
 		}
-		return { page, session, claude, folder, machine, standIn: standing };
+		return { page, session, claude, folder, machine, standIn: standing, pi: store.pi, make };
 	} catch (error) {
 		await page.close(ctx);
 		throw error;

@@ -5,6 +5,8 @@ import {
 	type Admission,
 	type AdmitSelf,
 	allow,
+	appendedPath,
+	BACKGROUND_CONTEXT,
 	type Context,
 	type Ctx,
 	deny,
@@ -39,20 +41,47 @@ import {
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { placeReachNow } from "@earendil-works/pi-roam/v1/server/files";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { CommitDraft } from "./commit-draft.ts";
-import { type Git, Overview, type UsageProvider } from "./contract.ts";
+import {
+	type Asked,
+	type KeptReading,
+	type UsageAnswer,
+	usageMachine,
+	usageReadings,
+} from "@firstpick/pi-utils/usage-limits";
+import { CommitDraft, type CommitModel } from "./commit-draft.ts";
+import { type Git, Overview, type Usage, type UsageProvider } from "./contract.ts";
 import * as git from "./git.ts";
 import { gh, readPullRequest } from "./github.ts";
 import { messages } from "./messages.ts";
+import { PlanUsage } from "./plan-usage.ts";
 import { ScriptTerminal } from "./script-terminal.ts";
 import { forgetRun, offeredScripts, readLog, runStates, runsFolder, startRun, stopRun } from "./scripts.ts";
 import { type Shell, shellIn } from "./shell.ts";
-import { Store } from "./store.ts";
+import { Store, type KeptReading as StoredReading } from "./store.ts";
 import { openEditor, readEditors, readLoad, readServers } from "./system.ts";
 import { hidesSomething } from "./terminal.ts";
-import { usageReadings } from "./usage-readings.ts";
 
 type Found = { readonly host: MachineHost; readonly shell: Shell; readonly thisDevice: boolean };
+
+const TOOLS = { background: BACKGROUND_CONTEXT, withSignal: withAbortSignal, below: appendedPath };
+/** How long a session's worker may take to ask for a plan's usage: longer than its own wait for the provider. */
+const PLAN_MS = 20_000;
+
+/** The card says why in words alone. */
+function shownUsage(usage: UsageAnswer): Usage {
+	const { code: _, ...shown } = usage;
+	return shown.kind === "ready" ? { ...shown, windows: [...shown.windows] } : shown;
+}
+
+/** As the store's cells have it, which hold neither `code` nor when a failure was. */
+function storedReading({ good, failure, ...row }: KeptReading): StoredReading {
+	const { code: _, at: __, ...kept } = failure ?? {};
+	return {
+		...row,
+		...(good === undefined ? {} : { good: { ...good, windows: [...good.windows] } }),
+		...(failure === undefined ? {} : { failure: kept as NonNullable<StoredReading["failure"]> }),
+	};
+}
 
 export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 	const readUsage = usageReadings();
@@ -142,7 +171,41 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 				if (principal.kind !== "person") throw forbidden("overview: only a person");
 				return (caller as { person?: string }).person ?? principal.name;
 			};
-			const usageKey = (provider: UsageProvider, machine: string) => ({ person: personKey(), machine, provider });
+			/** Whose usage it is, to allow and to keep: a machine's sign-in, or the model provider's own in Pi Roam. */
+			const usageOf = (provider: UsageProvider, machine: string, model: CommitModel | undefined) => {
+				if (provider !== "google") return { person: personKey(), machine, provider };
+				if (model === undefined || sessionHere() === undefined)
+					throw invalid("args", "overview: a plan's usage is a session's model's");
+				requireDraftAccess();
+				return { person: personKey(), machine: model.provider, provider };
+			};
+			/** Whether the session has the plan now: numbers are kept by plan, and another session may have read them. */
+			const hasPlan = (model: CommitModel, ctx: Ctx) =>
+				runtime.value.host.root(
+					async (root) =>
+						(await root.get(PlanUsage, { session: sessionOf(workspace) })).held!(
+							{ provider: model.provider },
+							root,
+						),
+					withAbortSignal(AbortSignal.timeout(PLAN_MS), ctx),
+				);
+			/** Has the session's worker ask, which alone is given the plan's sign-in. Not ended by a reader who leaves. */
+			const askPlan = async (model: CommitModel): Promise<Asked> =>
+				runtime.value.host.root(
+					async (root) => (await root.get(PlanUsage, { session: sessionOf(workspace) })).read!({ model }, root),
+					withAbortSignal(AbortSignal.timeout(PLAN_MS), BACKGROUND_CONTEXT),
+				);
+			const readings = {
+				readings: (signIn: { machine: string; provider: string }) => store.readings(signIn, BACKGROUND_CONTEXT),
+				keepReadings: ({
+					readings: rows,
+					...signIn
+				}: {
+					machine: string;
+					provider: string;
+					readings: KeptReading[];
+				}) => store.keepReadings({ ...signIn, readings: rows.map(storedReading) }, BACKGROUND_CONTEXT),
+			};
 
 			return {
 				snapshot: async ({ at: location }, ctx) => {
@@ -351,22 +414,26 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 					return null;
 				},
 				load: async ({ at: location }, ctx) => readLoad(await at(location, ctx)),
-				usage: async ({ at: location, provider }, ctx) => {
+				usage: async ({ at: location, provider, model }, ctx) => {
 					const since = Date.now();
 					const found = await reach(location, ctx);
-					const key = usageKey(provider, location.machine);
+					const key = usageOf(provider, location.machine, model);
 					if (!(await store.allowed(key, ctx)).on) return { kind: "off" };
+					if (provider === "google" && !(await hasPlan(model!, ctx)))
+						return { kind: "unavailable", why: "This session's model runs on no Google AI plan" };
+					const place = { machine: key.machine, store: readings };
 					const usage = await readUsage(
-						{ machine: location.machine, provider, host: found.host, store },
-						ctx,
-						since,
+						provider === "google"
+							? { ...place, provider, ask: () => askPlan(model!) }
+							: { ...place, provider, host: usageMachine(found.host, TOOLS) },
+						{ signal: ctx.abortSignal, since },
 					);
 					// A read can take a while, and the person may have stopped it meanwhile.
-					return (await store.allowed(key, ctx)).on ? usage : { kind: "off" };
+					return (await store.allowed(key, ctx)).on ? shownUsage(usage) : { kind: "off" };
 				},
-				allowUsage: async ({ at: location, provider, on }, ctx) => {
+				allowUsage: async ({ at: location, provider, model, on }, ctx) => {
 					await reach(location, ctx);
-					await store.allow({ ...usageKey(provider, location.machine), on }, ctx);
+					await store.allow({ ...usageOf(provider, location.machine, model), on }, ctx);
 					return null;
 				},
 			};

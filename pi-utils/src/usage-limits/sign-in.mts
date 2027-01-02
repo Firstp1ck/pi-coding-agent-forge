@@ -1,17 +1,9 @@
 // The sign-ins Claude Code and Codex keep on a machine, and their renewal once expired, which `claude` and `codex` do
-// themselves: the plugin never sends a refresh token nor writes these files.
+// themselves: nothing here sends a refresh token or writes these files. And Antigravity's, which only it reads.
 
 import { createHash } from "node:crypto";
-import {
-	appendedPath,
-	awaitWithContext,
-	BACKGROUND_CONTEXT,
-	type Context,
-	type FolderPath,
-	withAbortSignal,
-} from "@earendil-works/pi-roam/v1";
-import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
-import { shellIn } from "./shell.ts";
+import { type UsageMachine, unlessAborted } from "./machine.mts";
+import type { MachineProvider, UsageTrouble } from "./types.mts";
 
 /** `account` tells one sign-in's limits from another's; `workspace` is the one the token is used in, for ChatGPT. */
 type Valid = {
@@ -21,9 +13,13 @@ type Valid = {
 	readonly workspace?: string;
 };
 /** `account`: whose sign-in is still there, `null` when there is none, left out when it can't be told. */
-type None = { readonly kind: "none"; readonly why: string; readonly account?: string | null };
-type Settled = Valid | None;
-type SignIn = Settled | { readonly kind: "expired"; readonly account: string };
+type None = {
+	readonly kind: "none";
+	readonly why: string;
+	readonly code: UsageTrouble;
+	readonly account?: string | null;
+};
+export type SignIn = Valid | None | { readonly kind: "expired"; readonly account: string };
 
 /** A program that keeps a sign-in in a file below the home, and renews it when `script` runs it. */
 type Program = {
@@ -37,15 +33,27 @@ type Program = {
 	readonly script: string;
 };
 
+type Said = { readonly why: string; readonly code: UsageTrouble };
+
 /** The words of each outcome, with the program's name and command. */
-const wordsOf = ({ name, command }: Pick<Program, "name" | "command">) => ({
-	missing: `No ${name} sign-in on this machine`,
-	unreadable: `${name}'s sign-in file can't be read`,
-	byHand: `The sign-in expired: run ${command} on the machine to renew it`,
-	notFound: `The sign-in expired, and ${command} was not found on the machine to renew it`,
-	notRenewed: `The sign-in expired, and ${command} couldn't renew it: run ${command} on the machine`,
-	underWay: `The sign-in expired, and ${command} may still be renewing it: the card looks again by itself`,
-});
+const wordsOf = ({ name, command }: Pick<Program, "name" | "command">) =>
+	({
+		missing: { why: `No ${name} sign-in on this machine`, code: "none" },
+		unreadable: { why: `${name}'s sign-in file can't be read`, code: "unreadable" },
+		byHand: { why: `The sign-in expired: run ${command} on the machine to renew it`, code: "expired" },
+		notFound: {
+			why: `The sign-in expired, and ${command} was not found on the machine to renew it`,
+			code: "expired",
+		},
+		notRenewed: {
+			why: `The sign-in expired, and ${command} couldn't renew it: run ${command} on the machine`,
+			code: "expired",
+		},
+		underWay: {
+			why: `The sign-in expired, and ${command} may still be renewing it: the card looks again by itself`,
+			code: "renewing",
+		},
+	}) as const satisfies Record<string, Said>;
 
 const hashed = (text: string) => createHash("sha256").update(text).digest("base64");
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
@@ -61,6 +69,7 @@ function parseClaude(text: string): SignIn {
 		return {
 			kind: "none",
 			why: "Claude Code is not signed in with a subscription: run claude on the machine to sign in",
+			code: "no-subscription",
 			account: null,
 		};
 	const { accessToken: token, expiresAt, accountUuid, organizationUuid } = oauth;
@@ -83,7 +92,8 @@ function claimsOf(token: string): { readonly exp?: unknown; readonly sub?: unkno
 function parseCodex(text: string): SignIn {
 	const { tokens } = JSON.parse(text) as { tokens?: Record<string, unknown> | null };
 	const token = tokens?.access_token;
-	if (!isText(token)) return { kind: "none", why: "Codex is not signed in with ChatGPT", account: null };
+	if (!isText(token))
+		return { kind: "none", why: "Codex is not signed in with ChatGPT", code: "no-subscription", account: null };
 	const workspace = tokens?.account_id;
 	const { exp, sub } = claimsOf(token);
 	// A workspace has several people, each with limits of their own.
@@ -92,20 +102,16 @@ function parseCodex(text: string): SignIn {
 	return { kind: "valid", token, account, ...(isText(workspace) ? { workspace } : {}) };
 }
 
-async function readSignIn(program: Program, host: MachineHost, context: Context): Promise<SignIn> {
+async function readSignIn(program: Program, machine: UsageMachine, signal?: AbortSignal): Promise<SignIn> {
 	const words = wordsOf(program);
-	const path = appendedPath(host.home as FolderPath, `${program.folder}/${program.file}`);
-	const read = path === undefined ? undefined : await host.env.readTextFile(path, context);
-	context.abortSignal?.throwIfAborted();
-	if (!read?.ok)
-		return read?.error.code === "not_found"
-			? { kind: "none", why: words.missing, account: null }
-			: { kind: "none", why: words.unreadable };
+	const read = await machine.read(`${program.folder}/${program.file}`, signal);
+	if (!read.ok)
+		return read.missing ? { kind: "none", ...words.missing, account: null } : { kind: "none", ...words.unreadable };
 	try {
-		return program.parse(read.value);
+		return program.parse(read.text);
 	} catch {
 		// Never the error's words: a parse error quotes the file.
-		return { kind: "none", why: words.unreadable };
+		return { kind: "none", ...words.unreadable };
 	}
 }
 
@@ -187,7 +193,7 @@ before=$(sum)
 } | codex app-server
 rmdir "$4"
 ' sh \\
-	'{"id":1,"method":"initialize","params":{"clientInfo":{"name":"pi-roam-overview","title":null,"version":"1"},"capabilities":null}}' \\
+	'{"id":1,"method":"initialize","params":{"clientInfo":{"name":"pi-roam","title":null,"version":"1"},"capabilities":null}}' \\
 	'{"method":"initialized"}' \\
 	'{"id":2,"method":"account/rateLimits/read"}' \\
 	"$lock"
@@ -210,7 +216,7 @@ const CODEX: Program = {
 	script: RENEW_CODEX,
 };
 
-/** In seconds, as an environment's `exec` takes it: above the script's own wait. */
+/** Above the script's own wait. */
 const EXEC_SECONDS = 30;
 const READ_MS = 10_000;
 
@@ -218,13 +224,18 @@ const READ_MS = 10_000;
 type Outcome = { readonly none: None | undefined; readonly started: boolean };
 
 /** Has `program` renew the expired sign-in of `expected`; starts nothing once `wanted` is false. */
-async function renew(program: Program, host: MachineHost, expected: string, wanted: () => boolean): Promise<Outcome> {
+async function renew(
+	program: Program,
+	machine: UsageMachine,
+	expected: string,
+	wanted: () => boolean,
+): Promise<Outcome> {
 	const words = wordsOf(program);
-	// No reader's context: one that leaves must not end the wait of the others.
-	const read = () => readSignIn(program, host, withAbortSignal(AbortSignal.timeout(READ_MS), BACKGROUND_CONTEXT));
+	// No reader's signal: one that leaves must not end the wait of the others.
+	const read = () => readSignIn(program, machine, AbortSignal.timeout(READ_MS));
 	let started = false;
 	let account: string | undefined;
-	const none = (why: string): None => ({ kind: "none", why, ...(account === undefined ? {} : { account }) });
+	const none = (said: Said): None => ({ kind: "none", ...said, ...(account === undefined ? {} : { account }) });
 	try {
 		// Renewed since the caller read it, by another reader or the person's own program.
 		const before = await read();
@@ -232,19 +243,18 @@ async function renew(program: Program, host: MachineHost, expected: string, want
 		account = before.account;
 		// Another account's by now, which the caller has to look at first.
 		if (account !== expected) return { none: undefined, started };
-		if (host.platform === "windows" || !wanted()) return { none: none(words.byHand), started };
+		if (machine.windows || !wanted()) return { none: none(words.byHand), started };
 		started = true;
-		const folder = appendedPath(host.home as FolderPath, program.folder) ?? host.home;
-		const shell = shellIn(host.env, folder, BACKGROUND_CONTEXT);
-		const { code } = await shell.sh(program.script, [], { timeout: EXEC_SECONDS, env: { HOME: host.home } });
+		const argv = ["/bin/sh", "-c", program.script, "sh"];
+		const { code } = await machine.run(argv, { seconds: EXEC_SECONDS, folder: program.folder });
 		// `claude` exits 0 for a failed renewal too: the file alone tells, also whose sign-in it holds by now.
 		const after = await read();
 		if (after.kind === "valid") return { none: undefined, started };
 		if (after.kind === "none" && (code === 0 || after.account === null)) return { none: after, started };
 		if (after.kind === "expired") account = after.account;
 		// By the script's exit code; any other: the wait ended before the program did.
-		const why = { 0: words.notRenewed, 3: words.notFound, 4: words.byHand }[code] ?? words.underWay;
-		return { none: none(why), started };
+		const said = { 0: words.notRenewed, 3: words.notFound, 4: words.byHand }[code] ?? words.underWay;
+		return { none: none(said), started };
 	} catch {
 		return { none: none(started ? words.underWay : words.unreadable), started };
 	}
@@ -253,56 +263,89 @@ async function renew(program: Program, host: MachineHost, expected: string, want
 /** The wait after `failures` failed attempts in a row: 1 minute, doubled each time up to 30. */
 const waitAfter = (failures: number) => Math.min(30, 2 ** (failures - 1)) * 60_000;
 
+export type SignIns = {
+	/** Said of a sign-in that is expired still, or again, right after its renewal. */
+	readonly notRenewed: Said;
+	/** `name` tells the machine from others. */
+	read(name: string, machine: UsageMachine, signal?: AbortSignal): Promise<SignIn>;
+	renewed(name: string, machine: UsageMachine, account: string, signal?: AbortSignal): Promise<None | undefined>;
+};
+
 /**
  * `program`'s sign-ins: `read` answers the one in the file, and `renewed` has an expired one of `account` renewed, and
  * says why it isn't. Readers of a machine at the same time share one attempt; after a failed one its answer stands
  * until the next may start.
  */
-function signIns(program: Program) {
-	const running = new Map<string, { readonly readers: Context[]; readonly none: Promise<None | undefined> }>();
+function signIns(program: Program): SignIns {
+	type Reader = AbortSignal | undefined;
+	const running = new Map<string, { readonly readers: Reader[]; readonly none: Promise<None | undefined> }>();
 	const failed = new Map<
 		string,
 		{ readonly account: string; readonly times: number; readonly until: number; readonly none: None }
 	>();
 	return {
-		/** Said of a sign-in that is expired still, or again, right after its renewal. */
 		notRenewed: wordsOf(program).notRenewed,
-		read: async (machine: string, host: MachineHost, context: Context): Promise<SignIn> => {
-			const found = await readSignIn(program, host, context);
-			if (found.kind === "valid") failed.delete(machine);
+		read: async (name, machine, signal) => {
+			const found = await readSignIn(program, machine, signal);
+			if (found.kind === "valid") failed.delete(name);
 			return found;
 		},
-		renewed: async (
-			machine: string,
-			host: MachineHost,
-			account: string,
-			context: Context,
-		): Promise<None | undefined> => {
-			const latest = failed.get(machine);
+		renewed: async (name, machine, account, signal) => {
+			const latest = failed.get(name);
 			// Another account's failure says nothing of this one.
 			const last = latest?.account === account ? latest : undefined;
 			if (last !== undefined && Date.now() < last.until) return last.none;
-			let attempt = running.get(machine);
+			let attempt = running.get(name);
 			if (attempt === undefined) {
-				const readers: Context[] = [];
-				const wanted = () => readers.some((each) => !each.abortSignal?.aborted);
-				const none = renew(program, host, account, wanted).then((outcome) => {
-					running.delete(machine);
+				const readers: Reader[] = [];
+				const wanted = () => readers.some((each) => !each?.aborted);
+				const none = renew(program, machine, account, wanted).then((outcome) => {
+					running.delete(name);
 					const times = (last?.times ?? 0) + 1;
 					if (outcome.none === undefined) {
-						if (last !== undefined) failed.delete(machine);
+						if (last !== undefined) failed.delete(name);
 					} else if (outcome.started && (outcome.none.account ?? account) === account)
-						failed.set(machine, { account, times, until: Date.now() + waitAfter(times), none: outcome.none });
+						failed.set(name, { account, times, until: Date.now() + waitAfter(times), none: outcome.none });
 					return outcome.none;
 				});
 				attempt = { readers, none };
-				running.set(machine, attempt);
+				running.set(name, attempt);
 			}
-			attempt.readers.push(context);
-			return awaitWithContext(attempt.none, context);
+			attempt.readers.push(signal);
+			return unlessAborted(attempt.none, signal);
 		},
 	};
 }
 
 export const claudeSignIns = () => signIns(CLAUDE);
 export const codexSignIns = () => signIns(CODEX);
+
+/** A sign-in only its owner can look into: it is there, and every account looks the same. */
+export const sealedSignIn = (name: string): SignIn => ({ kind: "valid", token: "", account: hashed(name) });
+
+/**
+ * Antigravity's: its command renews it and says when there is none. Whose it is isn't told, so numbers can outlive a
+ * change of the account until the next answer, or until Antigravity says that nobody is signed in.
+ */
+export const antigravitySignIns = (): SignIns => {
+	const expired: Said = { why: "Antigravity is not signed in: run agy on the machine to sign in", code: "expired" };
+	return {
+		notRenewed: expired,
+		read: async (_name, machine, signal) =>
+			(await hasSignIn(machine, "antigravity", signal))
+				? sealedSignIn("antigravity")
+				: { kind: "none", why: "No Antigravity sign-in on this machine", code: "none", account: null },
+		renewed: async () => ({ kind: "none", ...expired }),
+	};
+};
+
+/** What says that a program is signed in on the machine, below the home. */
+const SIGN_INS: Record<MachineProvider, string> = {
+	claude: `${CLAUDE.folder}/${CLAUDE.file}`,
+	codex: `${CODEX.folder}/${CODEX.file}`,
+	antigravity: ".gemini/antigravity-cli",
+};
+
+/** Whether `provider`'s program left a sign-in on the machine; reads nothing of it. */
+export const hasSignIn = async (machine: UsageMachine, provider: MachineProvider, signal?: AbortSignal) =>
+	(await machine.info(SIGN_INS[provider], signal)) !== undefined;

@@ -1,5 +1,6 @@
 // The session's own blocks: dev servers, lineage, usage limits, the context window and the machine's load.
 
+import type { ModelId } from "@earendil-works/pi-roam/v1/providers";
 import type { SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AutoAwesomeIcon,
@@ -16,10 +17,11 @@ import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { SubagentPane } from "@earendil-works/pi-roam/v1/web/subagents";
 import { useOpenConversation, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
+import { runningWindows } from "@firstpick/pi-utils/usage-limits/windows";
 import { useState } from "react";
+import type { CommitModel } from "../commit-draft.ts";
 import type { Usage, UsageProvider, UsageWindow } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { runningWindows } from "../usage-windows.ts";
 import { type Loaded, type Of, useCard, useLoaded } from "./context.ts";
 import styles from "./overview.module.css";
 import { setPrefs, usePrefs } from "./prefs.ts";
@@ -149,7 +151,10 @@ function Subagents({ session }: InSession) {
 
 const CHOICE = ["settings", "model"] as const;
 
-/** The conversation's model, and its context window once the session's models are read. */
+/** What Pi Roam names the provider of a Google AI plan's models. Gemini models by key have no limits to show. */
+const GOOGLE_PLAN_NAME = "Google AI Ultra plan";
+
+/** The conversation's model, and its context window and plan once the session's models are read. */
 function useModel({ session, conversation }: InSession) {
 	const agent = useSessionAgent(session, CHOICE);
 	const models = useSessionModels(session, "own");
@@ -158,13 +163,13 @@ function useModel({ session, conversation }: InSession) {
 			? (agent.held.data.settings.rows.find((row) => row.conversation === conversation)?.model ??
 				agent.held.data.model)
 			: null;
-	const window =
-		models.kind === "ready"
-			? models.rows
-					.find((row) => row.provider === choice?.provider)
-					?.models.find((info) => info.model === choice?.model)?.contextWindow
+	const offered = models.kind === "ready" ? models.rows.find((row) => row.provider === choice?.provider) : undefined;
+	const window = offered?.models.find((info) => info.model === choice?.model)?.contextWindow;
+	const plan: CommitModel | undefined =
+		choice && offered?.providerName === GOOGLE_PLAN_NAME
+			? { provider: choice.provider, model: choice.model as ModelId }
 			: undefined;
-	return { model: choice?.model, window };
+	return { model: choice?.model, window, plan };
 }
 
 export function providerOf(model: string | undefined): UsageProvider | undefined {
@@ -179,7 +184,10 @@ export function UsageLimits() {
 }
 
 function SessionUsage(of: InSession) {
-	return <ModelUsage model={useModel(of).model} />;
+	const { model, plan } = useModel(of);
+	// One plan whatever its model: another one is no other usage.
+	if (plan !== undefined) return <ProviderUsage key={plan.provider} plan={plan} provider="google" />;
+	return <ModelUsage model={model} />;
 }
 
 function ModelUsage({ model }: { readonly model: string | undefined }) {
@@ -193,25 +201,32 @@ const USAGE_RETRY = 15_000;
 /** From what age on the card tells from when its numbers are. */
 const USAGE_OLD = 15 * 60_000;
 
-function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
+/** Each one's name, and the program whose sign-in on the machine is used. */
+const NAMES = {
+	claude: { name: "Claude", program: "Claude Code" },
+	codex: { name: "Codex", program: "Codex" },
+	google: { name: "Google AI", program: undefined },
+} as const satisfies Record<UsageProvider, { name: string; program: string | undefined }>;
+
+function ProviderUsage({ provider, plan }: { readonly provider: UsageProvider; readonly plan?: CommitModel }) {
 	const { overview, location, act, generation } = useCard();
 	const { t } = useMessages(messages);
 	const action = useAction();
 	const { foldedUsage } = usePrefs();
 	const [every, setEvery] = useState(USAGE_EVERY);
 	const [answers, setAnswers] = useState(0);
-	const name = provider === "claude" ? "Claude" : "Codex";
-	const program = provider === "claude" ? "Claude Code" : "Codex";
+	const { name, program } = NAMES[provider];
+	const whose = plan === undefined ? { provider } : { provider, model: plan };
 	const read = useLoaded(
 		action,
 		// The numbers go at once when the person stops it, whatever the next read brings.
-		`${location.machine}\n${provider}\n${answers}`,
-		(ctx) => overview.usage({ at: location, provider }, ctx),
+		`${location.machine}\n${plan?.provider ?? provider}\n${answers}`,
+		(ctx) => overview.usage({ at: location, ...whose }, ctx),
 		every,
 		generation,
 	);
 	const allow = async (on: boolean) => {
-		if (await act((ctx) => overview.allowUsage({ at: location, provider, on }, ctx))) setAnswers((now) => now + 1);
+		if (await act((ctx) => overview.allowUsage({ at: location, ...whose, on }, ctx))) setAnswers((now) => now + 1);
 	};
 	const value = read.value;
 	// While a read fails the server decides when it asks again, so looking more often costs its provider nothing.
@@ -228,7 +243,7 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 					{name}
 				</Row>
 				<p>
-					{t("usageAsk", program)} {t("usageRenews", program)}
+					{program === undefined ? t("usageAskPlan") : `${t("usageAsk", program)} ${t("usageRenews", program)}`}
 				</p>
 				<button className={styles.quiet} onClick={() => void allow(true)} type="button">
 					{t("allow")}
@@ -283,7 +298,7 @@ function ProviderUsage({ provider }: { readonly provider: UsageProvider }) {
 			)}
 			{foldedUsage ? null : (
 				<button className={styles.tiny} onClick={() => void allow(false)} type="button">
-					{t("usageOff")}
+					{t(program === undefined ? "usageOffPlan" : "usageOff")}
 				</button>
 			)}
 		</>

@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "firstpick.overview",
-	"version": "0.1.4",
+	"version": "0.1.5",
 	"title": "Overview",
 	"description": "A session's overview card: machine, worktree, editor, project scripts, branch, pull request, git actions, changes, servers, lineage, usage limits, context and machine load. With a terminal drawer and a right panel to show and hide.",
 	"icon": "view_agenda",

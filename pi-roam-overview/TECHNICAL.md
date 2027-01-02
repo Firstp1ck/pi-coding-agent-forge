@@ -14,8 +14,15 @@ the machine, not the model provider's login in Pi, and only after you press **Al
 machine to its own provider and is never stored or sent to the page. If that account differs from the one Pi uses,
 the numbers are the other account's.
 
-While a card shows them, Claude's numbers are read every 5 minutes and Codex's every minute, however many cards are
-open. A limit whose reset time passes is asked for at once. Pi Roam's database keeps the last numbers and the wait after a
+**Google AI** shows for a session whose model comes from the provider **Google AI Ultra plan**, and uses that provider's
+login in Pi Roam. It is the one allowance all apps and models of the plan share, and starts again each month. Google
+counts Antigravity and its other apps separately. To see it you need **Configure** on the session, as for a commit
+message, besides **Use** on its machine. Gemini by API key has no such allowance, so nothing shows. Neither does the
+start screen, since only a session can use the login. Sign the provider in with another Google account, and the last
+numbers can be the earlier account's for up to two minutes, or longer while Google can't be asked.
+
+While a card shows them, Claude's numbers are read every 5 minutes, Codex's every minute and Google's every 2, however
+many cards are open. A limit whose reset time passes is asked for at once. Pi Roam's database keeps the last numbers and the wait after a
 failure, so both outlast a restart. It holds no token and no readable account name or ID, only a hash.
 
 For Claude, Overview also looks into `~/.claude.json`, where Claude Code keeps the limits it last read itself. It takes
@@ -24,7 +31,7 @@ older Claude Code may not keep them; nothing else changes then. Right after you 
 account while no card is open, they can still be the earlier organization's until Claude Code reads them again.
 
 When a read fails, the card keeps showing the last numbers. Once they are 15 minutes old, their time stands beside
-**Claude** or **Codex**; the tooltip of that row always tells the time, the reason and the next try. Without kept numbers,
+the subscription's name; the tooltip of that row always tells the time, the reason and the next try. Without kept numbers,
 the card says when it tries again, or what you have to do. It retries by these rules:
 
 - After "too many requests" (429), Overview waits as long as the provider asks, at least 30 seconds and at most a week.
@@ -36,7 +43,7 @@ the card says when it tries again, or what you have to do. It retries by these r
 - These waits are for one account: another one you sign in with is asked at once.
 - Kept numbers of a limit whose reset time has passed are left out until new ones arrive. All numbers go when you sign
   out or the login on the machine is another account's, and the stored ones when the last person who allowed them on a
-  machine presses **Stop reading the sign-in**. An open card notices each of these at its next look, within a
+  machine presses **Stop reading the sign-in** (for Google **Stop asking for the allowance**). An open card notices each of these at its next look, within a
   minute.
 
 The sign-ins expire, Claude Code's after some hours and Codex's after some days. The program then renews its own: the
@@ -135,7 +142,7 @@ If generation fails, including when Overview cannot safely read the patch, nothi
 
 ## Provider and tool availability
 
-Pull request actions require `gh` authentication on the session machine. With a different CLI sign-in from Pi Roam, usage limits will show the CLI account's limits. Do not press **Allow** if you do not want the host to send the token to its provider. Linux-only panels need `ss` and `/proc`; an unavailable panel does not stop the rest of the card.
+Pull request actions require `gh` authentication on the session machine. With a different CLI sign-in from Pi Roam, usage limits of Claude and Codex will show the CLI account's limits. Do not press **Allow** if you do not want the host to send the token to its provider. Linux-only panels need `ss` and `/proc`; an unavailable panel does not stop the rest of the card.
 
 ## Install from an npm tarball
 
@@ -147,6 +154,7 @@ mkdir -p "$base"
 plugin_dir=$(mktemp -d "$base/pi-roam-overview.XXXXXX")
 artifact=$(npm pack --silent --pack-destination "$plugin_dir" @firstpick/pi-roam-overview)
 tar -xzf "$plugin_dir/$artifact" --strip-components=1 -C "$plugin_dir"
+npm install --prefix "$plugin_dir" --omit=dev --legacy-peer-deps --ignore-scripts
 pi-roam plugin install "$plugin_dir"
 ```
 

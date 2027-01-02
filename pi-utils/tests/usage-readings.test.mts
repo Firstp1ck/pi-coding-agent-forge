@@ -3,12 +3,8 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it, mock } from "node:test";
-import { BACKGROUND_CONTEXT as ctx, withCancel } from "@earendil-works/pi-roam/v1";
-import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
-import type { UsageProvider } from "../src/contract.ts";
-import type { KeptReading } from "../src/store.ts";
-import { retryAfterOf } from "../src/usage.ts";
-import { usageReadings } from "../src/usage-readings.ts";
+import { retryAfterOf } from "../src/usage-limits/ask.mts";
+import { type KeptReading, type MachineProvider, usageMachine, usageReadings } from "../src/usage-limits/index.mts";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -100,7 +96,13 @@ function machine(file: string | undefined | null, answer: () => Response | Promi
 			m.asked.push(new Headers(init.headers));
 			return m.answer();
 		},
-	} as unknown as MachineHost;
+	};
+	// The machine as a host has it, through the same step as in a plugin.
+	const TOOLS = {
+		background: {},
+		withSignal: (abortSignal: AbortSignal) => ({ abortSignal }),
+		below: (folder: string, relative: string) => `${folder}/${relative}`,
+	};
 	const store = {
 		readings: async () => JSON.parse(m.stored) as KeptReading[],
 		keepReadings: async (kept: { readings: KeptReading[] }) => {
@@ -109,8 +111,11 @@ function machine(file: string | undefined | null, answer: () => Response | Promi
 		},
 	};
 	let readings = usageReadings();
-	const read = (provider: UsageProvider = "claude", context = ctx, since?: number) =>
-		readings({ machine: "machine", provider, host, store }, context, since);
+	const read = (provider: MachineProvider = "claude", signal?: AbortSignal, since?: number) =>
+		readings(
+			{ machine: "machine", provider, host: usageMachine(host as never, TOOLS), store },
+			{ signal, ...(since === undefined ? {} : { since }) },
+		);
 	return Object.assign(m, {
 		read,
 		/** The server starts again: only what is stored is left. */
@@ -118,10 +123,9 @@ function machine(file: string | undefined | null, answer: () => Response | Promi
 			readings = usageReadings();
 		},
 		/** In short: the shares used and why the last request failed, or why there is nothing. */
-		shows: async (provider?: UsageProvider) => {
+		shows: async (provider?: MachineProvider) => {
 			const usage = await read(provider);
 			assert.doesNotMatch(JSON.stringify(usage), /made-up/);
-			if (usage.kind === "off") return "off";
 			if (usage.kind === "unavailable") return usage.why;
 			const used = usage.windows.map((window) => window.used).join(" ");
 			return usage.failed === undefined ? used : `${used}, ${usage.failed}`;
@@ -152,7 +156,7 @@ it("counts the minutes from the read's begin, whatever came before its request",
 	const m = machine(claude("made-up"), () => limits(7));
 	const began = Date.now();
 	mock.timers.tick(20 * SECOND);
-	await m.read("claude", ctx, began);
+	await m.read("claude", undefined, began);
 	mock.timers.tick(STANDS - 20 * SECOND);
 	await m.shows();
 	assert.equal(m.asked.length, 2);
@@ -224,7 +228,7 @@ it("drops a kept limit once it was reset", async () => {
 });
 
 /** How long after a failure the next request is sent, for each of `count` failures in a row. */
-async function waits(answer: () => Response, count: number, provider: UsageProvider = "claude"): Promise<number[]> {
+async function waits(answer: () => Response, count: number, provider: MachineProvider = "claude"): Promise<number[]> {
 	const m = machine(provider === "claude" ? claude("made-up", "made-up-a", 1000) : codex("made-up"), answer);
 	const found: number[] = [];
 	await m.read(provider);
@@ -315,10 +319,10 @@ it("isn't misled by a read of the account before that ends late", async () => {
 it("doesn't bring back numbers asked for before the account changed", async () => {
 	const { promise, resolve: late } = Promise.withResolvers<Response>();
 	const m = machine(claude("made-up-1"), () => promise);
-	const leaving = withCancel(ctx);
-	const left = assert.rejects(m.read("claude", leaving.context));
+	const leaving = new AbortController();
+	const left = assert.rejects(m.read("claude", leaving.signal));
 	await new Promise((done) => setTimeout(done, 20));
-	leaving.cancel();
+	leaving.abort();
 	await left;
 	const first = m.file;
 	m.file = claude("made-up-2", "made-up-b");
@@ -415,11 +419,11 @@ it("keeps ChatGPT's numbers too when an answer is malformed", async () => {
 it("shares one request among readers, also when the one who began it leaves", async () => {
 	const { promise, resolve: answer } = Promise.withResolvers<Response>();
 	const m = machine(claude("made-up"), () => promise);
-	const leaving = withCancel(ctx);
-	const left = assert.rejects(m.read("claude", leaving.context));
+	const leaving = new AbortController();
+	const left = assert.rejects(m.read("claude", leaving.signal));
 	const others = [m.shows(), m.shows()];
 	await new Promise((done) => setTimeout(done, 20));
-	leaving.cancel();
+	leaving.abort();
 	await left;
 	answer(limits(7));
 	assert.deepEqual(await Promise.all(others), ["7 8", "7 8"]);
@@ -475,12 +479,17 @@ it("keeps to the wait after a restart without numbers too, and says until when",
 	assert.deepEqual(await m.read(), {
 		kind: "unavailable",
 		why: "Anthropic answered 429",
+		code: "refused",
 		next: Date.now() + 2 * MINUTE,
 	});
 	assert.equal(m.asked.length, 1);
 	// A refused sign-in names no time: it doesn't pass by itself.
 	const refused = machine(claude("made-up"), () => status(401));
-	assert.deepEqual(await refused.read(), { kind: "unavailable", why: "Anthropic answered 401" });
+	assert.deepEqual(await refused.read(), {
+		kind: "unavailable",
+		why: "Anthropic answered 401",
+		code: "expired",
+	});
 });
 
 it("shows no numbers after a restart that are another account's, have ended, or can't be told whose they are", async () => {
@@ -592,11 +601,11 @@ it("has a second card wait for Claude Code's numbers instead of asking, also whe
 	const m = machine(claude("made-up"), () => limits(7));
 	m.own = ownNumbers(30, 0);
 	m.ownReading = promise;
-	const leaving = withCancel(ctx);
-	const left = assert.rejects(m.read("claude", leaving.context));
+	const leaving = new AbortController();
+	const left = assert.rejects(m.read("claude", leaving.signal));
 	const second = m.shows();
 	await new Promise((done) => setTimeout(done, 5));
-	leaving.cancel();
+	leaving.abort();
 	await left;
 	resolve();
 	assert.equal(await second, "30 31");

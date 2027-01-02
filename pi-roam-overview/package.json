@@ -1,6 +1,6 @@
 {
 	"name": "@firstpick/pi-roam-overview",
-	"version": "0.1.4",
+	"version": "0.1.5",
 	"type": "module",
 	"exports": {
 		"./contract": "./src/contract.ts"
@@ -10,6 +10,9 @@
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"dependencies": {
+		"@firstpick/pi-utils": "^0.3.7"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.5",

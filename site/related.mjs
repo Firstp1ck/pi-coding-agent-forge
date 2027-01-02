@@ -416,7 +416,7 @@ export const relatedTools = {
     ['pi-roam-usage', 'See cost by day and your current subscription limits.'],
   ],
   'pi-roam-usage': [
-    ['pi-roam-overview', 'See what is left of your Claude or Codex limits beside the chat.'],
+    ['pi-roam-overview', 'See what is left of your Claude, Codex or Google AI limits beside the chat.'],
     ['pi-extension-stats', 'See token and cost history in Pi itself.'],
   ],
   'pi-roam-themes': [

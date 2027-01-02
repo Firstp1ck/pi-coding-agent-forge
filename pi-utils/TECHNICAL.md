@@ -29,6 +29,17 @@ OMP shows a short selected-description preview in the terminal; very long tool i
 
 A model-profile selection edits that profile; it does not switch the active model. An empty saved resource list deliberately disables every listed resource. Back and Close do not save an empty list.
 
+## Usage limits
+
+Plugins such as Overview and Usage use this package to read what is left of your subscriptions. Nothing happens until such a plugin asks, and each asks you first.
+
+- Claude's and Codex's sign-ins are read on the machine they are on and sent to the company that issued them, nowhere else. They are never stored. An expired one is renewed by starting `claude` or `codex`, which sends nothing to a model.
+- Antigravity's limits come from its own `agy` command, 1.5.22 or newer.
+- A provider that refuses is left alone for a while, longer after each failure.
+- The plugin stores the last numbers with a scrambled account ID.
+
+What you can turn on, and how to take it back, is in each plugin's documentation.
+
 ## Storage and configuration
 
 Resource defaults use `~/.pi/webui/settings.json` on both hosts, preserving the existing shared defaults. Set `PI_WEBUI_SETTINGS_FILE` to an absolute file path to isolate them. Reads and writes happen only when callers request them. Saving defaults preserves unrelated settings. No background work or network calls are started by resource management.

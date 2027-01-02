@@ -1,6 +1,6 @@
 // Which of a kept answer's limits still say something: plain data, for the server and the page.
 
-import type { UsageWindow } from "./contract.ts";
+import type { UsageWindow } from "./types.mts";
 
 /** The longest window there is, in seconds. */
 const WEEK = 7 * 24 * 3600;

@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-utils",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "description": "Shared utilities for Firstpick Pi extension packages.",
   "main": "index.ts",
   "exports": {
@@ -25,6 +25,11 @@
     "./tool-result": "./src/tool-result.ts",
     "./markdown": "./src/markdown.ts",
     "./release-log": "./src/release-log.ts",
+    "./usage-limits": "./src/usage-limits/index.mts",
+    "./usage-limits/ask": "./src/usage-limits/ask.mts",
+    "./usage-limits/sign-in": "./src/usage-limits/sign-in.mts",
+    "./usage-limits/types": "./src/usage-limits/types.mts",
+    "./usage-limits/windows": "./src/usage-limits/windows.mts",
     "./ui": "./src/ui/working-indicator.ts",
     "./ui/live-output": "./src/ui/live-output.ts",
     "./local-wiki": "./src/local-wiki.ts",
@@ -57,7 +62,7 @@
   },
   "scripts": {
     "check": "npm test",
-    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types tests/initial-prompt-estimate-state.test.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types tests/reusable-utils.test.mjs && node tests/resource-management.test.mjs && node tests/tui-setup-option-selector.test.mjs && node tests/scoped-resource-command.test.mjs && node tests/tui-resource-selector.test.mjs && node tests/tui-model-profile-selector.test.mjs"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types tests/initial-prompt-estimate-state.test.mjs && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types tests/reusable-utils.test.mjs && node --test --test-force-exit tests/usage-readings.test.mts tests/usage-limits.test.mts && node tests/resource-management.test.mjs && node tests/tui-setup-option-selector.test.mjs && node tests/scoped-resource-command.test.mjs && node tests/tui-resource-selector.test.mjs && node tests/tui-model-profile-selector.test.mjs"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",

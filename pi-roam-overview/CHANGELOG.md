@@ -1,7 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.5]
 
+- Gemini sessions on the **Google AI Ultra plan** show what is left of the plan's monthly allowance, once you allow it.
 - The card shows before the first message too, on the start screen and on a project's page. A worktree picked there is where the session starts.
 - Claude usage limits keep showing after the saved login expires: Claude Code renews it, without a request to a model.
 - Codex usage limits keep showing after its saved login expires too: Codex renews it, without a request to a model.

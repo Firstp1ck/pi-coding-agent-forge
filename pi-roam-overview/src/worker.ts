@@ -1,6 +1,7 @@
 import {
 	type Api,
 	allow,
+	type Ctx,
 	constant,
 	defineFacet,
 	deny,
@@ -9,6 +10,7 @@ import {
 	method,
 	obj,
 	plugin,
+	type Reference,
 	Server,
 	str,
 	union,
@@ -20,6 +22,7 @@ import { ModelId, ModelProvider, ProviderId } from "@earendil-works/pi-roam/v1/p
 import {
 	type AnyModel,
 	anthropicMessagesApi,
+	formatUserAgent,
 	googleGenerativeAIApi,
 	isModelType,
 	mergeHeaders,
@@ -36,7 +39,9 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
-import { COMMIT_MESSAGE_LIMIT, CommitDraft } from "./commit-draft.ts";
+import { askGooglePlan } from "@firstpick/pi-utils/usage-limits/ask";
+import { COMMIT_MESSAGE_LIMIT, CommitDraft, type CommitModel } from "./commit-draft.ts";
+import { GOOGLE_PLAN, PlanUsage } from "./plan-usage.ts";
 import { serveScriptTerminal } from "./run-script.ts";
 import { SIDE_CHATS, serveSideChats } from "./side-chat.ts";
 
@@ -60,6 +65,37 @@ const BoundDefinitions = plugin("pi.providers").remote("worker-definitions", {
 	ticks: { worker: { gives: ["definition"] } },
 });
 
+type Offered = InterfaceHeld<typeof ModelProvider>;
+
+/**
+ * What a request to `choice` is sent with, as the session's own are. Nothing of it may leave the worker. It throws for
+ * a model the session isn't offered now.
+ */
+async function requestTo(
+	choice: CommitModel,
+	providers: readonly Offered[],
+	definitions: Reference<typeof BoundDefinitions>,
+	ctx: Ctx,
+) {
+	const offered = providers.find(({ thing, granted }) => thing === choice.provider && granted.has("use"));
+	if (!offered || !definitions.definition) throw new Error("model unavailable");
+	const bound = await definitions.definition(choice, ctx);
+	const model = bound.definition as AnyModel;
+	if (!isModelType(model, "chat") || model.id !== choice.model) throw new Error("not an offered chat model");
+	const authorize = offered.ref.authorize;
+	if (!authorize || offered.ref.state.value.kind !== "live") throw new Error("provider not held");
+	const auth = await authorize(bound.kind === "bound" ? { model: choice.model, revision: bound.revision } : {}, ctx);
+	const { headers: own, ...definition } = model;
+	return {
+		offered,
+		bound: bound.kind === "bound",
+		definition,
+		auth,
+		baseUrl: auth.auth.baseUrl ?? model.baseUrl,
+		headers: mergeHeaders(own, auth.auth.headers),
+	};
+}
+
 const COMPATIBLE = new Map<Api, () => ProviderStreams>([
 	["openai-completions", openAICompletionsApi],
 	["openai-responses", openAIResponsesApi],
@@ -75,7 +111,7 @@ export default defineFacet((host, facet) => {
 	serveScriptTerminal(host);
 	serveSideChats(host);
 	facet.contribute(HarnessPlugins, [SIDE_CHATS]);
-	let providers: readonly InterfaceHeld<typeof ModelProvider>[] = [];
+	let providers: readonly Offered[] = [];
 	let busy = false;
 	thingHarness(facet, ModelProvider, (held) => {
 		providers = held;
@@ -95,15 +131,10 @@ export default defineFacet((host, facet) => {
 						const open = await until(harness, (value) => value !== undefined, ctx);
 						if (!open || open.closing) throw new Error("no running session");
 						await open.ready(ctx);
-						const offered = providers.find(
-							({ thing, granted }) => thing === choice.provider && granted.has("use"),
-						);
-						const code = offered && codes.value.get(offered.kind)?.value;
-						if (!offered || !code || !definitions.definition) throw new Error("model unavailable");
-						const bound = await definitions.definition(choice, ctx);
-						const model = bound.definition as AnyModel;
-						if (!isModelType(model, "chat") || model.id !== choice.model)
-							throw new Error("not an offered chat model");
+						const request = await requestTo(choice, providers, definitions, ctx);
+						const { offered, definition: model, auth, headers: requestHeaders } = request;
+						const code = codes.value.get(offered.kind)?.value;
+						if (!code) throw new Error("model unavailable");
 						const limit = Math.floor((model.contextWindow - 1024) / 3);
 						if (!(limit >= 256)) throw new Error("context window too small");
 						const text =
@@ -111,24 +142,16 @@ export default defineFacet((host, facet) => {
 								? changes
 								: `${changes.slice(0, limit - 2).replace(/[\uD800-\uDBFF]$/u, "")}\n…`;
 						const provider = await code.load();
-						const authorize = offered.ref.authorize;
-						if (!authorize || offered.ref.state.value.kind !== "live") throw new Error("provider not held");
-						const auth = await authorize(
-							bound.kind === "bound" ? { model: choice.model, revision: bound.revision } : {},
-							ctx,
-						);
 						const streams =
-							bound.kind === "bound" && provider.chatApis && !provider.chatApis.includes(model.api)
+							request.bound && provider.chatApis && !provider.chatApis.includes(model.api)
 								? (COMPATIBLE.get(model.api)?.() ?? provider)
 								: provider;
 						ctx.abortSignal?.throwIfAborted();
 						if (harness.value !== open || open.closing || offered.ref.state.value.kind !== "live")
 							throw new Error("session changed");
-						const { headers, ...definition } = model;
-						const requestHeaders = mergeHeaders(headers, auth.auth.headers);
 						const answer = await streams
 							.streamSimple(
-								{ ...definition, provider: provider.id, baseUrl: auth.auth.baseUrl ?? model.baseUrl },
+								{ ...model, provider: provider.id, baseUrl: request.baseUrl },
 								normalizeContext({
 									messages: [
 										{ role: "system", content: PROMPT, timestamp: Date.now() },
@@ -174,6 +197,56 @@ export default defineFacet((host, facet) => {
 						throw invalid("args", "Overview: the selected model could not draft a commit message.");
 					} finally {
 						busy = false;
+					}
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "server" ? allow({}) : deny("Overview server only")),
+		},
+	);
+	host.serve(
+		PlanUsage,
+		({ session }, _principal, _admitted, self) => {
+			const harness = self.registry(SessionHarness);
+			const definitions = self.get(BoundDefinitions, { workspace: session });
+			/** Once the session's providers are in. */
+			const ready = async (ctx: Ctx) => {
+				const open = await until(harness, (value) => value !== undefined, ctx);
+				if (!open || open.closing) throw new Error("no running session");
+				await open.ready(ctx);
+			};
+			const isPlan = ({ ref, granted }: Offered) =>
+				granted.has("use") && ref.state.value.kind === "live" && ref.info.value.providerType === GOOGLE_PLAN;
+			return {
+				held: async ({ provider }, ctx) => {
+					await ready(ctx);
+					return providers.some((each) => each.thing === provider && isPlan(each));
+				},
+				read: async ({ model }, ctx) => {
+					try {
+						await ready(ctx);
+						const { offered, headers, baseUrl } = await requestTo(model, providers, definitions, ctx);
+						// Another provider's sign-in is none of Google's.
+						if (!isPlan(offered)) throw new Error("no Google AI plan");
+						const sent = Object.entries(headers ?? {}).filter(
+							(entry): entry is [string, string] => typeof entry[1] === "string",
+						);
+						const asked = await askGooglePlan(
+							fetch,
+							// Google tells the apps a plan may be used in by this, and the session's requests say the same.
+							{
+								headers: { ...Object.fromEntries(sent), "user-agent": formatUserAgent({ client: "pi-roam" }) },
+								baseUrl,
+							},
+							ctx.abortSignal,
+						);
+						return asked.kind === "answered" ? { ...asked, windows: [...asked.windows] } : asked;
+					} catch {
+						ctx.abortSignal?.throwIfAborted();
+						// Never the error's words: one of a provider may quote its sign-in.
+						return { kind: "failed", why: "The plan's sign-in in Pi Roam couldn't be used", code: "expired" };
 					}
 				},
 			};

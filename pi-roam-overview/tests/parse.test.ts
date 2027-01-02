@@ -9,7 +9,6 @@ import { branchesOf, commitContext, confirmsPush, worktreesOf } from "../src/git
 import { checksOf } from "../src/github.ts";
 import { scriptsOfPackage, scriptsOfT3 } from "../src/scripts.ts";
 import { loadOf, serversOf } from "../src/system.ts";
-import { claudeWindows, codexWindows } from "../src/usage.ts";
 
 it("breaks down tracked and untracked line counts, including a renamed test and a binary", () => {
 	const tracked = [
@@ -142,32 +141,4 @@ it("measures the load from two samples", () => {
 		diskUsed: 61_440,
 		diskTotal: 102_400,
 	});
-});
-
-it("reads Claude's and Codex's windows", () => {
-	const claude = claudeWindows({
-		five_hour: { utilization: 7, resets_at: null },
-		seven_day: null,
-		limits: [{ kind: "weekly_scoped", percent: 3, scope: { model: { display_name: "Fable" } } }],
-	});
-	assert.deepEqual(
-		claude.map((window) => [window.label, window.used]),
-		[
-			["Session", 7],
-			["Fable", 3],
-		],
-	);
-	const codex = codexWindows({
-		rate_limit: {
-			primary_window: { used_percent: 20, limit_window_seconds: 18_000, reset_at: 5 },
-			secondary_window: { used_percent: 40, limit_window_seconds: 604_800, reset_at: 9 },
-		},
-	});
-	assert.deepEqual(
-		codex.map((window) => [window.label, window.used, window.resetsAt]),
-		[
-			["Session", 20, 5000],
-			["Weekly", 40, 9000],
-		],
-	);
 });

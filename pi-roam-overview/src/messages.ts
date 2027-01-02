@@ -176,6 +176,9 @@ export const messages = overviewPlugin.messages({
 		usageRenews: (program: string) => `When the sign-in has expired, it has ${program} renew it.`,
 		allow: "Allow",
 		usageOff: "Stop reading the sign-in",
+		usageAskPlan:
+			"Pi asks Google what is left of your plan's monthly allowance for apps like Pi, with the sign-in this session's model uses, and keeps the last numbers. Antigravity's limits are separate.",
+		usageOffPlan: "Stop asking for the allowance",
 		usageAsOf: (when: string, why: string) => `As of ${when}. ${why}.`,
 		usageNext: (when: string) => `Next try ${when}.`,
 		usageAway: "Temporarily unavailable.",
@@ -383,6 +386,9 @@ export const messages = overviewPlugin.messages({
 		usageRenews: (program: string) => `Ist die Anmeldung abgelaufen, lässt Pi sie von ${program} erneuern.`,
 		allow: "Erlauben",
 		usageOff: "Anmeldung nicht mehr lesen",
+		usageAskPlan:
+			"Pi fragt mit der Anmeldung, die das Modell dieser Sitzung nutzt, bei Google ab, was vom monatlichen Kontingent deines Plans für Apps wie Pi übrig ist, und merkt sich die letzten Werte. Die Limits von Antigravity zählen getrennt.",
+		usageOffPlan: "Kontingent nicht mehr abfragen",
 		usageAsOf: (when: string, why: string) => `Stand ${when}. ${why}.`,
 		usageNext: (when: string) => `Nächster Versuch ${when}.`,
 		usageAway: "Zurzeit nicht verfügbar.",

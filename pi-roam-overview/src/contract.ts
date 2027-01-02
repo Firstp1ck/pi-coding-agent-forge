@@ -163,7 +163,8 @@ export const Load = union([
 ]);
 export type Load = Static<typeof Load>;
 
-export const UsageProvider = oneOf("claude", "codex");
+/** `google`: the plan a session's model provider is signed in to, by the model. */
+export const UsageProvider = oneOf("claude", "codex", "google");
 export type UsageProvider = Static<typeof UsageProvider>;
 
 /** One limit of a subscription: the share used (0 to 100), when its window ends and how long it is (`0`: unknown). */
@@ -203,7 +204,7 @@ const CommitBase = obj({ branch: str(), head: str() });
  * use (Use) the machine the location names: every read and action runs on that machine at the folder, anew at each call.
  */
 export const Overview = overviewPlugin.remote("overview", {
-	version: 5,
+	version: 6,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -249,8 +250,9 @@ export const Overview = overviewPlugin.remote("overview", {
 		stopServer: method(obj({ ...At, pid: int({ min: 2 }) })),
 		load: method(obj(At), Load),
 
-		usage: method(obj({ ...At, provider: UsageProvider }), Usage),
-		/** Allows (or stops) reading `provider`'s sign-in on the machine to ask for its usage, for this person. */
-		allowUsage: method(obj({ ...At, provider: UsageProvider, on: bool() })),
+		/** `model`, for `google` alone: the session's model whose plan is meant. */
+		usage: method(obj({ ...At, provider: UsageProvider, model: opt(CommitModel) }), Usage),
+		/** Allows (or stops) using `provider`'s sign-in to ask for its usage, for this person. */
+		allowUsage: method(obj({ ...At, provider: UsageProvider, model: opt(CommitModel), on: bool() })),
 	},
 });

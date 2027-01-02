@@ -6,6 +6,7 @@ Shared building blocks for Firstpick extensions running in Pi or OMP. Most users
 
 - Reuse file, process, text, token-estimation and configuration helpers.
 - Choose resources and model profiles in searchable terminal menus.
+- Read what is left of Claude, Codex, Antigravity and Google AI subscriptions in a Pi Roam plugin.
 - Save session, global or exact-model resource selections with the same storage rules across supported hosts.
 
 ## Install

@@ -291,6 +291,7 @@ Shared helpers used by multiple Pi extensions.
 - Agent-dir resolution (`PI_CODING_AGENT_DIR` aware)
 - Environment boolean parsing
 - Agent-relative path resolution
+- Subscription limits for the Pi Roam plugins Overview and Usage
 
 ## Templates
 
@@ -340,7 +341,7 @@ If a published or old folder source for the same plugin ID is already installed,
 
 Edit sources in this checkout and run `pi-roam apply` to load changes. If a `package.json` change leaves a development plugin at **Needs install**, run `npm ci` from that package. On Pi Roam 1.10, if the mark persists, unlink just that package’s config symlink, apply, sync it again and apply once more. Do not delete the project directory or its plugin data.
 
-For a release preflight, use Node.js 26.15.1 or newer (rather than the repository’s default Node version). From each package directory, run `npm ci`, `npm run check`, the test command in its development guide, and `npm pack --dry-run`. The shared test fixture copies plugin sources into a disposable directory without the dev `node_modules`, so Pi Roam resolves contracts from the running host. Check the packed plugin and its assets on a disposable Pi before publishing. No npm credentials are required for those checks.
+For a release preflight, use Node.js 26.15.1 or newer (rather than the repository’s default Node version). From each package directory, run `npm ci`, `npm run check`, the test command in its development guide, and `npm pack --dry-run`. Publish `@firstpick/pi-utils` first when a plugin needs a new version of it: `npm ci` and an install from npm both take it from there. Then run `npm install` in the plugin, which adds the release's `integrity` to the lockfile. The shared test fixture copies plugin sources into a disposable directory without the dev `node_modules`, so Pi Roam resolves contracts from the running host. Check the packed plugin and its assets on a disposable Pi before publishing. No npm credentials are required for those checks.
 
 ## GitHub releases after npm publication
 

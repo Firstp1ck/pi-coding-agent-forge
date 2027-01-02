@@ -46,6 +46,7 @@ Shared helper utilities used by `@firstpick/pi-extension-*` packages.
 - `withExtensionWorkingIndicator(ctx, initialMessage, run, options?)`
 - `appendDisplayChunk(lines, chunk)` / `outputLinesFromDisplay(lines)` / `formatElapsed(startMs)`
 - `createLocalWikiEngine(config)`
+- `@firstpick/pi-utils/usage-limits`: what is left of a person's subscriptions ([below](#usage-limits)); also `/ask`, `/sign-in`, `/types` and `/windows`
 - `@firstpick/pi-utils/resource-management`: resource normalization, scope resolution, model profiles, and locked shared defaults
 - `@firstpick/pi-utils/scoped-resource-command`: shared Session, Global, and Model command flow
 - `@firstpick/pi-utils/tui-resource-selector`: searchable multi-resource selector with caller-supplied display labels, discovery values, and selected-item descriptions
@@ -59,6 +60,64 @@ Shared helper utilities used by `@firstpick/pi-extension-*` packages.
 `createExtensionWorkingIndicator` renders a reusable extension-owned spinner using `ctx.ui.setWidget` plus footer `setStatus`, so it works inside slash-command handlers where Pi's built-in model-streaming working row is not shown.
 
 `createLocalWikiEngine` centralizes local documentation corpus handling for wiki-style extensions: file discovery, Markdown/HTML parsing, section/link extraction, cache freshness, query expansion, search ranking, snippets, page reads, focused extracts, related links, and status payloads.
+
+## Usage limits
+
+`@firstpick/pi-utils/usage-limits` reads what is left of a person's Claude, Codex, Antigravity and Google AI subscriptions. The Pi Roam plugins [Overview](../pi-roam-overview/DEVELOPMENT.md#usage-limits) and [Usage](../pi-roam-usage/DEVELOPMENT.md) use it. It imports no host, isn't part of the package root, and needs Node.js.
+
+```ts
+import { usageMachine, usageReadings } from "@firstpick/pi-utils/usage-limits";
+
+// One for all readers of a server: it shares requests and keeps what it knows.
+const read = usageReadings();
+const answer = await read(
+	{ machine: id, provider: "claude", host: usageMachine(host, tools), store },
+	{ signal, since, fresh: false },
+);
+```
+
+| File | What |
+| --- | --- |
+| `readings.mts` | what is kept by machine and provider, when to ask again, one request at a time |
+| `sign-in.mts` | reads and renews the sign-ins; answers a token and an `account` (a hash), or why there is none |
+| `ask.mts` | one request to each provider, and its answer as windows |
+| `snapshot.mts` | the limits Claude Code last read itself, from `~/.claude.json` |
+| `machine.mts` | files, commands and requests on a machine, made of a host's environment and contexts |
+| `stored.mts` | readings as one text, for a store without a schema for them |
+| `windows.mts` | which kept windows haven't ended. A page imports this subpath, and `types`, alone: the others need Node |
+
+The files are `.mts` because Pi Roam's test loader strips the types of a package under `node_modules` only there or with `"type": "module"`, which this package doesn't have.
+
+The caller decides who may read, and asks again after a read whether that still holds. Its store must write nothing for a sign-in nobody allows any more: an answer can come after the last person stopped it. An answer is `ready` with `at`, or `unavailable`. `why` and `failed` are English words, `code` says the same for a host with words of its own. `next` is when the provider is asked again, left out where only the person can help.
+
+| Provider | Asked | An answer stands | With `fresh` |
+| --- | --- | --- | --- |
+| `claude` | `api.anthropic.com/api/oauth/usage` | 5 min | 1 min |
+| `codex` | `chatgpt.com/backend-api/wham/usage` | 1 min | 10 s |
+| `antigravity` | `agy usage --json`, 1.5.22 or newer | 1 min | 10 s |
+| `google` | `v1alpha:getUsagePerUserQuota`, by the caller's `ask` (`askGooglePlan`) | 2 min | 10 s |
+
+The minutes are 5 s less, or every other read of a page that looks each minute would find the old one. `fresh` is for a person who presses a button; it never shortens a wait after a failure.
+
+Measured on 2027-01-01 with one account, while Claude Code asked beside: of eight requests to Anthropic a minute apart two were answered, and two 4 s apart got a 200 and a 429. Each 429 had `Retry-After: 0`. What the limit counts by isn't known.
+
+`~/.claude.json` is undocumented (Claude Code 2.1.358 writes `cachedUsageUtilization` with the endpoint's body, `fetchedAtMs` and `accountUuid`). It is looked at when the kept numbers are no longer fresh, at most once a minute, and read only if its time changed. The snapshot names no organization, so it counts only if `oauthAccount` in the same file is the sign-in's account and organization, and if it is newer than `from`, when the plugin last saw another account there. `from` is stored for a week in a row without an account: no numbers from before it are still running then. A change nobody saw can't be told. Readers share one look, and the sign-in is read again after it, as after a request.
+
+Everything is kept by `account`: Claude's account and organization ids, or ChatGPT's workspace id and the token's `sub`, else the token itself. Antigravity and a Google AI plan tell no account, so all of theirs look the same: numbers can outlive a change of it until the next answer. Antigravity's go as soon as it says that nobody is signed in. Each read looks into the sign-in's file first, also for a kept answer, and again after a request; if the account or a refused token changed meanwhile, it starts over. Looks are numbered, so a slow one can't undo what a later one found. Of an account that is no longer signed in only its wait stays, and an answer asked for before it left isn't kept. A file that can't be read, or an expired sign-in of the same account, keeps the numbers. A wait is looked at before a renewal too, because Codex asks for the limits itself as it renews. `Retry-After: 0` counts as none given. An answer that names none of the known fields is a failure, not "no limits". `usage-readings.test.ts` covers this with a mocked clock, `usage-restart.test.ts` in Overview the restart with a real database.
+
+Google leaves `remainingPercentage` out of some answers. That counts as unknown, never as a used-up allowance.
+
+### Renewing the sign-ins
+
+When `claudeAiOauth.expiresAt` is past, `sign-in.mts` starts `claude auth status --json`, waits for it and reads the file again: the command exits 0 for a failed renewal too, so only the file tells. Nothing here sends the refresh token or writes the file.
+
+Checked with Claude Code 2.1.358 against a stand-in server, in a home of its own without a network: the command sends one request to the token endpoint and one to the profile endpoint, none to a model, starts no hooks, `apiKeyHelper` or MCP servers of user or project settings, and gives up on a silent token endpoint after about 8 seconds. Two at once share one token request through Claude Code's own lock. When the issuer refuses the refresh token, Claude Code empties the sign-in itself. The variables the launch unsets each kept it from the file's sign-in, except the two `ANTHROPIC_` ones, which are unset to be safe. None of this is promised by Claude Code's help, so check it again if renewals start to fail.
+
+**Nothing may kill that `claude`.** Killed between the issuer's answer and its write, it loses the new refresh token, and the person has to sign in again. An environment kills a command that times out or whose connection closes: `NodeExecutionEnv` its process group, a pi-env daemon its whole session, so `nohup` or a process group of its own (`set -m`) is not enough. `claude` therefore gets a session of its own through `setsid`, or perl's `POSIX::setsid` where that is missing (macOS), and isn't started without either. Only the wait for it can end early. A shutdown of the machine can still hit it, as any `claude`, and so can stopping the Pi or pi-env service where systemd stops everything the service started (`KillMode=control-group`).
+
+Codex has no command that only renews. `codex app-server` renews an expired token before it answers `account/rateLimits/read`, so it is sent `initialize`, `initialized` and that request, its input is held until `auth.json` changed (at most about 15 s) and what it says is dropped. The token's `exp` tells whether it expired; one without is taken as valid. Checked with Codex 0.180.0 against a stand-in server, in a home of its own: it sends one request to the token endpoint, and when its input ends before the answer it finishes the renewal first, then exits. `account/read` with `refreshToken` would renew twice. Two at once both send the same refresh token (Codex has no lock around it as Claude Code does), so the script first makes the folder `~/.codex/.pi-roam-renewing`, removed once Codex exits, and waits for whoever has made it before. One left by a crash counts for 10 minutes. A `codex` the person runs in that moment isn't seen. Each start also asks for plugins and the account and sends telemetry, which is why the limits themselves are asked for directly and Codex runs only to renew.
+
+Readers share an attempt by machine, and it starts only while one of them is still there. Answers about the sign-in never enter the usage cache; the waits after failures are in `sign-in.mts` and end with a valid sign-in in the file. `usage-renewal.test.ts` in Overview covers this with a stand-in `claude`, on Node's environment and on a real pi-env daemon, and with a stand-in `codex` on Node's.
 
 ## Tool result compatibility
 

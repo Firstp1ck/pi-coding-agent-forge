@@ -11,6 +11,15 @@ PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=/usr/bin/chromium npm test
 CHROMIUM_BIN=/usr/bin/chromium npm run screenshots
 ```
 
+The usage limits come from `@firstpick/pi-utils`, which Pi Roam bundles into the plugin. To try unpublished changes of it here, install a packed copy; `npm ci` takes the published one again:
+
+```sh
+npm pack --pack-destination /tmp ../pi-utils
+npm install --no-save /tmp/firstpick-pi-utils-*.tgz
+```
+
+Don't link it: tests and Pi Roam are to see what npm ships. Publish `pi-utils` before this package. Until its version in the lockfile is on npm, `npm ci` fails; its entry there has no `integrity` yet, which `npm install` adds after the release.
+
 The development lockfile uses the public Pi Roam 1.12.0 SDK. Runtime Pi Roam supplies its own host packages. To live-link the checkout rather than install a copy, follow the [Forge development sync instructions](../DEVELOPMENT.md#pi-roam-plugin-development). To inspect exactly what npm will ship, run `npm pack --dry-run` from the package directory.
 
 Tests that open a terminal run only in a sandbox, since a terminal in a test is a real one. The others leave the machine without a shell for scripts, which also tests the background runs:
@@ -35,38 +44,22 @@ For commit drafts, the Overview server checks session Configure and machine Use,
 
 ## Usage limits
 
+Reading, renewing, waiting and keeping are `@firstpick/pi-utils/usage-limits`, which the Usage plugin shares; its [development guide](../pi-utils/DEVELOPMENT.md#usage-limits) has the rules and why they are so. Each plugin has readings of its own: two that ask for one account in the same minute send two requests. What is left here:
+
 | File | What |
 | --- | --- |
-| `usage-sign-in.ts` | reads and renews the sign-ins; answers a token and an `account` (a hash), or why there is none |
-| `usage.ts` | one request to the provider, and its answer as windows |
-| `usage-readings.ts` | what is kept by machine and provider, when to ask again, one request at a time |
-| `usage-snapshot.ts` | the limits Claude Code last read itself, from `~/.claude.json` |
-| `store.ts` | the table `usage-readings`, what of it outlasts a restart |
-| `usage-windows.ts` | which kept windows haven't ended, for the server and the page |
+| `object.ts` | who may read what, and the machine or the worker to ask |
+| `plan-usage.ts`, `worker.ts` | a Google AI plan's allowance, asked by the session's worker |
+| `store.ts` | the table `usage-readings`, what of the readings outlasts a restart |
+| `web/session.tsx` | which subscription the conversation's model uses, and its rows |
+
+**Google AI.** The server never gets the sign-in: `PlanUsage` has the worker authorize a request to the session's model as a commit draft does, sends its headers to `v1alpha:getUsagePerUserQuota` and answers numbers. The readings keep it by the model provider's id in place of a machine's, so each read first asks the worker whether this session has that provider (`held`): kept numbers may come from another session. Google's public documentation doesn't name the endpoint; oh-my-pi, which Google lists for the plan too, uses it. Antigravity's limits are another quota: on 2027-01-02 one prompt through `agy` lowered them, and the same prompt twice through Pi Roam's plan provider didn't. The page finds the plan by the provider's name, since `SessionModels` has no type; the worker checks the type. `usage-plan.test.ts` covers it with a stand-in provider and endpoint.
 
 `Usage` is `ready` with `at` and, when the last read failed, `failed`. `next` is when the provider is asked again, left out where only the person can help. A page reads every 60 s, and every 15 s while that fails and `next` is less than a minute away; the server answers those without a request until its wait is over. The server keeps an answer of Anthropic's for 5 minutes and one of ChatGPT's for 1, both less 5 s, or every other read would find the old one.
 
-Measured on 2027-01-01 with one account, while Claude Code asked beside: of eight requests to Anthropic a minute apart two were answered, and two 4 s apart got a 200 and a 429. Each 429 had `Retry-After: 0`. What the limit counts by isn't known.
-
 The table `usage-readings` has a row per machine, provider and account hash, with the last good numbers and the failure. A place (machine and provider) is read from it once, then memory is what counts; each change writes the place's rows in one transaction, in order, and a failed write is logged and tried again with the next read. Restored rows pass through `switchTo` like any other, so a stored account that isn't signed in loses its numbers before anything is shown. The store writes nothing for a machine and provider nobody allows, since an answer can come after the last person stopped it. Its cells have schemas of their own: changing one needs a new version, so it isn't the contract's `UsageWindow`.
 
-`~/.claude.json` is undocumented (Claude Code 2.1.358 writes `cachedUsageUtilization` with the endpoint's body, `fetchedAtMs` and `accountUuid`). It is looked at when the kept numbers are no longer fresh, at most once a minute, and read only if its time changed. The snapshot names no organization, so it counts only if `oauthAccount` in the same file is the sign-in's account and organization, and if it is newer than `from`, when the plugin last saw another account there. `from` is stored for a week in a row without an account: no numbers from before it are still running then. A change nobody saw can't be told. Cards share one look, and the sign-in is read again after it, as after a request.
-
 The times count from when the read reaches the server, so a slow machine or renewal before the request doesn't cost a turn. The page keeps no numbers after **Stop reading the sign-in**, and the server asks again whether they are allowed once a read ends.
-
-Everything is kept by `account`: Claude's account and organization ids, or ChatGPT's workspace id and the token's `sub`, else the token itself. Each read looks into the sign-in's file first, also for a kept answer, and again after a request; if the account or a refused token changed meanwhile, it starts over. Looks are numbered, so a slow one can't undo what a later one found. Of an account that is no longer signed in only its wait stays, and an answer asked for before it left isn't kept. A file that can't be read, or an expired sign-in of the same account, keeps the numbers. A wait is looked at before a renewal too, because Codex asks for the limits itself as it renews. `Retry-After: 0` counts as none given. An answer that names none of the known fields is a failure, not "no limits". `usage-readings.test.ts` covers this with a mocked clock, `usage-restart.test.ts` the restart with a real database.
-
-## Renewing the sign-ins
-
-When `claudeAiOauth.expiresAt` is past, `usage-sign-in.ts` starts `claude auth status --json`, waits for it and reads the file again: the command exits 0 for a failed renewal too, so only the file tells. The plugin never sends the refresh token or writes the file.
-
-Checked with Claude Code 2.1.358 against a stand-in server, in a home of its own without a network: the command sends one request to the token endpoint and one to the profile endpoint, none to a model, starts no hooks, `apiKeyHelper` or MCP servers of user or project settings, and gives up on a silent token endpoint after about 8 seconds. Two at once share one token request through Claude Code's own lock. When the issuer refuses the refresh token, Claude Code empties the sign-in itself. The variables the launch unsets each kept it from the file's sign-in, except the two `ANTHROPIC_` ones, which are unset to be safe. None of this is promised by Claude Code's help, so check it again if renewals start to fail.
-
-**Nothing may kill that `claude`.** Killed between the issuer's answer and its write, it loses the new refresh token, and the person has to sign in again. An environment kills a command that times out or whose connection closes: `NodeExecutionEnv` its process group, a pi-env daemon its whole session, so `nohup` or a process group of its own (`set -m`) is not enough. `claude` therefore gets a session of its own through `setsid`, or perl's `POSIX::setsid` where that is missing (macOS), and isn't started without either. Only the wait for it can end early. A shutdown of the machine can still hit it, as any `claude`, and so can stopping the Pi or pi-env service where systemd stops everything the service started (`KillMode=control-group`).
-
-Codex has no command that only renews. `codex app-server` renews an expired token before it answers `account/rateLimits/read`, so the plugin sends it `initialize`, `initialized` and that request, holds its input until `auth.json` changed (at most about 15 s) and drops what it says. The token's `exp` tells whether it expired; one without is taken as valid. Checked with Codex 0.180.0 against a stand-in server, in a home of its own: it sends one request to the token endpoint, and when its input ends before the answer it finishes the renewal first, then exits. `account/read` with `refreshToken` would renew twice. Two at once both send the same refresh token (Codex has no lock around it as Claude Code does), so the script first makes the folder `~/.codex/.pi-roam-renewing`, removed once Codex exits, and waits for whoever has made it before. One left by a crash counts for 10 minutes. A `codex` the person runs in that moment isn't seen. Each start also asks for plugins and the account and sends telemetry, which is why the limits themselves are asked for directly and Codex runs only to renew.
-
-Readers share an attempt by machine, and it starts only while one of them is still there. Answers about the sign-in never enter the usage cache; the waits after failures are in `usage-sign-in.ts` and end with a valid sign-in in the file. `usage-renewal.test.ts` covers this with a stand-in `claude`, on Node's environment and on a real pi-env daemon, and with a stand-in `codex` on Node's.
 
 ## Changes breakdown
 

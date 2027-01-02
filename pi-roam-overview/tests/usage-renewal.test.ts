@@ -8,12 +8,14 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as ctx, withCancel } from "@earendil-works/pi-roam/v1";
+import { appendedPath, BACKGROUND_CONTEXT as ctx, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { Connection, type ExecutionEnv, NodeExecutionEnv, RemoteExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
 import { BROWSER_SKIP, DESKTOP, owner } from "@earendil-works/pi-roam/v1/testing";
+import { usageMachine } from "@firstpick/pi-utils/usage-limits";
+import { claudeSignIns, codexSignIns } from "@firstpick/pi-utils/usage-limits/sign-in";
 import { Overview } from "../src/contract.ts";
-import { claudeSignIns, codexSignIns } from "../src/usage-sign-in.ts";
+
 import { world } from "./world.ts";
 
 const HOUR = 3_600_000;
@@ -59,13 +61,14 @@ async function standIn(then: string, setsid = true) {
 }
 
 /** The sign-in, renewed when it expired, as a read of the limits takes it. */
-async function settled(signIns: ReturnType<typeof claudeSignIns>, host: MachineHost, context = ctx) {
-	const found = await signIns.read("machine", host, context);
+async function settled(signIns: ReturnType<typeof claudeSignIns>, host: MachineHost, signal?: AbortSignal) {
+	const on = usageMachine(host, { background: ctx, withSignal: withAbortSignal, below: appendedPath });
+	const found = await signIns.read("machine", on, signal);
 	if (found.kind !== "expired") return found;
-	const none = await signIns.renewed("machine", host, found.account, context);
+	const none = await signIns.renewed("machine", on, found.account, signal);
 	if (none !== undefined) return none;
-	const now = await signIns.read("machine", host, context);
-	return now.kind === "expired" ? { kind: "none" as const, why: signIns.notRenewed } : now;
+	const now = await signIns.read("machine", on, signal);
+	return now.kind === "expired" ? { kind: "none" as const, ...signIns.notRenewed } : now;
 }
 
 type Exec = ExecutionEnv["exec"];
@@ -109,8 +112,8 @@ async function machine(
 		started: async () => (await lines("started")).length,
 		settled: () => settled(signIns, host),
 		/** The token, or why there is none. */
-		read: async (context = ctx) => {
-			const found = await settled(signIns, host, context);
+		read: async (signal?: AbortSignal) => {
+			const found = await settled(signIns, host, signal);
 			if (found.kind === "none") assert.doesNotMatch(found.why, /made-up/);
 			return found.kind === "valid" ? found.token : found.why;
 		},
@@ -236,10 +239,10 @@ it("stops waiting for a claude that takes too long, and leaves it running", asyn
 it("shares one attempt among readers, and one that leaves does not end it", async () => {
 	await standIn(`sleep 0.5; ${RENEWS}`);
 	const m = await machine(EXPIRED);
-	const leaving = withCancel(ctx);
-	const left = assert.rejects(m.read(leaving.context));
+	const leaving = new AbortController();
+	const left = assert.rejects(m.read(leaving.signal));
 	const others = [m.read(), m.read()];
-	setTimeout(() => leaving.cancel(), 200);
+	setTimeout(() => leaving.abort(), 200);
 	await left;
 	assert.deepEqual(await Promise.all(others), ["made-up-new", "made-up-new"]);
 	assert.equal(await m.started(), 1);
@@ -247,17 +250,17 @@ it("shares one attempt among readers, and one that leaves does not end it", asyn
 
 it("starts nothing for readers that all left before, and at once for the next", async () => {
 	await standIn(RENEWS);
-	const leaving = withCancel(ctx);
+	const leaving = new AbortController();
 	// The reader's own read of the file, then the attempt's: it leaves during the second.
-	const m = await machine(EXPIRED, { beforeRead: (count) => count === 2 && leaving.cancel() });
-	await assert.rejects(m.read(leaving.context));
-	await assert.rejects(m.read(leaving.context));
+	const m = await machine(EXPIRED, { beforeRead: (count) => count === 2 && leaving.abort() });
+	await assert.rejects(m.read(leaving.signal));
+	await assert.rejects(m.read(leaving.signal));
 	assert.equal(await m.started(), 0);
 	assert.equal(await m.read(), "made-up-new");
 
-	const first = withCancel(ctx);
-	const shared = await machine(EXPIRED, { beforeRead: (count) => count === 3 && first.cancel() });
-	const left = assert.rejects(shared.read(first.context));
+	const first = new AbortController();
+	const shared = await machine(EXPIRED, { beforeRead: (count) => count === 3 && first.abort() });
+	const left = assert.rejects(shared.read(first.signal));
 	assert.equal(await shared.read(), "made-up-new");
 	await left;
 	assert.equal(await shared.started(), 1);
