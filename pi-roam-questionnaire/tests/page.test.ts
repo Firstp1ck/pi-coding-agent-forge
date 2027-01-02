@@ -279,3 +279,16 @@ describe("the panel", { skip: process.env.PI_ROAM_BROWSER_TESTS !== "1" }, () =>
 		assert.equal((await answers(w)).status, "declined");
 	});
 });
+	it("opens a question longer than a phone at its start", async () => {
+		const prompt = `${"A criterion to read before the decision. ".repeat(40)}\n\nWhich one?`;
+		const w = await asked({ viewport: PHONE, questions: [QUESTIONS[0]!, { ...QUESTIONS[2]!, prompt }] });
+		const { browser } = w;
+		await browser.click(option("pg"));
+		await browser.click(NEXT);
+		await progress(browser, "2/2");
+		await focused(browser, option("store"));
+		const { y, height } = await browser.box(`${PANEL} header`);
+		const shown = `document.elementFromPoint(${PHONE.width / 2}, ${y + height / 2})`;
+		assert.ok(y > 0 && (await browser.evaluate(`${shown}?.closest("${PANEL} header") != null`)), `the header is at ${y}`);
+	});
+

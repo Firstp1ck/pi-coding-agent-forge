@@ -324,10 +324,12 @@ function goesOn({ key, target, nativeEvent, altKey, ctrlKey, metaKey, shiftKey }
 const control = (root: HTMLElement | null, option: string) =>
 	[...(root?.querySelectorAll<HTMLElement>("[data-control]") ?? [])].find((each) => each.dataset.control === option);
 
-/** Focuses the question's picked option, else its first. */
+/** Focuses the question's picked option, else its first, with the start of the question in view. */
 function focusFirst(root: HTMLElement | null): void {
 	const all = [...(root?.querySelectorAll<HTMLElement>("[data-control]") ?? [])];
 	(all.find((each) => each.hasAttribute("data-checked")) ?? all[0])?.focus();
+	// The focus scrolled to the option, past the start of a prompt longer than the screen.
+	root?.querySelector("header")?.scrollIntoView({ block: "nearest" });
 }
 
 function wordsOfProblem(

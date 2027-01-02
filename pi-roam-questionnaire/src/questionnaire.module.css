@@ -26,6 +26,8 @@
 }
 
 .head {
+	/* Scrolled to, it keeps the panel's padding above it. */
+	scroll-margin-block-start: var(--semantic-dimension-space-padding-medium);
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
