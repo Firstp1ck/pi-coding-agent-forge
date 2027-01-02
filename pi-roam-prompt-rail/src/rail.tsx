@@ -6,6 +6,7 @@ import type { EntryId } from "@earendil-works/pi-roam/v1/worker";
 import { createPortal, useComponent, useHeld, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type SideCommandsProps, TranscriptEntryLink } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
+	type ComponentProps,
 	type FocusEvent,
 	type KeyboardEvent,
 	memo,
@@ -22,7 +23,14 @@ import {
 import { messages } from "./messages.ts";
 import { type Prompt, Prompts } from "./own.ts";
 import styles from "./rail.module.css";
-import { followReading, followTranscript, type Reading, readingIn, type Transcript } from "./transcript.ts";
+import {
+	followReading,
+	followTranscript,
+	type Reading,
+	readingIn,
+	stopsRun,
+	type Transcript,
+} from "./transcript.ts";
 
 type Here = Pick<SideCommandsProps<undefined>, "session" | "conversation">;
 
@@ -80,6 +88,12 @@ const lineOf = (target: EventTarget | null) =>
 	target instanceof Element ? target.closest<HTMLElement>("[data-prompt-rail-line]") : null;
 const entryOf = (line: HTMLElement) => Number(line.dataset.promptRailLine) as EntryId;
 
+/** Escape alone, and not an input method's. */
+const isPlainEscape = (event: globalThis.KeyboardEvent) =>
+	event.key === "Escape" &&
+	!(event.isComposing || event.keyCode === 229) &&
+	!(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey);
+
 /** Scrolls `rail` alone so that `line` is in its view: `scrollIntoView` would move the chat and the page too. */
 function reveal(rail: HTMLElement, line: HTMLElement): void {
 	const [outer, inner] = [rail.getBoundingClientRect(), line.getBoundingClientRect()];
@@ -112,6 +126,8 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		},
 		[close],
 	);
+	/** Whether the last Escape closed the card: what a key held down repeats is no second one. */
+	const closing = useRef(false);
 	/** Whether the pointer is on the rail or its card. */
 	const isPointed = useCallback(
 		// What was tapped last keeps matching `:hover`.
@@ -195,6 +211,13 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		// The chat's to scroll, and the card lies over it. With Ctrl it zooms the page.
 		else if (!event.ctrlKey && card !== undefined) putAway(card);
 	};
+	const onOpenChange: ComponentProps<typeof Tooltip.Root>["onOpenChange"] = (opens, details) => {
+		if (opens) return;
+		if (details.reason !== "escape-key") return close();
+		// Its listener can't tell whether something in front of the card takes the key.
+		details.cancel();
+		details.allowPropagation();
+	};
 	const onClick = (event: MouseEvent) => {
 		const line = lineOf(event.target);
 		if (line === null) return;
@@ -238,17 +261,35 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 	/** The prompt whose card shows. */
 	const card = open ? prompt?.entry : undefined;
 	useEffect(() => {
-		if (card === undefined) return;
-		const onEscape = (event: globalThis.KeyboardEvent) => {
-			if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
-			if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-			// This Escape is the card's, wherever the focus is: in the message field it would stop the run.
-			event.stopPropagation();
+		/** The press kept from the message field, which would take it to stop the run. */
+		let kept: globalThis.KeyboardEvent | undefined;
+		const first = (event: globalThis.KeyboardEvent) => {
+			if (event.key !== "Escape") return;
+			if (!event.repeat) closing.current = false;
+			if (closing.current) {
+				// Still the press that closed the card.
+				event.stopPropagation();
+				event.preventDefault();
+			} else if (card !== undefined && isPlainEscape(event) && stopsRun(event.target)) {
+				// Not stopped here: something in front of the card may close with it, and `last` doesn't hear it then.
+				kept = event;
+				event.preventDefault();
+			}
+		};
+		// Last of all: whatever is open in front of the card or has the focus takes its Escape first.
+		const last = (event: globalThis.KeyboardEvent) => {
+			if (card === undefined || event.repeat || !isPlainEscape(event)) return;
+			if (event.defaultPrevented && event !== kept) return;
 			event.preventDefault();
+			closing.current = true;
 			putAway(card);
 		};
-		window.addEventListener("keydown", onEscape, true);
-		return () => window.removeEventListener("keydown", onEscape, true);
+		window.addEventListener("keydown", first, true);
+		window.addEventListener("keydown", last);
+		return () => {
+			window.removeEventListener("keydown", first, true);
+			window.removeEventListener("keydown", last);
+		};
 	}, [card, putAway]);
 	return (
 		<nav
@@ -280,7 +321,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 					/>
 				))}
 			</ol>
-			<Tooltip.Root onOpenChange={(opens) => (opens ? undefined : close())} open={card !== undefined}>
+			<Tooltip.Root onOpenChange={onOpenChange} open={card !== undefined}>
 				<Tooltip.Portal>
 					<Tooltip.Positioner
 						align="center"

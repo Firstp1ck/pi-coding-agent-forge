@@ -52,7 +52,7 @@ The rail is one stop for the Tab key, before the message field.
 | Enter | Go to that prompt in the chat |
 | Escape | Close the card |
 
-Escape also closes a card you opened with the mouse, and does nothing else. With no card open it is Pi's again: in an empty message field it stops the run.
+Escape also closes a card you opened with the mouse. One press does one thing, however long you hold the key: an open dialog, menu or list of suggestions goes first, then the card. With none of them open the key is Pi's again: in an empty message field it stops the run.
 
 ## Limits
 

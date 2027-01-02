@@ -84,9 +84,15 @@ export async function pressAt(browser: Browser, at: { readonly x: number; readon
 
 const CODES: Readonly<Record<string, number>> = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, ArrowUp: 38, ArrowDown: 40, Home: 36, End: 35 };
 
-export async function press(browser: Browser, key: string, shift = false): Promise<void> {
+/** A key pressed and let go, `repeats` times more as a key held down. */
+export async function press(browser: Browser, key: string, shift = false, repeats = 0): Promise<void> {
 	const event = { key, code: key, windowsVirtualKeyCode: CODES[key], modifiers: shift ? 8 : 0 };
 	await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event, ...(key === "Enter" ? { text: "\r" } : {}) });
+	for (let time = 0; time < repeats; time++) {
+		// The page draws between two repeats.
+		await browser.evaluate(PAINTED);
+		await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event, autoRepeat: true });
+	}
 	await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
 	await browser.evaluate(PAINTED);
 }

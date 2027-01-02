@@ -317,7 +317,8 @@ describe("the card", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the card and Escape", { skip: BROWSER_SKIP }, () => {
-	it("closes the card alone while the message field has the focus, and the run goes on", async () => {
+	/** A long answer being written, the focus in the empty message field, and the card of a line the pointer is on. */
+	const running = async () => {
 		const answer = "The limit is in one place. ".repeat(200);
 		const { w, browser, prompts } = await chat(turns(45), { slow: true, script: Array.from({ length: 10 }, () => answer) });
 		await browser.evaluate(`document.querySelector("[data-message]").focus()`);
@@ -325,6 +326,12 @@ describe("the card and Escape", { skip: BROWSER_SKIP }, () => {
 		await browser.wait(there("[data-composer-stop]"));
 		const at = await pointAt(browser, prompts[20]!);
 		await browser.wait(there(CARD));
+		return { browser, prompts, at };
+	};
+	const stops = (browser: World["browser"]) => count(browser, "[data-composer-stop]");
+
+	it("closes the card alone while the message field has the focus, and the run goes on", async () => {
+		const { browser, prompts, at } = await running();
 		await press(browser, "Escape");
 		await browser.wait(`!${there(CARD)}`);
 		assert.equal(await browser.evaluate(`document.activeElement.matches("[data-message]")`), true, "the focus stays");
@@ -344,6 +351,57 @@ describe("the card and Escape", { skip: BROWSER_SKIP }, () => {
 		// With no card this key is Pi's.
 		await press(browser, "Escape");
 		await browser.wait(`!${there("[data-composer-stop]")}`);
+	});
+
+	it("does one thing however long it is held, in the message field and in the rail", async () => {
+		const { browser, prompts } = await running();
+		await press(browser, "Escape", false, 5);
+		await browser.wait(`!${there(CARD)}`);
+		assert.equal(await stops(browser), 1, "the run goes on");
+		await browser.evaluate(`document.querySelector(${JSON.stringify(lineOf(prompts[20]!))}).focus({ focusVisible: true })`);
+		await browser.wait(there(CARD));
+		await press(browser, "Escape", false, 5);
+		await browser.wait(`!${there(CARD)}`);
+		assert.equal(await browser.evaluate(`document.activeElement.matches(${JSON.stringify(lineOf(prompts[20]!))})`), true);
+		assert.equal(await stops(browser), 1, "the run still goes on");
+		await browser.evaluate(`document.querySelector("[data-message]").focus()`);
+		await press(browser, "Escape");
+		await browser.wait(`!${there("[data-composer-stop]")}`);
+	});
+
+	it("closes an open dialog or list first, and the card with the next press", async () => {
+		const { browser, prompts } = await running();
+		const again = async () => {
+			await away(browser);
+			await pointAt(browser, prompts[20]!);
+			await browser.wait(there(CARD));
+		};
+		/** How many of `front` and of the card are there once what closes has faded out. */
+		const left = async (front: string) => {
+			await pause(400);
+			return [await count(browser, front), await count(browser, CARD)];
+		};
+		const MODELS = `[role="dialog"] [role="listbox"]`;
+		await browser.evaluate(`document.querySelector("[data-composer-footer] [aria-label=Model]").click()`);
+		await browser.wait(`document.activeElement.closest("[role=dialog]") !== null && ${there(MODELS)}`);
+		await again();
+		// Held: its repeats aren't the card's either.
+		await press(browser, "Escape", false, 3);
+		assert.deepEqual(await left(MODELS), [0, 1], "the dialog goes, the card stays");
+		await press(browser, "Escape");
+		await browser.wait(`!${there(CARD)}`);
+		assert.equal(await stops(browser), 1, "the run goes on");
+
+		const LIST = `[role="listbox"][aria-label="Suggestions"]`;
+		await browser.evaluate(`document.querySelector("[data-message]").focus()`);
+		await browser.call("Input.insertText", { text: "/" });
+		await browser.wait(there(LIST));
+		await again();
+		await press(browser, "Escape");
+		assert.deepEqual(await left(LIST), [0, 1], "the list goes, the card stays");
+		await press(browser, "Escape");
+		await browser.wait(`!${there(CARD)}`);
+		assert.equal(await browser.text("[data-message]"), "/");
 	});
 });
 

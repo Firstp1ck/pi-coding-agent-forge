@@ -1,4 +1,4 @@
-// The conversation's list on the page: where it is, and which entry is being read in it.
+// The conversation's list on the page: where it is, and which entry is being read in it. And the message field's place.
 //
 // The one file that relies on markup Pi's docs don't promise (DEVELOPMENT.md, "Upgrading Pi Roam").
 
@@ -73,6 +73,13 @@ export function followReading({ scroller, rows }: Transcript, look: () => void):
 		cancelAnimationFrame(waiting);
 	};
 }
+
+/**
+ * Whether an Escape at `target` would stop the run: the message field's panel takes what nobody took before it. A list
+ * of completions open at the field (it names it in `aria-controls`) does, and ignores a key that is taken already.
+ */
+export const stopsRun = (target: EventTarget | null) =>
+	target instanceof Element && target.closest("[data-composer]") !== null && !target.hasAttribute("aria-controls");
 
 /**
  * What is being read: the list's `end`, the entry whose row lies at the reading line (`at`), or, with no entry's row
