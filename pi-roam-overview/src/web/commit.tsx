@@ -11,6 +11,8 @@ import { setPrefs, usePrefs } from "./prefs.ts";
 const AUTO = "auto";
 /** What to say of a commit that was made while its push was not, or may not have been. */
 const UNPUSHED = {
+	behind: "pushBehind",
+	unfetched: "pushUnfetched",
 	failed: "commitSavedPushFailed",
 	stopped: "commitSavedNotPushed",
 	unconfirmed: "commitSavedPushUnconfirmed",
@@ -60,7 +62,7 @@ export function CommitForm({ push, close }: { readonly push: boolean; readonly c
 			});
 			if (!ok) return;
 			close();
-			if (unpushed !== undefined) warn(t(UNPUSHED[unpushed]));
+			if (unpushed !== undefined) warn(t(UNPUSHED[unpushed], true));
 		} finally {
 			submitting.current = false;
 			setGenerating(false);

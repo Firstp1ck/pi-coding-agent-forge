@@ -196,8 +196,15 @@ export const Started = obj({ terminal: opt(TerminalId) });
 /** What a command that changed something said. */
 export const Done = obj({ output: str() });
 
-/** A commit that was made; `unpushed`: the push asked for with it failed, never ran, or can't be told to have sent it. */
-export const Committed = obj({ output: str(), unpushed: opt(oneOf("failed", "stopped", "unconfirmed")) });
+/**
+ * A commit that was made. `unpushed`: why the push asked for with it may not have sent it. The remote has commits this
+ * branch doesn't, which a pull brings in (`behind`) or which could not be fetched (`unfetched`); it `failed` otherwise,
+ * never ran (`stopped`), or can't be told to have sent it (`unconfirmed`).
+ */
+export const Committed = obj({
+	output: str(),
+	unpushed: opt(oneOf("behind", "unfetched", "failed", "stopped", "unconfirmed")),
+});
 export type Committed = Static<typeof Committed>;
 
 const At = { at: LocationInput };

@@ -7,7 +7,7 @@ import { changesOf } from "./change-counts.ts";
 import { COMMIT_CONTEXT_LIMIT } from "./commit-draft.ts";
 import type { Bases, Branch, Git, Repository, Worktree } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { refused, type Shell } from "./shell.ts";
+import { type Output, refused, type Shell } from "./shell.ts";
 
 const READ = [
 	"git",
@@ -398,12 +398,40 @@ export async function commit(shell: Shell, message: string): Promise<string> {
 	}
 }
 
-export async function push(shell: Shell): Promise<string> {
+/** `behind`: the remote has commits of this branch that a pull brings in, now fetched; `unfetched`: they can't be. */
+export type Pushed =
+	| { readonly kind: "pushed"; readonly output: string }
+	| { readonly kind: "behind" | "unfetched" | "failed"; readonly out: Output };
+
+/** Pushes. Refused since the remote moved on, it fetches, so that what is missing here can be pulled; it merges nothing. */
+export async function tryPush(shell: Shell): Promise<Pushed> {
 	// Let Git choose the destination and refspec. When unset, opt in to tracking a new upstream on first push.
 	const setup = await shell.run([...READ, "config", "--get", "push.autoSetupRemote"], { limit: 1 });
 	const args = setup.code === 1 ? ["-c", "push.autoSetupRemote=true"] : [];
-	const out = await shell.must(["git", ...args, "push", "--porcelain"], SLOW);
-	return out.stdout + out.stderr;
+	const out = await shell.run(["git", ...args, "push", "--porcelain"], { ...SLOW, env: { LC_ALL: "C" } });
+	if (out.code === 0) return { kind: "pushed", output: out.stdout + out.stderr };
+	// "[remote rejected]" is a hook's or a rule's word, which no pull changes.
+	if (!out.stdout.split("\n").some((line) => line.startsWith("!") && line.includes("\t[rejected]")))
+		return { kind: "failed", out };
+	// A pull helps only where it brings in the very branch the push goes to.
+	const [upstream, destination] = await Promise.all([
+		read(shell, "rev-parse", "--symbolic-full-name", "@{upstream}"),
+		read(shell, "rev-parse", "--symbolic-full-name", "@{push}"),
+	]);
+	if (upstream === "" || upstream !== destination) return { kind: "failed", out };
+	if ((await shell.run(["git", "fetch"], SLOW)).code !== 0) return { kind: "unfetched", out };
+	const behind = await read(shell, "rev-list", "--count", "HEAD..@{upstream}");
+	return { kind: Number(behind) > 0 ? "behind" : "failed", out };
+}
+
+/** As `tryPush`, refused unless it pushed. */
+export async function push(shell: Shell): Promise<string> {
+	const done = await tryPush(shell);
+	if (done.kind === "pushed") return done.output;
+	if (done.kind === "failed") throw refused("git push", done.out);
+	throw invalid("args", `overview: push refused, ${done.kind}`, {
+		message: messages.message(done.kind === "behind" ? "pushBehind" : "pushUnfetched", false),
+	});
 }
 
 export function confirmsPush(output: string, branch: string) {

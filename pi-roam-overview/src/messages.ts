@@ -121,8 +121,11 @@ export const messages = overviewPlugin.messages({
 		commitNeedsConfigure: "You need Configure on this session to generate a commit message.",
 		commitBaseChanged: "The checkout changed. Close the form and reopen it to review the current branch.",
 		commitCannotPush: "This branch cannot be pushed now. Check its remote or pull first.",
-		commitSavedPushFailed:
-			"Commit saved locally, but the push failed. Check the remote or pull first, then use Push to retry.",
+		commitSavedPushFailed: "Commit saved locally, but the push failed. Check the remote, then use Push to retry.",
+		pushBehind: (saved: boolean) =>
+			`${saved ? "Commit saved locally, but the push failed" : "Nothing was pushed"}: the remote has commits you don't have. Use Pull to bring them in, then Push.`,
+		pushUnfetched: (saved: boolean) =>
+			`${saved ? "Commit saved locally, but the push failed" : "Nothing was pushed"}: the remote has commits you don't have, and fetching them failed. Check the connection to the remote, then use Push to retry.`,
 		commitUnsafePatch:
 			"Overview can't safely read a patch for the model. Active Git filters or a partial clone can prevent this. You can still write a commit message.",
 		commitStagedOnly: (reason: string) => `Changes were staged, but the commit did not complete. ${reason}`,
@@ -333,7 +336,11 @@ export const messages = overviewPlugin.messages({
 		commitCannotPush:
 			"Dieser Branch kann gerade nicht gepusht werden. Prüfe das Remote oder führe zuerst einen Pull aus.",
 		commitSavedPushFailed:
-			"Der Commit ist lokal gespeichert, aber der Push ist fehlgeschlagen. Prüfe das Remote oder führe einen Pull aus und versuche es dann mit Push erneut.",
+			"Der Commit ist lokal gespeichert, aber der Push ist fehlgeschlagen. Prüfe das Remote und versuche es dann mit Push erneut.",
+		pushBehind: (saved: boolean) =>
+			`${saved ? "Der Commit ist lokal gespeichert, aber der Push ist fehlgeschlagen" : "Es wurde nichts gepusht"}: Das Remote hat Commits, die dir fehlen. Hole sie mit Pull und pushe dann.`,
+		pushUnfetched: (saved: boolean) =>
+			`${saved ? "Der Commit ist lokal gespeichert, aber der Push ist fehlgeschlagen" : "Es wurde nichts gepusht"}: Das Remote hat Commits, die dir fehlen, und sie ließen sich nicht abrufen. Prüfe die Verbindung zum Remote und versuche es dann mit Push erneut.`,
 		commitUnsafePatch:
 			"Overview kann die Änderungen nicht sicher für das Modell lesen. Das kann an aktiven Git-Filtern oder einem partiellen Klon liegen. Du kannst die Commit-Nachricht selbst eingeben.",
 		commitStagedOnly: (reason: string) =>

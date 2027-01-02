@@ -1,4 +1,4 @@
-// Pulling into a real checkout with a real remote beside it, as the card's button does.
+// Pulling into and pushing from a real checkout with a real remote beside it, as the card's buttons do.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pull } from "../src/git.ts";
+import { pull, push, tryPush } from "../src/git.ts";
 import { refused, type Shell } from "../src/shell.ts";
 
 /** Git as on a machine of its own: nobody's settings, and no terminal. */
@@ -22,10 +22,10 @@ const ENV = {
 };
 
 function shellAt(folder: string): Shell {
-	const run: Shell["run"] = async (argv) => {
+	const run: Shell["run"] = async (argv, options) => {
 		const { status, stdout, stderr } = spawnSync(argv[0]!, argv.slice(1), {
 			cwd: folder,
-			env: ENV,
+			env: { ...ENV, ...options?.env },
 			encoding: "utf8",
 		});
 		return { code: status ?? 127, stdout, stderr };
@@ -145,4 +145,37 @@ test("refuses to overwrite uncommitted changes and keeps them", async (t) => {
 	await assert.rejects(pull(shell), /b\.txt/);
 	assert.equal(text("b.txt"), "my own draft");
 	assert.equal(await git("rev-parse", "HEAD"), head);
+});
+
+test("a push refused since the remote moved on fetches, for a pull to bring that in, and merges nothing", async (t) => {
+	const { shell, git } = await diverged(t);
+	const head = await git("rev-parse", "HEAD");
+	assert.equal(await git("rev-list", "--count", "HEAD..@{upstream}"), "0", "not known here yet");
+	assert.equal((await tryPush(shell)).kind, "behind");
+	assert.equal(await git("rev-list", "--count", "HEAD..@{upstream}"), "1");
+	assert.equal(await git("rev-parse", "HEAD"), head);
+	await assert.rejects(push(shell), said("pushBehind", false));
+	await pull(shell);
+	assert.equal((await tryPush(shell)).kind, "pushed");
+	assert.equal(await git("rev-parse", "HEAD"), await git("rev-parse", "@{upstream}"));
+});
+
+test("a push refused since the remote moved on says so when the fetch fails", async (t) => {
+	const { shell, git } = await diverged(t);
+	await git("config", "remote.origin.pushurl", await git("config", "remote.origin.url"));
+	await git("config", "remote.origin.url", "/nowhere");
+	assert.equal((await tryPush(shell)).kind, "unfetched");
+	await assert.rejects(push(shell), said("pushUnfetched", false));
+});
+
+test("a push refused by a hook, or by a remote that is pulled from nowhere, promises no pull", async (t) => {
+	const { shell, git } = await diverged(t);
+	const origin = await git("config", "remote.origin.url");
+	await git("remote", "add", "fork", origin);
+	await git("config", "branch.main.pushRemote", "fork");
+	assert.equal((await tryPush(shell)).kind, "failed");
+	await git("config", "--unset", "branch.main.pushRemote");
+	await pull(shell);
+	writeFileSync(join(origin, "hooks", "pre-receive"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+	assert.equal((await tryPush(shell)).kind, "failed");
 });

@@ -19,7 +19,7 @@
 - A Browser tab for servers on this device. Pi Roam's page may now embed pages from `localhost` and `127.0.0.1`.
 - Side chats: ask something beside the conversation while the agent works.
 - **Open a surface** is among the views a tab group's **+** and a phone's **+** offer, so you can start a side chat on a phone.
-- When **Commit and Push** commits but can't push, the form closes and the card says that the commit is saved and **Push** tries again. What an action came to stays in sight while the card scrolls.
+- When **Commit and Push** commits but can't push, the form closes and the card says that the commit is saved. **Push** tries again; if the remote has commits you don't have, they are fetched, and **Pull** brings them in. What an action came to stays in sight while the card scrolls.
 - On a phone, the title bar's button also shows the card from another view, and looks pressed only while the card shows.
 - Buttons of the card are named by what they show, such as **Run test**, for screen readers and voice control.
 - Moving a block of the card with Alt+↑/↓ keeps the focus on it.

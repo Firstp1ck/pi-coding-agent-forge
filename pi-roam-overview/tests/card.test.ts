@@ -153,6 +153,42 @@ it("pulls into a branch with commits of its own, then pushes the merge; says whi
 	await rm(other, { recursive: true, force: true });
 });
 
+it("leads from a push the moved remote refused to a pull, also when it can't be fetched at first", async () => {
+	const origin = join(w.folder, "../shop.git");
+	const other = join(w.folder, "../colleague");
+	const theirs = async (...args: string[]) =>
+		run("git", ["-c", "user.name=Ada", "-c", "user.email=ada@example.invalid", ...args], { cwd: other });
+	await run("git", ["clone", "-q", "-b", "perf/library-speedups", origin, other]);
+	await writeFile(join(other, "moved-on.txt"), "theirs\n");
+	await theirs("add", "-A");
+	await theirs("commit", "-m", "Moved on");
+	await theirs("push");
+	await git("config", "remote.origin.pushurl", origin);
+	await git("config", "remote.origin.url", join(w.folder, "../nowhere.git"));
+	await writeFile(join(w.folder, "mine.txt"), "mine\n");
+	await w.page.browser.reload();
+	await press("Commit and Push");
+	await w.page.browser.type("[data-overview-float] form textarea", "Mine");
+	await press("Commit and Push", "[data-overview-float] form");
+	await shows(
+		"Commit saved locally, but the push failed: the remote has commits you don't have, and fetching them failed.",
+	);
+	const head = await git("rev-parse", "HEAD");
+	assert.equal(await git("log", "-1", "--format=%s"), "Mine");
+	await git("config", "remote.origin.url", origin);
+	await press("Push 1");
+	await shows("Nothing was pushed: the remote has commits you don't have. Use Pull to bring them in, then Push.");
+	assert.equal(await git("rev-parse", "HEAD"), head, "nothing is merged unasked");
+	await shot("push-behind");
+	await press("Pull 1");
+	await press("Push 2");
+	await w.page.browser.wait(`!${CARD}.innerText.includes("Push 2")`);
+	await access(join(w.folder, "moved-on.txt"));
+	assert.equal(await git("--git-dir", origin, "rev-parse", "perf/library-speedups"), await git("rev-parse", "HEAD"));
+	await git("config", "--unset", "remote.origin.pushurl");
+	await rm(other, { recursive: true, force: true });
+});
+
 it("creates a branch and switches back", async () => {
 	await press("Find or create a branch");
 	await w.page.browser.type("[data-overview-menu] input", "feature/next");

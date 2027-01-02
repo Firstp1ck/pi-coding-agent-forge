@@ -305,21 +305,16 @@ export function serveOverview(host: FacetHost<PiRoamPrincipal>): void {
 						);
 					if (current.branch !== base.branch || !current.oid || current.oid === base.oid || !matchesCommit)
 						return { ...done(made), unpushed: "stopped" };
-					let pushed: string;
-					try {
-						pushed = await git.push(shell);
-					} catch {
-						ctx.abortSignal?.throwIfAborted();
-						return { ...done(made), unpushed: "failed" };
-					}
+					const pushed = await git.tryPush(shell);
+					if (pushed.kind !== "pushed") return { ...done(made), unpushed: pushed.kind };
 					const after = await git.commitBase(shell);
 					if (
 						after.oid !== current.oid ||
 						after.branch !== current.branch ||
-						!git.confirmsPush(pushed, current.branch)
+						!git.confirmsPush(pushed.output, current.branch)
 					)
-						return { ...done(`${made}\n${pushed}`), unpushed: "unconfirmed" };
-					return done(`${made}\n${pushed}`);
+						return { ...done(`${made}\n${pushed.output}`), unpushed: "unconfirmed" };
+					return done(`${made}\n${pushed.output}`);
 				},
 				push: async ({ at: location }, ctx) => done(await git.push(await at(location, ctx))),
 				pull: async ({ at: location }, ctx) => done(await git.pull(await at(location, ctx))),
