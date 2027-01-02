@@ -153,6 +153,43 @@ describe("a jump", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await current(browser), entry);
 	});
 
+	/** A long chat at its end, the rail wheeled to its first line and the pointer on the second. */
+	const wheeled = async () => {
+		const { browser, prompts } = await chat(turns(120));
+		const { x, y } = await browser.box(RAIL);
+		const at = { x: x + 16, y: y + 15 };
+		await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+		await wheel(browser, -9000, at);
+		const top = () => browser.evaluate<number>(`document.querySelector("${RAIL}").scrollTop`);
+		const under = () =>
+			browser.evaluate<number>(`Number(document.elementFromPoint(${at.x}, ${at.y})?.closest("${LINES}")?.dataset.promptRailLine)`);
+		assert.equal(await top(), 0);
+		assert.equal(await under(), prompts[1]);
+		return { browser, prompts, at, top, under };
+	};
+
+	it("keeps the line pressed under the pointer, in a rail that was scrolled to it", async () => {
+		const { browser, prompts, at, under } = await wheeled();
+		await pressAt(browser, at);
+		await browser.wait(isCurrent(prompts[1]!));
+		await pause(500);
+		assert.equal(await under(), prompts[1]);
+		const steps = await browser.evaluate<number>("history.length");
+		await pressAt(browser, at);
+		await pause(500);
+		assert.equal(await browser.evaluate("history.length"), steps);
+		assert.equal(await current(browser), prompts[1]);
+	});
+
+	it("isn't needed to keep the rail where it was scrolled: it moves again when the chat is read on", async () => {
+		const { browser, prompts, top } = await wheeled();
+		await away(browser);
+		assert.equal(await top(), 0);
+		await wheel(browser, -3000);
+		assert.notEqual(await current(browser), prompts.at(-1));
+		assert.ok((await top()) > 0);
+	});
+
 	it("B4: stays where it went while an answer is written", async () => {
 		// Short paragraphs: the chat grows many times a second, and its list follows the end.
 		const answer = Array.from({ length: 900 }, (_, at) => `Row ${at}.`).join("\n\n");

@@ -102,16 +102,23 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 	const pointer = useRef<{ readonly x: number; readonly y: number }>(undefined);
 	/** The line pressed last, or whose card Escape closed: its card stays closed. And whether the pointer is off the rail since. */
 	const quiet = useRef<{ readonly entry: EntryId; left: boolean }>(undefined);
+	/** Whether the rail keeps the current line in view: not once a person moved or used it, until they read on. */
+	const follows = useRef(true);
 
 	const showCurrent = useCallback(() => {
 		const element = rail.current;
 		// Not under the pointer: another line would be there before the press.
-		if (element === null || element.matches(":hover")) return;
+		if (element === null || !follows.current || element.matches(":hover")) return;
 		const line = element.querySelector<HTMLElement>("[aria-current]");
 		if (line !== null) reveal(element, line);
 	}, []);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: what changes which line is the current one.
+	useLayoutEffect(() => {
+		follows.current = true;
+		showCurrent();
+	}, [showCurrent, current]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: what changes where the current line is.
-	useLayoutEffect(showCurrent, [showCurrent, current, prompts.length]);
+	useLayoutEffect(showCurrent, [showCurrent, prompts.length]);
 	useEffect(() => {
 		const element = rail.current!;
 		// The stylesheet hides the rail where there is no room, and shows it again.
@@ -123,6 +130,9 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		return () => observer.disconnect();
 	}, [close, showCurrent]);
 
+	const keepPlace = () => {
+		follows.current = false;
+	};
 	const show = (line: HTMLElement) => {
 		const entry = entryOf(line);
 		setShown((now) => (now?.entry === entry && now.line === line ? now : { entry, line }));
@@ -172,6 +182,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 			event.preventDefault();
 			return;
 		}
+		keepPlace();
 		// The card would cover the prompt gone to.
 		quiet.current = { entry: entryOf(line), left: rail.current?.matches(":hover") !== true };
 		close();
@@ -197,6 +208,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		event.preventDefault();
 		const line = rail.current!.querySelectorAll<HTMLElement>("[data-prompt-rail-line]")[Math.min(to, prompts.length - 1)];
 		if (line === undefined) return;
+		keepPlace();
 		line.focus({ preventScroll: true });
 		reveal(rail.current!, line);
 	};
@@ -231,6 +243,8 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 			onPointerLeave={onPointerLeave}
 			onPointerMove={onPointerMove}
 			onPointerOver={onPointerOver}
+			onTouchMove={keepPlace}
+			onWheel={keepPlace}
 			ref={rail}
 		>
 			<ol className={styles.lines}>

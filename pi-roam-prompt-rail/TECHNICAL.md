@@ -55,7 +55,7 @@ Escape also closes a card you opened with the mouse, and does nothing else. With
 ## Limits
 
 - **Room:** the chat needs to be at least 912 pixels wide at the browser's normal text size. The text column takes 832 of them.
-- **Many prompts:** the rail takes at most 60% of the chat's height. With more prompts than fit, turn the mouse wheel over the lines to scroll them. The line you are reading at stays in view.
+- **Many prompts:** the rail takes at most 60% of the chat's height. With more prompts than fit, turn the mouse wheel over the lines to scroll them. The line you are reading at stays in view. Once you scrolled the lines or pressed one, they stay where they are until you read on to another prompt.
 - **Subagents:** a subagent's own tab has no rail. Neither has a side chat.
 - **Touch:** there is no card on a touch screen. On a wide tablet, a tap on a line goes to the prompt.
 - **Language:** English and German, as Pi Roam is set.

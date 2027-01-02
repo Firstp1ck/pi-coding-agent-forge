@@ -36,6 +36,8 @@ Without both variables only the worker tests run. To live-link the checkout, fol
 
 **Jumping.** A line is always a `TranscriptEntryLink`. Setting the scroll position directly looks the same until an answer streams: the list takes a small foreign scroll for a layout's and goes back to its end. `data-pi-roam-reactivate` makes the same address work again after the reader scrolled away.
 
+**The rail's own scrolling.** The rail scrolls to the current line when that line changes, and never under the pointer. A press, a wheel turn or an arrow key in it ends that until the next change. During a jump Pi's layout moves the rail for a few frames while the current line is still the old one, and a pointer near its edge is then off it without having moved. So `:hover` alone can't tell that the person is still there.
+
 ## Tests
 
 `tests/worker.test.ts` runs the worker part on a real server and store. `tests/page.test.ts` uses a real Pi and headless Chromium. The names start with the plan's check they prove (A1 to A6, B1 to B11).
