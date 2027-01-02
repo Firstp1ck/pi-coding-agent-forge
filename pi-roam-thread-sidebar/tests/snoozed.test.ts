@@ -201,6 +201,10 @@ describe("Snoozed", { skip: BROWSER_SKIP }, () => {
 		await browser.click(`${DIALOG} ${choice("after-60")}`);
 		await browser.wait(`document.querySelector('${card(w, other)} [data-thread-left] > :nth-child(2)').textContent !== "3h"`);
 		assert.equal(await timeLeft(w, other), "1h");
+		// The device's clock is put right, back by 20 minutes: 80 are left of the hour.
+		await ahead(browser, -20 * 60_000);
+		await tick(browser);
+		assert.equal(await timeLeft(w, other), "2h");
 		noErrors(w);
 	});
 

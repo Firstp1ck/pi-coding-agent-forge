@@ -568,12 +568,14 @@ function DurationFields({
 export function TimeLeft({ until }: { readonly until: EpochMs }) {
 	const { t, locale } = useMessages(messages);
 	const told = useSyncExternalStore(minutes.subscribe, minutes.read, minutes.read);
-	// A snooze may be newer than the time last told. Counted from then, "In 1 hour" would round up to two.
+	// A snooze may be newer than the time last told. Counted from that, "In 1 hour" would round up to two. Each later time
+	// counts as it is told, also an earlier one: the device's clock may be put back.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another end is another snooze.
-	const since = useMemo(() => Date.now(), [until]);
+	const first = useMemo(() => ({ told, now: Date.now() }), [until]);
+	const now = told === first.told ? first.now : told;
 	const forever = until === FOREVER;
 	const words = forever ? t("wakesNever") : t("wakesAt", until);
-	const { count, unit } = leftOf(until, Math.max(told, since));
+	const { count, unit } = leftOf(until, now);
 	return (
 		<span className={styles.left} data-thread-left="">
 			<Icon name="wake" />
