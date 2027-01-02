@@ -11,7 +11,7 @@
 
 ## Reviewer profile
 
-The Pi Roam server user owns `~/.config/pi/benchmark-judge/reviewer.json` and the `agent/` profile beside it. Configure the absolute `pi` executable path, provider, model, authorized session ID and goal there. Restrict access to both the file and the profile; they are not part of the benchmark checkout. An unmatched session, missing profile, unavailable model or invalid verdict denies the call while the guard is active.
+The Pi Roam server user owns `~/.config/pi/benchmark-judge/reviewer.json` and the `agent/` profile beside it. Configure the absolute `pi` executable path, provider, model, authorized session ID and goal there. The guard shows the **Session ID** only in a session's own settings, also when it is inherited. Elsewhere it shows a **Place ID** and names the place it belongs to; with that ID in the profile every call is denied. Restrict access to both the file and the profile; they are not part of the benchmark checkout. An unmatched session, missing profile, unavailable model or invalid verdict denies the call while the guard is active.
 
 ## Install from an npm tarball
 
