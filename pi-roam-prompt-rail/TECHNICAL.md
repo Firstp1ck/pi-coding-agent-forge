@@ -27,7 +27,7 @@ A session forked from another one also has lines for the prompts it took over.
 
 If a subagent reports later and the agent answers again, the card shows the later answer. Once another session, a plugin or a widget writes to the agent, its answers no longer belong to your prompt, and the card stays as it was.
 
-There is no answer in the card while the agent still works, or when the run was stopped or failed.
+There is no answer in the card while the agent still works, or when the run was stopped, failed, or was cut off at the model's output limit.
 
 ## Going to a prompt
 
@@ -68,7 +68,7 @@ The list is made from the session's stored messages on the machine that runs the
 | --- | --- |
 | No lines | Widen the window or close the side pane. Then check under **Plugins** that Prompt Rail is loaded, and that the chat has a prompt a person sent |
 | No lines after a Pi Roam update | That Pi Roam may have changed how it draws the chat. Update the plugin. The chat itself isn't affected |
-| A card without an answer | The run is still going, or it was stopped or failed |
+| A card without an answer | The run is still going, or it was stopped, failed, or was cut off at the model's output limit |
 
 ## Turning it off and updating
 

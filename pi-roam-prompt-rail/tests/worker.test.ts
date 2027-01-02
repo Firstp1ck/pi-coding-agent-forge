@@ -272,6 +272,11 @@ describe("plain", () => {
 		["- one\n2. two", "one\ntwo"],
 		["snake_case_name, 2 * 3 * 4, __init__ in `__init__`", "snake_case_name, 2 * 3 * 4, init in __init__"],
 		["![a cat](cat.png) [docs](https://x.y/z)", "a cat docs"],
+		["```py\nx = a**2 + b**2\n```", "x = a**2 + b**2"],
+		["Run:\n```sh\nrm -rf dist/**/*.js tests/**/*.js\n```\n**Done.**", "Run:\nrm -rf dist/**/*.js tests/**/*.js\nDone."],
+		["```\nhandlers[name](event)\n```", "handlers[name](event)"],
+		["~~~\n# never *closed*", "# never *closed*"],
+		["See [the docs](`https://x`) then run `npm test`", "See the docs then run npm test"],
 	] as const)
 		it(JSON.stringify(markdown), () => assert.equal(plain(markdown), text));
 

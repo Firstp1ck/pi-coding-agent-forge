@@ -55,26 +55,40 @@ function start(text: string, max: number): string {
 /** As much of an answer as its start needs: an answer can be megabytes long. */
 const READ_MAX = 20 * ANSWER_MAX;
 
-/** Stands for a code span while the marks around it are removed (a private-use character). */
+/** Stands around the index of code set aside while the marks around it are removed (a private-use character). */
 const CODE = "\ue000";
 
 /** `markdown` without its plain marks. Code keeps its characters: `a_b_c` in it is no emphasis. */
 export function plain(markdown: string): string {
 	const codes: string[] = [];
-	return markdown
-		.slice(0, READ_MAX)
-		.replaceAll(CODE, "")
-		.replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, "")
+	const aside = (code: string) => `${CODE}${codes.push(code) - 1}${CODE}`;
+	return withoutFences(markdown.slice(0, READ_MAX).replaceAll(CODE, ""), aside)
 		// A whole run of backticks or none: tried at each of its lengths, a long run takes seconds.
-		.replace(/(?<!`)(`+)(?!`)([^\n]*?[^`\n])\1(?!`)/g, (_all, _marks, code: string) => {
-			codes.push(code);
-			return CODE;
-		})
+		.replace(/(?<!`)(`+)(?!`)([^\n]*?[^`\n])\1(?!`)/g, (_all, _marks, code: string) => aside(code))
 		.replace(/^[ \t]*(?:>[ \t]?)+/gm, "")
 		.replace(/^[ \t]*(?:[-*_][ \t]*){3,}$/gm, "")
 		.replace(/^[ \t]*(?:#{1,6}|[-*+]|\d{1,9}[.)])[ \t]+/gm, "")
 		.replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
 		.replace(/(\*{1,3}|~~)(?=\S)([^\n]*?\S)\1/g, "$2")
 		.replace(/(?<![\p{L}\p{N}_])(_{1,3})(?=\S)([^\n]*?\S)\1(?![\p{L}\p{N}_])/gu, "$2")
-		.replaceAll(CODE, () => codes.shift() ?? "");
+		.replace(new RegExp(`${CODE}(\\d+)${CODE}`, "g"), (_all, index: string) => codes[Number(index)]!);
+}
+
+/** `markdown` with the body of each fenced block set `aside`, also of one that never ends, and its fences gone. */
+function withoutFences(markdown: string, aside: (code: string) => string): string {
+	const text: string[] = [];
+	let open: { readonly fence: string; readonly body: string[] } | undefined;
+	for (const line of markdown.split("\n")) {
+		const [, fence = "", rest = ""] = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+		if (open === undefined) {
+			// Backticks after the first ones make it a code span in a line of text.
+			if (fence === "" || (fence.startsWith("`") && rest.includes("`"))) text.push(line);
+			else open = { fence, body: [] };
+		} else if (fence.startsWith(open.fence) && rest.trim() === "") {
+			text.push(aside(open.body.join("\n")));
+			open = undefined;
+		} else open.body.push(line);
+	}
+	if (open !== undefined) text.push(aside(open.body.join("\n")));
+	return text.join("\n");
 }
