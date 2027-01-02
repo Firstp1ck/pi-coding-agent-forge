@@ -248,6 +248,10 @@ function OpenDialog({ id, first, details }: { readonly id: WorkspaceId; readonly
 	const [step, setStep] = useState<SnoozeStep | "options">(first);
 	// Here, not in its form: the person comes back to it from the options.
 	const [typed, setTyped] = useState(firstTyped);
+	const startCustom = () => {
+		setTyped(firstTyped());
+		setStep("custom");
+	};
 	const title = step === "options" ? "snoozeOptions" : step === "custom" ? "customSnooze" : "snoozeThread";
 	return (
 		<RowSheet
@@ -259,7 +263,7 @@ function OpenDialog({ id, first, details }: { readonly id: WorkspaceId; readonly
 		>
 			{({ close }) =>
 				step === "choices" ? (
-					<DialogChoices close={close} id={id} onCustom={() => setStep("custom")} />
+					<DialogChoices close={close} id={id} onCustom={startCustom} />
 				) : step === "custom" ? (
 					<CustomForm close={close} id={id} onOptions={() => setStep("options")} onTyped={setTyped} typed={typed} />
 				) : (

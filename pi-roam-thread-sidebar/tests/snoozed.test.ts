@@ -204,6 +204,23 @@ describe("Snoozed", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
+	it("starts a time of one's own an hour from when it is asked for, however long the times stood open", async () => {
+		const w = await rail({ viewport: DESKTOP });
+		const { browser } = w;
+		await holdTime(browser);
+		await fromRowMenu(w, name, "snooze");
+		await browser.wait(`document.querySelector('${DIALOG} ${choice("custom")}')`);
+		await still(browser, `${DIALOG} ${choice("custom")}`);
+		await ahead(browser, 62 * 60_000);
+		await browser.click(`${DIALOG} ${choice("custom")}`);
+		await browser.wait(`document.querySelector("[data-thread-snooze-date]")`);
+		const minutes = await browser.evaluate<number>(
+			`(new Date(document.querySelector("[data-thread-snooze-date]").value + "T" + document.querySelector("[data-thread-snooze-time]").value) - new Date()) / 60_000`,
+		);
+		assert.ok(minutes > 58 && minutes <= 60, `${minutes} minutes`);
+		noErrors(w);
+	});
+
 	it("keeps the time being typed while the person edits the menu's times", async () => {
 		const w = await rail({ viewport: DESKTOP });
 		const { browser } = w;
