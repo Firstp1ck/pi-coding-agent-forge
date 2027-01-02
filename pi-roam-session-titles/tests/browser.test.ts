@@ -3,11 +3,13 @@ import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BACKGROUND_CONTEXT as ctx, sessionOf, Workspace } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as ctx, sessionOf, until, Workspace, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import { type ModelId, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
+	type OpenedPage,
 	openPage,
 	owner,
 	TEST_MODEL_PROVIDER,
@@ -22,6 +24,12 @@ const SELECT = `${DIALOG} select`;
 const BUTTON = (label: string) =>
 	`[...document.querySelectorAll(${JSON.stringify(`${DIALOG} button`)})].find((el) => el.textContent.trim() === ${JSON.stringify(label)} && !el.disabled)`;
 
+/** The browser's language, never the machine's. */
+async function speak(browser: OpenedPage["browser"], language: "en" | "de"): Promise<void> {
+	const userAgent = await browser.evaluate<string>("navigator.userAgent");
+	await browser.call("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: language });
+}
+
 test(
 	"a separate model suggests a title; only Apply renames the session",
 	{ skip: BROWSER_SKIP, timeout: 25_000 },
@@ -30,6 +38,7 @@ test(
 		const page = await openPage({ plugins: [folder, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, ctx);
 		try {
 			const { server, browser } = page;
+			await speak(browser, "en");
 			const store = await thingsStore(server.host, ctx);
 			const by = { kind: "person", person: page.as.person } as const;
 			const chat = await testModelProvider(
@@ -150,6 +159,7 @@ test(
 			const page = await openPage({ plugins: [folder, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, ctx);
 			try {
 				const { server, browser } = page;
+				await speak(browser, "en");
 				await writeFile(
 					join(server.dataDir, "models.json"),
 					JSON.stringify({
@@ -238,3 +248,121 @@ test(
 		}
 	},
 );
+
+/**
+ * A session that chats with one (`chat`) of two providers of the same newest Luna (`other`): the first listed, as the
+ * last one is the default without a chat. Titles wait for `release`.
+ */
+async function twoProviders(language: "en" | "de" = "en") {
+	const { promise, resolve: release } = Promise.withResolvers<void>();
+	const titles: (string | undefined)[] = [];
+	const endpoint = createServer((req, res) => {
+		let body = "";
+		req.setEncoding("utf8").on("data", (chunk) => {
+			body += chunk;
+		});
+		req.on("end", async () => {
+			const title = body.includes("Write one short, specific title");
+			if (title) {
+				titles.push(req.url);
+				await promise;
+			}
+			const event = (delta: object, finish_reason: string | null) =>
+				`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+			res.writeHead(200, { "Content-Type": "text/event-stream" });
+			res.end(
+				`${event({ role: "assistant", content: title ? "Basil Seed Trials" : "Noted." }, null)}${event({}, "stop")}data: [DONE]\n\n`,
+			);
+		});
+	});
+	await new Promise<void>((resolve) => endpoint.listen(0, "127.0.0.1", resolve));
+	const at = endpoint.address();
+	assert.ok(at && typeof at !== "string");
+	const closeEndpoint = async () => {
+		release();
+		endpoint.closeAllConnections();
+		await new Promise<void>((resolve) => endpoint.close(() => resolve()));
+	};
+	const page = await openPage(
+		{ plugins: [testPluginFrom(new URL("..", import.meta.url))], as: owner, viewport: DESKTOP },
+		ctx,
+	).catch(async (error) => {
+		await closeEndpoint();
+		throw error;
+	});
+	const close = async () => {
+		await page.close(ctx);
+		await closeEndpoint();
+	};
+	try {
+		const { server, browser } = page;
+		await speak(browser, language);
+		const provider = (name: string) => ({
+			name,
+			baseUrl: `http://127.0.0.1:${at.port}/${name}/v1`,
+			api: "openai-completions",
+			apiKey: "fixture-key",
+			models: [{ id: "gpt-6-luna", name: "Team Luna" }],
+		});
+		await writeFile(
+			join(server.dataDir, "models.json"),
+			JSON.stringify({ providers: { "one-test": provider("one-test"), "two-test": provider("two-test") } }),
+		);
+		const store = await thingsStore(server.host, ctx);
+		const [first] = await server.host.root(async (root) => {
+			const offered = await root.get(SessionModels, { workspace: store.pi, agents: "new" });
+			const deadline = withAbortSignal(AbortSignal.timeout(20_000), root);
+			return until(offered.providers, (ids) => ids.length === 2, deadline);
+		}, ctx);
+		const session = sessionOf(
+			await store.makeWorkspace(
+				{
+					workspace: store.pi,
+					kind: SessionWorkspace.name,
+					name: "Trial",
+					by: { kind: "person", person: page.as.person },
+					input: {
+						model: { provider: first!, model: "gpt-6-luna" as ModelId, thinking: "off" },
+						location: null,
+					},
+				},
+				ctx,
+			),
+		);
+		await page.open(`/w/${store.pi}/${session}?app=pi.coding.app`);
+		const shown = `/\\((.+)\\)/.exec(document.querySelector("[data-providers-model-trigger]")?.textContent)?.[1]`;
+		await browser.wait(shown);
+		const chat = await browser.evaluate<string>(shown);
+		const other = chat === "one-test" ? "two-test" : "one-test";
+		const say = async (text: string) => {
+			await server.host.root(
+				async (root) =>
+					(await root.get(SessionControl, { session })).send({ text, author: page.as, requestId: text }, root),
+				ctx,
+			);
+			await browser.wait('document.body.textContent.includes("Noted.")');
+		};
+		return { browser, chat, other, titles, release, say, close };
+	} catch (error) {
+		await close();
+		throw error;
+	}
+}
+
+test("the panel and the worker's refusals are German too", { skip: BROWSER_SKIP, timeout: 60_000 }, async () => {
+	const w = await twoProviders("de");
+	try {
+		const { browser } = w;
+		const icon = 'button[aria-label="Sitzungstitel generieren"]';
+		const button =
+			'[...document.querySelectorAll(\'[role="dialog"] button\')].find((el) => el.textContent === "Generieren" && !el.disabled)';
+		await browser.wait(`document.querySelector(${JSON.stringify(icon)})`);
+		await browser.click(icon);
+		await browser.wait(button);
+		await browser.evaluate(`${button}.click()`);
+		await browser.wait('document.body.textContent.includes("Sende eine Textnachricht in der Hauptunterhaltung")');
+		assert.deepEqual(w.titles, []);
+	} finally {
+		await w.close();
+	}
+});

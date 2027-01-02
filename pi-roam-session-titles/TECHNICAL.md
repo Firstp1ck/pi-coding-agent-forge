@@ -25,6 +25,8 @@ Choose a configured model available to the session. **Latest GPT Luna** is a mod
 
 Generating sends your messages and completed assistant replies from the main conversation to the selected provider and may incur a charge. When that text is too long, the plugin shortens messages or samples turns from the beginning, middle and end. Attachments, tool results, hidden prompts and side chats are not included. Closing the panel without applying keeps the session name unchanged. Rename the session normally if you want to undo an applied title.
 
+The panel is in English and German, as Pi Roam is set.
+
 ## Install from an npm tarball
 
 If the running Pi Roam cannot find npm, use the npm CLI on the Pi Roam host to download the published package and register the extracted folder. Keep that folder: Pi Roam runs the plugin from there and does not manage updates for it.

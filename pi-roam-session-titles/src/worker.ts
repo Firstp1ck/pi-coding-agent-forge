@@ -27,6 +27,7 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
+import { messages, refusals } from "./messages.ts";
 import { SuggestTitle, type TitleModel } from "./own.ts";
 import { sessionTitles } from "./plugin.ts";
 import { BoundDefinitions, compatibleStreams, requestRoute, requestTitle } from "./provider.ts";
@@ -37,6 +38,9 @@ import { defaultTitleModel, firstMessage, firstMessageName, promptContext, title
  * restarted worker, a session from before the plugin, or someone's own rename.
  */
 const FIRST_PROMPT_MAX_AGE_MS = 60_000;
+
+/** A refusal in the reader's language; in English in the log. */
+const refused = (why: keyof typeof refusals) => invalid("args", refusals[why], { message: messages.message(why) });
 
 export default defineFacet((host, facet) => {
 	let providers: readonly InterfaceHeld<typeof ModelProvider>[] = [];
@@ -72,7 +76,7 @@ export default defineFacet((host, facet) => {
 			const open = await until(harness, (value) => value !== undefined, call);
 			const known = await until(settings, (value) => value !== undefined, call);
 			if (!open || open.closing || !known?.known || known.ended) {
-				throw invalid("args", "This session is no longer active.");
+				throw refused("sessionEnded");
 			}
 			const main = await open.durable.conversation(conversationId(known.main), call);
 			await open.ready(call);
@@ -80,14 +84,14 @@ export default defineFacet((host, facet) => {
 			const offered = providers.find(({ thing }) => thing === choice.provider);
 			const requestCode = offered && code.value.get(offered.kind)?.value;
 			if (!offered?.granted.has("use") || !offered.ref.authorize || !requestCode || !models.definition) {
-				throw invalid("args", "This title model is not available to the session. Choose another model.");
+				throw refused("modelUnavailable");
 			}
 			const sessionChanged = () =>
 				harness.value !== open ||
 				open.closing ||
 				settings.value?.ended !== false ||
 				settings.value.main !== known.main;
-			if (sessionChanged()) throw invalid("args", "The session changed. Try generating the title again.");
+			if (sessionChanged()) throw refused("sessionChanged");
 			let title: string | undefined;
 			try {
 				const { definition } = models;
@@ -135,18 +139,13 @@ export default defineFacet((host, facet) => {
 						title = await requestTitle(streams, model, provider.id, auth, transcript, signal);
 				}
 			} catch {
-				if (timeout.aborted) throw invalid("args", "Title generation timed out. Try again.");
+				if (timeout.aborted) throw refused("timedOut");
 				ctx.abortSignal?.throwIfAborted();
-				throw invalid(
-					"args",
-					"The title model could not complete the request. Check its sign-in or choose another model.",
-				);
+				throw refused("requestFailed");
 			}
-			if (sessionChanged()) throw invalid("args", "The session changed. Try generating the title again.");
-			if (title === undefined)
-				throw invalid("args", "Send a text message in the main conversation before generating a title.");
-			if (title === "")
-				throw invalid("args", "The model didn't return a usable title. Try again or choose another model.");
+			if (sessionChanged()) throw refused("sessionChanged");
+			if (title === undefined) throw refused("noMessage");
+			if (title === "") throw refused("noTitle");
 			return title;
 		};
 	};
@@ -157,7 +156,7 @@ export default defineFacet((host, facet) => {
 			const generate = titleGenerator(self);
 			return {
 				generate: async (choice, ctx) => {
-					if (running) throw invalid("args", "A title request is already running in this session.");
+					if (running) throw refused("alreadyRunning");
 					running = true;
 					automatic?.abort();
 					try {
@@ -225,6 +224,6 @@ export default defineFacet((host, facet) => {
  */
 async function chatModel(main: Conversation | undefined, ctx: Context): Promise<TitleModel> {
 	const model = (await main?.agent(ctx))?.model;
-	if (!model) throw invalid("args", "The session has no model.");
+	if (!model) throw refused("noChatModel");
 	return { provider: model.provider as ProviderId, model: model.modelId as ModelId };
 }

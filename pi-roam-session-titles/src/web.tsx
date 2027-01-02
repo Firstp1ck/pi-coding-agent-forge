@@ -1,5 +1,5 @@
 import { Button, IconButton, Text } from "@earendil-works/elanor-react";
-import { defineFacet, nul, type SessionId, union } from "@earendil-works/pi-roam/v1";
+import { defineFacet, nul, type SessionId, Translations, union } from "@earendil-works/pi-roam/v1";
 import {
 	type Access,
 	AutoAwesomeIcon,
@@ -8,6 +8,7 @@ import {
 	plugin,
 	useAction,
 	useHeld,
+	useMessages,
 	usePageSlot,
 	usePopup,
 	useWorkspace,
@@ -15,6 +16,7 @@ import {
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
+import { messages } from "./messages.ts";
 import { SuggestTitle, TitleModel } from "./own.ts";
 import { sessionTitles } from "./plugin.ts";
 import styles from "./title.module.css";
@@ -27,9 +29,9 @@ const preference = plugin(sessionTitles.name).pageSlot<TitleModel | null>("model
 const INFO = ["info"] as const;
 const NO_STATE = [] as const;
 const AUTO = "auto";
-const LABEL = "Generate session title";
 
 export default defineFacet((_host, self) => {
+	self.contribute(Translations, messages.translations);
 	composerPart(self, { slot: "footer", part: sessionTitles.id("title-button"), component: TitleButton });
 });
 
@@ -40,6 +42,8 @@ function TitleButton({ where: { session } }: ComposerButtonProps) {
 function SessionTitleButton({ session }: { readonly session: SessionId }) {
 	const workspace = useWorkspace(session, INFO);
 	const popup = usePopup();
+	const { t } = useMessages(messages);
+	const label = t("generateTitle");
 	const rename = workspace.kind === "ready" ? workspace.held.can.rename : undefined;
 	if (!rename || workspace.kind !== "ready") return null;
 	return (
@@ -47,9 +51,9 @@ function SessionTitleButton({ session }: { readonly session: SessionId }) {
 			<Popover.Trigger
 				render={
 					<IconButton
-						aria-label={LABEL}
+						aria-label={label}
 						className={styles.trigger}
-						title={LABEL}
+						title={label}
 						density="compact"
 						hierarchy="tertiary"
 					/>
@@ -61,7 +65,7 @@ function SessionTitleButton({ session }: { readonly session: SessionId }) {
 				<Popover.Positioner align="start" side="top" sideOffset={6}>
 					{/* Keep the composer's mouse-down handler from preventing focus inside the portal. */}
 					<Popover.Popup
-						aria-label={LABEL}
+						aria-label={label}
 						className={styles.popup}
 						onMouseDown={(event) => event.stopPropagation()}
 					>
@@ -93,6 +97,7 @@ function TitleForm({
 }) {
 	const [selected, setSelected] = usePageSlot(preference);
 	const [preview, setPreview] = useState<{ title: string; previous: string }>();
+	const { t } = useMessages(messages);
 	const generator = useHeld(SuggestTitle, { session }, NO_STATE);
 	const modelList = useSessionModels(session, "own");
 	const generateAction = useAction(generator.kind === "ready" ? generator.held : undefined);
@@ -102,12 +107,12 @@ function TitleForm({
 	const choices = rows.flatMap((row) =>
 		row.models.map(({ model, name }) => ({ provider: row.provider, model, name })),
 	);
-	const pinned =
-		selected && choices.find(({ provider, model }) => selected.provider === provider && selected.model === model);
-	const auto = defaultTitleModel(rows);
-	const autoName =
-		auto && choices.find(({ provider, model }) => auto.provider === provider && auto.model === model)?.name;
+	const offered = (choice: TitleModel | null | undefined) =>
+		choice && choices.find(({ provider, model }) => choice.provider === provider && choice.model === model);
+	const pinned = offered(selected);
+	const auto = offered(defaultTitleModel(rows));
 	const model = selected === null ? auto : pinned;
+	const loading = modelList.kind === "loading" || generator.kind === "loading";
 	const busy = generateAction.pending || renameAction.pending;
 	const stale = preview !== undefined && preview.previous !== current;
 	const error = generateAction.error ?? renameAction.error;
@@ -125,13 +130,10 @@ function TitleForm({
 	};
 	return (
 		<div className={styles.content}>
-			<strong>{LABEL}</strong>
-			<Text>
-				Send text from across the main conversation to the selected model. Long conversations are shortened. Review
-				the title before applying it.
-			</Text>
+			<strong>{t("generateTitle")}</strong>
+			<Text>{t("sends")}</Text>
 			<label className={styles.field}>
-				<span>Title model</span>
+				<span>{t("titleModel")}</span>
 				<select
 					disabled={busy || modelList.kind !== "ready"}
 					value={selected ? keyOf(selected) : AUTO}
@@ -141,10 +143,10 @@ function TitleForm({
 						setPreview(undefined);
 					}}
 				>
-					<option value={AUTO}>{autoName ? `Latest GPT Luna · ${autoName}` : "Latest GPT Luna"}</option>
+					<option value={AUTO}>{auto ? t("latestLunaIs", auto.name) : t("latestLuna")}</option>
 					{selected && !pinned ? (
 						<option value={keyOf(selected)} disabled>
-							{selected.model} (unavailable)
+							{t("unavailableModel", selected.model)}
 						</option>
 					) : null}
 					{rows.map((row) => (
@@ -158,29 +160,21 @@ function TitleForm({
 					))}
 				</select>
 			</label>
-			{modelList.kind === "loading" || generator.kind === "loading" ? (
-				<Text role="status">Loading title models…</Text>
-			) : null}
+			{loading ? <Text role="status">{t("loading")}</Text> : null}
 			{modelList.kind === "failed" ? <ErrorLine text={modelList.error} /> : null}
 			{modelList.kind === "unavailable" ? <ErrorLine text={modelList.why} /> : null}
-			{modelList.kind === "ready" && !model ? (
-				<Text>
-					{selected
-						? "Your saved model is unavailable here. Choose another title model."
-						: "No GPT Luna is available here. Choose a title model."}
-				</Text>
+			{modelList.kind === "ready" && !loading && !model ? (
+				<Text>{t(selected ? "savedUnavailable" : "noLuna")}</Text>
 			) : null}
-			{generator.kind !== "loading" && !generate ? <Text>Only session editors can generate titles.</Text> : null}
+			{generator.kind !== "loading" && !generate ? <Text>{t("editorsOnly")}</Text> : null}
 			{error ? <ErrorLine text={error} /> : null}
 			{preview ? (
 				<output className={styles.preview}>
-					<span>Suggested title</span>
+					<span>{t("suggested")}</span>
 					<strong>{preview.title}</strong>
 				</output>
 			) : null}
-			{stale ? (
-				<Text>The session was renamed while you were reviewing. Generate a fresh suggestion to continue.</Text>
-			) : null}
+			{stale ? <Text>{t("renamed")}</Text> : null}
 			<div className={styles.actions}>
 				<Button
 					density="compact"
@@ -189,7 +183,7 @@ function TitleForm({
 					pending={generateAction.pending}
 					onClick={() => void onGenerate()}
 				>
-					{generateAction.pending ? "Generating…" : preview ? "Regenerate" : "Generate"}
+					{t(generateAction.pending ? "generating" : preview ? "regenerate" : "generate")}
 				</Button>
 				{preview ? (
 					<Button
@@ -198,7 +192,7 @@ function TitleForm({
 						pending={renameAction.pending}
 						onClick={() => void onApply()}
 					>
-						Apply title
+						{t("apply")}
 					</Button>
 				) : null}
 			</div>
