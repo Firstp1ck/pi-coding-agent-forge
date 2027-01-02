@@ -1,0 +1,126 @@
+/* The rail (rail.tsx) in the box of the conversation's list, and its card. Elanor's tokens only. */
+
+/*
+ * Centred at the box's left edge. No larger than its lines: it stands over the list, and the wheel scrolls the chat
+ * only outside it.
+ */
+.rail {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 0;
+	z-index: 1;
+	display: none;
+	block-size: fit-content;
+	max-block-size: 60%;
+	inline-size: var(--semantic-dimension-size-medium);
+	margin-block: auto;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+}
+
+/*
+ * Where it fits beside the text. The list's box is the nearest inline-size container. Its column is at most 52rem wide
+ * and centred: from 57rem the 2rem of the rail stand clear of it, a scroll bar's width included.
+ */
+@container (inline-size >= 57rem) {
+	.rail {
+		display: block;
+	}
+}
+
+.lines {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* What can be hit: the rail's whole width, with no gap to the next line. */
+.line {
+	display: flex;
+	align-items: center;
+	block-size: calc(var(--semantic-dimension-size-xx-small) + var(--semantic-dimension-border-width-medium));
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	outline: none;
+}
+
+.line::before {
+	content: "";
+	inline-size: var(--semantic-dimension-size-xx-small);
+	block-size: var(--semantic-dimension-border-width-medium);
+	border-radius: var(--semantic-dimension-radius-full);
+	background-color: var(--semantic-color-border-primary);
+	transition:
+		inline-size var(--semantic-transition-feedback),
+		background-color var(--semantic-transition-feedback);
+}
+
+.line[aria-current]::before {
+	background-color: var(--semantic-color-text-primary);
+}
+
+.line:is(:hover, :focus-visible)::before {
+	inline-size: var(--semantic-dimension-size-x-small);
+	background-color: var(--semantic-color-text-secondary);
+}
+
+.line[aria-current]:is(:hover, :focus-visible)::before {
+	background-color: var(--semantic-color-text-primary);
+}
+
+.line:focus-visible::before {
+	box-shadow: 0 0 0 var(--semantic-dimension-border-width-focus-halo) var(--semantic-color-focus-halo);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.line::before,
+	.card.card {
+		transition: none;
+	}
+}
+
+/* Forced colors take a background away, and the line is nothing else. */
+@media (forced-colors: active) {
+	.line::before {
+		background-color: LinkText;
+		forced-color-adjust: none;
+	}
+
+	.line[aria-current]::before {
+		background-color: Highlight;
+	}
+}
+
+/* It only shows: the pointer moves on to the next line through it. */
+.positioner {
+	pointer-events: none;
+}
+
+.card.card {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: min(var(--semantic-dimension-size-max-width-popover) / 2, var(--available-width));
+	padding: var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-large);
+}
+
+.title,
+.answer {
+	margin: 0;
+	overflow: hidden;
+}
+
+.title {
+	color: var(--semantic-color-text-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.answer {
+	display: -webkit-box;
+	color: var(--semantic-color-text-secondary);
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+}
