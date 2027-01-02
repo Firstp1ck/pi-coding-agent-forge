@@ -563,10 +563,13 @@ function DurationFields({
 /** How long a snooze still lasts ("3h"), or ∞ for one that ends by hand; its title says when it ends. */
 export function TimeLeft({ until }: { readonly until: EpochMs }) {
 	const { t, locale } = useMessages(messages);
-	const now = useSyncExternalStore(minutes.subscribe, minutes.read, minutes.read);
+	const told = useSyncExternalStore(minutes.subscribe, minutes.read, minutes.read);
+	// A snooze may be newer than the time last told. Counted from then, "In 1 hour" would round up to two.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: another end is another snooze.
+	const since = useMemo(() => Date.now(), [until]);
 	const forever = until === FOREVER;
 	const words = forever ? t("wakesNever") : t("wakesAt", until);
-	const { count, unit } = leftOf(until, now);
+	const { count, unit } = leftOf(until, Math.max(told, since));
 	return (
 		<span className={styles.left} data-thread-left="">
 			<Icon name="wake" />

@@ -59,6 +59,22 @@ const fill = (browser: Browser, selector: string, value: string) =>
 		field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
 	})()`);
 
+/** Lets the page's clock be put ahead (`window.ahead`, in ms) and holds its half-minute timer, for `tick` to fire. */
+const holdTime = (browser: Browser) =>
+	browser.evaluate(`(() => {
+		const [Real, every] = [Date, window.setInterval];
+		window.ahead = 0;
+		window.ticks = [];
+		window.Date = class extends Real {
+			constructor(...at) { if (at.length === 0) super(Real.now() + window.ahead); else super(...at); }
+			static now() { return Real.now() + window.ahead; }
+		};
+		window.setInterval = (call, ms, ...rest) => ms === 30_000 ? window.ticks.push(call) : every(call, ms, ...rest);
+	})()`);
+const ahead = (browser: Browser, ms: number) => browser.evaluate(`void (window.ahead += ${ms})`);
+const tick = (browser: Browser) => browser.evaluate(`window.ticks.forEach((call) => call())`);
+const timeLeft = (w: Rail, of: string) => w.browser.evaluate<string>(`document.querySelector('${card(w, of)} [data-thread-left] > :nth-child(2)').textContent`);
+
 /** Makes `of`'s snooze end in `ms`. */
 const endsIn = (w: Rail, of: string, ms: number) =>
 	w.page.server.host.root(
@@ -159,6 +175,32 @@ describe("Snoozed", { skip: BROWSER_SKIP }, () => {
 		await browser.click(HEAD);
 		await inShelf(w, name);
 		assert.equal(await browser.evaluate(`document.querySelector('${SNOOZED} [data-thread-left] > :nth-child(2)').textContent`), "2d");
+		noErrors(w);
+	});
+
+	it("says the time left from the moment of a snooze, whenever the others were last told the time", async () => {
+		const w = await rail({ viewport: DESKTOP });
+		const { browser } = w;
+		await pick(w, other, "after-180");
+		await holdTime(browser);
+		await browser.click(HEAD);
+		await inShelf(w, other);
+		assert.equal(await timeLeft(w, other), "3h");
+		await ahead(browser, 20_000);
+		await pick(w, name, "after-60");
+		await inShelf(w, name);
+		assert.equal(await timeLeft(w, name), "1h");
+		await ahead(browser, 61_000);
+		await tick(browser);
+		await browser.wait(`document.querySelector('${card(w, name)} [data-thread-left] > :nth-child(2)').textContent === "59m"`);
+		// Another time for one whose card stays.
+		await ahead(browser, 20_000);
+		await fromRowMenu(w, other, "snooze");
+		await browser.wait(`document.querySelector('${DIALOG} ${choice("after-60")}')`);
+		await still(browser, `${DIALOG} ${choice("after-60")}`);
+		await browser.click(`${DIALOG} ${choice("after-60")}`);
+		await browser.wait(`document.querySelector('${card(w, other)} [data-thread-left] > :nth-child(2)').textContent !== "3h"`);
+		assert.equal(await timeLeft(w, other), "1h");
 		noErrors(w);
 	});
 
