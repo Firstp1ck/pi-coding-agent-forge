@@ -63,6 +63,8 @@ export type World = {
 	/** The stored favorites' model ids. */
 	readonly stored: () => Promise<readonly string[]>;
 	readonly store: (favorites: readonly Favorite[]) => Promise<void>;
+	/** Keys the person adds under Keyboard shortcuts, by command id. */
+	readonly addKeys: (keys: Readonly<Record<string, readonly string[]>>) => Promise<void>;
 };
 
 export async function world(options: {
@@ -118,6 +120,11 @@ export async function world(options: {
 		}
 	};
 	const key = { key: Favorites.name };
+	const prefer = (name: string, version: number, value: unknown) =>
+		mine(async (own) => {
+			const preference = await own.get(MyPreferences, { key: name });
+			await preference.set({ version, value: value as never }, own);
+		});
 	return {
 		page,
 		session,
@@ -129,10 +136,12 @@ export async function world(options: {
 				return (current.value.value as readonly Favorite[]).map((each) => each.model);
 			}) as Promise<readonly string[]>,
 		store: async (favorites) => {
-			await mine(async (own) => {
-				const preference = await own.get(MyPreferences, key);
-				await preference.set({ version: Favorites.version, value: [...favorites] }, own);
-			});
+			await prefer(Favorites.name, Favorites.version, [...favorites]);
 		},
+		addKeys: async (keys) => {
+			const changes = Object.entries(keys).map(([command, add]) => [command, { add }]);
+			await prefer("pi.commands.keys", 1, Object.fromEntries(changes));
+		},
+		withdraw,
 	};
 }

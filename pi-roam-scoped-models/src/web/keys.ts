@@ -1,7 +1,6 @@
-// The picker's keys, as commands so a person can change them under Keyboard shortcuts. The picker listens itself: its
-// search field would take Alt and an arrow before Pi Roam's own dispatch sees them.
+// The picker's keys, as commands so a person can change them under Keyboard shortcuts.
 
-import { type Command, useCommandKeys, useKeyMatch } from "@earendil-works/pi-roam/v1/web";
+import { type Command, useCommand, useCommandKeys } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "../messages.ts";
 import { scopedModelsPlugin } from "../plugin.ts";
 
@@ -21,29 +20,32 @@ const MOVE_UP: Command = {
 	id: scopedModelsPlugin.id("favorite-up"),
 	title: messages.message("upCommand"),
 	keys: ["alt+up"],
+	repeats: true,
 };
 const MOVE_DOWN: Command = {
 	id: scopedModelsPlugin.id("favorite-down"),
 	title: messages.message("downCommand"),
 	keys: ["alt+down"],
+	repeats: true,
 };
 
 export const PICKER_COMMANDS: readonly Command[] = [...PICK, TOGGLE_FAVORITE, MOVE_UP, MOVE_DOWN];
 
-/** What a key press asks of the picker. */
-export type Asked = { readonly kind: "pick"; readonly at: number } | { readonly kind: "star" | "up" | "down" };
+/** What the keys do: `pick` by the place in the list, the others to the marked model. */
+export type PickerActs = {
+	readonly pick: (at: number) => void;
+	readonly star: () => void;
+	readonly move: (by: 1 | -1) => void;
+};
 
-export function useAsked(): (event: KeyboardEvent) => Asked | undefined {
+/** Handles the commands while `acts` are given. */
+export function usePickerCommands(acts: PickerActs | undefined): void {
+	const { pick, star, move } = acts ?? {};
 	// biome-ignore lint/correctness/useHookAtTopLevel: PICK never changes, so these are the same hooks at each render.
-	const picks = PICK.map((each) => useKeyMatch(each as Command<unknown>));
-	const star = useKeyMatch(TOGGLE_FAVORITE as Command<unknown>);
-	const up = useKeyMatch(MOVE_UP as Command<unknown>);
-	const down = useKeyMatch(MOVE_DOWN as Command<unknown>);
-	return (event) => {
-		const at = picks.findIndex((match) => match(event));
-		if (at !== -1) return { kind: "pick", at };
-		return star(event) ? { kind: "star" } : up(event) ? { kind: "up" } : down(event) ? { kind: "down" } : undefined;
-	};
+	PICK.forEach((each, at) => void useCommand(each, pick && (() => pick(at))));
+	useCommand(TOGGLE_FAVORITE, star);
+	useCommand(MOVE_UP, move && (() => move(-1)));
+	useCommand(MOVE_DOWN, move && (() => move(1)));
 }
 
 /** The key that chooses the model at `at`, as people read it; null from the tenth on, and where a person took it away. */

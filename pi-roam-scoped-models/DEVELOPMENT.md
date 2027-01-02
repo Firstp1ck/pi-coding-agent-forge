@@ -49,7 +49,8 @@ Pi Roam 1.12.0 is the oldest version that works: earlier ones don't say which re
 ## The window
 
 - The list is Elanor's `SearchableDropdown`, inline, with the search's own results as `filteredItems`. Base UI would close or clear on a choice, so clicks and Enter are handled here.
-- The picker listens for its keys itself with `useKeyMatch`. They are declared as commands, so people can change them, but the search field would take Alt and an arrow before Pi Roam's own dispatch.
+- The picker's keys are commands handled with `useCommand` in the popover's scope, so Pi Roam's dispatcher runs them, keys of two steps too. The search field asks `useCommandTakes` and leaves such a press alone, as the list would take Alt and an arrow first.
+- The commands are handled only while the focus is in the window. Otherwise the command menu, opened from the picker, would list them, and a pick there would run after the window closed.
 - Base UI marks a place in the list, not a model. After a move, the window sends the list an arrow key so the mark follows the model.
 - The preference is stored whole. `useFavorites` makes each change from the one before, also when that isn't saved yet, and sends them one after the other.
 - `useFavorites` is held by the button, not by the window. Otherwise the window would open before the favorites are known.

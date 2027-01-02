@@ -38,6 +38,7 @@ const CODES: Readonly<Record<string, number>> = {
 };
 const ALT = 1;
 const CTRL = 2;
+const SHIFT = 8;
 async function press(key: string, modifiers = 0): Promise<void> {
 	const digit = /^\d$/.test(key);
 	const event = {
@@ -197,6 +198,26 @@ it("lists the favorites first under Change model in the command menu", { skip: B
 	await wait(`document.querySelector("[role=dialog] [role=option]")?.innerText.includes("Claude Sonnet 7")`);
 	await press("Enter");
 	await triggerSays("Claude Sonnet 7");
+});
+
+it("chooses a model by a key of two steps", { skip: BROWSER_SKIP }, async () => {
+	await w.addKeys({ "firstpick.scoped-models.pick-2": ["mod+shift+8 z"] });
+	await openSession();
+	await openWindow();
+	await wait(`document.querySelectorAll("${WINDOW} [data-providers-model]")[1]?.innerText.includes("Ctrl+Shift+8 Z")`);
+	await press("8", CTRL | SHIFT);
+	await wait(`document.querySelector("[data-key-pending]")`);
+	await press("z");
+	await triggerSays("GPT-7 Sol");
+	assert.equal(await evaluate(`document.querySelector("${SEARCH}").value`), "");
+	await w.addKeys({});
+	// The command menu doesn't list the picker's keys: they only work in it.
+	await press("k", CTRL);
+	await wait(`document.activeElement?.matches("input:not([data-providers-search])")`);
+	await write("model");
+	const listed = `[...document.querySelectorAll("[role=option]")].map((each) => each.innerText).join()`;
+	await wait(`${listed}.includes("Set default model")`);
+	assert.ok(!(await evaluate<string>(listed)).includes("Model picker:"));
 });
 
 it("sets the default model in a settings row, and takes it back", { skip: BROWSER_SKIP }, async () => {

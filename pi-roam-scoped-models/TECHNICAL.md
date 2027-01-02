@@ -51,7 +51,7 @@ A provider's whole name before a slash limits the search to it: `openrouter/opus
 
 ## Keys
 
-The keys work while the picker is open, also while you type in its search. Under **Keyboard shortcuts** in your settings they start with "Model picker". A browser can keep a key for itself. If Ctrl+1 switches tabs, give that command another key.
+The keys work while the picker is open, also while you type in its search. Under **Keyboard shortcuts** in your settings they start with "Model picker". A key can have one or two steps. A browser can keep a key for itself. If Ctrl+1 switches tabs, give that command another key.
 
 ## Languages
 

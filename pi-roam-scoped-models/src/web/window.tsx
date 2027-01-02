@@ -3,7 +3,7 @@
 // closes it.
 
 import { announce, KeyboardKey, SearchableDropdown } from "@earendil-works/elanor-react";
-import { CheckIcon, ErrorLine, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { CheckIcon, ErrorLine, useCommandTakes, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ModelPickerProps } from "@earendil-works/pi-roam/v1/web/providers";
 import { type KeyboardEvent, memo, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_LEVEL } from "../levels.ts";
@@ -12,7 +12,7 @@ import { favoritesIn, keyOf, type Listed, moved, type ProviderTab, search as sea
 import type { Favorite } from "../own.ts";
 import type { Mine } from "./favorites.ts";
 import { StarIcon } from "./icons.tsx";
-import { useAsked, usePickKey, useStarKey } from "./keys.ts";
+import { type PickerActs, usePickerCommands, usePickKey, useStarKey } from "./keys.ts";
 import { Levels } from "./levels.tsx";
 import { hasLogo, Mark } from "./mark.tsx";
 import styles from "./picker.module.css";
@@ -53,6 +53,7 @@ export function ModelWindow({
 	const open = tabs.find(({ provider }) => provider === picked);
 	const tab: Tab = open === undefined ? FAVORITES : open.provider;
 	const found = useMemo(() => searched(tabs, query, keys), [tabs, query, keys]);
+	const searching = found !== undefined;
 	const shown = found ?? open?.models ?? starred;
 	const all = useMemo(() => tabs.flatMap(({ models }) => models), [tabs]);
 	const tabOf = useMemo(() => new Map(tabs.map((each) => [each.provider, each])), [tabs]);
@@ -92,29 +93,27 @@ export function ModelWindow({
 		search.current?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 	};
 
-	const asked = useAsked();
-	const onKeys = (event: KeyboardEvent) => {
-		if (event.nativeEvent.isComposing) return;
-		const wish = asked(event.nativeEvent);
-		if (wish === undefined) return;
-		const moves = wish.kind === "up" || wish.kind === "down";
-		event.preventDefault();
-		event.stopPropagation();
-		if (event.repeat && !moves) return;
-		if (wish.kind === "pick") {
-			const model = shown[wish.at];
+	const acts: PickerActs = {
+		pick: (at) => {
+			const model = shown[at];
 			if (model === undefined) return;
 			choose(model);
 			say(t("picked", model.info.name, model.providerLabel));
-			return;
-		}
-		const model = highlighted.current;
-		if (model === undefined) return;
-		if (wish.kind === "star") star(model);
-		else if (tab === FAVORITES && found === undefined) move(model, wish.kind === "up" ? -1 : 1);
+		},
+		star: () => {
+			if (highlighted.current !== undefined) star(highlighted.current);
+		},
+		move: (by) => {
+			if (highlighted.current !== undefined && tab === FAVORITES && !searching) move(highlighted.current, by);
+		},
 	};
+	// The command menu takes the focus, and the window is closed by the time a pick there runs: it must not list them.
+	const [focused, setFocused] = useState(false);
+	usePickerCommands(focused ? acts : undefined);
+	const isCommand = useCommandTakes();
 	const onSearchKeys = (event: KeyboardEvent<HTMLInputElement> & { preventBaseUIHandler: () => void }) => {
-		if (event.nativeEvent.isComposing) return event.preventBaseUIHandler();
+		// The list would take Alt and an arrow, and Enter here the second step of a key, before Pi Roam's dispatcher.
+		if (event.nativeEvent.isComposing || isCommand(event.nativeEvent)) return event.preventBaseUIHandler();
 		const plain = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
 		const { selectionStart, selectionEnd } = event.currentTarget;
 		const atEnd = selectionStart === query.length && selectionEnd === query.length;
@@ -147,7 +146,6 @@ export function ModelWindow({
 
 	const rows = useRowActs({ choose, star });
 	const list = useRef<HTMLDivElement>(null);
-	const searching = found !== undefined;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another list shows, so it starts at its chosen model.
 	useEffect(() => {
 		const at = list.current?.querySelector('[data-scoped-models-chosen="true"]');
@@ -156,7 +154,13 @@ export function ModelWindow({
 	}, [tab, searching]);
 
 	return (
-		<div className={styles.window} onKeyDownCapture={onKeys} ref={window}>
+		// biome-ignore lint/a11y/noStaticElementInteractions: it only follows whether the focus is in it.
+		<div
+			className={styles.window}
+			onBlur={({ currentTarget, relatedTarget }) => setFocused(currentTarget.contains(relatedTarget))}
+			onFocus={() => setFocused(true)}
+			ref={window}
+		>
 			<Rail focusSearch={focusSearch} onAdd={onAdd} onOpen={openTab} open={tab} searching={searching} tabs={tabs} />
 			<div className={styles.models}>
 				<SearchableDropdown.Root
