@@ -34,7 +34,8 @@ Pi never changes or deletes messages. The session goes on in a copy that ends be
 - Subagents keep running. What they report goes to the rewound conversation.
 - A rewind is refused while the agent works, while messages wait for it, and when something was said after you opened the dialog.
 - Wait for files in the composer to finish uploading first.
-- If the page reloads, closes or loses its connection during a rewind, your message and your draft appear in the composer once you open the session again in the same browser. If the rewind was refused, the chat and your draft are as they were.
+- If the page reloads, closes or loses its connection during a rewind, your message and your draft appear in the composer once you open the session again in the same browser. If the rewind was refused, the chat and your draft are as they were. When browser storage is full, they last only as long as the page.
+- With the session open in several tabs, the tab you pressed in gets the message and the draft.
 
 ## Copying a message
 

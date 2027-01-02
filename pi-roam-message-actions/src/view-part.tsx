@@ -4,17 +4,17 @@
 // stands in the row below the field, the one place a phone keeps every part mounted.
 
 import { Composer, type ComposerChip, IconButton } from "@earendil-works/elanor-react";
-import { mayMake, type SessionId } from "@earendil-works/pi-roam/v1";
+import { mayMake, type PersonId, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	createPortal,
+	type Access,
 	EditIcon,
-	slotOf,
 	useAction,
 	useHeld,
-	useHost,
 	useLinks,
+	useMe,
 	useMessages,
 	useSheet,
 	useWorkspace,
@@ -22,9 +22,9 @@ import {
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { EntryId } from "@earendil-works/pi-roam/v1/worker";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CopyMessage } from "./copy-message.tsx";
-import { dropRefused, HandedDraft, take } from "./draft.ts";
+import { dropHanded, handedAt, handedKey, take } from "./draft.ts";
 import { EditDialog } from "./edit-dialog.tsx";
 import styles from "./message-actions.module.css";
 import { messages } from "./messages.ts";
@@ -70,7 +70,7 @@ function InView(here: Here) {
 			<span data-message-actions-view={isMain ? "main" : "other"} hidden ref={find} />
 			{view === undefined ? null : <OfferRun {...here} view={view} />}
 			{view === undefined ? null : <MessageButtons {...here} isMain={isMain} view={view} />}
-			{view === undefined || !isMain ? null : <Main {...here} view={view} />}
+			{view === undefined || !isMain ? null : <OfferFork {...here} view={view} />}
 		</>
 	);
 }
@@ -79,15 +79,29 @@ const NO_READ = [] as const;
 const INFO = ["info"] as const;
 const MAKES = ["makes"] as const;
 
-function Main({ session, conversation, view }: InView) {
+/** Takes the draft of a rewind this browser asked for, once its conversation is the main one. Draws nothing. */
+function TakeDraft(props: Here & { readonly person: PersonId; readonly rewind: Access<typeof Rewind, "configure"> }) {
+	const { session, conversation, person, rewind } = props;
 	const actions = Composer.useActions<ComposerChip>();
-	const handed = slotOf(useHost(), HandedDraft, session);
-	// After a page load the stored draft can be read a moment later than the composer shows.
-	const ready = useSyncExternalStore(handed.subscribe, handed.ready);
+	const { overlap } = useAction(rewind);
 	useEffect(() => {
-		if (ready && take(handed, conversation, actions) && !matchMedia("(pointer: coarse)").matches) actions.focus({ at: "end" });
-	}, [ready, handed, conversation, actions]);
-	return <OfferFork conversation={conversation} session={session} view={view} />;
+		const key = handedKey(person, session);
+		const handed = handedAt(key);
+		if (handed === undefined || handed.left === conversation) return;
+		let still = true;
+		void overlap(async (ctx) => {
+			const { id } = await rewind.madeBy({ conversation }, ctx);
+			if (!still) return;
+			// The session went on without that rewind, which is refused from now on.
+			if (id !== handed.id) return dropHanded(key, handed.id);
+			const taken = await take(key, id, actions, () => still);
+			if (taken && !matchMedia("(pointer: coarse)").matches) actions.focus({ at: "end" });
+		});
+		return () => {
+			still = false;
+		};
+	}, [person, session, conversation, rewind, overlap, actions]);
+	return null;
 }
 
 export type InView = Here & { readonly view: Element };
@@ -125,10 +139,8 @@ function MessageButtons({ session, conversation, view, isMain }: InView & { read
 	const can = hold.kind === "ready" ? hold.held.can : undefined;
 	const rewind = can?.send === undefined ? undefined : can.configure;
 	const said = useSaid(view);
-	const handed = slotOf(useHost(), HandedDraft, session);
-	useEffect(() => {
-		if (isMain) dropRefused(handed, conversation, [...said.values()].map(({ entry }) => entry));
-	}, [isMain, handed, conversation, said]);
+	const me = useMe();
+	const person = me?.kind === "person" ? me.person : undefined;
 	const sheet = useSheet();
 	const [editing, setEditing] = useState<EntryId>();
 	return (
@@ -156,11 +168,15 @@ function MessageButtons({ session, conversation, view, isMain }: InView & { read
 					String(entry),
 				),
 			)}
-			{editing === undefined || rewind === undefined ? null : (
+			{person === undefined || rewind === undefined ? null : (
+				<TakeDraft conversation={conversation} person={person} rewind={rewind} session={session} />
+			)}
+			{editing === undefined || person === undefined || rewind === undefined ? null : (
 				<EditDialog
 					key={editing}
 					onClose={sheet.close}
 					open={sheet.isOpen(DIALOG)}
+					person={person}
 					rewind={rewind}
 					session={session}
 					target={{ conversation, entry: editing }}

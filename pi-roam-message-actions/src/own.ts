@@ -73,15 +73,20 @@ export const Rewind = messageActionsPlugin.remote("rewind", {
 	methods: {
 		look: method(Target, Look),
 		files: method(Target, Files),
-		/** `last` and `files` as `look` and `files` answered them: anything that happened since refuses the call. */
+		/**
+		 * `last` and `files` as `look` and `files` answered them: anything that happened since refuses the call. `id`
+		 * names this rewind, for `madeBy`.
+		 */
 		rewind: method(
-			obj({ ...TARGET, last: Entry, files: opt(str({ min: 1, max: 200 })) }),
+			obj({ ...TARGET, id: str({ min: 1, max: 64 }), last: Entry, files: opt(str({ min: 1, max: 200 })) }),
 			obj({ conversation: ConversationKey }),
 		),
+		/** The rewind that made the main conversation `conversation`; `null`: none did. */
+		madeBy: method(obj({ conversation: ConversationKey }), obj({ id: union([str(), nul()]) })),
 	},
 	ticks: {
 		send: { gives: [] },
-		configure: { gives: ["look", "files", "rewind"] },
+		configure: { gives: ["look", "files", "rewind", "madeBy"] },
 	},
 });
 

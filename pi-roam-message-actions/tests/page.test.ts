@@ -9,7 +9,8 @@ import { ROOT_MAIN } from "@earendil-works/pi-roam/v1/sessions";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { mouse, pause, press, PROMPT } from "./hands.ts";
 import { worktree } from "./worktree.ts";
-import { Runs } from "../src/own.ts";
+import type { EntryId } from "@earendil-works/pi-roam/v1/worker";
+import { Rewind, Runs } from "../src/own.ts";
 import { eventually, FIRST, LATER, QUESTIONS, type World, world } from "./world.ts";
 
 let opened: World | undefined;
@@ -184,24 +185,41 @@ describe("edit from here", { skip: BROWSER_SKIP }, () => {
 		await browser.wait(enabled("[data-message-actions-keep]"));
 		await browser.evaluate(`{ ${atPress}; document.querySelector("[data-message-actions-keep]").click(); }`);
 	};
+	/** Lets `sends` more messages of `page` out, then none: each later one closes the connection, until `online`. */
+	const offline = (sends: number, page = "window") => `{
+		const { prototype } = ${page}.WebSocket;
+		const { send } = prototype;
+		let left = ${sends};
+		${page}.online = () => void (prototype.send = send);
+		prototype.send = function (data) {
+			if (left > 0) send.call(this, data);
+			left -= 1;
+			if (left <= 0) ${page}.setTimeout(() => this.close());
+		};
+	}`;
 	const reload = async ({ browser }: World) => {
 		await browser.evaluate("window.before = true");
 		await browser.call("Page.reload");
 		await browser.wait(`window.before === undefined && ${there(PROMPT)}`);
 	};
 	const both = `${QUESTIONS[1]}\nA draft`;
-	const drafted = async ({ browser }: World) => (await text(browser, PROMPT)).replace(/\n+/g, "\n");
+	const read = (page = "window") => `(${page}.document.querySelector("${PROMPT}")?.innerText.trim().replace(/\\n+/g, "\\n") ?? "")`;
+	const drafted = ({ browser }: World) => browser.evaluate<string>(read());
+	const handed = `Object.keys(localStorage).some((key) => key.includes("handed-draft"))`;
+	const rewound = (w: World) => eventually(async () => (await w.main()) !== ROOT_MAIN);
 
 	it("brings the message and the draft back when the page goes before the new composer shows", async () => {
 		const w = await chat();
 		const { browser } = w;
-		await draftAndPress(w);
+		await draftAndPress(w, offline(1));
+		await rewound(w);
+		assert.notEqual(await drafted(w), both);
 		await reload(w);
-		await browser.wait(`document.querySelectorAll("${EDIT}").length === 1`);
-		await browser.wait(`document.querySelector("${PROMPT}")?.innerText.trim() !== ""`);
-		assert.equal(await drafted(w), both);
+		await browser.wait(`${read()} === ${JSON.stringify(both)}`);
+		assert.equal(await count(browser, EDIT), 1);
+		await browser.wait(`!${handed}`);
 		await reload(w);
-		await browser.wait(`document.querySelector("${PROMPT}")?.innerText.includes("A draft")`);
+		await browser.wait(`${read()} !== ""`);
 		await pause(500);
 		assert.equal(await drafted(w), both, "once");
 		noErrors(w);
@@ -210,28 +228,76 @@ describe("edit from here", { skip: BROWSER_SKIP }, () => {
 	it("brings them back when the connection drops before the answer", async () => {
 		const w = await chat();
 		const { browser } = w;
-		await draftAndPress(w, `const { send } = WebSocket.prototype;
-			WebSocket.prototype.send = function (data) {
-				send.call(this, data);
-				WebSocket.prototype.send = send;
-				setTimeout(() => this.close());
-			}`);
-		await browser.wait(`document.querySelectorAll("${EDIT}").length === 1 && document.querySelector("${PROMPT}")?.innerText.trim() !== ""`);
+		await draftAndPress(w, offline(1));
+		await rewound(w);
+		await browser.evaluate("online()");
+		await browser.wait(`${read()} === ${JSON.stringify(both)}`);
+	});
+
+	it("gives a draft to the conversation its own rewind made, not to another's", async () => {
+		const w = await chat();
+		const { browser } = w;
+		await draftAndPress(w, offline(0));
+		await browser.wait(handed);
+		await reload(w);
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 2 && ${read()} === "A draft"`);
+		assert.equal(await browser.evaluate(handed), true, "the rewind could still come");
+		assert.equal(await w.main(), ROOT_MAIN);
+		const link = await w.page.server.client(w.page.as, ctx);
+		const entry = Number(await browser.evaluate(`document.querySelectorAll("${EDIT}")[1].dataset.messageActionsEdit`)) as EntryId;
+		await link.root(async (own) => {
+			const rewind = await own.get(Rewind, { session: w.session });
+			const { last } = await rewind.look!({ conversation: ROOT_MAIN, entry }, own);
+			await rewind.rewind!({ conversation: ROOT_MAIN, entry, last, id: "another" }, own);
+		}, ctx);
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 1 && !${handed}`);
+		await pause(300);
+		assert.equal(await drafted(w), "");
+		noErrors(w);
+	});
+
+	it("gives it to one of two tabs, also when the other comes later", async () => {
+		const w = await chat();
+		const { browser } = w;
+		await draftAndPress(w, offline(0));
+		await browser.wait(handed);
+		// The other tab opens with the draft on its way, and hears of the rewind only after this one took it.
+		await browser.evaluate("void (window.other = window.open(location.href))");
+		await browser.wait(`${read("other")} === "A draft" && other.document.querySelectorAll("${EDIT}").length === 2`);
+		await browser.evaluate(offline(0, "other"));
+		await browser.evaluate("online()");
+		await browser.wait(enabled("[data-message-actions-keep]"));
+		await click(browser, "[data-message-actions-keep]");
+		await browser.wait(`${read()} === ${JSON.stringify(both)} && !${handed}`);
+		assert.equal(await browser.evaluate(`other.document.querySelectorAll("${EDIT}").length`), 2);
+		await browser.evaluate("other.online()");
+		await browser.wait(`other.document.querySelectorAll("${EDIT}").length === 1 && ${read("other")} !== ""`);
+		await pause(500);
+		assert.equal(await browser.evaluate(read("other")), both);
+		await reload(w);
+		await browser.wait(`${read()} !== ""`);
 		assert.equal(await drafted(w), both);
 	});
 
-	it("leaves the chat and the draft when the page goes and the rewind never came, and forgets it once the chat goes on", async () => {
-		const w = await chat();
+	it("keeps the saved draft when the rewind is refused and browser storage is full", async () => {
+		const folder = worktree();
+		const w = await chat({ folder });
 		const { browser } = w;
-		const kept = `Object.keys(localStorage).some((key) => key.includes("handed-draft"))`;
-		await draftAndPress(w, "WebSocket.prototype.send = () => {}");
+		const long = "A long draft. ".repeat(100).trim();
+		await browser.evaluate(`document.querySelector("${PROMPT}").focus()`);
+		await browser.call("Input.insertText", { text: long });
+		writeFileSync(join(folder, "a.txt"), "agent\n");
+		await click(browser, EDIT, 1);
+		await browser.wait(there("[data-message-actions-files=ready]"));
+		await browser.evaluate(`{
+			let size = 1 << 22;
+			for (let at = 0; size >= 64; at += 1) try { localStorage.setItem("full" + at, "x".repeat(size)); } catch { size >>= 1; }
+		}`);
+		writeFileSync(join(folder, "new.txt"), "mine\n");
+		await click(browser, "[data-message-actions-revert]");
+		await browser.wait(there("[data-message-actions-problem]"));
 		await reload(w);
-		await browser.wait(`document.querySelectorAll("${EDIT}").length === 2 && document.querySelector("${PROMPT}").innerText.trim() === "A draft"`);
-		assert.equal(await browser.evaluate(kept), true, "the rewind could still come");
-		assert.equal(await w.main(), ROOT_MAIN);
-		await w.say("Go on");
-		await browser.wait(`!${kept}`);
-		assert.equal(await text(browser, PROMPT), "A draft");
+		await browser.wait(`${read()} === ${JSON.stringify(long)}`);
 		noErrors(w);
 	});
 

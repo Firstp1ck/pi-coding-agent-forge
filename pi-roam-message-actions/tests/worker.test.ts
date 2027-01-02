@@ -83,9 +83,9 @@ const as = <T>(who: PagePerson, act: (rewind: any, own: Context) => Promise<T>):
 const look = (entry: EntryId, who = me, conversation?: ConversationKey) =>
 	as(who, async (rewind, own) => rewind.look({ conversation: conversation ?? (await main()), entry }, own));
 const files = (entry: EntryId) => as(me, async (rewind, own) => rewind.files({ conversation: await main(), entry }, own));
-const back = async (entry: EntryId, more: { readonly last?: EntryId; readonly files?: string } = {}) => {
+const back = async (entry: EntryId, more: { readonly id?: string; readonly last?: EntryId; readonly files?: string } = {}) => {
 	const last = more.last ?? (await look(entry)).last;
-	return as(me, async (rewind, own) => (await rewind.rewind({ conversation: await main(), entry, ...more, last }, own)).conversation as ConversationKey);
+	return as(me, async (rewind, own) => (await rewind.rewind({ conversation: await main(), entry, id: "test", ...more, last }, own)).conversation as ConversationKey);
 };
 
 describe("a rewind", () => {
@@ -103,6 +103,24 @@ describe("a rewind", () => {
 		await h.ask("Second, better?", ctx);
 		assert.deepEqual(await words(fork), ["First?", "One.", "Second, better?", "Three."]);
 		assert.deepEqual(await words(ROOT_MAIN), ["First?", "One.", "Second?", "Two."]);
+	});
+
+	it("names the rewind that made the main conversation, and no other", async () => {
+		answers("One.", "Two.", "Three.");
+		await h.ask("First?", ctx);
+		await h.ask("Second?", ctx);
+		await h.ask("Third?", ctx);
+		const [first, second, third] = await messages();
+		const madeBy = (conversation: ConversationKey) =>
+			as(me, async (rewind, own) => (await rewind.madeBy({ conversation }, own)).id as string | null);
+		assert.equal(await madeBy(ROOT_MAIN), null);
+		const one = await back(third!, { id: "one" });
+		assert.equal(await madeBy(one), "one");
+		await assert.rejects(madeBy(ROOT_MAIN), /notYours/);
+		await h.restart(ctx);
+		assert.equal(await madeBy(one), "one");
+		assert.equal(await madeBy(await back(second!, { id: "two" })), "two");
+		assert.equal(await madeBy(await back(first!, { id: "three" })), "three", "also an empty one");
 	});
 
 	it("starts empty before the first message, with the agent as it was", async () => {

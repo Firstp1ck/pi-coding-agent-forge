@@ -22,6 +22,7 @@ import {
 	type AgentState,
 	admitBySessionAccess,
 	type ConversationId,
+	defineDoc,
 	type EntryId,
 	type EntryRecord,
 	InboxDoc,
@@ -33,8 +34,20 @@ import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { checkFiles, type Place, revertFiles } from "./files.ts";
 import { messages } from "./messages.ts";
 import { type NoFiles, Rewind, type Target } from "./own.ts";
+import { messageActionsPlugin } from "./plugin.ts";
 import { said } from "./said.ts";
 import { entryBefore, entryIn, opened, registriesOf } from "./session.ts";
+
+/** The rewind that made a conversation, by the id its caller gave it: a page whose call never answered finds it by that. */
+const MadeByDoc = defineDoc<{ id: string | null }>({
+	kind: messageActionsPlugin.id("made-by"),
+	version: 1,
+	scope: "conversation",
+	history: "latest",
+	fork: "initial",
+	initial: () => ({ id: null }),
+	checkpointWhen: () => true,
+});
 
 /** Serves `Rewind` on the session's worker. */
 export function serveRewind(host: FacetHost<PiRoamPrincipal>): void {
@@ -50,7 +63,7 @@ export function serveRewind(host: FacetHost<PiRoamPrincipal>): void {
 				return principal.person;
 			};
 			/** The session, for a target in its main conversation. */
-			const at = async ({ conversation }: Target, context: Context) => {
+			const at = async ({ conversation }: Pick<Target, "conversation">, context: Context) => {
 				const now = await opened(registries, context);
 				if (conversationId(conversation) !== now.main) throw refusal("notYours");
 				return { ...now, place: { open: now.open, session, conversation } satisfies Place };
@@ -92,7 +105,9 @@ export function serveRewind(host: FacetHost<PiRoamPrincipal>): void {
 						try {
 							const fork = await open.durable.commit(async (tx) => {
 								await check(tx);
-								return forkBefore(tx, main, target.entry);
+								const fork = await forkBefore(tx, main, target.entry);
+								(await tx.doc(MadeByDoc, fork)).id = target.id;
+								return fork;
 							}, kept);
 							const conversation = conversationKey(fork);
 							await runtime.value.host.root(async (as) => {
@@ -113,6 +128,10 @@ export function serveRewind(host: FacetHost<PiRoamPrincipal>): void {
 					});
 					turn = next.catch(() => {});
 					return next;
+				},
+				madeBy: async (target, ctx) => {
+					const { open, main } = await at(target, ctx);
+					return open.durable.commit(async (tx) => ({ id: (await tx.doc(MadeByDoc, main)).id }), ctx);
 				},
 			};
 		},

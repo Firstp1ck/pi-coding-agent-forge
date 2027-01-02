@@ -2,10 +2,10 @@
 // button for them waits for it, and says why where they can't go back.
 
 import { Button, Composer, type ComposerChip, Modal } from "@earendil-works/elanor-react";
-import { isChordError, type SessionId } from "@earendil-works/pi-roam/v1";
-import { type Access, ErrorLine, slotOf, useAction, useHost, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { isChordError, type PersonId, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useState } from "react";
-import { before, draftOf, hand, HandedDraft, isUploading } from "./draft.ts";
+import { before, draftOf, hand, handedKey, isUploading } from "./draft.ts";
 import styles from "./message-actions.module.css";
 import { messages } from "./messages.ts";
 import type { Files, Look, Rewind, Target } from "./own.ts";
@@ -14,15 +14,15 @@ type Found<T> = { readonly kind: "done"; readonly value: T } | { readonly kind: 
 
 export function EditDialog(props: {
 	readonly session: SessionId;
+	readonly person: PersonId;
 	readonly target: Target;
 	readonly rewind: Access<typeof Rewind, "configure">;
 	readonly open: boolean;
 	readonly onClose: () => void;
 }) {
-	const { session, target, rewind, open, onClose } = props;
+	const { session, person, target, rewind, open, onClose } = props;
 	const { t } = useMessages(messages);
 	const actions = Composer.useActions<ComposerChip>();
-	const handed = slotOf(useHost(), HandedDraft, session);
 	const asking = useAction(rewind);
 	const [look, setLook] = useState<Found<Look>>();
 	const [files, setFiles] = useState<Files>();
@@ -60,10 +60,12 @@ export function EditDialog(props: {
 		setDoing(how);
 		setFailed(undefined);
 		const { last } = look.value;
-		const takeBack = hand(handed, { left: target.conversation, last, draft: before(draftOf(look.value), draft) });
+		const id = uuidv7();
+		const handed = { id, left: target.conversation, draft: before(draftOf(look.value), draft) };
+		const takeBack = await hand(handedKey(person, session), handed);
 		const state = how === "revert" && files?.kind === "ready" ? { files: files.state } : {};
 		const done = await asking.overlap((ctx) =>
-			rewind.rewind({ ...target, last, ...state }, ctx).catch((error: unknown) => {
+			rewind.rewind({ ...target, id, last, ...state }, ctx).catch((error: unknown) => {
 				// Any other failure, such as a lost connection, doesn't say whether the chat was rewound.
 				if (isChordError(error, "invalid") || isChordError(error, "forbidden")) takeBack();
 				throw error;
