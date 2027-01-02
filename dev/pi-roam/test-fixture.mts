@@ -19,7 +19,9 @@ export function testPluginFrom(sourceUrl: URL): string {
       recursive: true,
       filter: (entry) => !["node_modules", "test", "tests", ".git"].includes(relative(source, entry).split(/[\\/]/)[0]),
     });
-    const { dependencies = {} } = JSON.parse(readFileSync(join(source, "package.json"), "utf8"));
+    // A test's own little plugin may have a plugin.json alone.
+    const manifest = join(source, "package.json");
+    const { dependencies = {} } = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")) : {};
     for (const name of Object.keys(dependencies)) {
       const installed = join(source, "node_modules", name);
       if (!existsSync(installed)) throw new Error(`${name} isn't installed in ${source}`);
