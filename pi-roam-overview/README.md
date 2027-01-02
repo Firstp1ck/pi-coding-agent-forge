@@ -67,7 +67,7 @@ The pane and the card's Changes row then count from where your branch left the o
 Two buttons beside the overview's in the title bar show and hide what is open around the chat. Your tabs stay as they were.
 
 - **Terminal drawer** (Ctrl+J, ⌘J on a Mac): the session's terminals, under the chat.
-- **Right panel** (Ctrl+Alt+B, ⌘⌥B on a Mac): everything else beside the chat. With nothing open, it offers **Open a surface**.
+- **Right panel** (Ctrl+Alt+B, ⌘⌥B on a Mac): everything else beside the chat. With nothing open, it offers **Open a surface**. While you write in the message box, Ctrl+Alt+B does nothing: click the button instead.
 
 A phone shows one view at a time and has neither button. There, tap **+ → Open a surface** for the same list, side chats included. The **+** of a group of tabs has it on a desktop too.
 

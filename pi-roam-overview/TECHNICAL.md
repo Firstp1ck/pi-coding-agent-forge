@@ -86,6 +86,7 @@ that button is at the top right of the page instead of in the title bar.
 The buttons and keys work where Pi Roam shows views side by side. On a phone, which shows one view at a time, they aren't there; use the tabs, and **+ → Open a surface** for the list with **Side chat**. What you pick there takes the list's place. ⌘K has **Toggle terminal drawer** and **Toggle right panel** where the buttons are, and **Open a surface** on a phone too. You can change the keys there as for any command.
 
 - While you type in a terminal, Ctrl+J goes to the terminal, as Pi Roam does with every key that types a control character. Click the button instead, or give the command another key. On a Mac, ⌘J works there too.
+- While you write in the message box, Ctrl+Alt+B does nothing. Pi Roam's message box takes Ctrl+B, which would make text bold elsewhere, and takes it with Alt as well. Click the button, pick **Toggle right panel** in ⌘K, or give the command another key.
 - What you hide is kept per session and browser. A hidden terminal keeps running. A page in the Browser loads again when you show it.
 - Opening a view of a hidden part, by you or by an agent, shows the part again.
 - The drawer is the Terminals tab. Other views open in the right panel, unless you add them with the drawer's own **+**. If the Terminals tab shares a group with other tabs, the group counts as the right panel, and the drawer's button shows and hides only the Terminals tab.
