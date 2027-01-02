@@ -81,6 +81,7 @@ export const Store = peopleChatPlugin.local("store", {
 		add: method(obj({ session: SessionId, who: Who, epoch: KeyId, box: Box })),
 		/** The named messages of `session`, oldest first; refused when one is missing. */
 		pick: method(obj({ session: SessionId, messages: arr(MessageId) }), arr(Message)),
+		/** Adds `by` to the names of those who sent them to the agent. */
 		markShared: method(obj({ session: SessionId, messages: arr(MessageId), by: str() })),
 		/** Deletes the messages and keys of every session that no longer exists. */
 		sweep: method(),
@@ -362,9 +363,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			markShared: ({ session, messages: ids, by }, ctx) =>
 				self.tx(async (tx) => {
-					for (const message of ids)
-						if ((await tx.get(rows, { session, message })) !== undefined)
-							tx.update(rows, { session, message }, { sharedBy: by });
+					for (const message of ids) {
+						const names = (await tx.get(rows, { session, message }))?.sharedBy;
+						if (names === undefined || `, ${names}, `.includes(`, ${by}, `)) continue;
+						tx.update(rows, { session, message }, { sharedBy: names === "" ? by : `${names}, ${by}` });
+					}
 					return null;
 				}, ctx),
 			sweep: async (ctx) => {

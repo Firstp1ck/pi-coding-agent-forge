@@ -200,6 +200,16 @@ it("sends the agent the picked messages alone, once, and marks them", async () =
 		(await read(server, people.session, people.ada)).map(({ sharedBy }) => sharedBy),
 		["", "Ben", ""],
 	);
+	// Whoever sends it after Ben is named beside him, and once.
+	for (const requestId of ["ada one", "ada two"])
+		await asCaller(server, people.session, people.ada, (chat, own) =>
+			chat.share!({ messages: [{ message: giraffe!.message, key }], note: "And this.", requestId }, own),
+		);
+	await idle(server, people.session);
+	assert.deepEqual(
+		(await read(server, people.session, people.vic)).map(({ sharedBy }) => sharedBy),
+		["", "Ben, Ada", ""],
+	);
 	// Neither a message that isn't there nor a note of the server's.
 	const [note] = await entries(server, people.session, people.ada);
 	for (const message of ["missing" as MessageId, note!.message])

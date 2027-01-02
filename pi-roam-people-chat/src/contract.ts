@@ -80,7 +80,10 @@ export type Grant = Static<typeof Grant>;
 export const EntryKind = oneOf("said", "started", "joined", "again", "left");
 export type EntryKind = Static<typeof EntryKind>;
 
-/** `epoch`: the chat key it is sealed with. `sharedBy`: whoever sent it to the agent, `""` while nobody did. */
+/**
+ * `epoch`: the chat key it is sealed with. `sharedBy`: the names of those who sent it to the agent, the first one first,
+ * with a comma between them; `""` while nobody did.
+ */
 export const Message = obj({
 	message: MessageId,
 	kind: EntryKind,
