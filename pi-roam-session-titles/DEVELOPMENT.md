@@ -19,4 +19,6 @@ The automatic request counts as `WorkerBusy`. The chat model is the main convers
 
 For a regenerated title, the worker follows every page of the fork-aware main history, including turns before the chat model’s last compaction. It uses one title request. The transcript is limited to 24,000 UTF-16 code units or one third of the model’s context window after reserving 1,024 tokens, whichever is smaller. When the transcript exceeds that budget, the worker shares the space among turns or samples evenly across the timeline.
 
-The tests cover automatic naming against a disposable Pi (model and address choice, request content, chosen names, a rename or manual request during generation, an idle worker, a failed request), history pagination, the transcript budget and privacy filters. Browser tests exercise model selection, chronological request text and preview-before-rename in a disposable Pi.
+The panel keeps a session’s request and its answer in a page slot (`suggestions` in `src/web.tsx`), because closing the panel or showing another session unmounts it while the call goes on.
+
+The tests cover automatic naming against a disposable Pi (model and address choice, request content, chosen names, a rename or manual request during generation, an idle worker, a failed request), history pagination, the transcript budget and privacy filters. Browser tests exercise model selection, the named provider, chronological request text, preview-before-rename, closing the panel during a request, and German in a disposable Pi.

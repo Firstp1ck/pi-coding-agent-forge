@@ -17,7 +17,7 @@ import {
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useState } from "react";
+import { useEffect } from "react";
 import { messages } from "./messages.ts";
 import { SuggestTitle, TitleModel } from "./own.ts";
 import { sessionTitles } from "./plugin.ts";
@@ -28,6 +28,12 @@ const preference = plugin(sessionTitles.name).pageSlot<TitleModel | null>("model
 	initial: null,
 	stored: { version: 1, schema: union([TitleModel, nul()]) },
 });
+type Suggestion =
+	| { readonly kind: "running" }
+	| { readonly kind: "title"; readonly title: string; readonly previous: string }
+	| { readonly kind: "failed"; readonly error: string };
+/** Each session's request and what it answered: a request goes on, and is paid for, while the panel is closed. */
+const suggestions = plugin(sessionTitles.name).pageSlot<Suggestion | undefined>("suggestion", { initial: undefined });
 const INFO = ["info"] as const;
 const CHAT_MODEL = ["model"] as const;
 const NO_STATE = [] as const;
@@ -99,7 +105,7 @@ function TitleForm({
 	readonly close: () => void;
 }) {
 	const [selected, setSelected] = usePageSlot(preference);
-	const [preview, setPreview] = useState<{ title: string; previous: string }>();
+	const [suggestion, setSuggestion] = usePageSlot(suggestions, session);
 	const { t } = useMessages(messages);
 	const generator = useHeld(SuggestTitle, { session }, NO_STATE);
 	const modelList = useSessionModels(session, "own");
@@ -124,20 +130,27 @@ function TitleForm({
 	const model = selected === null ? auto : pinned;
 	const destination = model && rows.find(({ provider }) => provider === model.provider);
 	const loading = modelList.kind === "loading" || generator.kind === "loading" || chat.kind === "loading";
-	const busy = generateAction.pending || renameAction.pending;
+	const generating = suggestion?.kind === "running";
+	const preview = suggestion?.kind === "title" ? suggestion : undefined;
+	const busy = generating || renameAction.pending;
 	const stale = preview !== undefined && preview.previous !== current;
-	const error = generateAction.error ?? renameAction.error;
+	const error = suggestion?.kind === "failed" ? suggestion.error : renameAction.error;
 	const keyOf = (choice: TitleModel) => JSON.stringify([choice.provider, choice.model]);
+	// A failure the person has seen is over once they close the panel; a title stays to be applied later.
+	useEffect(() => () => setSuggestion((last) => (last?.kind === "failed" ? undefined : last)), [setSuggestion]);
 	const onGenerate = async () => {
 		if (!generate || !model || busy) return;
-		setPreview(undefined);
+		setSuggestion({ kind: "running" });
 		const result = await generateAction.run((ctx) => generate({ provider: model.provider, model: model.model }, ctx));
-		if (result.kind === "done") setPreview({ title: result.value, previous: current });
+		if (result.kind === "done") setSuggestion({ kind: "title", title: result.value, previous: current });
+		if (result.kind === "failed") setSuggestion({ kind: "failed", error: result.error });
 	};
 	const onApply = async () => {
 		if (!preview || stale || busy) return;
 		const result = await renameAction.run((ctx) => rename.setName({ name: preview.title }, ctx));
-		if (result.kind === "done") close();
+		if (result.kind !== "done") return;
+		setSuggestion(undefined);
+		close();
 	};
 	return (
 		<div className={styles.content}>
@@ -151,7 +164,7 @@ function TitleForm({
 					onChange={(event) => {
 						const choice = choices.find((item) => keyOf(item) === event.currentTarget.value);
 						setSelected(choice ? { provider: choice.provider, model: choice.model } : null);
-						setPreview(undefined);
+						setSuggestion(undefined);
 					}}
 				>
 					<option value={AUTO}>{auto ? t("latestLunaIs", auto.name) : t("latestLuna")}</option>
@@ -191,10 +204,10 @@ function TitleForm({
 					density="compact"
 					hierarchy={preview ? "secondary" : "primary"}
 					disabled={!generate || !model || busy}
-					pending={generateAction.pending}
+					pending={generating}
 					onClick={() => void onGenerate()}
 				>
-					{t(generateAction.pending ? "generating" : preview ? "regenerate" : "generate")}
+					{t(generating ? "generating" : preview ? "regenerate" : "generate")}
 				</Button>
 				{preview ? (
 					<Button

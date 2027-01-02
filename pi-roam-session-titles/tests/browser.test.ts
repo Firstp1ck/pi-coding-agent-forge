@@ -30,6 +30,12 @@ async function speak(browser: OpenedPage["browser"], language: "en" | "de"): Pro
 	await browser.call("Emulation.setUserAgentOverride", { userAgent, acceptLanguage: language });
 }
 
+async function pressEscape(browser: OpenedPage["browser"]): Promise<void> {
+	const key = { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 };
+	await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...key });
+	await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+}
+
 test(
 	"a separate model suggests a title; only Apply renames the session",
 	{ skip: BROWSER_SKIP, timeout: 25_000 },
@@ -386,6 +392,45 @@ test(
 	},
 );
 
+test(
+	"closing the panel keeps a request under way and its title, without a second request",
+	{ skip: BROWSER_SKIP, timeout: 60_000 },
+	async () => {
+		const w = await twoProviders();
+		try {
+			const { browser } = w;
+			const reopen = async () => {
+				await pressEscape(browser);
+				await browser.wait(`!document.querySelector(${JSON.stringify(DIALOG)})`);
+				await browser.click(ICON);
+				await browser.wait(`document.querySelector(${JSON.stringify(SELECT)})?.options.length >= 3`);
+			};
+			await w.say("Design a basil seed trial");
+			await browser.wait(`document.querySelector(${JSON.stringify(ICON)})`);
+			await browser.click(ICON);
+			await browser.wait(BUTTON("Generate"));
+			await browser.evaluate(`${BUTTON("Generate")}.click()`);
+			await browser.wait(`document.querySelector(${JSON.stringify(DIALOG)})?.textContent.includes("Generating…")`);
+			await reopen();
+			assert.equal(await browser.evaluate(`Boolean(${BUTTON("Generate")})`), false);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector(${JSON.stringify(DIALOG)}).textContent.includes("Generating…")`,
+				),
+				true,
+			);
+			w.release();
+			await browser.wait(BUTTON("Apply title"));
+			await reopen();
+			await browser.wait(BUTTON("Apply title"));
+			assert.equal(w.titles.length, 1);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	},
+);
+
 test("the panel and the worker's refusals are German too", { skip: BROWSER_SKIP, timeout: 60_000 }, async () => {
 	const w = await twoProviders("de");
 	try {
@@ -398,6 +443,11 @@ test("the panel and the worker's refusals are German too", { skip: BROWSER_SKIP,
 		await browser.wait(button);
 		await browser.evaluate(`${button}.click()`);
 		await browser.wait('document.body.textContent.includes("Sende eine Textnachricht in der Hauptunterhaltung")');
+		await pressEscape(browser);
+		await browser.wait("!document.querySelector('[role=\"dialog\"] select')");
+		await browser.click(icon);
+		await browser.wait(button);
+		assert.equal(await browser.evaluate('document.body.textContent.includes("Sende eine Textnachricht")'), false);
 		assert.deepEqual(w.titles, []);
 	} finally {
 		await w.close();

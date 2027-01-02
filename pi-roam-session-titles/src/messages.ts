@@ -11,7 +11,7 @@ export const refusals = {
 	requestFailed: "The title model could not complete the request. Check its sign-in or choose another model.",
 	noMessage: "Send a text message in the main conversation before generating a title.",
 	noTitle: "The model didn't return a usable title. Try again or choose another model.",
-	alreadyRunning: "A title request is already running in this session.",
+	alreadyRunning: "Another title request is running in this session. Wait until it is done, then try again.",
 	noChatModel: "The session has no model.",
 };
 
@@ -46,7 +46,8 @@ export const messages = sessionTitles.messages({
 			"Das Titelmodell konnte die Anfrage nicht abschließen. Prüfe seine Anmeldung oder wähle ein anderes Modell.",
 		noMessage: "Sende eine Textnachricht in der Hauptunterhaltung, bevor du einen Titel generierst.",
 		noTitle: "Das Modell hat keinen brauchbaren Titel geliefert. Versuche es erneut oder wähle ein anderes Modell.",
-		alreadyRunning: "In dieser Sitzung wird bereits ein Titel generiert.",
+		alreadyRunning:
+			"In dieser Sitzung wird gerade schon ein Titel generiert. Warte, bis das fertig ist, und versuche es dann erneut.",
 		noChatModel: "Die Sitzung hat kein Modell.",
 		generateTitle: "Sitzungstitel generieren",
 		sendsTo: (model: string, provider: string) =>

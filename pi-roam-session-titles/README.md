@@ -35,7 +35,7 @@ Existing sessions are not renamed when you install the plugin or open them.
 1. Open a session where you can rename it. It needs at least one text message in its main conversation.
 2. Click the sparkle icon (**Generate session title**) below the message box. **Latest GPT Luna** selects the newest general-purpose Luna model available to the session, from the provider your session chats with if that one has it. You can also pick another chat model; Pi Roam remembers the choice in this browser, for regenerated titles only.
 3. Check the model and provider named in the panel: that is where the text goes. Click **Generate**. The title uses text from the whole main conversation, not just the latest message. Long conversations are shortened across their length. This may incur a model charge. It excludes attachments, tool results, and hidden prompts.
-4. Click **Apply title** to rename the session. Close the panel to keep the current title, or use Pi Roam's regular rename action to undo a change.
+4. Click **Apply title** to rename the session. Close the panel to keep the current title. A title still being generated goes on and waits for you there, so you do not pay twice. Use Pi Roam's regular rename action to undo a change.
 
 If no GPT Luna model is available in the panel, pick a different model explicitly. The latest Luna may belong to another provider than your chat, so read the provider’s name before you click **Generate**.
 
