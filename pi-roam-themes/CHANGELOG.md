@@ -5,6 +5,7 @@
 - Themes and the interface font now reach the sidebar of the [Thread Sidebar](../pi-roam-thread-sidebar/README.md) plugin. Both plugins need this update.
 - The editor keeps the colors of each mode while you look at the other one.
 - A color code that isn't valid is no longer dropped as you save. The editor says which one it is.
+- Names in any script, spaces and capitals come back from a theme's file.
 
 ## [0.1.0]
 

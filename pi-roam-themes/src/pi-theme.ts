@@ -151,7 +151,7 @@ export function writePiTheme(theme: ReadTheme): string {
 	return `${JSON.stringify(
 		{
 			$schema: "https://pi.dev/schemas/theme.schema.json",
-			name: slugOf(theme.name),
+			name: fileNameOf(theme.name),
 			colors: {
 				accent: c.accent,
 				border: c.accent,
@@ -212,24 +212,19 @@ export function writePiTheme(theme: ReadTheme): string {
 	)}\n`;
 }
 
-/** A name as a file and Pi's theme list have it. */
-export function slugOf(name: string): string {
-	const slug = name
-		.normalize("NFKD")
-		.toLowerCase()
-		.replace(/[\u0300-\u036f]/g, "")
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/^-+|-+$/g, "");
-	return slug === "" ? "theme" : slug;
+/** A name as a file and Pi's theme list have it: without what a file's name can't have. Pi finds a theme by either. */
+export function fileNameOf(name: string): string {
+	const clean = name.replace(/[/\\:*?"<>|\p{Cc}]+/gu, "-").replace(/^[\s.]+|[\s.]+$/g, "");
+	return clean === "" ? "theme" : clean;
 }
 
-/** `tokyo-night` as `Tokyo Night`; a name that already has spaces or capitals stays. */
+/** `tokyo-night` as `Tokyo Night`; a name that is not written in this way stays. */
 export function titleOf(name: string): string {
-	return /[A-Z\s]/.test(name)
+	return /^[a-z0-9_-]+$/.test(name)
 		? name
-		: name
 				.split(/[-_]+/)
 				.filter((word) => word !== "")
 				.map((word) => word[0]!.toUpperCase() + word.slice(1))
-				.join(" ");
+				.join(" ")
+		: name;
 }

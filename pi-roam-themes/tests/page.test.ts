@@ -201,13 +201,13 @@ it("keeps a theme saved while a file is still being read", async () => {
 	await elsewhere((mine, own) => mine.keep!({ themes: [made("Meanwhile")], look: {} }, own));
 	await wait(card("Meanwhile"));
 	await evaluate("window.release()");
-	await wait(card("Slow File"));
+	await wait(card("Slow file"));
 	await w.page.open(SETTINGS);
-	await wait(`${card("Slow File")} && ${card("Meanwhile")}`);
+	await wait(`${card("Slow file")} && ${card("Meanwhile")}`);
 	// Four buttons, and the whole name.
 	const { width } = await w.page.browser.box('[data-theme-card="Meanwhile"] [aria-label="Use Meanwhile"]');
 	assert.ok(width > 80, `${width}`);
-	for (const name of ["Slow File", "Meanwhile"]) {
+	for (const name of ["Slow file", "Meanwhile"]) {
 		await press(labeled(`Remove ${name}`));
 		await press(named("Remove"));
 		await wait(`${card(name)} === null`);
@@ -231,13 +231,13 @@ it("keeps both of two files added at once", async () => {
 	await wait("window.reads.length === 2");
 	await evaluate("window.reads[1]()");
 	await evaluate("window.reads[0]()");
-	await wait(`${card("First File")} && ${card("Second File")}`);
+	await wait(`${card("First file")} && ${card("Second file")}`);
 	await evaluate("window.readsBack()");
 	await elsewhere(async (mine, own) => {
 		for (const { id } of await stored()) await mine.remove!({ id }, own);
 		await mine.change!({ dark: "nord" }, own);
 	});
-	await wait(`${card("First File")} === null && ${card("Second File")} === null`);
+	await wait(`${card("First file")} === null && ${card("Second file")} === null`);
 	await canvasIs(canvas("nord"));
 });
 

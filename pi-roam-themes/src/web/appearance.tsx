@@ -21,7 +21,7 @@ import { CODE_SIZES, CONTRAST, chosenOf, type LookPart, type LookValue, PLAIN } 
 import { messages } from "../messages.ts";
 import { MOST_THEMES } from "../own.ts";
 import { PALETTES } from "../palettes.ts";
-import { type Mode, readPiTheme, slugOf, titleOf, writePiTheme } from "../pi-theme.ts";
+import { fileNameOf, type Mode, readPiTheme, titleOf, writePiTheme } from "../pi-theme.ts";
 import { type Family, familiesOf, STOCK, type Theme } from "../theme.ts";
 import styles from "./appearance.module.css";
 import { FontField } from "./font-field.tsx";
@@ -471,7 +471,7 @@ function download(theme: Theme): void {
 	const url = URL.createObjectURL(new Blob([writePiTheme(theme)], { type: "application/json" }));
 	const link = document.createElement("a");
 	link.href = url;
-	link.download = `${slugOf(theme.name)}.json`;
+	link.download = `${fileNameOf(theme.name)}.json`;
 	link.click();
 	setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

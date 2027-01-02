@@ -10,10 +10,11 @@ import {
 	CODE_ROLES,
 	COLOR_ROLES,
 	type Colors,
+	fileNameOf,
 	type Mode,
 	modeOf,
 	readPiTheme,
-	slugOf,
+	titleOf,
 	writePiTheme,
 } from "../src/pi-theme.ts";
 import { familiesOf, STOCK } from "../src/theme.ts";
@@ -168,6 +169,26 @@ it("reads variables, numbers and files with gaps, and refuses what is no theme",
 	assert.equal(hexOf(theme!.colors.muted), theme!.colors.muted);
 	for (const none of [null, [], "x", {}, { name: "x", colors: {} }, { colors: { accent: "#fff" } }])
 		assert.equal(readPiTheme(none), undefined);
-	assert.equal(slugOf("Rosé Pine · 2"), "rose-pine-2");
-	assert.equal(slugOf("主题"), "theme");
+});
+
+it("brings a theme's name back from its file, in any script", () => {
+	const { mode, colors } = PALETTES[0]!;
+	for (const name of [
+		"雪夜",
+		"夜明け",
+		"ガラス",
+		"Ночная смена",
+		"снег-лёд",
+		"Grün",
+		"Rosé Pine · 2",
+		"XP blue",
+		"🌙",
+	]) {
+		const read = readPiTheme(JSON.parse(writePiTheme({ name, mode: mode as Mode, colors })))!;
+		assert.equal(titleOf(read.name), name);
+	}
+	// Pi finds a theme by its file's name, and takes no "/" in it.
+	assert.equal(fileNameOf("../Day/Night: 2?"), "-Day-Night- 2-");
+	assert.equal(fileNameOf(" .. "), "theme");
+	assert.equal(titleOf("tokyo-night"), "Tokyo Night");
 });

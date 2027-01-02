@@ -57,6 +57,8 @@ A file needs a `name`, the color `accent`, and a background: `cardBg` or `pageBg
 
 A saved theme is a complete Pi theme file. Copy it to that folder to use it in Pi. Pi has more colors than this plugin, so some of them get the same value.
 
+The file has the theme's name, in any script. Characters that a file's name can't have, such as `/` and `:`, become `-`. Pi looks for a theme by its file's name, so if you rename the file, change `name` in it too. A name in Pi's style, such as `tokyo-night`, is shown as `Tokyo Night` when you add it.
+
 Files made for OMP or VS Code are not supported. T3 Code's theme files are not either.
 
 ## Storage and privacy
