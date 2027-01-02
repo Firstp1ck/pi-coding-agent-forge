@@ -135,8 +135,8 @@ function Shown({
 	const limits = useLimits(pi, machines, tab === "limits");
 	const summary = useMemo(() => summaryOf([...history.reports.values()], only), [history.reports, only]);
 	const reading = tab !== "limits" && machines.length > 0 ? history.reading : undefined;
-	// The last range's numbers keep their place, unseen, until those of the range chosen are there.
-	const stale = tab !== "limits" && history.reports.size > 0 && history.of !== range;
+	// Numbers of another choice keep their place, unseen, until those of this one are there.
+	const stale = tab !== "limits" && history.reports.size > 0 && history.stale;
 	return (
 		<>
 			<header className={styles.header}>

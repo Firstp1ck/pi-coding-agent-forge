@@ -46,6 +46,8 @@ export type Histories = {
 	readonly reports: ReadonlyMap<MachineId, Report>;
 	/** The range the reports are of: another than the one asked for while that is read. */
 	readonly of: Range | undefined;
+	/** The reports are of another range than the one asked for, or leave out a machine that hasn't answered yet. */
+	readonly stale: boolean;
 	/** The bytes read and to read on the machines still at it. */
 	readonly reading: { readonly done: number; readonly total: number } | undefined;
 	readonly troubles: ReadonlyMap<MachineId, Trouble>;
@@ -54,6 +56,8 @@ export type Histories = {
 
 /** `report`: the last one of the key, also while the next is read. */
 type Answer = { readonly now: History | { readonly words: string }; readonly report: Report | undefined };
+/** What was shown last, and which machines and range it answered for. */
+type Last = Pick<Histories, "reports" | "of"> & { readonly machines: readonly MachineId[] };
 type Answers = { readonly key: string; readonly of: ReadonlyMap<MachineId, Answer> };
 
 export function useHistories(machines: readonly MachineId[], range: Range | undefined): Histories {
@@ -61,7 +65,7 @@ export function useHistories(machines: readonly MachineId[], range: Range | unde
 	const action = useAction();
 	const [turn, setTurn] = useState(0);
 	const [answers, setAnswers] = useState<Answers>({ key: "", of: new Map() });
-	const [last, setLast] = useState<Pick<Histories, "reports" | "of">>({ reports: new Map(), of: undefined });
+	const [last, setLast] = useState<Last>({ reports: new Map(), of: undefined, machines: [] });
 	const refresh = useCallback(() => setTurn((now) => now + 1), []);
 	const key = `${range}:${turn}`;
 	const ask = useEffectEvent((reader: Reader, asked: Range, until: number, how: { fresh: boolean; shown: boolean }) =>
@@ -120,13 +124,15 @@ export function useHistories(machines: readonly MachineId[], range: Range | unde
 	}, [answers, errors, key, machines]);
 	// Kept while the next are read, so the page changes once instead of going blank.
 	useEffect(() => {
-		if (now.reading === undefined) setLast({ reports: now.reports, of: range });
-	}, [now, range]);
+		if (now.reading === undefined) setLast({ reports: now.reports, of: range, machines });
+	}, [now, range, machines]);
 	const kept = useMemo(
 		() => new Map([...last.reports].filter(([machine]) => machines.includes(machine))),
 		[last, machines],
 	);
-	return { ...now, ...(now.reading === undefined ? { of: range } : { reports: kept, of: last.of }), refresh };
+	if (now.reading === undefined) return { ...now, of: range, stale: false, refresh };
+	const stale = last.of !== range || machines.some((machine) => !last.machines.includes(machine));
+	return { ...now, reports: kept, of: last.of, stale, refresh };
 }
 
 /** How often the page looks whether a limit's next try is due. */

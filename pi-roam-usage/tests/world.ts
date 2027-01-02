@@ -176,6 +176,23 @@ export async function world(options: {
 }
 
 async function signIns(home: string): Promise<void> {
+/** Whether the page shows a total, and not only has one. */
+export const SEEN = `document.querySelector("[data-usage-total]").checkVisibility({ visibilityProperty: true })`;
+
+/** What the page asks from here on waits in the browser until the answer is called. */
+export async function holdCalls(browser: OpenedPage["browser"]): Promise<() => Promise<unknown>> {
+	await browser.evaluate(`(() => {
+		const send = WebSocket.prototype.send;
+		const held = [];
+		WebSocket.prototype.send = function (data) { held.push([this, data]); };
+		window.letGo = () => {
+			WebSocket.prototype.send = send;
+			for (const [socket, data] of held) send.call(socket, data);
+		};
+	})()`);
+	return () => browser.evaluate("window.letGo()");
+}
+
 	await mkdir(join(home, ".claude"), { recursive: true });
 	await mkdir(join(home, ".codex"), { recursive: true });
 	await mkdir(join(home, ".gemini/antigravity-cli"), { recursive: true });

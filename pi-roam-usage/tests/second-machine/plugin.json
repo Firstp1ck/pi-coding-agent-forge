@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "usage-test.second-machine",
+	"version": "0.0.0",
+	"title": "Second machine for tests",
+	"description": "A machine beside this device: another home folder on the same one.",
+	"requires": ["pi.environments"]
+}

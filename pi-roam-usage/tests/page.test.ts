@@ -7,7 +7,7 @@ import { type Ctx, BACKGROUND_CONTEXT as ctx, type PiRoamPrincipal, type Referen
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { DESKTOP, person, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { Usage } from "../src/own.ts";
-import { type World, world } from "./world.ts";
+import { holdCalls, SEEN, type World, world } from "./world.ts";
 
 let w: World;
 const view = `document.querySelector("[data-usage]")`;
@@ -52,28 +52,18 @@ it("changes view, time and grouping, each in the address and none a step back", 
 
 it("shows no total of the last range under the one just chosen", async () => {
 	const { browser } = w.page;
-	// What the page asks from here on waits in the browser until it is let go.
-	await browser.evaluate(`(() => {
-		const send = WebSocket.prototype.send;
-		const held = [];
-		WebSocket.prototype.send = function (data) { held.push([this, data]); };
-		window.letGo = () => {
-			WebSocket.prototype.send = send;
-			for (const [socket, data] of held) send.call(socket, data);
-		};
-	})()`);
-	const seen = `document.querySelector("[data-usage-total]").checkVisibility({ visibilityProperty: true })`;
 	const before = await total();
-	assert.equal(await browser.evaluate(seen), true);
+	assert.equal(await browser.evaluate(SEEN), true);
+	const letGo = await holdCalls(browser);
 	try {
 		await press("7 days");
 		await browser.wait(`document.querySelector("[data-usage-view]").getAttribute("aria-busy") === "true"`);
-		assert.equal(await browser.evaluate(seen), false);
+		assert.equal(await browser.evaluate(SEEN), false);
 		await shows("Reading the histories");
 	} finally {
-		await browser.evaluate("window.letGo()");
+		await letGo();
 	}
-	await browser.wait(seen);
+	await browser.wait(SEEN);
 	assert.notEqual(await total(), before);
 	await press("30 days");
 	await browser.wait(`document.querySelector("[data-usage-total]").innerText === ${JSON.stringify(before)}`);
