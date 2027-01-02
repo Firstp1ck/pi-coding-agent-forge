@@ -87,10 +87,27 @@ it("uses no sign-in before the person allows it, sends each to its own company, 
 			["chatgpt.com", "Bearer made-up-codex"],
 		],
 	);
+	// What was read stays when the next read fails, with its time and why, and a refused provider is left alone.
+	const now = Date.now;
+	Date.now = () => now() + 6 * 60_000;
+	w.limits.status = 429;
+	const refresh = `document.querySelector('[data-usage] [aria-label="Refresh"]')`;
+	await w.page.browser.evaluate(`${refresh}.click()`);
+	await w.page.browser.wait(
+		`/^As of .+ The limits were refused\\..* Next try .+\\.$/.test(${button("claude", "[data-usage-kept]")}?.innerText)`,
+	);
+	await shows("94%");
+	const asked = w.asked.length;
+	await w.page.browser.evaluate(`${refresh}.click()`);
+	await new Promise((done) => setTimeout(done, 300));
+	assert.equal(w.asked.length, asked);
+	Date.now = now;
+	w.limits.status = 200;
 	const stop = button("claude", '[aria-label^="Stop"]');
 	await w.page.browser.wait(`${stop} && !${stop}.disabled`);
 	await w.page.browser.evaluate(`${stop}.click()`);
 	await w.page.browser.wait(`${button("claude", "[data-usage-limits=off]")}`);
+	assert.equal(await w.page.browser.evaluate(`${view}.innerText.includes("94%")`), false);
 	assert.doesNotMatch(await w.page.browser.evaluate<string>("document.documentElement.outerHTML"), /made-up-c/);
 });
 

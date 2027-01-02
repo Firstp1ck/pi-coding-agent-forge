@@ -59,11 +59,16 @@ Remote machines need `node` 22.18 or newer on the `PATH` of the connection. This
 | Claude | a subscription sign-in in `~/.claude/.credentials.json` | Anthropic |
 | Antigravity | the `agy` command, version 1.5.22 or newer, signed in with Google | Google, through `agy` |
 
-- **Show limits** is a choice per person, machine and program. **Stop** takes it back.
-- A sign-in is read for each request and sent from the machine it is on. It isn't stored, shown in the page or renewed.
+- **Show limits** is a choice per person, machine and program. **Stop** takes it back, and deletes the stored numbers once nobody else uses them.
+- A sign-in is read for each request and sent from the machine it is on. It isn't stored or shown in the page.
+- An expired sign-in of Codex or Claude Code is renewed by its own program, started on that machine: `codex app-server` for some seconds, or `claude auth status`. Neither sends a prompt to a model. On Windows, run the program yourself. The [Overview plugin](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-roam-overview/TECHNICAL.md) does the same, and describes it in full.
+- For Claude, the plugin also looks into `~/.claude.json` for the limits Claude Code last read itself.
+- If a program can't be asked, the page keeps the last numbers and says from when they are, why, and when it is asked again. A limit that has started again since is left out. Numbers and waits outlast a restart of Pi Roam.
+- Antigravity doesn't say whose limits it tells. After you sign in there with another account, the page can show the earlier one's until the next answer.
+- Gemini sessions in Pi Roam on the **Google AI Ultra plan** don't use Antigravity's limits. Their monthly allowance is in the Overview card.
 - On macOS, Claude Code keeps its sign-in in the Keychain. The plugin doesn't read it, so Claude's limits don't show there.
 - API keys have no such limits.
-- Limits are asked for again after a minute at the earliest, or after 10 seconds with the round arrow.
+- Limits are asked for again after a minute at the earliest, Claude's after 5. With the round arrow it is 10 seconds, and a minute for Claude. After a refusal the page waits longer, whatever you press.
 
 The Codex and Claude addresses are the ones their own programs use. They aren't public interfaces and may change without notice.
 
@@ -76,7 +81,7 @@ On each machine, in `usage` beside Pi's uploads folder (`~/.local/share/pi/usage
 
 You can delete the folder at any time. The next visit reads everything again, but usage that a program has deleted since is then gone for good. Removing the plugin leaves the folder there.
 
-The price list and the choices for **Limits** are in Pi's database.
+The price list, the choices for **Limits** and the last limits with a scrambled account ID are in Pi's database.
 
 ## Troubleshooting
 
@@ -85,6 +90,6 @@ The price list and the choices for **Limits** are in Pi's database.
 | The histories could not be read | Press **Try again**. The reason is in Pi Roam's log. |
 | The machine needs Node.js 22.18 or newer | Install it so that `node -v` works in a non-interactive shell on that machine. |
 | The price list can't be read | Check that the device Pi Roam runs on can reach `raw.githubusercontent.com`. It is tried again after five minutes. |
-| The sign-in expired | Start `codex`, `claude` or `agy` on that machine once. |
+| The sign-in expired | Its program couldn't renew it. Start `codex`, `claude` or `agy` on that machine once. |
 | No price | The model isn't in the list, which is usual for local models and for some days after a release. |
 | Numbers differ from a provider's own page | Providers count in their own time zone, and include use on other machines and in their apps. |

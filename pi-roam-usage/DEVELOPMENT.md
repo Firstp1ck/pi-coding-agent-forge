@@ -22,7 +22,7 @@ Tests use disposable Pis with made-up histories (`tests/histories.ts`) and stand
 | `src/scan.ts` | the reader: a program of its own that runs on the machine |
 | `src/machine.ts` | copies the reader to the machine, runs it, follows its progress |
 | `src/report.ts`, `src/prices.ts` | records to a report for one range, with costs; pure |
-| `src/limits.ts` | the limits' requests and answers |
+| `src/limits.ts` | the readings of `@firstpick/pi-utils/usage-limits` as the page's limits, and their place in the store |
 | `src/histories.ts`, `src/price-list.ts` | the answers and the reads under way, shared by everyone who asks; the held price list |
 | `src/server.ts`, `src/own.ts`, `src/store.ts` | `Usage { machine }`, its shapes, what is stored |
 | `src/web.tsx`, `src/web/route.ts` | the modal route `firstpick.usage.page`, the command, the sidebar button |
@@ -55,10 +55,10 @@ How these programs write their usage, and the design of the page, follow [T3 Cod
 | Method | Answer |
 | --- | --- |
 | `history({ range, until, timeZone, fresh, shown })` | `ready` with a `Report`, and `newer` while the next read is under way: the page shows it and asks again with `shown`; `reading` with the bytes so far after at most 1.5 seconds, and the page asks again; `failed` |
-| `limits({ account, fresh })` | `none`, `off` (not allowed by this person), `unavailable` or `ready` |
+| `limits({ account, fresh })` | `none`, `off` (not allowed by this person), `unavailable`, or `ready`, with `failed` when the numbers are kept ones |
 | `allow({ account, on })` | stores or removes the permission |
 
-The object `firstpick.usage.start` reads this device as the plugin goes live, through `OneThing`, and aborts the reads when it ends. A machine is read once for all who ask, and a read outlives the page that started it. The answer stays in memory for a minute (`fresh`: 10 seconds). `limits.ts` never passes on an error's own words, as they could quote a sign-in file.
+The object `firstpick.usage.start` reads this device as the plugin goes live, through `OneThing`, and aborts the reads when it ends. A machine is read once for all who ask, and a read outlives the page that started it. The answer stays in memory for a minute (`fresh`: 10 seconds). How limits are read, renewed and kept, and what the waits are, is in the [development guide of `pi-utils`](../pi-utils/DEVELOPMENT.md#usage-limits), which Overview shares. To try unpublished changes of it, see [Overview's guide](../pi-roam-overview/DEVELOPMENT.md).
 
 ## Comparing with T3 Code
 

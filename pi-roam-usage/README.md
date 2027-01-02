@@ -46,7 +46,7 @@ The plugin reads up to three months of history in the background when Pi Roam st
 - **The cost is an estimate, not a bill.** It is what the same tokens would cost through the API. A subscription costs what it costs.
 - **Some models have no known price,** such as ones that run on your own machine. The page says how many tokens the cost leaves out.
 - **It reads your agents' history files,** also before you first open the page, and keeps counts, model names, times and scrambled ids. It doesn't keep what was written in them.
-- **Limits use the sign-ins of Codex and Claude Code** on the machine, only after you allow it. Each goes only to the company that issued it. Antigravity is asked through its own command.
+- **Limits use the sign-ins of Codex and Claude Code** on the machine, only after you allow it. Each goes only to the company that issued it. When one has expired, its own program renews it, without a request to a model. Antigravity is asked through its own command. The last numbers are stored in Pi Roam's database until you press **Stop**.
 - **People who may use a machine see its usage.** That is anyone with **Use** on it at the top of your Pi.
 - **Choosing another machine connects to it** and puts a small reader program there. It needs Node.js 22.18 or newer.
 

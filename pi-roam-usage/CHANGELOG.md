@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2]
+
+- Limits are read the way the Overview plugin does it: a failed request no longer empties the page, which keeps the last numbers and says from when they are, why, and when the next try is.
+- The last limits are there again after Pi Roam restarts, and so is the wait after a refusal.
+- An expired Codex or Claude sign-in is renewed by its own program, without a request to a model.
+- Claude's limits are asked for every 5 minutes at most, or every minute with the round arrow. Anthropic often refused more.
+- Reload a Usage page that was open during the update.
+
 ## [0.1.0]
 
 First version: a page with the cost, the tokens and the limits of your coding agents.

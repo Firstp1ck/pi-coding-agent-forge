@@ -71,6 +71,8 @@ export type World = {
 	readonly asked: Asked[];
 	/** The price list's answers from now on; `undefined`: no network. */
 	readonly prices: { list: unknown };
+	/** What the limits' servers answer with from now on. */
+	readonly limits: { status: number };
 	close(): Promise<void>;
 };
 
@@ -96,6 +98,7 @@ export async function world(options: {
 	await symlink(join(home, ".gemini"), join(home, ".t3/userdata/providers/antigravity"));
 	const asked: Asked[] = [];
 	const prices = { list: "prices" in options ? options.prices : PRICES };
+	const answers = { status: 200 };
 	const real = globalThis.fetch;
 	// This device's requests are the server's own `fetch`, taken at its start: replaced before.
 	globalThis.fetch = async (input, init) => {
@@ -130,6 +133,7 @@ export async function world(options: {
 				: undefined;
 		if (limits === undefined) return real(input, init);
 		asked.push({ url, authorization: new Headers(init?.headers).get("authorization") });
+		if (answers.status !== 200) return new Response("{}", { status: answers.status });
 		return Response.json(limits);
 	};
 	const restore = () => {
@@ -158,6 +162,7 @@ export async function world(options: {
 			home,
 			asked,
 			prices,
+			limits: answers,
 			close: async () => {
 				await page.close(ctx);
 				restore();

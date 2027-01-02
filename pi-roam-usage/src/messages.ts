@@ -87,10 +87,12 @@ export const messages = usagePlugin.messages({
 		allowOf: (name: string) => `Show ${name}'s limits`,
 		stop: "Stop",
 		stopOf: (name: string) => `Stop showing ${name}'s limits`,
-		asksCodex: "Pi uses Codex's sign-in on this machine to ask ChatGPT for your limits. It is sent nowhere else.",
+		asksCodex:
+			"Pi uses Codex's sign-in on this machine to ask ChatGPT for your limits, and keeps the last numbers. It is sent nowhere else. When it has expired, Codex renews it.",
 		asksClaude:
-			"Pi uses Claude Code's sign-in on this machine to ask Anthropic for your limits. It is sent nowhere else.",
-		asksAntigravity: "Pi runs Antigravity's own command on this machine to ask Google for your limits.",
+			"Pi uses Claude Code's sign-in on this machine to ask Anthropic for your limits, and keeps the last numbers. It is sent nowhere else. When it has expired, Claude Code renews it.",
+		asksAntigravity:
+			"Pi runs Antigravity's own command on this machine to ask Google for your limits, and keeps the last numbers.",
 		noAccounts: "No sign-in found",
 		noAccountsHint: "Limits show for Codex, Claude Code and Antigravity once one is signed in on the machine.",
 		expired: "The sign-in expired. Start the program on the machine to renew it.",
@@ -99,6 +101,10 @@ export const messages = usagePlugin.messages({
 		unreadable: "The answer can't be read.",
 		failed: "The limits could not be read.",
 		"old-version": "Update Antigravity to 1.5.22 or newer to see its limits.",
+		none: "There is no sign-in on the machine.",
+		renewing: "The sign-in expired and is being renewed.",
+		asOf: (time: string) => `As of ${time}.`,
+		next: (time: string) => `Next try ${time}.`,
 	},
 	de: {
 		title: "Nutzung",
@@ -187,11 +193,11 @@ export const messages = usagePlugin.messages({
 		stop: "Beenden",
 		stopOf: (name: string) => `Limits von ${name} nicht mehr anzeigen`,
 		asksCodex:
-			"Pi fragt mit der Codex-Anmeldung auf dieser Maschine bei ChatGPT nach deinen Limits. Sie geht nirgendwo sonst hin.",
+			"Pi fragt mit der Codex-Anmeldung auf dieser Maschine bei ChatGPT nach deinen Limits und merkt sich die letzten Werte. Sie geht nirgendwo sonst hin. Ist sie abgelaufen, erneuert Codex sie.",
 		asksClaude:
-			"Pi fragt mit der Anmeldung von Claude Code auf dieser Maschine bei Anthropic nach deinen Limits. Sie geht nirgendwo sonst hin.",
+			"Pi fragt mit der Anmeldung von Claude Code auf dieser Maschine bei Anthropic nach deinen Limits und merkt sich die letzten Werte. Sie geht nirgendwo sonst hin. Ist sie abgelaufen, erneuert Claude Code sie.",
 		asksAntigravity:
-			"Pi startet den eigenen Befehl von Antigravity auf dieser Maschine, der Google nach deinen Limits fragt.",
+			"Pi startet den eigenen Befehl von Antigravity auf dieser Maschine, der Google nach deinen Limits fragt, und merkt sich die letzten Werte.",
 		noAccounts: "Keine Anmeldung gefunden",
 		noAccountsHint:
 			"Limits erscheinen für Codex, Claude Code und Antigravity, sobald eines auf der Maschine angemeldet ist.",
@@ -201,5 +207,9 @@ export const messages = usagePlugin.messages({
 		unreadable: "Die Antwort ist nicht lesbar.",
 		failed: "Die Limits konnten nicht gelesen werden.",
 		"old-version": "Aktualisiere Antigravity auf 1.5.22 oder neuer, um die Limits zu sehen.",
+		none: "Auf der Maschine gibt es keine Anmeldung.",
+		renewing: "Die Anmeldung ist abgelaufen und wird erneuert.",
+		asOf: (time: string) => `Stand ${time}.`,
+		next: (time: string) => `Nächster Versuch ${time}.`,
 	},
 });

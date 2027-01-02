@@ -22,6 +22,7 @@ export function useWords() {
 		};
 		const day = new Intl.DateTimeFormat(locale, { timeZone: "UTC", month: "short", day: "numeric" });
 		const hour = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+		const dayAndHour = new Intl.DateTimeFormat(locale, { weekday: "short", hour: "2-digit", minute: "2-digit" });
 		return {
 			t,
 			count: format({}),
@@ -38,6 +39,9 @@ export function useWords() {
 			/** A report's period: a day, or an hour by its start. */
 			period: (period: string) =>
 				period.includes("-") ? day.format(Date.parse(period)) : hour.format(Number(period)),
+			/** A time, with its day unless that is today. */
+			moment: (at: number) =>
+				(new Date(at).toDateString() === new Date().toDateString() ? hour : dayAndHour).format(at),
 			/** A time until something, in its two largest units. */
 			until: (ms: number) => {
 				const minutes = Math.max(0, Math.floor(ms / 60_000));

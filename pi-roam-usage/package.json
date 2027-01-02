@@ -1,12 +1,15 @@
 {
 	"name": "@firstpick/pi-roam-usage",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"type": "module",
 	"engines": {
 		"node": ">=26.15.1"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"dependencies": {
+		"@firstpick/pi-utils": "^0.3.7"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.5",

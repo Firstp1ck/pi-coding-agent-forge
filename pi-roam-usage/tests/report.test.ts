@@ -2,7 +2,8 @@
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { antigravityLimits, claudeLimits, codexLimits } from "../src/limits.ts";
+import { antigravityWindows, claudeWindows, codexWindows } from "@firstpick/pi-utils/usage-limits/ask";
+import { limitOf } from "../src/limits.ts";
 import { cutDown, pricesOf, ratesOf } from "../src/prices.ts";
 import { reportOf } from "../src/report.ts";
 import type { Row, ScanAnswer } from "../src/scan.ts";
@@ -155,7 +156,11 @@ it("adds machines up, and shows one program alone", () => {
 });
 
 it("reads what each account's server says of its limits", () => {
-	const claude = claudeLimits({ five_hour: { utilization: 120, resets_at: null }, seven_day: null, limits: [{}] });
+	const claude = claudeWindows({
+		five_hour: { utilization: 120, resets_at: null },
+		seven_day: null,
+		limits: [{}],
+	}).map(limitOf);
 	assert.deepEqual(claude, [{ id: "five_hour", kind: "session", used: 100, resetsAt: 0, seconds: 18_000 }]);
 	const window = (used: number, seconds: number) => ({
 		used_percent: used,
@@ -164,13 +169,15 @@ it("reads what each account's server says of its limits", () => {
 	});
 	const limits = { primary_window: window(3, 18_000), secondary_window: window(4, 2_592_000) };
 	assert.deepEqual(
-		codexLimits({ rate_limit: limits }).map(({ kind, resetsAt }) => [kind, resetsAt]),
+		codexWindows({ rate_limit: limits })
+			.map(limitOf)
+			.map(({ kind, resetsAt }) => [kind, resetsAt]),
 		[
 			["session", 5000],
 			["monthly", 5000],
 		],
 	);
-	assert.deepEqual(codexLimits({ rate_limit: null }), []);
+	assert.deepEqual(codexWindows({ rate_limit: null }), []);
 	const buckets = [
 		{ id: "3p-weekly", window: "weekly", remaining_fraction: 0.98 },
 		{ id: "3p-5h", window: "5h", remaining_fraction: 1, reset_time: "1970-01-01T00:00:00Z" },
@@ -179,7 +186,7 @@ it("reads what each account's server says of its limits", () => {
 		{ name: "Claude and GPT models", buckets },
 		{ name: "Gemini Models", buckets: [{ id: "g" }] },
 	];
-	const found = antigravityLimits({ command: { data: { groups } } });
+	const found = antigravityWindows({ command: { data: { groups } } })!.map(limitOf);
 	assert.deepEqual(
 		found.map(({ scope, kind, resetsAt }) => [scope, kind, resetsAt]),
 		[

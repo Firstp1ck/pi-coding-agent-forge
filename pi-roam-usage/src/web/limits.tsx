@@ -105,16 +105,23 @@ function AccountView({
 				)}
 			</div>
 			{limits.kind === "ready" ? (
-				limits.limits.map((limit) => (
-					<LimitView account={account} key={limit.id} limit={limit} now={now} words={words} />
-				))
+				<>
+					{limits.limits.map((limit) => (
+						<LimitView account={account} key={limit.id} limit={limit} now={now} words={words} />
+					))}
+					{limits.failed === undefined ? null : (
+						<p className={styles.quiet} data-usage-kept>
+							{`${t("asOf", words.moment(limits.at))} ${t(limits.failed)}${again(limits.next, words)}`}
+						</p>
+					)}
+				</>
 			) : (
 				<div className={styles.card} data-usage-limits={limits.kind}>
 					<p>
 						{limits.kind === "off"
 							? t(ASKS[account])
 							: limits.kind === "unavailable"
-								? t(limits.why)
+								? `${t(limits.why)}${again(limits.next, words)}`
 								: limits.kind === "refused"
 									? limits.words
 									: null}
@@ -134,6 +141,10 @@ function AccountView({
 		</section>
 	);
 }
+
+/** When they are asked for again, for a failure that passes by itself. */
+const again = (next: number | undefined, { t, moment }: Words) =>
+	next === undefined ? "" : ` ${t("next", moment(next))}`;
 
 /** Within this much of each other, use and time run alike. */
 const ALIKE = 0.02;

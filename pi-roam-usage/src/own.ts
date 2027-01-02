@@ -17,6 +17,7 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { USAGE_TROUBLES } from "@firstpick/pi-utils/usage-limits/types";
 import { usagePlugin } from "./plugin.ts";
 
 /** The programs whose histories are read, in the order they are listed (`scan.ts` holds the same). */
@@ -103,8 +104,8 @@ export const Limit = obj({
 });
 export type Limit = Static<typeof Limit>;
 
-/** Why an account's limits can't be told: words of the page's catalog, or the status its server answered. */
-export const Trouble = oneOf("expired", "no-subscription", "refused", "unreadable", "failed", "old-version");
+/** Why an account's limits can't be told, or no newer ones: words of the page's catalog. */
+export const Trouble = oneOf(...USAGE_TROUBLES);
 export type Trouble = Static<typeof Trouble>;
 
 export const Limits = union([
@@ -112,14 +113,16 @@ export const Limits = union([
 	obj({ kind: lit("none") }),
 	/** There is one, and the person has not allowed it to be used. */
 	obj({ kind: lit("off") }),
-	obj({ kind: lit("unavailable"), why: Trouble }),
-	obj({ kind: lit("ready"), limits: arr(Limit), at: int() }),
+	/** `next`: when they are asked for again, for a failure that passes by itself. */
+	obj({ kind: lit("unavailable"), why: Trouble, next: opt(int()) }),
+	/** With `failed`, the last read failed, and the limits are those of `at` that haven't started again since. */
+	obj({ kind: lit("ready"), limits: arr(Limit), at: int(), failed: opt(Trouble), next: opt(int()) }),
 ]);
 export type Limits = Static<typeof Limits>;
 
 /** The usage of the account a machine's connection runs as, for a person who may use (Use) the machine at Pi. */
 export const Usage = usagePlugin.remote("usage", {
-	version: 1,
+	version: 2,
 	params: { machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -137,6 +140,7 @@ export const Usage = usagePlugin.remote("usage", {
 			}),
 			History,
 		),
+		/** `fresh`: the person wants newer ones than those that still stand, where the provider lets itself be asked. */
 		limits: method(obj({ account: Account, fresh: bool() }), Limits),
 		/** Allows, or stops, asking for `account`'s limits with its sign-in on the machine, for this person. */
 		allow: method(obj({ account: Account, on: bool() })),

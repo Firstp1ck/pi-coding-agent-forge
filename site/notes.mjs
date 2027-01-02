@@ -63,7 +63,7 @@ export const noteHeadings = {
   'pi-package-writer': ['d4f59afc', key, key, 'Manga and publishing'],
   'pi-roam-message-actions': ['119f4e73', key, key, 'When reverting works', 'Forks share a folder', 'Rewinding for everyone'],
   'pi-roam-thread-sidebar': ['5ddcfdde', tip],
-  'pi-roam-usage': ['625e6568', 'Costs are estimates', 'Models without a price', key, 'Use of your sign-ins', key, key],
+  'pi-roam-usage': ['b5657c38', 'Costs are estimates', 'Models without a price', key, 'Use of your sign-ins', key, key],
   'pi-roam-themes': ['b7f2ad2e', key, tip, tip],
   'pi-roam-scoped-models': ['1d69c35e', tip, key],
   'pi-roam-questionnaire': ['4e4d2b70', key, 'Messages wait too', tip],
