@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "firstpick.prompt-rail",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Prompt Rail",
 	"description": "A column of short lines beside a long chat, one per prompt you sent. Point at a line to see the prompt and the start of its answer, press it to go there.",
 	"icon": "history",
