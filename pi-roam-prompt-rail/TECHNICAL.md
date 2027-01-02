@@ -50,6 +50,8 @@ The rail is one stop for the Tab key, before the message field.
 | Enter | Go to that prompt in the chat |
 | Escape | Close the card |
 
+Escape also closes a card you opened with the mouse, and does nothing else. With no card open it is Pi's again: in an empty message field it stops the run.
+
 ## Limits
 
 - **Room:** the chat needs to be at least 912 pixels wide at the browser's normal text size. The text column takes 832 of them.

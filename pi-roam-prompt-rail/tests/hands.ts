@@ -73,7 +73,7 @@ export async function pressAt(browser: Browser, at: { readonly x: number; readon
 		await browser.call("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount });
 }
 
-const CODES: Readonly<Record<string, number>> = { Enter: 13, Escape: 27, Tab: 9, ArrowUp: 38, ArrowDown: 40, Home: 36, End: 35 };
+const CODES: Readonly<Record<string, number>> = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, ArrowUp: 38, ArrowDown: 40, Home: 36, End: 35 };
 
 export async function press(browser: Browser, key: string, shift = false): Promise<void> {
 	const event = { key, code: key, windowsVirtualKeyCode: CODES[key], modifiers: shift ? 8 : 0 };

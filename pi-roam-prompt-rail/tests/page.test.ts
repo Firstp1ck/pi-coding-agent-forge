@@ -243,6 +243,37 @@ describe("the card", { skip: BROWSER_SKIP }, () => {
 	});
 });
 
+describe("the card and Escape", { skip: BROWSER_SKIP }, () => {
+	it("closes the card alone while the message field has the focus, and the run goes on", async () => {
+		const answer = "The limit is in one place. ".repeat(200);
+		const { w, browser, prompts } = await chat(turns(45), { slow: true, script: Array.from({ length: 10 }, () => answer) });
+		await browser.evaluate(`document.querySelector("[data-message]").focus()`);
+		await w.send("And how large is the change?");
+		await browser.wait(there("[data-composer-stop]"));
+		const at = await pointAt(browser, prompts[20]!);
+		await browser.wait(there(CARD));
+		await press(browser, "Escape");
+		await browser.wait(`!${there(CARD)}`);
+		assert.equal(await browser.evaluate(`document.activeElement.matches("[data-message]")`), true, "the focus stays");
+		const length = () => browser.evaluate<number>(`document.querySelector("${SCROLLER}").innerText.length`);
+		const before = await length();
+		await browser.wait(`document.querySelector("${SCROLLER}").innerText.length > ${before + 40} || !${there("[data-composer-stop]")}`);
+		assert.equal(await count(browser, "[data-composer-stop]"), 1, "the run goes on");
+		// The field grows, and the rail moves under a pointer at rest.
+		const under = `document.elementFromPoint(${at.x}, ${at.y})?.closest("${LINES}")?.dataset.promptRailLine`;
+		await browser.call("Input.insertText", { text: "One\nTwo\nThree\nFour\nFive\nSix" });
+		await browser.wait(`${under} !== "${prompts[20]}"`);
+		await pause(300);
+		assert.equal(await count(browser, CARD), 0, "it stays closed");
+		await browser.evaluate(`document.execCommand("selectAll")`);
+		await press(browser, "Backspace");
+		await browser.wait(`document.querySelector("[data-message]").innerText.trim() === ""`);
+		// With no card this key is Pi's.
+		await press(browser, "Escape");
+		await browser.wait(`!${there("[data-composer-stop]")}`);
+	});
+});
+
 describe("the card after a press", { skip: BROWSER_SKIP }, () => {
 	it("stays closed until the pointer goes to another line or comes back", async () => {
 		const { browser, prompts } = await chat();

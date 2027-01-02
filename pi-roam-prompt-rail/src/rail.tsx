@@ -100,8 +100,8 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 	const close = useCallback(() => setOpen(false), []);
 	/** Where the pointer was last seen. */
 	const pointer = useRef<{ readonly x: number; readonly y: number }>(undefined);
-	/** The line pressed last, whose card stays closed, and whether the pointer is off the rail since. */
-	const pressed = useRef<{ readonly entry: EntryId; left: boolean }>(undefined);
+	/** The line pressed last, or whose card Escape closed: its card stays closed. And whether the pointer is off the rail since. */
+	const quiet = useRef<{ readonly entry: EntryId; left: boolean }>(undefined);
 
 	const showCurrent = useCallback(() => {
 		const element = rail.current;
@@ -138,27 +138,27 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		const still = isStill(event);
 		const line = lineOf(event.target);
 		if (line === null || event.pointerType === "touch") return;
-		const last = pressed.current;
+		const last = quiet.current;
 		if (last !== undefined) {
 			if (still || (!last.left && last.entry === entryOf(line))) {
 				last.left = false;
 				return;
 			}
-			pressed.current = undefined;
+			quiet.current = undefined;
 		}
 		show(line);
 	};
 	const onPointerMove = (event: PointerEvent) => {
 		// The line under it may have changed while the card stayed closed; otherwise `onPointerOver` has told.
-		if (pressed.current !== undefined) onPointerOver(event);
+		if (quiet.current !== undefined) onPointerOver(event);
 		else isStill(event);
 	};
 	const onPointerLeave = (event: PointerEvent) => {
 		const still = isStill(event);
 		const line = lineOf(document.activeElement);
-		if (pressed.current !== undefined) {
-			if (still) pressed.current.left = true;
-			else pressed.current = undefined;
+		if (quiet.current !== undefined) {
+			if (still) quiet.current.left = true;
+			else quiet.current = undefined;
 			close();
 		} else if (line?.matches(":focus-visible") && rail.current?.contains(line)) show(line);
 		else close();
@@ -173,7 +173,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 			return;
 		}
 		// The card would cover the prompt gone to.
-		pressed.current = { entry: entryOf(line), left: rail.current?.matches(":hover") !== true };
+		quiet.current = { entry: entryOf(line), left: rail.current?.matches(":hover") !== true };
 		close();
 	};
 	const onFocus = ({ target }: FocusEvent) => {
@@ -181,7 +181,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		if (line === null) return;
 		setFocused(entryOf(line));
 		if (!line.matches(":focus-visible")) return;
-		pressed.current = undefined;
+		quiet.current = undefined;
 		show(line);
 	};
 	const onBlur = ({ relatedTarget }: FocusEvent) => {
@@ -191,13 +191,6 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 	};
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-		if (event.key === "Escape" && open) {
-			// This Escape is the card's: Pi's own would act on the chat.
-			event.stopPropagation();
-			event.preventDefault();
-			close();
-			return;
-		}
 		const at = prompts.findIndex(({ entry }) => entry === focused);
 		const to = { ArrowUp: Math.max(0, at - 1), ArrowDown: at + 1, Home: 0, End: prompts.length - 1 }[event.key];
 		if (at < 0 || to === undefined) return;
@@ -210,6 +203,22 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 
 	const stop = prompts.some(({ entry }) => entry === focused) ? focused : current;
 	const prompt = shown === undefined ? undefined : prompts.find(({ entry }) => entry === shown.entry);
+	/** The prompt whose card shows. */
+	const card = open ? prompt?.entry : undefined;
+	useEffect(() => {
+		if (card === undefined) return;
+		const onEscape = (event: globalThis.KeyboardEvent) => {
+			if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
+			if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+			// This Escape is the card's, wherever the focus is: in the message field it would stop the run.
+			event.stopPropagation();
+			event.preventDefault();
+			quiet.current = { entry: card, left: rail.current?.matches(":hover") !== true };
+			close();
+		};
+		window.addEventListener("keydown", onEscape, true);
+		return () => window.removeEventListener("keydown", onEscape, true);
+	}, [card, close]);
 	return (
 		<nav
 			aria-label={t("prompts")}
@@ -227,7 +236,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 			<ol className={styles.lines}>
 				{prompts.map(({ entry, title }) => (
 					<Line
-						answer={open && prompt?.entry === entry && prompt.answer !== null ? answer : undefined}
+						answer={card === entry && prompt?.answer !== null ? answer : undefined}
 						conversation={conversation}
 						current={entry === current}
 						entry={entry}
@@ -238,7 +247,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 					/>
 				))}
 			</ol>
-			<Tooltip.Root onOpenChange={(opens) => (opens ? undefined : close())} open={open && prompt !== undefined}>
+			<Tooltip.Root onOpenChange={(opens) => (opens ? undefined : close())} open={card !== undefined}>
 				<Tooltip.Portal>
 					<Tooltip.Positioner
 						align="center"
