@@ -49,10 +49,10 @@ export function ThemeEditor({
 	useLayoutEffect(() => tryTheme({ id: theme.id, name: theme.name, mode, colors }), [theme, mode, colors]);
 	/** Whether this editor still shows: a save that ends after it was closed closes no other. */
 	const open = useRef(false);
+	// The pressed button is gone with the list. Before the page knows: the settings take a lost focus to their start.
+	useLayoutEffect(() => form.current?.querySelector("button")?.focus(), []);
 	useEffect(() => {
 		open.current = true;
-		// The pressed button is gone with the list, and the keyboard would start over outside.
-		form.current?.querySelector("button")?.focus();
 		return () => {
 			open.current = false;
 			tryTheme(undefined);

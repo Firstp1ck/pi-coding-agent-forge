@@ -16,7 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { Theme as Scheme } from "@earendil-works/pi-roam/v1/web/chrome";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
-import { type ReactNode, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CODE_SIZES, CONTRAST, chosenOf, type LookPart, type LookValue, PLAIN } from "../look.ts";
 import { messages } from "../messages.ts";
 import { MOST_THEMES } from "../own.ts";
@@ -47,7 +47,8 @@ function Appearance({ stored }: { readonly stored: Stored }) {
 	const [edited, setEdited] = useState<Theme>();
 	/** `data-opens` of the button that opened the editor, for the keyboard to go on from there. */
 	const opener = useRef<string>(undefined);
-	useEffect(() => {
+	// Not in an effect after the paint: the settings take a focus lost with the editor to their start, twice.
+	useLayoutEffect(() => {
 		if (edited !== undefined || opener.current === undefined) return;
 		document.querySelector<HTMLElement>(`[data-opens="${CSS.escape(opener.current)}"]`)?.focus();
 		opener.current = undefined;

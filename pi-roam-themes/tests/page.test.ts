@@ -9,7 +9,7 @@ import {
 	type Reference,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { DESKTOP, person } from "@earendil-works/pi-roam/v1/testing";
+import { DESKTOP, PHONE, person } from "@earendil-works/pi-roam/v1/testing";
 import { REMEMBERED } from "../src/head.ts";
 import { Mine, MOST_THEMES } from "../src/own.ts";
 import { PALETTES } from "../src/palettes.ts";
@@ -403,6 +403,12 @@ it("saves no theme with a color code that is none, and says which", async () => 
 	await canvasIs(canvas("nord"));
 });
 
+/** Keys as the browser gets them, so the focus moves as a person's does. */
+const strike = async (key: string, code: number) => {
+	const text = key === "Enter" ? { type: "keyDown", text: "\r" } : { type: "rawKeyDown" };
+	await w.page.browser.call("Input.dispatchKeyEvent", { ...text, key, code: key, windowsVirtualKeyCode: code });
+	await w.page.browser.call("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
+};
 const write = async (role: string, text: string) => {
 	await evaluate(`${code(role)}.focus(); ${code(role)}.select()`);
 	// One digit after the other, over the codes that are colors before the last one is there.
@@ -439,6 +445,28 @@ it("lets no code typed in one mode touch the other's, and saves what each was gi
 	});
 	await wait(`${card("Two modes")} === null`);
 	await canvasIs(canvas("nord"));
+});
+
+it("leaves the focus on the button that opened the editor after a save on a phone", async () => {
+	const phone = await world({ viewport: PHONE, colorScheme: "dark" });
+	const desktop = w;
+	w = phone;
+	try {
+		await w.page.open(SETTINGS);
+		await press(named("Create theme"));
+		await type(`document.querySelector("[data-theme-editor] input[required]")`, "Pocket");
+		await evaluate(`document.querySelector("[data-theme-editor] input[required]").focus()`);
+		await strike("Enter", 13);
+		await wait(card("Pocket"));
+		// The settings take a lost focus back in the next frame.
+		await evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+		assert.equal(await evaluate("document.activeElement.innerText.trim().slice(0, 20)"), "Create theme");
+		await strike("Tab", 9);
+		assert.equal(await evaluate("document.activeElement.innerText.trim().slice(0, 20)"), "Add theme");
+	} finally {
+		w = desktop;
+		await phone.close();
+	}
 });
 
 it("goes on with the keyboard in the editor, and after it from the button that opened it", async () => {
