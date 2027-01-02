@@ -373,11 +373,17 @@ function ShelfFold({
 
 function ScopeChip({ scope, onClear }: { readonly scope: WorkspaceId; readonly onClear: () => void }) {
 	const { t } = useMessages(messages);
-	const { workspaces } = useTargetNames({ workspaces: [scope] });
+	const name = useTargetNames({ workspaces: [scope] }).workspaces.get(scope)?.name;
 	return (
-		<button aria-label={t("showAll")} className={styles.chip} data-thread-scope={scope} onClick={onClear} type="button">
+		<button
+			aria-label={name === undefined ? t("showAll") : t("showAllFrom", name)}
+			className={styles.chip}
+			data-thread-scope={scope}
+			onClick={onClear}
+			type="button"
+		>
 			<Icon name="filter" />
-			<span className={styles.place}>{workspaces.get(scope)?.name}</span>
+			<span className={styles.place}>{name}</span>
 			<Icon name="close" />
 		</button>
 	);

@@ -210,6 +210,8 @@ describe("the thread list", { skip: BROWSER_SKIP }, () => {
 		await browser.wait(`document.querySelectorAll("[data-thread-list] [data-thread-card]").length === 3`);
 		assert.deepEqual(await names(browser), ["Release checklist", "Update setup steps", LONG]);
 		assert.equal(await browser.text("[data-thread-scope]"), "field-guide");
+		const chip = await browser.evaluate<string>(`document.querySelector("[data-thread-scope]").getAttribute("aria-label")`);
+		assert.equal(chip, "field-guide, show all projects", "its name has the words it shows");
 		assert.equal(await browser.evaluate(`document.querySelector('[data-thread-shelf="working"]') === null`), true);
 		await browser.reload();
 		await browser.wait(`document.querySelectorAll("[data-thread-list] [data-thread-card]").length === 3`);
