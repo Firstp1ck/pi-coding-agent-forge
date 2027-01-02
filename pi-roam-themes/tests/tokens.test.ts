@@ -121,6 +121,36 @@ it("gives more and less contrast to what is asked", () => {
 	assert.ok(ratio(50) < ratio(100) && ratio(100) < ratio(150) && ratio(150) < ratio(200));
 });
 
+it("lowers no contrast of any text or line as the setting is raised past 100 %", () => {
+	const dracula = PALETTES.find(({ id }) => id === "dracula")!;
+	const themes = [
+		...all,
+		...["#112233", "#e5ddcf"].map((color) => ({
+			id: `text in the background's ${color}`,
+			mode: modeOf(color),
+			colors: { ...dracula.colors, canvas: color, text: color },
+		})),
+		// Lines on the other side of the background than the text.
+		{
+			id: "gray",
+			mode: "dark",
+			colors: { ...dracula.colors, canvas: "#777777", text: "#ffffff", border: "#000000" },
+		},
+	];
+	for (const { id, mode, colors } of themes) {
+		const at = (strength: number) => {
+			const tokens = tokensOf(colors, mode as Mode, strength);
+			const names = Object.keys(tokens).filter((name) => /^(text-(?!on-|code)|border-(?!edge))/.test(name));
+			return names.map((name) => [name, contrast(tokens[name]!, colors.canvas)] as const);
+		};
+		for (let strength = 105; strength <= 200; strength += 5) {
+			const before = at(strength - 5);
+			for (const [nth, [name, ratio]] of at(strength).entries())
+				assert.ok(ratio >= before[nth]![1], `${id}, ${name} at ${strength} %: ${before[nth]![1]} to ${ratio}`);
+		}
+	}
+});
+
 it("shows Pi Roam's own colors for a theme that is gone or of the other mode", () => {
 	assert.equal(chosenOf({ ...PLAIN, dark: "gone" }, [], "dark"), undefined);
 	assert.equal(chosenOf({ ...PLAIN, dark: "nord" }, [], "dark")?.name, "Nord");

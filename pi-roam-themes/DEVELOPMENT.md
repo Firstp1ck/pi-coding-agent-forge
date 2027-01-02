@@ -51,6 +51,7 @@ One text color is used on every strong fill (`text-on-primary-fill`). `tokensOf`
 
 The Thread Sidebar plugin mixes a near-black surface and brings its own font, so the variables above don't reach those. The sheet also sets variables for it: `--firstpick-theme-sidebar`, `--firstpick-theme-sidebar-quiet`, `--firstpick-theme-sidebar-selected` and `--firstpick-theme-sidebar-selected-edge` with a theme, and `--firstpick-theme-font` with an interface font. Neither package depends on the other. `tests/sidebar.test.ts` runs both together, as the names are written in each.
 
+Above 100 %, `stronger` moves a color toward black or white, whichever is further from what it stands on. Mixing it with the theme's text instead can lower its contrast.
 `near` keeps the sidebar and the fills where black or white text can be read, for themes made of colors that don't go together. `tests/tokens.test.ts` checks 3,000 made-up themes.
 
 ## Storage

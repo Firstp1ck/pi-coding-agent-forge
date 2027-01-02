@@ -6,6 +6,7 @@
 - The editor keeps the colors of each mode while you look at the other one.
 - A color code that isn't valid is no longer dropped as you save. The editor says which one it is.
 - Names in any script, spaces and capitals come back from a theme's file.
+- More contrast never makes a line or an outline harder to see.
 
 ## [0.1.0]
 

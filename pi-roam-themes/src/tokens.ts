@@ -2,7 +2,7 @@
 // sets them. Pure. The variables aren't an interface promised to plugins: `tokens.test.ts` compares them with those of
 // the installed Pi Roam. One that is renamed leaves its part of the page in Pi Roam's own color.
 
-import { alpha, contrast, mix, opposite, readable } from "./color.ts";
+import { alpha, contrast, mix, opposite, readable, stronger } from "./color.ts";
 import { CODE_ROLES, type Colors, type Mode } from "./pi-theme.ts";
 
 export type Tokens = Readonly<Record<string, string>>;
@@ -54,16 +54,13 @@ export function tokensOf(colors: Colors, mode: Mode, strength = 100): Tokens {
 	) as Record<keyof typeof MEANINGS, [string, string, string]>;
 	// Code stands on the plain fill, and on a change's: both strengths.
 	const codeGrounds = [fill, tints.positive[0], tints.positive[2], tints.negative[0], tints.negative[2]];
-	const faded = (color: string) =>
-		strength < 100
-			? mix(canvas, color, strength / 100)
-			: strength > 100
-				? mix(color, end, (strength - 100) / 100)
-				: color;
-	const words = (color: string, on: readonly string[] = grounds, ratio = TEXT) =>
-		readable(faded(readable(color, on, ratio)), on, least(ratio));
+	const words = (color: string, on: readonly string[] = grounds, ratio = TEXT) => {
+		const best = readable(color, on, ratio);
+		if (strength >= 100) return stronger(best, on, (strength - 100) / 100);
+		return readable(mix(canvas, best, strength / 100), on, least(ratio));
+	};
 	const lined = (color: string) =>
-		strength < 100 ? mix(canvas, color, strength / 100) : mix(color, colors.text, (strength - 100) / 400);
+		strength < 100 ? mix(canvas, color, strength / 100) : stronger(color, [canvas], (strength - 100) / 400);
 
 	// One color is the text on every strong fill, so each fill moves until that text can be read on it.
 	const dark = mode === "dark" ? side : colors.text;

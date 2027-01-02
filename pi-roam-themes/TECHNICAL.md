@@ -39,9 +39,12 @@ A theme colors the whole page: backgrounds, text, lines, buttons, status colors,
 
 The [Thread Sidebar](../pi-roam-thread-sidebar/README.md) plugin has a sidebar with its own colors and font. It takes the theme's sidebar colors and your interface font while you have them set, and its own look otherwise.
 
-At 100 % contrast or more, text on the page, on buttons and on messages has a contrast of at least 4.5:1 to its background. Code colors, also on added and removed lines, and the outlines of fields have at least 3:1. Colors that fall short are moved toward black or white until they reach it. If no text color could be read on both the background and the sidebar, the sidebar moves toward the background instead. A contrast setting below 100 % lowers these limits.
+At 100 % contrast or more, text on the page, on buttons and on messages has a contrast of at least 4.5:1 to its background. Code colors, also on added and removed lines, and the outlines of fields have at least 3:1. Colors that fall short are moved toward black or white until they reach it. If no text color could be read on both the background and the sidebar, the sidebar moves toward the background instead. A contrast setting below 100 % lowers these limits. Above 100 %, no text or line gets harder to see than at a lower setting.
+
+The time beside a message is the exception. Pi Roam draws it fainter than the theme's quiet text, so on your own messages it has about 3.5:1 to 6:1 in the themes above. In Pi Roam's own light colors it has 4.3:1.
 
 The background images that the Web UI has for Catppuccin Mocha and Matrix are not included.
+
 ## The editor
 
 - **Background, Text and Accent** set other colors too, also those you changed before: the background and the text set the sidebar, messages and code, lines and quiet text, and the accent sets the links. Choose these three first.

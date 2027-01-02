@@ -62,9 +62,19 @@ export function opposite(hex: string): string {
 	return contrast(hex, "#ffffff") >= contrast(hex, "#000000") ? "#ffffff" : "#000000";
 }
 
+const worstOn = (grounds: readonly string[]) => (color: string) =>
+	Math.min(...grounds.map((ground) => contrast(color, ground)));
+
+/** `hex` with `share` of black or white in it, whichever leaves it easier to see on every one of `grounds`. */
+export function stronger(hex: string, grounds: readonly string[], share: number): string {
+	const worst = worstOn(grounds);
+	const [light, dark] = [mix(hex, "#ffffff", share), mix(hex, "#000000", share)];
+	return worst(light) >= worst(dark) ? light : dark;
+}
+
 /** `hex`, moved no further than needed toward black or white to reach `ratio` on every one of `grounds`. */
 export function readable(hex: string, grounds: readonly string[], ratio: number): string {
-	const worst = (color: string) => Math.min(...grounds.map((ground) => contrast(color, ground)));
+	const worst = worstOn(grounds);
 	if (worst(hex) >= ratio) return hex;
 	const end = worst("#ffffff") >= worst("#000000") ? "#ffffff" : "#000000";
 	for (let share = 0.02; share < 1; share += 0.02) {
