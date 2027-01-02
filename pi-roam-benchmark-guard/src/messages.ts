@@ -8,7 +8,7 @@ export const messages = guard.messages({
 		sessionNote: "Enter this ID in the reviewer profile.",
 		placeId: "Place ID",
 		placeNote: (place: string) =>
-			`This ID belongs to ${place}. For the reviewer profile, open Benchmark Guard in the session’s own settings.`,
+			`This ID belongs to ${place}. For the reviewer profile, open this guard in the session’s own settings.`,
 		copy: "Copy session ID",
 		copied: "Copied",
 		notCopied: "Couldn’t copy. Select the ID instead.",
@@ -21,7 +21,7 @@ export const messages = guard.messages({
 		sessionNote: "Diese ID im Prüferprofil eintragen.",
 		placeId: "Orts-ID",
 		placeNote: (place: string) =>
-			`Diese ID gehört zu ${place}. Für das Prüferprofil Benchmark Guard in den Einstellungen der Sitzung selbst öffnen.`,
+			`Diese ID gehört zu ${place}. Für das Prüferprofil diesen Schutz in den Einstellungen der Sitzung selbst öffnen.`,
 		copy: "Sitzungs-ID kopieren",
 		copied: "Kopiert",
 		notCopied: "Kopieren fehlgeschlagen. Die ID stattdessen markieren.",

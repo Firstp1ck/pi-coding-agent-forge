@@ -79,6 +79,8 @@ it("says whose ID it shows, and asks for it in the profile only at a session", {
 	const atProject = await guardAt(w, w.project);
 	assert.match(atProject, /This ID belongs to Benchmarks\./);
 	assert.doesNotMatch(atProject, /session ID|Enter this ID/i);
+	// A person may have renamed the guard: the note must not send them to a row of another name.
+	assert.match(atProject, /open this guard in the session’s own settings/);
 	const atSession = await guardAt(w, w.session);
 	assert.match(atSession, /Session ID[^]*Enter this ID in the reviewer profile/);
 	assert.doesNotMatch(atSession, /belongs to/);
