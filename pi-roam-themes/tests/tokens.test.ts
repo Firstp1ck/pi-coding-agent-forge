@@ -68,6 +68,9 @@ function readableEverywhere(colors: Colors, mode: Mode) {
 	for (const text of ["primary", "secondary", "link", "information", "positive", "warning", "negative"])
 		for (const ground of ["background-canvas", "background-surface", "background-fill-secondary"])
 			reads(`text-${text}`, ground, TEXT);
+	// The line numbers in a diff.
+	for (const meaning of ["positive", "negative", "warning"])
+		reads("text-secondary", `background-fill-secondary-${meaning}`, TEXT);
 	for (const kind of ["primary", "primary-neutral", "primary-information", "primary-negative", "selected"])
 		for (const state of ["", "-hover", "-active"])
 			reads("text-on-primary-fill", `background-fill-${kind}${state}`, TEXT);

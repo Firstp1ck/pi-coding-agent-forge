@@ -52,6 +52,8 @@ export function tokensOf(colors: Colors, mode: Mode, strength = 100): Tokens {
 			[0.14, 0.2, 0.26].map((share) => shade(canvas, colors[role], share)),
 		]),
 	) as Record<keyof typeof MEANINGS, [string, string, string]>;
+	// The numbers of changed and commented lines are quiet text on a tint.
+	const quietGrounds = [...grounds, tints.positive[0], tints.negative[0], tints.warning[0]];
 	// Code stands on the plain fill, and on a change's: both strengths.
 	const codeGrounds = [fill, tints.positive[0], tints.positive[2], tints.negative[0], tints.negative[2]];
 	const words = (color: string, on: readonly string[] = grounds, ratio = TEXT) => {
@@ -78,7 +80,7 @@ export function tokensOf(colors: Colors, mode: Mode, strength = 100): Tokens {
 		"border-primary": lined(readable(colors.border, [canvas], SHAPE)),
 		"border-secondary": lined(mix(canvas, colors.border, 0.45)),
 		"text-primary": words(colors.text),
-		"text-secondary": words(colors.muted),
+		"text-secondary": words(colors.muted, quietGrounds),
 		"text-link": words(colors.link),
 		"text-on-primary-fill": on,
 		"text-on-secondary-fill": words(colors.text, fills),

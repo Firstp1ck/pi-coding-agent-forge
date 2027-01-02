@@ -7,6 +7,7 @@
 - A color code that isn't valid is no longer dropped as you save. The editor says which one it is.
 - Names in any script, spaces and capitals come back from a theme's file.
 - More contrast never makes a line or an outline harder to see.
+- Line numbers on changed lines can be read in every theme.
 
 ## [0.1.0]
 
