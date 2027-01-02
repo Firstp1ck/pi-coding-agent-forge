@@ -32,6 +32,17 @@ describe("on a phone", { skip: BROWSER_SKIP }, () => {
 	});
 	after(() => w?.page.close(ctx));
 
+	it("the button shows the card from another view, and is pressed only while the card shows", async () => {
+		await w.page.browser.click(TOGGLE);
+		await wait(`${CARD} !== null && ${pressed(true)}`);
+		await press(button("[data-overview-float]", "Changes"));
+		await wait(`${shown("Changes")} && ${pressed(false)}`);
+		await w.page.browser.click(TOGGLE);
+		await wait(`${shown("Chat")} && (${CARD}?.getClientRects().length ?? 0) > 0 && ${pressed(true)}`);
+		await w.page.browser.click(TOGGLE);
+		await wait(`${CARD} === null && ${pressed(false)}`);
+	});
+
 	it("keeps the name of a new worktree that Git refuses, to correct it", async () => {
 		const input = `document.querySelector("[data-overview-float] form input")`;
 		const submit = `document.querySelector("[data-overview-float] form [type=submit]")`;

@@ -19,6 +19,7 @@
 - A Browser tab for servers on this device. Pi Roam's page may now embed pages from `localhost` and `127.0.0.1`.
 - Side chats: ask something beside the conversation while the agent works.
 - When **Commit and Push** commits but can't push, the form closes and the card says that the commit is saved and **Push** tries again. What an action came to stays in sight while the card scrolls.
+- On a phone, the title bar's button also shows the card from another view, and looks pressed only while the card shows.
 - A name Git refuses for a new worktree stays in the form, to correct it.
 - Project scripts run in a terminal beside the chat instead of in the background with a log.
 - Hover or focus the Changes row to see added and removed lines by category.

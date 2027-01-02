@@ -12,7 +12,7 @@ import {
 	ViewAgendaIcon,
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
-import { type SideCommandsProps, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type SideCommandsProps, useOpenConversation, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { messages } from "../messages.ts";
 import { overviewPlugin } from "../plugin.ts";
@@ -65,9 +65,10 @@ export function Floating({ session, conversation }: SideCommandsProps<undefined>
 		},
 		[conversation],
 	);
+	const openConversation = useOpenConversation();
 	return (
 		<>
-			<Overlay place={place}>
+			<Overlay place={place} reveal={openConversation && (() => openConversation(conversation))}>
 				<OverviewCard conversation={conversation} session={session} />
 			</Overlay>
 			<PartButtons session={session} />
@@ -81,10 +82,13 @@ type Placed = { readonly over: HTMLElement; readonly wide: boolean };
 /** The card's button, its command and the card itself, over what `place` finds from where this renders. */
 export function Overlay({
 	place,
+	reveal,
 	corner = false,
 	children,
 }: {
 	readonly place: (marker: Element) => Placed | undefined;
+	/** Brings what the card lies over into view, where another view covers it (a phone shows one at a time). */
+	readonly reveal?: (() => void) | undefined;
 	/** The view has no part in the title bar: the button stands in its corner, the card below it. */
 	readonly corner?: boolean;
 	readonly children: ReactNode;
@@ -95,11 +99,17 @@ export function Overlay({
 	const marker = useRef<HTMLTemplateElement>(null);
 	const [over, setOver] = useState<HTMLElement>();
 	const [wide, setWide] = useState(false);
+	/** The card was asked for over another view: it opens once what it lies over shows. */
+	const revealing = useRef(false);
 	useEffect(() => {
 		const look = () => {
 			const placed = marker.current === null ? undefined : place(marker.current);
 			setOver(placed?.over);
 			setWide(placed?.wide === true);
+			if (placed === undefined || !revealing.current) return;
+			revealing.current = false;
+			if (placed.wide) setPrefs({ inline: true });
+			else setPopped(true);
 		};
 		look();
 		const timer = setInterval(look, 300);
@@ -118,8 +128,14 @@ export function Overlay({
 			over.style.position = before;
 		};
 	}, [over]);
-	const open = wide ? inline : popped;
-	const toggle = () => (wide ? setPrefs({ inline: !inline }) : setPopped((now) => !now));
+	const open = over !== undefined && (wide ? inline : popped);
+	const toggle = () => {
+		if (over === undefined && reveal !== undefined) {
+			revealing.current = true;
+			reveal();
+		} else if (wide) setPrefs({ inline: !inline });
+		else setPopped((now) => !now);
+	};
 	useCommand(ToggleOverview, toggle);
 	useEffect(() => {
 		if (wide || !popped) return;
@@ -160,7 +176,7 @@ export function Overlay({
 			) : (
 				<TitleBarItem id={overviewPlugin.id("toggle")}>{button}</TitleBarItem>
 			)}
-			{open && over !== undefined
+			{open
 				? createPortal(
 						<aside
 							aria-label={t("title")}

@@ -20,7 +20,7 @@ Run `pi-roam plugin off firstpick.overview` to hide the plugin.
 
 The card is an overlay at the top right of the chat; the chat under it keeps its width. Over a wide chat it stays
 open until you close it with the title bar's button. Over a narrow one (a phone, or beside an open pane) that button
-opens it. It is also a side tab (**+ → Overview**), and ⌘K has
+opens it, and where another view covers the chat, such as Changes on a phone, it takes you back to the chat. It is also a side tab (**+ → Overview**), and ⌘K has
 "Show or hide the overview".
 
 It is there before you send anything, too: on the start screen and on a project's page, it shows the folder the session
