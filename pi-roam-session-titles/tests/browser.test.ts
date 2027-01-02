@@ -511,6 +511,16 @@ test("the panel and the worker's refusals are German too", { skip: BROWSER_SKIP,
 		await browser.wait(button);
 		await browser.evaluate(`${button}.click()`);
 		await browser.wait('document.body.textContent.includes("Sende eine Textnachricht in der Hauptunterhaltung")');
+		await speak(browser, "en");
+		await browser.evaluate('dispatchEvent(new Event("languagechange"))');
+		await browser.wait(BUTTON("Generate"));
+		assert.equal(
+			await browser.evaluate('document.body.textContent.includes("Send a text message in the main")'),
+			true,
+		);
+		await speak(browser, "de");
+		await browser.evaluate('dispatchEvent(new Event("languagechange"))');
+		await browser.wait(button);
 		await pressEscape(browser);
 		await browser.wait("!document.querySelector('[role=\"dialog\"] select')");
 		await browser.click(icon);

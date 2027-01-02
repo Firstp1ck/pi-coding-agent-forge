@@ -1,15 +1,17 @@
 import { Button, IconButton, Text } from "@earendil-works/elanor-react";
-import { defineFacet, nul, type SessionId, Translations, union } from "@earendil-works/pi-roam/v1";
+import { defineFacet, type MessageData, nul, type SessionId, Translations, union } from "@earendil-works/pi-roam/v1";
 import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type Access,
 	AutoAwesomeIcon,
 	ErrorLine,
+	messageOf,
 	Popover,
 	plugin,
 	useAction,
 	useHeld,
 	useMessages,
+	useMessageText,
 	usePageSlot,
 	usePopup,
 	useWorkspace,
@@ -39,7 +41,7 @@ type Sent = {
 type Suggestion =
 	| { readonly kind: "running"; readonly sent: Sent }
 	| { readonly kind: "title"; readonly sent: Sent; readonly title: string; readonly previous: string }
-	| { readonly kind: "failed"; readonly error: string };
+	| { readonly kind: "failed"; readonly error: string | MessageData };
 /** Each session's request and what it answered: a request goes on, and is paid for, while the panel is closed. */
 const suggestions = plugin(sessionTitles.name).pageSlot<Suggestion | undefined>("suggestion", { initial: undefined });
 const INFO = ["info", "activity"] as const;
@@ -118,6 +120,7 @@ function TitleForm({
 	const [selected, setSelected] = usePageSlot(preference);
 	const [suggestion, setSuggestion] = usePageSlot(suggestions, session);
 	const { t } = useMessages(messages);
+	const messageText = useMessageText();
 	const generator = useHeld(SuggestTitle, { session }, NO_STATE);
 	const modelList = useSessionModels(session, "own");
 	const main = useMainConversation(session);
@@ -148,7 +151,8 @@ function TitleForm({
 	const outdated = preview !== undefined && preview.sent.lastMessageAt < lastMessageAt;
 	const sent = suggestion?.kind === "failed" ? undefined : suggestion?.sent;
 	const moved = preview && model && (preview.sent.provider !== model.provider || preview.sent.model !== model.model);
-	const error = suggestion?.kind === "failed" ? suggestion.error : renameAction.error;
+	const failure = suggestion?.kind === "failed" ? suggestion.error : renameAction.error;
+	const error = typeof failure === "object" ? messageText(failure) : failure;
 	const keyOf = (choice: TitleModel) => JSON.stringify([choice.provider, choice.model]);
 	// A failure the person has seen is over once they close the panel; a title stays to be applied later.
 	useEffect(() => () => setSuggestion((last) => (last?.kind === "failed" ? undefined : last)), [setSuggestion]);
@@ -162,9 +166,16 @@ function TitleForm({
 			lastMessageAt,
 		};
 		setSuggestion({ kind: "running", sent });
-		const result = await generateAction.run((ctx) => generate({ provider: model.provider, model: model.model }, ctx));
+		// Kept as a message, which the language chosen by the time it is read can still say.
+		let refusal: MessageData | undefined;
+		const result = await generateAction.run((ctx) =>
+			generate({ provider: model.provider, model: model.model }, ctx).catch((error) => {
+				refusal = messageOf(error);
+				throw error;
+			}),
+		);
 		if (result.kind === "done") setSuggestion({ kind: "title", sent, title: result.value, previous: current });
-		if (result.kind === "failed") setSuggestion({ kind: "failed", error: result.error });
+		if (result.kind === "failed") setSuggestion({ kind: "failed", error: refusal ?? result.error });
 	};
 	const onApply = async () => {
 		if (!preview || stale || busy) return;

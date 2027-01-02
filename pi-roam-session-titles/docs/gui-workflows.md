@@ -18,6 +18,7 @@
 - **Shared session:** open it as an editor and generate a title; as a participant or viewer, look for the action and find none.
 - **Long conversation:** send several long or Unicode messages, generate, and the title covers the whole conversation.
 - **German:** set the browser to German, open the panel and generate; controls, hints and errors are German.
+- **Change the language after a failed request:** generate without success, switch the language, and the error is in the new language.
 - **Footer beside other plugins:** open a session with other plugins loaded, compare the footer's controls and open the panel; they share one line and the panel fits.
 
 ## Workflows tested
@@ -40,10 +41,10 @@
 | Shared session | PASS |
 | Long conversation | PASS |
 | German | FIXED |
+| Change the language after a failed request | FIXED |
 | Footer beside other plugins | FIXED |
 
 ## Potential workflows
 
-- Let a request fail while the panel is closed, switch Pi Roam's language, and open the panel.
 - Lose the connection during a request, reconnect, and open the panel again.
 - Generate a title in a session whose messages hold only attachments, then add text and try again.
