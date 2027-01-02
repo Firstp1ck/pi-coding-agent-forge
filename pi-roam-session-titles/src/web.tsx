@@ -28,13 +28,21 @@ const preference = plugin(sessionTitles.name).pageSlot<TitleModel | null>("model
 	initial: null,
 	stored: { version: 1, schema: union([TitleModel, nul()]) },
 });
+/** What a request was sent to and from: the picker, the chat and the conversation may all move on before it answers. */
+type Sent = {
+	readonly model: string;
+	readonly provider: string;
+	readonly modelName: string;
+	readonly providerName: string;
+	readonly lastMessageAt: number;
+};
 type Suggestion =
-	| { readonly kind: "running" }
-	| { readonly kind: "title"; readonly title: string; readonly previous: string }
+	| { readonly kind: "running"; readonly sent: Sent }
+	| { readonly kind: "title"; readonly sent: Sent; readonly title: string; readonly previous: string }
 	| { readonly kind: "failed"; readonly error: string };
 /** Each session's request and what it answered: a request goes on, and is paid for, while the panel is closed. */
 const suggestions = plugin(sessionTitles.name).pageSlot<Suggestion | undefined>("suggestion", { initial: undefined });
-const INFO = ["info"] as const;
+const INFO = ["info", "activity"] as const;
 const CHAT_MODEL = ["model"] as const;
 const NO_STATE = [] as const;
 const AUTO = "auto";
@@ -82,6 +90,7 @@ function SessionTitleButton({ session }: { readonly session: SessionId }) {
 							<TitleForm
 								session={session}
 								current={workspace.held.data.info.name}
+								lastMessageAt={workspace.held.data.activity.touchedAt}
 								rename={rename}
 								close={() => popup.onOpenChange(false)}
 							/>
@@ -96,11 +105,13 @@ function SessionTitleButton({ session }: { readonly session: SessionId }) {
 function TitleForm({
 	session,
 	current,
+	lastMessageAt,
 	rename,
 	close,
 }: {
 	readonly session: SessionId;
 	readonly current: string;
+	readonly lastMessageAt: number;
 	readonly rename: Access<typeof import("@earendil-works/pi-roam/v1").Workspace, "rename">;
 	readonly close: () => void;
 }) {
@@ -134,15 +145,25 @@ function TitleForm({
 	const preview = suggestion?.kind === "title" ? suggestion : undefined;
 	const busy = generating || renameAction.pending;
 	const stale = preview !== undefined && preview.previous !== current;
+	const outdated = preview !== undefined && preview.sent.lastMessageAt < lastMessageAt;
+	const sent = suggestion?.kind === "failed" ? undefined : suggestion?.sent;
+	const moved = preview && model && (preview.sent.provider !== model.provider || preview.sent.model !== model.model);
 	const error = suggestion?.kind === "failed" ? suggestion.error : renameAction.error;
 	const keyOf = (choice: TitleModel) => JSON.stringify([choice.provider, choice.model]);
 	// A failure the person has seen is over once they close the panel; a title stays to be applied later.
 	useEffect(() => () => setSuggestion((last) => (last?.kind === "failed" ? undefined : last)), [setSuggestion]);
 	const onGenerate = async () => {
-		if (!generate || !model || busy) return;
-		setSuggestion({ kind: "running" });
+		if (!generate || !model || !destination || busy) return;
+		const sent = {
+			model: model.model,
+			provider: model.provider,
+			modelName: model.name,
+			providerName: destination.name,
+			lastMessageAt,
+		};
+		setSuggestion({ kind: "running", sent });
 		const result = await generateAction.run((ctx) => generate({ provider: model.provider, model: model.model }, ctx));
-		if (result.kind === "done") setSuggestion({ kind: "title", title: result.value, previous: current });
+		if (result.kind === "done") setSuggestion({ kind: "title", sent, title: result.value, previous: current });
 		if (result.kind === "failed") setSuggestion({ kind: "failed", error: result.error });
 	};
 	const onApply = async () => {
@@ -155,7 +176,13 @@ function TitleForm({
 	return (
 		<div className={styles.content}>
 			<strong>{t("generateTitle")}</strong>
-			<Text>{model && destination ? t("sendsTo", model.name, destination.name) : t("sends")}</Text>
+			<Text>
+				{sent
+					? t("sentTo", sent.modelName, sent.providerName)
+					: model && destination
+						? t("sendsTo", model.name, destination.name)
+						: t("sends")}
+			</Text>
 			<label className={styles.field}>
 				<span>{t("titleModel")}</span>
 				<select
@@ -198,11 +225,12 @@ function TitleForm({
 					<strong>{preview.title}</strong>
 				</output>
 			) : null}
-			{stale ? <Text>{t("renamed")}</Text> : null}
+			{stale ? <Text>{t("renamed")}</Text> : outdated ? <Text>{t("newerMessages")}</Text> : null}
+			{moved && destination ? <Text>{t("regenerateSendsTo", model.name, destination.name)}</Text> : null}
 			<div className={styles.actions}>
 				<Button
 					density="compact"
-					hierarchy={preview ? "secondary" : "primary"}
+					hierarchy={preview && !outdated ? "secondary" : "primary"}
 					disabled={!generate || !model || busy}
 					pending={generating}
 					onClick={() => void onGenerate()}
@@ -212,6 +240,7 @@ function TitleForm({
 				{preview ? (
 					<Button
 						density="compact"
+						hierarchy={outdated ? "secondary" : "primary"}
 						disabled={busy || stale || preview.title === current}
 						pending={renameAction.pending}
 						onClick={() => void onApply()}

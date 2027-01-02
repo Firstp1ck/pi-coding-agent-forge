@@ -8,6 +8,8 @@
 - **Check the destination:** open the panel with the latest GPT Luna offered by several providers, read the named model and provider, generate, and the text goes there.
 - **Close during a request:** generate, close the panel, open it again, and it shows the running request and then its suggestion.
 - **Change session during a request:** generate, open another session, come back and open the panel, and the suggestion is there.
+- **Return to an older suggestion:** generate, close the panel, send a new message and open the panel again; it says there are newer messages, and Regenerate includes them.
+- **Change the chat's provider during a request:** generate, change the chat's model on a second page, and the panel keeps naming the provider the text went to, then also the one Regenerate would use.
 - **Discard a suggestion:** generate, close the panel, reload, and the session keeps its name.
 - **Recover from an obstacle:** generate in an empty session or with a failing or missing model, read the reason, send a message or pick another model, and generate again.
 - **Rename from a second page:** generate, rename the session elsewhere, and the suggestion can't be applied until you regenerate it.
@@ -28,6 +30,8 @@
 | Check the destination | FIXED |
 | Close during a request | FIXED |
 | Change session during a request | FIXED |
+| Return to an older suggestion | FIXED |
+| Change the chat's provider during a request | FIXED |
 | Discard a suggestion | PASS |
 | Recover from an obstacle | PASS |
 | Rename from a second page | PASS |
@@ -40,5 +44,6 @@
 
 ## Potential workflows
 
+- Let a request fail while the panel is closed, switch Pi Roam's language, and open the panel.
 - Lose the connection during a request, reconnect, and open the panel again.
 - Generate a title in a session whose messages hold only attachments, then add text and try again.

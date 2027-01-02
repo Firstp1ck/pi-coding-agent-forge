@@ -21,6 +21,9 @@ export const messages = sessionTitles.messages({
 		generateTitle: "Generate session title",
 		sendsTo: (model: string, provider: string) =>
 			`Generate sends text from across the main conversation to ${model} (${provider}). Long conversations are shortened. Review the title before applying it.`,
+		sentTo: (model: string, provider: string) =>
+			`Text from across the main conversation was sent to ${model} (${provider}). Long conversations are shortened. Review the title before applying it.`,
+		regenerateSendsTo: (model: string, provider: string) => `Regenerate sends the text to ${model} (${provider}).`,
 		sends: "Generate sends text from across the main conversation to the title model. Long conversations are shortened. Review the title before applying it.",
 		titleModel: "Title model",
 		latestLuna: "Latest GPT Luna",
@@ -32,6 +35,7 @@ export const messages = sessionTitles.messages({
 		editorsOnly: "Only session editors can generate titles.",
 		suggested: "Suggested title",
 		renamed: "The session was renamed while you were reviewing. Generate a fresh suggestion to continue.",
+		newerMessages: "There are newer messages since this suggestion. Regenerate to include them.",
 		generate: "Generate",
 		generating: "Generating…",
 		regenerate: "Regenerate",
@@ -52,6 +56,10 @@ export const messages = sessionTitles.messages({
 		generateTitle: "Sitzungstitel generieren",
 		sendsTo: (model: string, provider: string) =>
 			`Beim Generieren wird Text aus der gesamten Hauptunterhaltung an ${model} (${provider}) gesendet. Lange Unterhaltungen werden gekürzt. Prüfe den Titel, bevor du ihn übernimmst.`,
+		sentTo: (model: string, provider: string) =>
+			`Text aus der gesamten Hauptunterhaltung wurde an ${model} (${provider}) gesendet. Lange Unterhaltungen werden gekürzt. Prüfe den Titel, bevor du ihn übernimmst.`,
+		regenerateSendsTo: (model: string, provider: string) =>
+			`„Neu generieren“ sendet den Text an ${model} (${provider}).`,
 		sends: "Beim Generieren wird Text aus der gesamten Hauptunterhaltung an das Titelmodell gesendet. Lange Unterhaltungen werden gekürzt. Prüfe den Titel, bevor du ihn übernimmst.",
 		titleModel: "Titelmodell",
 		latestLuna: "Neuestes GPT Luna",
@@ -64,6 +72,7 @@ export const messages = sessionTitles.messages({
 		suggested: "Vorgeschlagener Titel",
 		renamed:
 			"Die Sitzung wurde umbenannt, während du den Titel geprüft hast. Generiere einen neuen Vorschlag, um fortzufahren.",
+		newerMessages: "Seit diesem Vorschlag gibt es neuere Nachrichten. Generiere den Titel neu, um sie einzubeziehen.",
 		generate: "Generieren",
 		generating: "Wird generiert…",
 		regenerate: "Neu generieren",

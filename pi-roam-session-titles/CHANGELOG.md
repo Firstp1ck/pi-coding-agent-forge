@@ -6,7 +6,7 @@
 - The sparkle sits on the same line as the controls beside it.
 - The panel, its button and its errors are in German too.
 - The panel names the model and provider that will receive the conversation’s text. If several providers offer the latest GPT Luna, it uses the one the session chats with.
-- Closing the panel keeps a title request that is running and its suggestion. Opening it again shows them instead of an error.
+- Closing the panel keeps a title request that is running and its suggestion. Opening it again shows them instead of an error, and says when there are newer messages since.
 
 ## [0.1.0]
 

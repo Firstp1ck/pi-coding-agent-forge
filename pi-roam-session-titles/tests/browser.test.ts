@@ -3,9 +3,17 @@ import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BACKGROUND_CONTEXT as ctx, sessionOf, until, Workspace, withAbortSignal } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as ctx,
+	idOf,
+	sessionOf,
+	ThingsList,
+	until,
+	Workspace,
+	withAbortSignal,
+} from "@earendil-works/pi-roam/v1";
 import { type ModelId, SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentKind, SessionControl, type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -315,7 +323,7 @@ async function twoProviders(language: "en" | "de" = "en") {
 			JSON.stringify({ providers: { "one-test": provider("one-test"), "two-test": provider("two-test") } }),
 		);
 		const store = await thingsStore(server.host, ctx);
-		const [first] = await server.host.root(async (root) => {
+		const [first, second] = await server.host.root(async (root) => {
 			const offered = await root.get(SessionModels, { workspace: store.pi, agents: "new" });
 			const deadline = withAbortSignal(AbortSignal.timeout(20_000), root);
 			return until(offered.providers, (ids) => ids.length === 2, deadline);
@@ -340,15 +348,32 @@ async function twoProviders(language: "en" | "de" = "en") {
 		await browser.wait(shown);
 		const chat = await browser.evaluate<string>(shown);
 		const other = chat === "one-test" ? "two-test" : "one-test";
-		const say = async (text: string) => {
-			await server.host.root(
-				async (root) =>
-					(await root.get(SessionControl, { session })).send({ text, author: page.as, requestId: text }, root),
-				ctx,
-			);
-			await browser.wait('document.body.textContent.includes("Noted.")');
-		};
-		return { browser, chat, other, titles, release, say, close };
+		let answeredAt = 0;
+		// Until the session's row has the answer too: the panel compares a suggestion with the time there.
+		const say = async (text: string) =>
+			server.host.root(async (root) => {
+				await (await root.get(SessionControl, { session })).send({ text, author: page.as, requestId: text }, root);
+				const { activity } = await root.get(Workspace, { workspace: session });
+				const answered = (now: { readonly summary: unknown }) =>
+					(now.summary as SessionSummary | null)?.answeredAt ?? 0;
+				const deadline = withAbortSignal(AbortSignal.timeout(20_000), root);
+				answeredAt = answered(await until(activity!, (now) => answered(now) > answeredAt, deadline));
+			}, ctx);
+		/** The chat changes to the other provider, as from a second page. */
+		const switchChat = () =>
+			server.host.root(async (root) => {
+				const deadline = withAbortSignal(AbortSignal.timeout(20_000), root);
+				const things = await root.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+				const { rows } = await until(things.list, (list) => list.rows.length > 0, deadline);
+				const agent = await root.get(AgentKind.contract, {
+					workspace: session,
+					thing: idOf(AgentKind, rows[0]!)!,
+				});
+				const main = await until(agent.main, (key) => key !== null, deadline);
+				const model = { provider: second!, model: "gpt-6-luna" as ModelId, thinking: "off" } as const;
+				await agent.setModel!({ conversation: main!, model }, root);
+			}, ctx);
+		return { browser, switchChat, chat, other, titles, release, say, close };
 	} catch (error) {
 		await close();
 		throw error;
@@ -424,7 +449,50 @@ test(
 			await reopen();
 			await browser.wait(BUTTON("Apply title"));
 			assert.equal(w.titles.length, 1);
+			const newer = `document.querySelector(${JSON.stringify(DIALOG)})?.textContent.includes("There are newer messages")`;
+			assert.equal(await browser.evaluate(newer), false);
+			await pressEscape(browser);
+			await w.say("Plan the greenhouse valves instead");
+			await browser.wait('document.body.textContent.split("Noted.").length === 3');
+			await browser.click(ICON);
+			await browser.wait(BUTTON("Apply title"));
+			assert.equal(await browser.evaluate(newer), true);
+			await browser.evaluate(`${BUTTON("Regenerate")}.click()`);
+			await browser.wait(`${BUTTON("Apply title")} && !${newer}`);
+			assert.equal(w.titles.length, 2);
 			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	},
+);
+
+test(
+	"a request and its title keep naming the provider they went to after the chat changed",
+	{ skip: BROWSER_SKIP, timeout: 60_000 },
+	async () => {
+		const w = await twoProviders();
+		try {
+			const { browser } = w;
+			const says = (text: string) =>
+				`document.querySelector(${JSON.stringify(DIALOG)})?.textContent.includes(${JSON.stringify(text)})`;
+			await w.say("Design a basil seed trial");
+			await browser.wait(`document.querySelector(${JSON.stringify(ICON)})`);
+			await browser.click(ICON);
+			await browser.wait(BUTTON("Generate"));
+			await browser.evaluate(`${BUTTON("Generate")}.click()`);
+			await browser.wait(says("Generating…"));
+			await w.switchChat();
+			await browser.wait(
+				`document.querySelector("[data-providers-model-trigger]").textContent.includes(${JSON.stringify(w.other)})`,
+			);
+			assert.equal(await browser.evaluate(says(w.other)), false);
+			assert.equal(await browser.evaluate(says(`was sent to Team Luna (${w.chat}).`)), true);
+			w.release();
+			await browser.wait(BUTTON("Apply title"));
+			assert.equal(await browser.evaluate(says(`was sent to Team Luna (${w.chat}).`)), true);
+			assert.equal(await browser.evaluate(says(`Regenerate sends the text to Team Luna (${w.other}).`)), true);
+			assert.deepEqual(w.titles, [`/${w.chat}/v1/chat/completions`]);
 		} finally {
 			await w.close();
 		}
