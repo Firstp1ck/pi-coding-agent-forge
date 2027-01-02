@@ -312,6 +312,29 @@ it("counts a message as new while a dialog covers the window, until the dialog i
 	await browser.wait(`!document.querySelector("[data-people-chat-new]")`);
 });
 
+it("counts a message as new while something covers its text alone", async () => {
+	const { browser, server } = w.page;
+	// Over the list but for a strip at its end and one at its start, as the Overview plugin's card can lie.
+	await browser.evaluate(`(() => {
+		const { left, top, width, height } = document.querySelector("${WINDOW} [data-people-chat-rows]").getBoundingClientRect();
+		const cover = document.body.appendChild(document.createElement("div"));
+		cover.id = "cover";
+		cover.style = "position:fixed;z-index:1000;left:" + (left + 60) + "px;top:" + top + "px;width:" + width + "px;height:" + (height - 8) + "px";
+		const find = document.elementFromPoint;
+		window.looks = 0;
+		document.elementFromPoint = (x, y) => { window.looks++; return find.call(document, x, y); };
+	})()`);
+	await say(server, w.people.session, w.people.ben, "Written under a card");
+	await browser.wait(has(`${WINDOW} ol`, "Written under a card"));
+	await browser.evaluate("window.looks = 0");
+	const dot = `document.querySelector("[data-people-chat-new='1']")`;
+	await browser.wait(`window.looks > 2 || !${dot}`);
+	assert.ok(await browser.evaluate(`${dot} !== null`));
+	await browser.evaluate(`document.querySelector("#cover").remove()`);
+	await browser.wait(`!document.querySelector("[data-people-chat-new]")`);
+	await browser.evaluate("delete document.elementFromPoint");
+});
+
 it("covers nothing on a phone until it is opened, and closes with a press outside", async () => {
 	const { browser } = w.page;
 	await browser.size({ width: 390, height: 780, phone: true });

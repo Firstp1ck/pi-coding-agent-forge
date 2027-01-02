@@ -52,7 +52,7 @@ Pi Roam's `ChatEntry` isn't used on purpose. Its messages are entries of the con
 
 The window finds the transcript by `data-transcript`, which is outside Pi Roam's plugin API, and marks it with `data-people-chat-over` to place the window inside. It uses an attribute because the Overview plugin sets and restores the element's inline `position`.
 
-`web/chat-view.tsx` takes a message as read only when `elementFromPoint` finds the list's end on top, since Pi Roam has no hook for an open dialog.
+`web/chat-view.tsx` takes the newest message as read only when it is opened, its text ends within the list and the visual viewport, and `elementFromPoint` finds nothing over it. Pi Roam has no hook for an open dialog or another plugin's card, so it looks again until then.
 
 ## Tests
 

@@ -240,14 +240,32 @@ type RowsProps = {
 
 const NOTES = { started: "noteStarted", joined: "noteJoined", again: "noteAgain", left: "noteLeft" } as const;
 
-/** This close to the end, in pixels, a new message is scrolled to and counts as seen. */
+/** This close to the end, in pixels, a new message is scrolled to. */
 const NEAR_END = 40;
 
-/** Whether the end of `box` is on the screen, with nothing over it. */
-function endShows(box: HTMLElement | null): boolean {
-	if (box === null) return false;
-	const { left, width, bottom } = box.getBoundingClientRect();
-	return box.contains(document.elementFromPoint(left + width / 2, bottom - 4));
+/** Whether the text of `message` shows in `box` down to its end, with nothing over the part that fits. */
+function shows(box: HTMLElement | null, message: MessageId): boolean {
+	const row = box?.querySelector(`[data-people-chat-message="${CSS.escape(message)}"]`);
+	const text = row?.querySelector("[data-people-chat-text]");
+	if (!box || !row || !text) return false;
+	const range = document.createRange();
+	range.selectNodeContents(text);
+	const words = range.getBoundingClientRect();
+	const list = box.getBoundingClientRect();
+	// What a phone's keyboard or zooming leaves of the page.
+	const screen = window.visualViewport;
+	const [x, y] = [screen?.offsetLeft ?? 0, screen?.offsetTop ?? 0];
+	// A text of one thin or invisible character is hardly as wide as the inset.
+	const inset = Math.min(1, words.width / 2);
+	const left = Math.max(words.left, list.left, x) + inset;
+	const right = Math.min(words.right, list.right, x + (screen?.width ?? innerWidth)) - inset;
+	const top = Math.max(words.top, list.top, y) + 1;
+	const bottom = words.bottom - 1;
+	if (left > right || top > bottom || bottom > Math.min(list.bottom, y + (screen?.height ?? innerHeight)))
+		return false;
+	return [left, (left + right) / 2, right].every((across) =>
+		[top, (top + bottom) / 2, bottom].every((down) => row.contains(document.elementFromPoint(across, down))),
+	);
 }
 
 function Rows({ session, rows, texts, settled, keys, more, picked, onPick }: RowsProps) {
@@ -258,20 +276,22 @@ function Rows({ session, rows, texts, settled, keys, more, picked, onPick }: Row
 	const scroller = useRef<HTMLDivElement>(null);
 	/** How far the end is below the view, kept over a change: 0 stays at the newest, else the read place stays. */
 	const below = useRef(0);
-	const [atEnd, setAtEnd] = useState(true);
-	const newest = rows[0]?.message;
+	/** A text that is still to be opened stands as a shorter one, and nobody has read it. */
+	const isOpening = ({ message, epoch }: Message) => !texts.has(message) && (!settled || keys.has(epoch));
+	const last = rows.find(({ kind }) => kind === "said");
+	const newest = last === undefined || isOpening(last) ? undefined : last.message;
 	useEffect(() => {
-		if (!visible || !atEnd || newest === undefined) return;
-		// Nothing tells when a dialog or a menu over the chat is gone again.
+		if (!visible || newest === undefined) return;
+		// Nothing tells when what is over the message is gone again.
 		const look = () => {
-			if (!endShows(scroller.current)) return;
+			if (!shows(scroller.current, newest)) return;
 			clearInterval(timer);
 			mark(newest);
 		};
 		const timer = setInterval(look, 300);
 		look();
 		return () => clearInterval(timer);
-	}, [visible, atEnd, newest, mark]);
+	}, [visible, newest, mark]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the rows' change is what moves the end.
 	useLayoutEffect(() => {
 		const box = scroller.current;
@@ -288,7 +308,6 @@ function Rows({ session, rows, texts, settled, keys, more, picked, onPick }: Row
 			data-people-chat-rows=""
 			onScroll={({ currentTarget: box }) => {
 				below.current = box.scrollHeight - box.clientHeight - box.scrollTop;
-				setAtEnd(below.current < NEAR_END);
 			}}
 			ref={scroller}
 			// biome-ignore lint/a11y/noNoninteractiveTabindex: a scroller is reached by the keyboard.
@@ -340,9 +359,8 @@ function Rows({ session, rows, texts, settled, keys, more, picked, onPick }: Row
 										</button>
 									) : null}
 								</div>
-								<p className={styles.text}>
-									{texts.get(row.message) ??
-										t(texts.has(row.message) || (settled && !keys.has(row.epoch)) ? "unreadable" : "opening")}
+								<p className={styles.text} data-people-chat-text="">
+									{texts.get(row.message) ?? t(isOpening(row) ? "opening" : "unreadable")}
 								</p>
 								{row.sharedBy === "" ? null : (
 									<span className={styles.shared}>
