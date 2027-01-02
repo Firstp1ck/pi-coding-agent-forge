@@ -9,7 +9,7 @@ import { type KeyboardEvent, memo, type RefObject, useEffect, useLayoutEffect, u
 import { DEFAULT_LEVEL } from "../levels.ts";
 import { messages } from "../messages.ts";
 import { favoritesIn, keyOf, type Listed, moved, type ProviderTab, search as searched, toggled } from "../models.ts";
-import type { Favorite } from "../own.ts";
+import { type Favorite, MOST_FAVORITES } from "../own.ts";
 import type { Mine } from "./favorites.ts";
 import { StarIcon } from "./icons.tsx";
 import { type PickerActs, usePickerCommands, usePickKey, useStarKey } from "./keys.ts";
@@ -44,7 +44,7 @@ export function ModelWindow({
 	readonly search: RefObject<HTMLInputElement | null>;
 }) {
 	const { t } = useMessages(messages);
-	const { favorites, change, error } = mine;
+	const { favorites, change, full, error } = mine;
 	const keys = useMemo(() => new Set(favorites.map(keyOf)), [favorites]);
 	const starred = useMemo(() => favoritesIn(tabs, favorites), [tabs, favorites]);
 	const [query, setQuery] = useState("");
@@ -79,8 +79,8 @@ export function ModelWindow({
 		if (window.current !== null) announce(text, window.current);
 	};
 	const star = (model: Listed) => {
-		say(t(keys.has(model.key) ? "unstarred" : "starred", model.info.name));
-		change((now) => toggled(now, asFavorite(model)));
+		if (change((now) => toggled(now, asFavorite(model))))
+			say(t(keys.has(model.key) ? "unstarred" : "starred", model.info.name));
 	};
 	const move = (model: Listed, by: 1 | -1) => {
 		const shownKeys = starred.map(({ key }) => key);
@@ -251,7 +251,7 @@ export function ModelWindow({
 						))}
 					</SearchableDropdown.List>
 				</SearchableDropdown.Root>
-				<ErrorLine text={error} />
+				<ErrorLine text={full ? t("fullFavorites", MOST_FAVORITES) : error} />
 			</div>
 			<Levels chosen={chosen} focusSearch={focusSearch} onChange={onChange} value={value} />
 		</div>

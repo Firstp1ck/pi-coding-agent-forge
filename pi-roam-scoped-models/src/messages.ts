@@ -25,6 +25,7 @@ export const messages = scopedModelsPlugin.messages({
 		unstar: (name: string) => `Remove ${name} from favorites`,
 		starred: (name: string) => `${name} added to favorites`,
 		unstarred: (name: string) => `${name} removed from favorites`,
+		fullFavorites: (most: number) => `You can keep up to ${most} favorites. Remove one to add another.`,
 		movedTo: (name: string, place: number, count: number) => `${name}, ${place} of ${count}`,
 		picked: (name: string, provider: string) => `Model: ${name}, ${provider}`,
 		reasoning: "Reasoning",
@@ -66,6 +67,8 @@ export const messages = scopedModelsPlugin.messages({
 		unstar: (name: string) => `${name} aus den Favoriten entfernen`,
 		starred: (name: string) => `${name} zu den Favoriten hinzugefügt`,
 		unstarred: (name: string) => `${name} aus den Favoriten entfernt`,
+		fullFavorites: (most: number) =>
+			`Du kannst bis zu ${most} Favoriten behalten. Entferne einen, um einen anderen hinzuzufügen.`,
 		movedTo: (name: string, place: number, count: number) => `${name}, ${place} von ${count}`,
 		picked: (name: string, provider: string) => `Modell: ${name}, ${provider}`,
 		reasoning: "Reasoning",

@@ -26,6 +26,14 @@ const shows = (...models: string[]) =>
 	);
 const triggerSays = (text: string) =>
 	wait(`document.querySelector("${TRIGGER}")?.innerText.replace(/\\s+/g, " ").includes(${JSON.stringify(text)})`);
+/** A reload before a change is saved would lose it. */
+async function saved(...models: string[]): Promise<void> {
+	const end = Date.now() + 10_000;
+	while (JSON.stringify(await w.stored()) !== JSON.stringify(models)) {
+		if (Date.now() > end) assert.deepEqual(await w.stored(), models);
+		await new Promise((done) => setTimeout(done, 25));
+	}
+}
 const focused = (selector: string) => wait(`document.activeElement?.matches(${JSON.stringify(selector)})`);
 
 const CODES: Readonly<Record<string, number>> = {
@@ -144,10 +152,10 @@ it("moves a favorite and removes one with the keys, and adds one with its star",
 	// A star isn't a choice.
 	await triggerSays("Claude Opus 7 Extra High");
 	await focused(SEARCH);
+	await saved("qwen4-35b-a3b", "gpt-test-sol", "claude-test-sonnet");
 	await openSession();
 	await openWindow();
 	await shows("qwen4-35b-a3b", "gpt-test-sol", "claude-test-sonnet");
-	assert.deepEqual(await w.stored(), ["qwen4-35b-a3b", "gpt-test-sol", "claude-test-sonnet"]);
 	await press("Escape");
 });
 
@@ -218,6 +226,37 @@ it("chooses a model by a key of two steps", { skip: BROWSER_SKIP }, async () => 
 	const listed = `[...document.querySelectorAll("[role=option]")].map((each) => each.innerText).join()`;
 	await wait(`${listed}.includes("Set default model")`);
 	assert.ok(!(await evaluate<string>(listed)).includes("Model picker:"));
+});
+
+it("says that the favorites are full, and adds one again once there is room", { skip: BROWSER_SKIP }, async () => {
+	const before = [w.model("lmstudio", "Qwen4 35B"), w.model("OpenAI", "GPT-7 Sol")];
+	const { provider } = w.model("OpenRouter", "MoonshotAI: Kimi");
+	const others = Array.from({ length: 198 }, (_, at) => ({ provider, model: `other-${at}` }) as (typeof before)[0]);
+	await w.store([...before, ...others]);
+	await openSession();
+	await openWindow();
+	await shows("qwen4-35b-a3b", "gpt-test-sol");
+	await write("claude-test-opus");
+	await shows("claude-test-opus");
+	const star = '[data-providers-model="claude-test-opus"] [data-scoped-models-star]';
+	await w.page.browser.click(star);
+	await wait(`document.querySelector("${WINDOW} [role=alert]")?.innerText.includes("up to 200 favorites")`);
+	assert.equal(await evaluate(`document.querySelector('${star}').getAttribute("aria-pressed")`), "false");
+	await evaluate(`document.querySelector("${SEARCH}").select()`);
+	await write("lmstudio qwen4");
+	await shows("qwen4-35b-a3b");
+	await press("d", CTRL);
+	await wait(`!document.querySelector("${WINDOW} [role=alert]")`);
+	await evaluate(`document.querySelector("${SEARCH}").select()`);
+	await write("claude-test-opus");
+	await shows("claude-test-opus");
+	await press("d", CTRL);
+	await wait(`document.querySelector('${star}')?.getAttribute("aria-pressed") === "true"`);
+	await w.page.browser.click('[data-scoped-models-tab="favorites"]');
+	await shows("gpt-test-sol", "claude-test-opus");
+	await saved("gpt-test-sol", ...others.map(({ model }) => model), "claude-test-opus");
+	await press("Escape");
+	await w.store([w.model("lmstudio", "Qwen4 35B"), w.model("OpenAI", "GPT-7 Sol")]);
 });
 
 it("sets the default model in a settings row, and takes it back", { skip: BROWSER_SKIP }, async () => {

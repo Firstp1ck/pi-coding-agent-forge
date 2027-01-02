@@ -13,7 +13,7 @@ On a phone, the reasoning levels are below the models, and every star shows. Ope
 ## Favorites
 
 - They belong to you, not to a session or project. Every browser you sign in with has the same ones. Other people on the same Pi have their own.
-- You can keep up to 200.
+- You can keep up to 200. Then remove one before you add another.
 - A favorite belongs to one provider you signed in to. If that provider isn't available in a place, the favorite isn't shown there. It comes back where the provider is available.
 - If you remove a provider and add it again, star its models again. Pi Roam treats it as a new provider.
 - If you change favorites in two browsers at the same moment, the later change wins.
