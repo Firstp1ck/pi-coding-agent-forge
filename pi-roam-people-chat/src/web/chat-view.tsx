@@ -2,7 +2,7 @@
 // Picking and sending are two steps, so no single press hands anything to the agent.
 
 import { Button, IconButton } from "@earendil-works/elanor-react";
-import { type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { isChordError, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ArrowUpwardIcon,
@@ -23,6 +23,7 @@ import styles from "./chat.module.css";
 import { focusField, useFocusKept } from "./focus.ts";
 import { Gate, type Stage, Waiting } from "./gate.tsx";
 import {
+	AttemptSlot,
 	type Chat,
 	type ChatKeys,
 	DraftSlot,
@@ -131,6 +132,7 @@ function Room({ session, held, found, onAnswered }: RoomProps) {
 	const me = useReader();
 	const action = useAction(held);
 	const asked = onAnswered !== undefined;
+	const [attempt, setAttempt] = usePageSlot(AttemptSlot, session);
 	const [picked, setPicked] = useState<ReadonlySet<MessageId> | undefined>(asked ? NONE_PICKED : undefined);
 	const { list } = held.data;
 	const { read, send } = held.can;
@@ -185,10 +187,23 @@ function Room({ session, held, found, onAnswered }: RoomProps) {
 					pending={action.pending}
 					send={(text) =>
 						action.run(async (ctx) => {
-							// The newest key this page has: the server refuses it once the chat has another.
-							const [epoch, key] = [...found.keys][0]!;
-							const box = await seal(key, text.trim(), { session, writer: me });
-							return send.say({ epoch, box }, ctx);
+							// Tried before, it may have got in though its answer didn't: the server knows the same box again.
+							let next = attempt?.text === text ? attempt : undefined;
+							if (next === undefined) {
+								// The newest key this page has: the server refuses it once the chat has another.
+								const [epoch, key] = [...found.keys][0]!;
+								next = { text, epoch, box: await seal(key, text, { session, writer: me }) };
+								setAttempt(next);
+							}
+							const { epoch, box } = next;
+							const over = () => setAttempt((now) => (now?.box.nonce === box.nonce ? undefined : now));
+							try {
+								await send.say({ epoch, box }, ctx);
+							} catch (error) {
+								if (isChordError(error, "invalid")) over();
+								throw error;
+							}
+							over();
 						})
 					}
 					session={session}
@@ -394,10 +409,11 @@ type WriterProps = {
 function Writer({ session, pending, send }: WriterProps) {
 	const { t } = useMessages(messages);
 	const [draft, setDraft] = usePageSlot(DraftSlot, session);
+	const [, setAttempt] = usePageSlot(AttemptSlot, session);
 	const submit = async () => {
 		if (draft.trim() === "" || pending) return;
 		// What is typed while it is on its way stays.
-		if ((await send(draft)).kind === "done") setDraft((now) => (now === draft ? "" : now));
+		if ((await send(draft.trim())).kind === "done") setDraft((now) => (now === draft ? "" : now));
 	};
 	return (
 		<form
@@ -410,7 +426,11 @@ function Writer({ session, pending, send }: WriterProps) {
 			<textarea
 				aria-label={t("write")}
 				maxLength={TEXT_MAX}
-				onChange={(event) => setDraft(event.target.value)}
+				onChange={({ target: { value } }) => {
+					setDraft(value);
+					// Given up: the same words typed again are another message.
+					if (value.trim() === "") setAttempt(undefined);
+				}}
 				onKeyDown={onEnter(submit)}
 				placeholder={t("write")}
 				rows={2}

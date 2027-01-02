@@ -38,6 +38,8 @@ import { peopleChatPlugin } from "./plugin.ts";
 const SWEEP_MS = 60 * 60_000;
 /** The most people ever given one key that are looked at. */
 export const HOLDERS_MAX = 5000;
+/** How many of a person's newest rows are looked through for a message sent again. */
+const AGAIN_MAX = 20;
 const NO_BOX = { nonce: "", data: "" };
 
 const Who = obj({ person: PersonId, name: str() });
@@ -78,6 +80,7 @@ export const Store = peopleChatPlugin.local("store", {
 		),
 		/** Refused while anyone but `gone`, the people without access, has the key, or an older one unless `older`. */
 		startOver: method(obj({ session: SessionId, epoch: KeyId, older: bool(), gone: arr(PersonId) })),
+		/** Once for the same box, which a page sends again when it got no answer. */
 		add: method(obj({ session: SessionId, who: Who, epoch: KeyId, box: Box })),
 		/** The named messages of `session`, oldest first; refused when one is missing. */
 		pick: method(obj({ session: SessionId, messages: arr(MessageId) }), arr(Message)),
@@ -184,13 +187,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			const given = await tx.get(grants, { session, epoch, person });
 			return given !== undefined && given.identity === (await tx.get(identities, { person }))?.id;
 		};
-		const wasHere = async (tx: Tx, session: SessionId, person: PersonId) => {
-			const theirs = query(Entries)
+		const newestBy = (session: SessionId, person: PersonId) =>
+			query(Entries)
 				.where((c) => eq(c.session, session))
 				.where((c) => eq(c.person, person))
 				.orderBy((c) => c.message, "desc");
-			return (await tx.page(rows, theirs, 1)).items.length > 0;
-		};
+		const wasHere = async (tx: Tx, session: SessionId, person: PersonId) =>
+			(await tx.page(rows, newestBy(session, person), 1)).items.length > 0;
 		const clear = (tx: Tx, sessions: SessionId[]) => {
 			tx.deleteWhere(rows, (c) => inArray(c.session, sessions));
 			tx.deleteWhere(epochs, (c) => inArray(c.session, sessions));
@@ -306,11 +309,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (left.length === 0) return null;
 					tx.put(epochs, { session, turn: last.turn + 1, ...epoch });
 					for (const person of left) {
-						const theirs = query(Entries)
-							.where((c) => eq(c.session, session))
-							.where((c) => eq(c.person, person))
-							.orderBy((c) => c.message, "desc");
-						const name = (await tx.page(rows, theirs, 1)).items[0]?.name ?? "";
+						const name = (await tx.page(rows, newestBy(session, person), 1)).items[0]?.name ?? "";
 						note(tx, session, "left", person, name, epoch.epoch);
 					}
 					for (const each of given) {
@@ -342,6 +341,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			add: ({ session, who, epoch, box }, ctx) =>
 				self.tx(async (tx) => {
+					const { items } = await tx.page(rows, newestBy(session, who.person), AGAIN_MAX);
+					if (items.some((row) => row.box.nonce === box.nonce && row.box.data === box.data)) return null;
 					if ((await newest(tx, session))?.epoch !== epoch)
 						throw invalid("args", "people-chat: another key", { message: messages.message("changed") });
 					const message = uuidv7() as MessageId;

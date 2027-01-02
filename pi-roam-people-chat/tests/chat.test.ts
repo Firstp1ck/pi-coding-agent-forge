@@ -247,6 +247,9 @@ it("gives the chat a new key when someone loses access, which opens what was wri
 	);
 	assert.equal((await newestKey(server, session, ada)).epoch, before.epoch);
 
+	const sent = await seal(before.key!, "ibis before", { session, writer: ada.person });
+	const put = () => asCaller(server, session, ada, (chat, own) => chat.say!({ epoch: before.epoch, box: sent }, own));
+	await Promise.all([put(), put()]);
 	const old = await keysOf(server, session, vic);
 	await store.unsetRole({ workspace, party: { kind: "person", person: vic.person } }, ctx);
 	await asCaller(server, session, ada, (chat, own) => until(chat.stale!, (stale) => stale, own));
@@ -259,6 +262,9 @@ it("gives the chat a new key when someone loses access, which opens what was wri
 	assert.ok(!old.has(after.epoch));
 	await say(server, session, ben, "heron after");
 	assert.equal((await notes(server, session, ada)).at(-1), "Vic left");
+	// Sent again for want of an answer, a message is there once, also under the key it was sealed with.
+	await put();
+	assert.equal((await texts(server, session, ada)).filter((text) => text === "ibis before").length, 1);
 	// A page still on the old key is refused, not heard in the clear of the one who left.
 	const box = await seal(before.key!, "late", { session, writer: ada.person });
 	await assert.rejects(

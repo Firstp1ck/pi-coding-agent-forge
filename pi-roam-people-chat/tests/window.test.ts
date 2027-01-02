@@ -335,6 +335,37 @@ it("counts a message as new while something covers its text alone", async () => 
 	await browser.evaluate("delete document.elementFromPoint");
 });
 
+it("stores a message once when its answer is lost and it is sent again", async () => {
+	const { browser, server } = w.page;
+	const { session, ada } = w.people;
+	const before = (await read(server, session, ada)).length;
+	await browser.type(`${WINDOW} textarea`, "Only once");
+	// The link goes right after the message, whose frame is larger than those that only confirm something.
+	await browser.evaluate(`(() => {
+		const { send } = WebSocket.prototype;
+		WebSocket.prototype.send = function (data) {
+			send.call(this, data);
+			if (data.byteLength < 100) return;
+			WebSocket.prototype.send = send;
+			this.close();
+		};
+	})()`);
+	await browser.enter();
+	await browser.wait(has(`${WINDOW} ol`, "Only once"));
+	const field = `document.querySelector("${WINDOW} textarea")`;
+	await browser.wait(`!document.querySelector("${WINDOW} form button[type=submit]").disabled`);
+	assert.equal(await browser.evaluate(`${field}.value`), "Only once");
+	await browser.type(`${WINDOW} textarea`, "");
+	await browser.enter();
+	await browser.wait(`${field}.value === ""`);
+	assert.equal((await read(server, session, ada)).length, before + 1);
+	// The same words written anew are another message.
+	await browser.type(`${WINDOW} textarea`, "Only once");
+	await browser.enter();
+	await browser.wait(`${field}.value === ""`);
+	assert.equal((await read(server, session, ada)).length, before + 2);
+});
+
 it("covers nothing on a phone until it is opened, and closes with a press outside", async () => {
 	const { browser } = w.page;
 	await browser.size({ width: 390, height: 780, phone: true });

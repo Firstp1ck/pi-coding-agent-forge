@@ -4,7 +4,7 @@ import type { PersonId, SessionId } from "@earendil-works/pi-roam/v1";
 import { bool, str } from "@earendil-works/pi-roam/v1";
 import { plugin, useHeld, useMe, usePageSlot, useScreenId } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { type KeyId, type Message, type MessageId, PeopleChat } from "../contract.ts";
+import { type Box, type KeyId, type Message, type MessageId, PeopleChat } from "../contract.ts";
 import { chatKeys, messageKey, open } from "../sealing.ts";
 
 const web = plugin("firstpick.people-chat");
@@ -17,6 +17,10 @@ const SeenSlot = web.pageSlot<string>("seen", { initial: "", stored: { version: 
 
 /** An unsent message, for the page's life. */
 export const DraftSlot = web.pageSlot<string>("draft", { initial: "" });
+
+/** The draft as it was last sealed and sent, until the server answered it. */
+type Attempt = { readonly text: string; readonly epoch: KeyId; readonly box: Box };
+export const AttemptSlot = web.pageSlot<Attempt | undefined>("attempt", { initial: undefined });
 
 /** What a person did for a request of the agent, until its reply is in: whether they sent messages. */
 export const DoneSlot = web.pageSlot<boolean | undefined>("done", { initial: undefined });
