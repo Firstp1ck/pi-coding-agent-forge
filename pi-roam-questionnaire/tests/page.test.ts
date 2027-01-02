@@ -280,18 +280,6 @@ describe("the panel", { skip: process.env.PI_ROAM_BROWSER_TESTS !== "1" }, () =>
 		assert.ok(next.y + next.height < DESKTOP.height);
 	});
 
-	it("fits a phone, in German", async () => {
-		const w = await asked({ viewport: PHONE, language: "de" });
-		const { browser } = w;
-		assert.match(await text(browser, PANEL), /Empfohlen[^]*Verwerfen[^]*Weiter/);
-		assert.doesNotMatch(await text(browser, "body"), /Waiting for/);
-		const { x, width } = await browser.box(PANEL);
-		assert.ok(x >= 0 && x + width <= PHONE.width);
-		assert.ok(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"));
-		await browser.click(DISMISS);
-		assert.equal((await answers(w)).status, "declined");
-	});
-});
 	it("opens a question longer than a phone at its start", async () => {
 		const prompt = `${"A criterion to read before the decision. ".repeat(40)}\n\nWhich one?`;
 		const w = await asked({ viewport: PHONE, questions: [QUESTIONS[0]!, { ...QUESTIONS[2]!, prompt }] });
@@ -305,3 +293,15 @@ describe("the panel", { skip: process.env.PI_ROAM_BROWSER_TESTS !== "1" }, () =>
 		assert.ok(y > 0 && (await browser.evaluate(`${shown}?.closest("${PANEL} header") != null`)), `the header is at ${y}`);
 	});
 
+	it("fits a phone, in German", async () => {
+		const w = await asked({ viewport: PHONE, language: "de" });
+		const { browser } = w;
+		assert.match(await text(browser, PANEL), /Empfohlen[^]*Verwerfen[^]*Weiter/);
+		assert.doesNotMatch(await text(browser, "body"), /Waiting for/);
+		const { x, width } = await browser.box(PANEL);
+		assert.ok(x >= 0 && x + width <= PHONE.width);
+		assert.ok(await browser.evaluate("document.documentElement.scrollWidth <= innerWidth"));
+		await browser.click(DISMISS);
+		assert.equal((await answers(w)).status, "declined");
+	});
+});
