@@ -72,7 +72,7 @@ export type World = {
 	/** The price list's answers from now on; `undefined`: no network. */
 	readonly prices: { list: unknown };
 	/** What the limits' servers answer with from now on. */
-	readonly limits: { status: number };
+	readonly limits: { status: number; held?: Promise<void> };
 	close(): Promise<void>;
 };
 
@@ -99,7 +99,7 @@ export async function world(options: {
 	await symlink(join(home, ".gemini"), join(home, ".t3/userdata/providers/antigravity"));
 	const asked: Asked[] = [];
 	const prices = { list: "prices" in options ? options.prices : PRICES };
-	const answers = { status: 200 };
+	const answers: World["limits"] = { status: 200 };
 	const real = globalThis.fetch;
 	// This device's requests are the server's own `fetch`, taken at its start: replaced before.
 	globalThis.fetch = async (input, init) => {
@@ -134,6 +134,7 @@ export async function world(options: {
 				: undefined;
 		if (limits === undefined) return real(input, init);
 		asked.push({ url, authorization: new Headers(init?.headers).get("authorization") });
+		await answers.held;
 		if (answers.status !== 200) return new Response("{}", { status: answers.status });
 		return Response.json(limits);
 	};
@@ -175,7 +176,6 @@ export async function world(options: {
 	}
 }
 
-async function signIns(home: string): Promise<void> {
 /** Whether the page shows a total, and not only has one. */
 export const SEEN = `document.querySelector("[data-usage-total]").checkVisibility({ visibilityProperty: true })`;
 
@@ -193,6 +193,7 @@ export async function holdCalls(browser: OpenedPage["browser"]): Promise<() => P
 	return () => browser.evaluate("window.letGo()");
 }
 
+async function signIns(home: string): Promise<void> {
 	await mkdir(join(home, ".claude"), { recursive: true });
 	await mkdir(join(home, ".codex"), { recursive: true });
 	await mkdir(join(home, ".gemini/antigravity-cli"), { recursive: true });
