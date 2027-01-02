@@ -56,7 +56,7 @@ After someone loses access, Pi Roam refuses them the chat at once. The new key f
 - An archived session keeps its messages; you can read them again once it is restored. A deleted session's messages and keys are deleted within about an hour while the plugin is on, or when it next starts. Copies in backups are not touched.
 - When a person is removed from the Pi, their key pair is deleted. What they wrote stays.
 - Turning the plugin off or removing it leaves the messages and keys in the database.
-- Which messages you have read and whether the window is open are kept in your browser, so another device shows its own dot. An unsent message and your unlocked key are kept in the page's memory until you reload it.
+- Which messages you have read and whether the window is open are kept in your browser, so another device shows its own dot. A message counts as read once the end of the chat is on your screen with nothing over it: a dialog in front keeps the dot. An unsent message and your unlocked key are kept in the page's memory until you reload it.
 
 ## Encryption
 

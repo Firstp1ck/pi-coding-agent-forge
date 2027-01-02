@@ -243,6 +243,13 @@ const NOTES = { started: "noteStarted", joined: "noteJoined", again: "noteAgain"
 /** This close to the end, in pixels, a new message is scrolled to and counts as seen. */
 const NEAR_END = 40;
 
+/** Whether the end of `box` is on the screen, with nothing over it. */
+function endShows(box: HTMLElement | null): boolean {
+	if (box === null) return false;
+	const { left, width, bottom } = box.getBoundingClientRect();
+	return box.contains(document.elementFromPoint(left + width / 2, bottom - 4));
+}
+
 function Rows({ session, rows, texts, settled, keys, more, picked, onPick }: RowsProps) {
 	const { t, locale } = useMessages(messages);
 	const me = useReader();
@@ -254,7 +261,16 @@ function Rows({ session, rows, texts, settled, keys, more, picked, onPick }: Row
 	const [atEnd, setAtEnd] = useState(true);
 	const newest = rows[0]?.message;
 	useEffect(() => {
-		if (visible && atEnd && newest !== undefined) mark(newest);
+		if (!visible || !atEnd || newest === undefined) return;
+		// Nothing tells when a dialog or a menu over the chat is gone again.
+		const look = () => {
+			if (!endShows(scroller.current)) return;
+			clearInterval(timer);
+			mark(newest);
+		};
+		const timer = setInterval(look, 300);
+		look();
+		return () => clearInterval(timer);
 	}, [visible, atEnd, newest, mark]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the rows' change is what moves the end.
 	useLayoutEffect(() => {

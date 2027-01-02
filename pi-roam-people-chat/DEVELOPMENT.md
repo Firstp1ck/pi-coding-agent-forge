@@ -52,6 +52,8 @@ Pi Roam's `ChatEntry` isn't used on purpose. Its messages are entries of the con
 
 The window finds the transcript by `data-transcript`, which is outside Pi Roam's plugin API, and marks it with `data-people-chat-over` to place the window inside. It uses an attribute because the Overview plugin sets and restores the element's inline `position`.
 
+`web/chat-view.tsx` takes a message as read only when `elementFromPoint` finds the list's end on top, since Pi Roam has no hook for an open dialog.
+
 ## Tests
 
 `chat.test.ts` runs a real server with four people and a scripted model: who reads and writes, that no unshared message is in any entry of the conversation, that no message, password or chat key is in any file of the data directory, letting people in, the new key after someone lost access, a forgotten password, sharing, the sealing and the sweep. `window.test.ts` runs the page in Chromium, on a desktop and a phone, with the scripted model calling the tool.

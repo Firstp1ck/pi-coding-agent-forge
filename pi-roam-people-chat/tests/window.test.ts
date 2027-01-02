@@ -298,6 +298,18 @@ it("drops what was picked when someone else starts over, and starts a chat from 
 	assert.deepEqual(await read(server, session, ben), []);
 });
 
+it("counts a message as new while a dialog covers the window, until the dialog is gone", async () => {
+	const { browser, server } = w.page;
+	await browser.wait(has(`${WINDOW} ol`, "Ben can now read this chat"));
+	await browser.click("[data-coding-here]");
+	await browser.settled("[role=dialog] [data-sheet-close]");
+	await say(server, w.people.session, w.people.ben, "Written behind a dialog");
+	await browser.wait(has(`${WINDOW} ol`, "Written behind a dialog"));
+	assert.ok(await browser.evaluate(`document.querySelector("[data-people-chat-new='1']") !== null`));
+	await browser.click("[role=dialog] [data-sheet-close]");
+	await browser.wait(`!document.querySelector("[data-people-chat-new]")`);
+});
+
 it("covers nothing on a phone until it is opened, and closes with a press outside", async () => {
 	const { browser } = w.page;
 	await browser.size({ width: 390, height: 780, phone: true });
