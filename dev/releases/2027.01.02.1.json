@@ -1,0 +1,74 @@
+{
+  "packages": [
+    {
+      "directory": "agent-skills",
+      "name": "@firstpick/agent-skills",
+      "version": "0.1.8",
+      "previous": "0.1.7",
+      "integrity": "sha512-A+N/2amA2OZULOJ6FMXdO1N2NaVDxp9r4EAdgHwftc8O0J4JVI6jRXAB3PIFDy7C+Zb5H/iD5YgCgKmE7Ln8rQ=="
+    },
+    {
+      "directory": "pi-roam-overview",
+      "name": "@firstpick/pi-roam-overview",
+      "version": "0.1.5",
+      "previous": "0.1.4",
+      "integrity": "sha512-3hhkELU32Kt/ZZ4qGceIT5K7v+vKgz524OyA7U7l6+oGANWFd1W5Zbehg/WqZ1DIWabXwyCzhUnMI6xhTq1rHg=="
+    },
+    {
+      "directory": "pi-roam-prompt-rail",
+      "name": "@firstpick/pi-roam-prompt-rail",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-cYHS1hqDIe9z0QDlBN331XbIPvFLHtjjN+QlcdYUl+byZdXIUU+GbreZNGM2E+MNxy6BDT0cxgUOTI0lVFUKQw=="
+    },
+    {
+      "directory": "pi-roam-questionnaire",
+      "name": "@firstpick/pi-roam-questionnaire",
+      "version": "0.1.2",
+      "previous": "0.1.1",
+      "integrity": "sha512-w8yDBpz0yx5JxIsUcaS9r7sZDGluT/tqWjT29MV0kK2Mi0JiC7Q3pOjdzECK1eEn46aRMHyATSRvu3ZyyGwazg=="
+    },
+    {
+      "directory": "pi-roam-scoped-models",
+      "name": "@firstpick/pi-roam-scoped-models",
+      "version": "0.1.0",
+      "previous": null,
+      "integrity": "sha512-xPUDfvwwb1O2Scc+XzdqUhRyA1j2ZDvtd2qaV5CeEudGWKVCdhdqodpPcUcZFuBL5nUNOjd9epMBYNJyEjR62Q=="
+    },
+    {
+      "directory": "pi-roam-thread-sidebar",
+      "name": "@firstpick/pi-roam-thread-sidebar",
+      "version": "0.4.4",
+      "previous": "0.4.3",
+      "integrity": "sha512-qrF+rP47F4Pk3fBXZaO8Hlp7Y6aCiVHNy7D+OYL56TIGq2tVgY9EfPhSiAnYusTOPJu5RFuaETO4qmI3uL28JA=="
+    },
+    {
+      "directory": "pi-roam-usage",
+      "name": "@firstpick/pi-roam-usage",
+      "version": "0.1.2",
+      "previous": "0.1.1",
+      "integrity": "sha512-Vg2uM5IoW1j7YnTjP+SsRWSpBy3+O70FSFi0x2hY7rdCbvIflimGWkUaIAHEQuvc/rqIhyzqMOSTZbKEEx0u+g=="
+    },
+    {
+      "directory": "pi-utils",
+      "name": "@firstpick/pi-utils",
+      "version": "0.3.7",
+      "previous": "0.3.6",
+      "integrity": "sha512-+Oa4FSourctr9dEidJ24mfUemeAlM0DljAUV06XaeeBLF6Y3zxulzUwptd48pYm0rxAb1oNRQpeMcpzHUX2MQw=="
+    }
+  ],
+  "changes": [
+    "fix(agent-skills): select documentation skills automatically",
+    "fix(agent-skills): reject unresolved Quickshell snapshot versions",
+    "fix(agent-skills): tighten Quickshell snapshot checks and folder access",
+    "fix(agent-skills): report unread docs pages and failed fetches honestly",
+    "feat(agent-skills): look up official docs online before local copies",
+    "fix(agent-skills): acknowledge reviewed release-npm plugin versions",
+    "fix(roam-overview): pull into a branch that has commits of its own",
+    "feat: Add @firstpick/pi-roam-prompt-rail",
+    "feat(roam-thread-sidebar): put sessions that need an answer on top",
+    "feat: Add @firstpick/pi-roam-scoped-models",
+    "fix(roam-thread-sidebar): keep a session back once its run failed",
+    "fix(roam-thread-sidebar): show a session's first answer as unread"
+  ]
+}
