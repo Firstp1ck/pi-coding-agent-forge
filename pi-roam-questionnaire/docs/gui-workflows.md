@@ -19,6 +19,7 @@
 - **Answer by touch:** on a phone, swipe through 50 options, tap one, go through 20 questions and send. The agent gets the option that was tapped.
 - **Read a long question on a phone:** tap Next to a question longer than the screen. It shows from its start, and swiping down reaches the options.
 - **Read a long question by keyboard:** on a small screen, press Enter to go on to a question longer than it, then Tab. The focus is on the question, then on its first option, in the panel and in the Inbox.
+- **Change a pick by the arrows:** go on by Enter or back with Back, then press an arrow key. The pick moves on from the option that has the focus, in the panel and in the Inbox.
 - **Answer as a Participant:** open a shared session, answer and send. The agent gets the answers, and a Viewer can read but not answer.
 - **Answer as the owner of a shared session:** give yourself a role under Share, have the agent ask, then answer. The questions show for you as for the others.
 - **Be second in a shared session:** start an answer while another person sends theirs. The panel goes, and the card names who answered.
@@ -52,6 +53,7 @@
 | Answer by touch | PASS |
 | Read a long question on a phone | FIXED |
 | Read a long question by keyboard | FIXED |
+| Change a pick by the arrows | FIXED |
 | Answer as a Participant | PASS |
 | Answer as the owner of a shared session | PASS |
 | Be second in a shared session | PASS |
