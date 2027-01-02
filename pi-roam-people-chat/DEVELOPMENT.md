@@ -58,4 +58,6 @@ The window finds the transcript by `data-transcript`, which is outside Pi Roam's
 
 `chat.test.ts` runs a real server with four people and a scripted model: who reads and writes, that no unshared message is in any entry of the conversation, that no message, password or chat key is in any file of the data directory, letting people in, the new key after someone lost access, a forgotten password, sharing, the sealing and the sweep. `window.test.ts` runs the page in Chromium, on a desktop and a phone, with the scripted model calling the tool.
 
-The development SDK is Pi Roam 1.12.0. The tests also passed on 1.10.0, the oldest supported version.
+The scripted model answers by how many answers the conversation already has. Messages that wait together get one answer, so a later answer's place in the script depends on timing: raise a later request with `agentAsks`.
+
+The development SDK is Pi Roam 1.12.0, whose test helpers the tests use; 1.10.0, the oldest supported version, has no `agentAsks`. Version 0.1.1 was also tested on 1.10.0.

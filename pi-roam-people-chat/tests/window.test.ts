@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { after, before, it } from "node:test";
 import { BACKGROUND_CONTEXT as ctx, Question, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { raiseAsServer, Things } from "@earendil-works/pi-roam/v1/server";
-import { callAnswer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
+import { agentAsks, callAnswer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import type { KeyId } from "../src/contract.ts";
 import { peopleChatPlugin } from "../src/plugin.ts";
+import { AskForChat } from "../src/request.ts";
 import {
 	ANSWER,
 	asCaller,
@@ -46,7 +47,7 @@ const CALL = callAnswer("codemode", {
 before(async () => {
 	w = await pageWorld({
 		viewport: { width: 1500, height: 900, phone: false },
-		script: [ANSWER, CALL, "I asked for it.", ANSWER, ANSWER, CALL, "I asked again.", ANSWER, ANSWER],
+		script: [ANSWER, CALL, "I asked for it.", ANSWER],
 	});
 	await start(w.page.server, w.people.session, w.people.ben);
 	await say(w.page.server, w.people.session, w.people.ben, "Is the lunch order in?");
@@ -285,7 +286,8 @@ it("drops what was picked when someone else starts over, and starts a chat from 
 	await startOver(server, session, ada, ben);
 	await enter(WINDOW, PASSWORD);
 	await browser.wait(`document.querySelector("${WINDOW} [data-people-chat-gate=start]")`);
-	await ask(server, session, ada, "Ask us to set the chat up.");
+	// Not by the script, which counts answers: the agent reads what was sent before and its notice in one turn or two.
+	await agentAsks(server.host, session, AskForChat, { input: {}, why: "To set the chat up." }, ctx);
 	await browser.wait(`document.querySelector("[data-people-chat-ask=card] button:last-child")`);
 	await browser.click("[data-people-chat-ask=card] button:last-child");
 	await browser.wait(`document.querySelector("${SHEET} [data-people-chat-gate=start] button")`);
