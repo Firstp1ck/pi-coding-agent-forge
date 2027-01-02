@@ -95,16 +95,19 @@ export function search(
 		.map((term) => fold(term).joined)
 		.filter((term) => term !== "");
 	if (terms.length === 0) return undefined;
-	const slash = query.indexOf("/");
-	const prefix = slash === -1 ? "" : query.slice(0, slash);
-	const isNamed = ({ label, providerName }: ProviderTab) => sameName(label, prefix) || sameName(providerName, prefix);
-	const narrowed = fold(prefix).joined !== "" && tabs.some(isNamed);
+	const named = (prefix: string) =>
+		tabs.filter(({ label, providerName }) => sameName(label, prefix) || sameName(providerName, prefix));
+	// The longest one, as a name may have a "/" itself ("North / Team" beside "North"), also before its own "/" is typed.
+	const prefix = [...beforeSlashes(query), ...(query.includes("/") ? [query] : [])].findLast(
+		(each) => fold(each).joined !== "" && named(each).length > 0,
+	);
+	const own = prefix === undefined ? tabs : named(prefix);
 	return tabs
 		.flatMap((tab) =>
-			!narrowed || isNamed(tab)
+			own.includes(tab)
 				? tab.models
-				: tab.models.filter(
-						({ info: { model } }) => model.includes("/") && sameName(model.split("/", 1)[0]!, prefix),
+				: tab.models.filter(({ info }) =>
+						beforeSlashes(info.model).some((start) => prefix !== undefined && sameName(start, prefix)),
 					),
 		)
 		.map((model) => {
@@ -118,6 +121,9 @@ export function search(
 		.sort((a, b) => a.score - b.score || a.rest - b.rest)
 		.map(({ model }) => model);
 }
+
+const beforeSlashes = (text: string): readonly string[] =>
+	[...text.matchAll(/\//g)].map(({ index }) => text.slice(0, index));
 
 /** How far `text` is from `term`: 0 the same, Infinity no match. */
 function distance(term: string, text: Folded): number {

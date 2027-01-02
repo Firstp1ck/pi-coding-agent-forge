@@ -80,6 +80,15 @@ test("keeps to the provider named before a slash, and to ids that start so", () 
 	assert.equal(found("openrouter/")?.length, 4);
 	assert.deepEqual(found("openai/gpt-6.2-sol"), ["own", "work", "router"]);
 	assert.deepEqual(found("openai work/gpt62"), ["work"]);
+	const nested = tabsOf([
+		provider("north", "North", "North", [model("north-team-sonnet", "Team Sonnet Backup")]),
+		provider("team", "North / Team", "North / Team", [model("primary-sonnet", "Primary Sonnet")]),
+	]);
+	const under = (query: string) => search(nested, query, new Set())?.map(({ info }) => info.model);
+	assert.deepEqual(under("North / Team/sonnet"), ["primary-sonnet"]);
+	assert.deepEqual(under("north/team/sonnet"), ["primary-sonnet"]);
+	assert.deepEqual(under("North / Team"), ["primary-sonnet"]);
+	assert.deepEqual(under("north/sonnet"), ["north-team-sonnet"]);
 	// No provider has this name, so it is a part of the id.
 	assert.deepEqual(found("z-ai/glm"), ["router"]);
 });
