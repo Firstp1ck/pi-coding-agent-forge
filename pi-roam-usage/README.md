@@ -8,7 +8,7 @@ See what your coding agents used, what it would have cost at API prices, and how
 
 - See the cost of the last 24 hours, 7, 30 or 90 days, estimated from public token prices.
 - See the tokens behind it: input, cache, thinking and output, per program, model and day.
-- See what is left of your Codex, Claude and Antigravity limits, when each starts again, and whether you use it faster than the time runs.
+- See what is left of your Codex, Claude, Antigravity and Google AI Ultra plan limits, when each starts again, and whether you use it faster than the time runs.
 - Compare programs. The histories of Codex, Claude Code, Antigravity, Pi and Pi Roam on the machine all count.
 - Look at one machine or all of them, and at one program or all.
 
@@ -46,7 +46,7 @@ The plugin reads up to three months of history in the background when Pi Roam st
 - **The cost is an estimate, not a bill.** It is what the same tokens would cost through the API. A subscription costs what it costs.
 - **Some models have no known price,** such as ones that run on your own machine. The page says how many tokens the cost leaves out.
 - **It reads your agents' history files,** also before you first open the page, and keeps counts, model names, times and scrambled ids. It doesn't keep what was written in them.
-- **Limits use the sign-ins of Codex and Claude Code** on the machine, only after you allow it. Each goes only to the company that issued it. When one has expired, its own program renews it, without a request to a model. Antigravity is asked through its own command. The last numbers are stored in Pi Roam's database until you press **Stop**.
+- **Limits use the sign-ins of Codex and Claude Code** on the machine, only after you allow it. Each goes only to the company that issued it. When one has expired, its own program renews it, without a request to a model. Antigravity is asked through its own command. For the **Google AI Ultra plan**, Pi uses the provider sign-in you already configured in Pi Roam and sends it to Google alone. The last numbers are stored in Pi Roam's database until you press **Stop**.
 - **People who may use a machine see its usage.** That is anyone with **Use** on it at the top of your Pi.
 - **Choosing another machine connects to it** and puts a small reader program there. It needs Node.js 22.18 or newer.
 

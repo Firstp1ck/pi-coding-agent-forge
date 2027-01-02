@@ -95,7 +95,7 @@ it("reads Antigravity's windows, its own models' first and the shorter before th
 
 it("reads what is left of a Google AI plan, and takes nothing said for nothing known", () => {
 	assert.deepEqual(shown(googlePlanWindows({ remainingPercentage: 94.9, resetTime: "2026-02-01T00:00:00Z" }) ?? []), [
-		["Monthly", "model", 5.1, Date.parse("2026-02-01T00:00:00Z"), 0],
+		["Monthly", "model", 5.1, Date.parse("2026-02-01T00:00:00Z"), 2_592_000],
 	]);
 	assert.equal(googlePlanWindows({ remainingPercentage: 0 })?.[0]?.used, 100);
 	assert.equal(googlePlanWindows({ remainingPercentage: 100.5 })?.[0]?.used, 0);

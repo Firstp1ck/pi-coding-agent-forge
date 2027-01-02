@@ -17,6 +17,7 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { USAGE_TROUBLES } from "@firstpick/pi-utils/usage-limits/types";
 import { usagePlugin } from "./plugin.ts";
 
@@ -144,5 +145,18 @@ export const Usage = usagePlugin.remote("usage", {
 		limits: method(obj({ account: Account, fresh: bool() }), Limits),
 		/** Allows, or stops, asking for `account`'s limits with its sign-in on the machine, for this person. */
 		allow: method(obj({ account: Account, on: bool() })),
+	},
+});
+
+/** What is left of a Google AI plan configured in Pi Roam, for a person who may manage (Manage) it at Pi. */
+export const PlanLimits = usagePlugin.remote("plan-limits", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		limits: method(obj({ provider: ProviderId, fresh: bool() }), Limits),
+		/** Allows, or stops, asking Google for `provider`'s monthly allowance, for this person. */
+		allow: method(obj({ provider: ProviderId, on: bool() })),
 	},
 });

@@ -2,6 +2,7 @@
 
 ## [0.1.2]
 
+- **Google AI Ultra plan** monthly allowance now shows under **Limits** alongside Codex, Claude and Antigravity.
 - Limits are read the way the Overview plugin does it: a failed request no longer empties the page, which keeps the last numbers and says from when they are, why, and when the next try is.
 - The last limits are there again after Pi Roam restarts, and so is the wait after a refusal.
 - An expired Codex or Claude sign-in is renewed by its own program, without a request to a model.

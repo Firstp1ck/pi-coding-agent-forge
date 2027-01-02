@@ -18,6 +18,16 @@ it("names a limit by how long it runs, and by what it is for where that is a mod
 	assert.equal(limitOf({ ...window, seconds: 30 * DAY }).kind, "monthly");
 	assert.equal(limitOf({ ...window, seconds: 0 }).kind, "other");
 	assert.equal(limitOf({ ...window, kind: "model", label: "Fable" }).scope, "Fable");
+	assert.deepEqual(
+		limitOf({ id: "monthly", label: "Monthly", kind: "model", used: 4, resetsAt: 5, seconds: 30 * DAY }),
+		{
+			id: "monthly",
+			kind: "monthly",
+			used: 4,
+			resetsAt: 5,
+			seconds: 30 * DAY,
+		},
+	);
 });
 
 it("says why limits are missing in words of the page's", () => {

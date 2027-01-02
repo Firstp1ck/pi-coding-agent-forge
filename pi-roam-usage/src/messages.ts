@@ -93,8 +93,11 @@ export const messages = usagePlugin.messages({
 			"Pi uses Claude Code's sign-in on this machine to ask Anthropic for your limits, and keeps the last numbers. It is sent nowhere else. When it has expired, Claude Code renews it.",
 		asksAntigravity:
 			"Pi runs Antigravity's own command on this machine to ask Google for your limits, and keeps the last numbers.",
+		asksGoogle:
+			"Pi asks Google what is left of your plan's monthly allowance for apps like Pi, using the Google AI Ultra plan sign-in in Pi Roam, and keeps the last numbers. Antigravity's limits are separate.",
 		noAccounts: "No sign-in found",
-		noAccountsHint: "Limits show for Codex, Claude Code and Antigravity once one is signed in on the machine.",
+		noAccountsHint:
+			"Limits show for Codex, Claude Code, Antigravity and the Google AI Ultra plan once one is signed in.",
 		expired: "The sign-in expired. Start the program on the machine to renew it.",
 		"no-subscription": "This sign-in has no subscription with limits.",
 		refused: "The limits were refused. Try again later.",
@@ -198,9 +201,11 @@ export const messages = usagePlugin.messages({
 			"Pi fragt mit der Anmeldung von Claude Code auf dieser Maschine bei Anthropic nach deinen Limits und merkt sich die letzten Werte. Sie geht nirgendwo sonst hin. Ist sie abgelaufen, erneuert Claude Code sie.",
 		asksAntigravity:
 			"Pi startet den eigenen Befehl von Antigravity auf dieser Maschine, der Google nach deinen Limits fragt, und merkt sich die letzten Werte.",
+		asksGoogle:
+			"Pi fragt mit der Anmeldung des Google AI Ultra-Plans in Pi Roam bei Google nach dem monatlichen Kontingent für Apps wie Pi und merkt sich die letzten Werte. Die Limits von Antigravity zählen getrennt.",
 		noAccounts: "Keine Anmeldung gefunden",
 		noAccountsHint:
-			"Limits erscheinen für Codex, Claude Code und Antigravity, sobald eines auf der Maschine angemeldet ist.",
+			"Limits erscheinen für Codex, Claude Code, Antigravity und den Google AI Ultra-Plan, sobald eines angemeldet ist.",
 		expired: "Die Anmeldung ist abgelaufen. Starte das Programm auf der Maschine, um sie zu erneuern.",
 		"no-subscription": "Zu dieser Anmeldung gehört kein Abo mit Limits.",
 		refused: "Die Limits wurden verweigert. Versuche es später erneut.",

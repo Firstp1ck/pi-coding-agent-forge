@@ -1,13 +1,25 @@
 // What the page asks of each machine: its history until it is read, and its accounts' limits.
 
-import type { Context } from "@earendil-works/pi-roam/v1";
+import type { Context, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { type Held, useAction, useHeldEach } from "@earendil-works/pi-roam/v1/web";
+import { ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { type Held, useAction, useHeld, useHeldEach, useThings } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
-import { ACCOUNTS, type Account, type History, type Limits, type Range, type Report, Usage } from "../own.ts";
+import {
+	ACCOUNTS,
+	type Account,
+	type History,
+	type Limits,
+	PlanLimits,
+	type Range,
+	type Report,
+	Usage,
+} from "../own.ts";
 
 type Reader = Held<typeof Usage>["plain"];
+type PlanReader = Held<typeof PlanLimits>["plain"];
 const NO_READ = [] as const;
+const NO_PARAMS = {};
 
 /** Each machine's object while it can be asked, and why one can't. */
 function useReaders(machines: readonly MachineId[]) {
@@ -112,49 +124,126 @@ export function useHistories(machines: readonly MachineId[], range: Range | unde
 	return { ...now, reports: now.reading === undefined ? now.reports : kept, refresh };
 }
 
-export type AccountLimits = {
-	readonly machine: MachineId;
-	readonly account: Account;
-	readonly limits: Limits | { readonly kind: "refused"; readonly words: string };
-};
+export type LimitAnswer = Limits | { readonly kind: "refused"; readonly words: string };
+
+export type AccountLimits =
+	| {
+			readonly kind: "machine";
+			readonly machine: MachineId;
+			readonly account: Account;
+			readonly limits: LimitAnswer;
+	  }
+	| {
+			readonly kind: "plan";
+			readonly provider: ProviderId;
+			readonly name: string;
+			readonly account: "google";
+			readonly limits: LimitAnswer;
+	  };
 
 export type AllLimits = {
-	/** `undefined` until every machine answered once. */
+	/** `undefined` until every machine and plan answered once. */
 	readonly accounts: readonly AccountLimits[] | undefined;
+	/** Whether the person manages any model provider that may carry a plan's limits. */
+	readonly hasPlans: boolean;
 	readonly pending: boolean;
 	readonly refresh: () => void;
-	readonly allow: (machine: MachineId, account: Account, on: boolean) => void;
+	readonly allow: (entry: AccountLimits, on: boolean) => void;
 };
 
-export function useLimits(machines: readonly MachineId[], shown: boolean): AllLimits {
+export function useLimits(pi: WorkspaceId, machines: readonly MachineId[], shown: boolean): AllLimits {
 	const { readers, errors } = useReaders(machines);
+	const listed = useThings(pi, { kind: ModelProvider });
+	const plans = useMemo(
+		() =>
+			listed.kind === "ready"
+				? listed.rows
+						.filter((row) => row.ticks.includes("manage") && row.blocked === null)
+						.map((row) => ({ provider: row.thing as ProviderId, name: row.name }))
+				: [],
+		[listed],
+	);
+	const planHold = useHeld(PlanLimits, shown && plans.length > 0 ? NO_PARAMS : undefined, NO_READ);
+	const planReader = planHold.kind === "ready" ? planHold.held.plain : undefined;
+	const planError =
+		planHold.kind === "failed" ? planHold.error : planHold.kind === "unavailable" ? (planHold.why ?? "") : undefined;
 	const action = useAction();
 	const [turn, setTurn] = useState(0);
 	const [answers, setAnswers] = useState<ReadonlyMap<string, AccountLimits>>(new Map());
 	const refresh = useCallback(() => setTurn((now) => now + 1), []);
-	const ask = useEffectEvent(async (machine: MachineId, reader: Reader, account: Account, fresh: boolean) => {
+	const askMachine = useEffectEvent(async (machine: MachineId, reader: Reader, account: Account, fresh: boolean) => {
 		const result = await action.overlap((ctx: Context) => reader.limits({ account, fresh }, ctx));
-		const limits = result.kind === "done" ? result.value : { kind: "refused" as const, words: result.error };
-		setAnswers((before) => new Map(before).set(`${machine}\n${account}`, { machine, account, limits }));
+		const limits: LimitAnswer = result.kind === "done" ? result.value : { kind: "refused", words: result.error };
+		setAnswers((before) =>
+			new Map(before).set(`machine\n${machine}\n${account}`, { kind: "machine", machine, account, limits }),
+		);
+	});
+	const askPlan = useEffectEvent(async (provider: ProviderId, name: string, reader: PlanReader, fresh: boolean) => {
+		const result = await action.overlap((ctx: Context) => reader.limits({ provider, fresh }, ctx));
+		const limits: LimitAnswer = result.kind === "done" ? result.value : { kind: "refused", words: result.error };
+		setAnswers((before) =>
+			new Map(before).set(`plan\n${provider}`, { kind: "plan", provider, name, account: "google", limits }),
+		);
 	});
 	useEffect(() => {
 		if (!shown) return;
 		for (const [machine, reader] of readers)
-			for (const account of ACCOUNTS) void ask(machine, reader, account, turn > 0);
+			for (const account of ACCOUNTS) void askMachine(machine, reader, account, turn > 0);
 	}, [readers, shown, turn]);
+	useEffect(() => {
+		if (!shown || planReader === undefined) return;
+		for (const { provider, name } of plans) void askPlan(provider, name, planReader, turn > 0);
+	}, [planReader, plans, shown, turn]);
 	const accounts = useMemo(() => {
-		const found = ACCOUNTS.flatMap((account) =>
-			machines.map((machine) => ({ machine, answer: answers.get(`${machine}\n${account}`) })),
+		if (listed.kind === "loading") return undefined;
+		const machineEntries = ACCOUNTS.flatMap((account) =>
+			machines.map((machine) => ({ machine, answer: answers.get(`machine\n${machine}\n${account}`) })),
 		);
-		if (found.some(({ machine, answer }) => answer === undefined && !errors.has(machine))) return undefined;
-		return found.flatMap(({ answer }) => (answer === undefined ? [] : [answer]));
-	}, [answers, errors, machines]);
-	const allow = (machine: MachineId, account: Account, on: boolean) => {
-		const reader = readers.get(machine);
-		if (reader === undefined) return;
+		if (machineEntries.some(({ machine, answer }) => answer === undefined && !errors.has(machine))) return undefined;
+		const planEntries = plans.map(({ provider, name }) => ({
+			provider,
+			name,
+			answer: answers.get(`plan\n${provider}`),
+		}));
+		if (planEntries.some(({ answer }) => answer === undefined && planError === undefined)) return undefined;
+		const allMachines = machineEntries.flatMap(({ answer }) => (answer === undefined ? [] : [answer]));
+		const allPlans = planEntries.map(
+			({ provider, name, answer }): AccountLimits =>
+				answer === undefined
+					? {
+							kind: "plan",
+							provider,
+							name,
+							account: "google",
+							limits: { kind: "refused", words: planError ?? "" },
+						}
+					: answer.kind === "plan"
+						? { ...answer, name }
+						: answer,
+		);
+		return [...allMachines, ...allPlans];
+	}, [answers, errors, listed.kind, machines, planError, plans]);
+	const allow = (entry: AccountLimits, on: boolean) => {
+		if (entry.kind === "machine") {
+			const reader = readers.get(entry.machine);
+			if (reader === undefined) return;
+			void action
+				.run((ctx) => reader.allow({ account: entry.account, on }, ctx))
+				.then((result) =>
+					result.kind === "done" ? askMachine(entry.machine, reader, entry.account, false) : undefined,
+				);
+			return;
+		}
+		if (planReader === undefined) return;
 		void action
-			.run((ctx) => reader.allow({ account, on }, ctx))
-			.then((result) => (result.kind === "done" ? ask(machine, reader, account, false) : undefined));
+			.run((ctx) => planReader.allow({ provider: entry.provider, on }, ctx))
+			.then((result) =>
+				result.kind === "done" ? askPlan(entry.provider, entry.name, planReader, false) : undefined,
+			);
 	};
-	return { accounts, pending: action.pending, refresh, allow };
+	const hasPlans =
+		accounts === undefined
+			? plans.length > 0
+			: accounts.some((entry) => entry.kind === "plan" && entry.limits.kind !== "none");
+	return { accounts, hasPlans, pending: action.pending, refresh, allow };
 }

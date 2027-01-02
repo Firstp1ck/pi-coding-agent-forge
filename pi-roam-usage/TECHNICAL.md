@@ -58,6 +58,7 @@ Remote machines need `node` 22.18 or newer on the `PATH` of the connection. This
 | Codex | a ChatGPT sign-in in `~/.codex/auth.json` | ChatGPT |
 | Claude | a subscription sign-in in `~/.claude/.credentials.json` | Anthropic |
 | Antigravity | the `agy` command, version 1.5.22 or newer, signed in with Google | Google, through `agy` |
+| Google AI | a **Google AI Ultra plan** model provider signed in on this Pi | Google |
 
 - **Show limits** is a choice per person, machine and program. **Stop** takes it back, and deletes the stored numbers once nobody else uses them.
 - A sign-in is read for each request and sent from the machine it is on. It isn't stored or shown in the page.
@@ -65,7 +66,7 @@ Remote machines need `node` 22.18 or newer on the `PATH` of the connection. This
 - For Claude, the plugin also looks into `~/.claude.json` for the limits Claude Code last read itself.
 - If a program can't be asked, the page keeps the last numbers and says from when they are, why, and when it is asked again. A limit that has started again since is left out. Numbers and waits outlast a restart of Pi Roam.
 - Antigravity doesn't say whose limits it tells. After you sign in there with another account, the page can show the earlier one's until the next answer.
-- Gemini sessions in Pi Roam on the **Google AI Ultra plan** don't use Antigravity's limits. Their monthly allowance is in the Overview card.
+- **Google AI** shows the monthly third-party-app allowance of a **Google AI Ultra plan** provider configured in Pi Roam, separate from Antigravity's limits. You need **Manage** on that provider at Pi to view or enable it. Limits are asked for at most every 2 minutes, or after 10 seconds with the round arrow.
 - On macOS, Claude Code keeps its sign-in in the Keychain. The plugin doesn't read it, so Claude's limits don't show there.
 - API keys have no such limits.
 - Limits are asked for again after a minute at the earliest, Claude's after 5. With the round arrow it is 10 seconds, and a minute for Claude. After a refusal the page waits longer, whatever you press.

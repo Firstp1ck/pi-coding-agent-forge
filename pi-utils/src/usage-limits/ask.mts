@@ -10,6 +10,8 @@ import type { Asked, MachineProvider, UsageWindow } from "./types.mts";
 const HOUR = 3600;
 const DAY = 24 * HOUR;
 const WEEK = 7 * DAY;
+/** Approximate length of a calendar month, for pace and reset display. */
+const MONTH = 30 * DAY;
 /** How long a provider may take to answer. */
 const WAIT_MS = 10_000;
 
@@ -256,12 +258,12 @@ export function askGooglePlan(
 
 /**
  * The one window of a Google AI plan, shared by all its models; none for an answer that doesn't say what is left, which
- * must not pass for a used-up one. How long it runs isn't told, only when it starts again.
+ * must not pass for a used-up one. The endpoint states a reset time, not a duration; a 30-day month is used for pace.
  */
 export function googlePlanWindows(answer: unknown): UsageWindow[] | undefined {
 	const left = isObject(answer) ? answer.remainingPercentage : undefined;
 	if (!isObject(answer) || typeof left !== "number" || !Number.isFinite(left)) return undefined;
 	// In tenths, which Google answers in: 100 - 94.9 would be 5.099999999999994.
 	const used = Math.min(1000, Math.max(0, 1000 - Math.round(left * 10))) / 10;
-	return [{ id: "monthly", label: "Monthly", kind: "model", used, resetsAt: timeOf(answer.resetTime), seconds: 0 }];
+	return [{ id: "monthly", label: "Monthly", kind: "model", used, resetsAt: timeOf(answer.resetTime), seconds: MONTH }];
 }

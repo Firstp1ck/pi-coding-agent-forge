@@ -81,6 +81,7 @@ export async function world(options: {
 	readonly colorScheme?: "light" | "dark";
 	readonly prices?: unknown;
 	readonly threadSidebar?: boolean;
+	readonly plugins?: readonly string[];
 	readonly fill?: (home: string) => Promise<void>;
 }): Promise<World> {
 	const bin = await mkdtemp(join(tmpdir(), "usage-bin-"));
@@ -143,7 +144,7 @@ export async function world(options: {
 	try {
 		const page = await openPage(
 			{
-				plugins: [PLUGIN, ...(options.threadSidebar === true ? [THREAD_SIDEBAR] : [])],
+				plugins: [PLUGIN, ...(options.threadSidebar === true ? [THREAD_SIDEBAR] : []), ...(options.plugins ?? [])],
 				viewport: options.viewport,
 				colorScheme: options.colorScheme ?? "dark",
 				allowWarnings: "the host's own pages are not under test",

@@ -13,12 +13,23 @@ import {
 	defineFacet,
 	deny,
 	forbidden,
+	type Host,
 	invalid,
 	type PiRoamPrincipal,
+	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { callerOfPrincipal, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import {
+	callerOfPrincipal,
+	formatUserAgent,
+	type InterfaceHolder,
+	OneThing,
+	ServerRuntime,
+	Things,
+	thingAs,
+} from "@earendil-works/pi-roam/v1/server";
 import {
 	checkMachine,
 	MachineConnections,
@@ -26,11 +37,11 @@ import {
 	machineAnswer,
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
-import { hasSignIn, usageMachine, usageReadings } from "@firstpick/pi-utils/usage-limits";
+import { type Asked, askGooglePlan, hasSignIn, usageMachine, usageReadings } from "@firstpick/pi-utils/usage-limits";
 import { Histories } from "./histories.ts";
 import { limitsOf, readingsIn } from "./limits.ts";
 import { messages } from "./messages.ts";
-import { type Account, type History, type Limits, Usage } from "./own.ts";
+import { type Account, type History, type Limits, PlanLimits, Usage } from "./own.ts";
 import { usagePlugin } from "./plugin.ts";
 import { PriceList } from "./price-list.ts";
 import { reportOf } from "./report.ts";
@@ -43,6 +54,10 @@ const FRESH_MS = 10_000;
 const WAIT_MS = 1500;
 
 const TOOLS = { background: BACKGROUND_CONTEXT, withSignal: withAbortSignal, below: appendedPath };
+/** pi-ai's id of the provider whose requests count against the plan's monthly allowance. */
+const GOOGLE_PLAN = "google-ai-ultra";
+/** How long authorizing a provider's sign-in may take, in ms. */
+const AUTH_MS = 20_000;
 
 const PERSON: Admission<Record<string, never>> = allow({});
 const NOBODY = deny("usage: people only");
@@ -142,7 +157,99 @@ export default defineFacet((host) => {
 		},
 		{ admit: (_params, principal) => constant(principal.kind === "person" ? PERSON : NOBODY) },
 	);
+
+	host.serve(
+		PlanLimits,
+		(_params, principal, _admitted, self) => {
+			const caller = callerOfPrincipal(principal);
+			const things = self.get(Things, {});
+			const store = self.get(Store, {});
+			const runtime = self.registry(ServerRuntime);
+			const asProvider = thingAs(self, ModelProvider);
+
+			const personOf = (): string => {
+				if (caller.kind !== "person" || principal.kind !== "person") throw forbidden("usage: people only");
+				return caller.person;
+			};
+
+			const checkPlan = async (provider: ProviderId, ctx: Ctx<PiRoamPrincipal>) => {
+				personOf();
+				const pi = await things.pi({}, ctx);
+				const held = await asProvider({ workspace: pi, thing: provider }, ctx);
+				try {
+					if (!held.granted.has("manage")) throw forbidden("usage: needs Manage on the model provider");
+					return { pi, isGoogle: held.info.value.providerType === GOOGLE_PLAN };
+				} finally {
+					held.release();
+				}
+			};
+
+			return {
+				limits: async ({ provider, fresh }, ctx): Promise<Limits> => {
+					const since = Date.now();
+					const { pi, isGoogle } = await checkPlan(provider, ctx);
+					if (!isGoogle) return { kind: "none" };
+					const key = { person: personOf(), machine: provider, account: "google" };
+					if (!(await store.allowed(key, ctx))) return { kind: "off" };
+					const answer = await readLimits(
+						{
+							machine: provider,
+							provider: "google",
+							ask: () => askGoogleProvider(runtime.value.host, asProvider, pi, provider),
+							store: readingsIn(store, BACKGROUND_CONTEXT),
+						},
+						{ signal: ctx.abortSignal, since, fresh },
+					);
+					// A read can take a while, and the person may have stopped it meanwhile.
+					return (await store.allowed(key, ctx)) ? limitsOf(answer) : { kind: "off" };
+				},
+				allow: async ({ provider, on }, ctx) => {
+					const { isGoogle } = await checkPlan(provider, ctx);
+					if (!isGoogle) return null;
+					await store.allow({ person: personOf(), machine: provider, account: "google", on }, ctx);
+					return null;
+				},
+			};
+		},
+		{ admit: (_params, principal) => constant(principal.kind === "person" ? PERSON : NOBODY) },
+	);
 });
+
+/** Authorizes a Google AI Ultra plan provider on the server and asks Google for its monthly allowance. */
+async function askGoogleProvider(
+	host: Host<PiRoamPrincipal>,
+	asProvider: InterfaceHolder<typeof ModelProvider>,
+	workspace: WorkspaceId,
+	provider: ProviderId,
+): Promise<Asked> {
+	try {
+		const auth = await host.root(
+			async (root) => {
+				const held = await asProvider({ workspace, thing: provider }, root);
+				try {
+					if (held.info.value.providerType !== GOOGLE_PLAN || held.authorize === undefined)
+						throw new Error("no Google AI plan");
+					return await held.authorize({}, root);
+				} finally {
+					held.release();
+				}
+			},
+			withAbortSignal(AbortSignal.timeout(AUTH_MS), BACKGROUND_CONTEXT),
+		);
+		const sent = Object.entries(auth.auth.headers ?? {}).filter(
+			(entry): entry is [string, string] => typeof entry[1] === "string",
+		);
+		if (!sent.some(([name]) => name.toLowerCase() === "authorization"))
+			return { kind: "failed", why: "The plan's sign-in in Pi Roam couldn't be used", code: "expired" };
+		return await askGooglePlan(fetch, {
+			headers: { ...Object.fromEntries(sent), "user-agent": formatUserAgent({ client: "pi-roam" }) },
+			...(auth.auth.baseUrl === undefined ? {} : { baseUrl: auth.auth.baseUrl }),
+		});
+	} catch {
+		// Never the error's words: one of a provider may quote its sign-in.
+		return { kind: "failed", why: "The plan's sign-in in Pi Roam couldn't be used", code: "expired" };
+	}
+}
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 

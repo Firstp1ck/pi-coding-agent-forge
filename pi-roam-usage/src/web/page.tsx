@@ -132,7 +132,7 @@ function Shown({
 	const nameOf = (machine: MachineId) => usable.find((row) => row.machine === machine)?.name ?? "";
 
 	const history = useHistories(machines, tab === "limits" ? undefined : range);
-	const limits = useLimits(machines, tab === "limits");
+	const limits = useLimits(pi, machines, tab === "limits");
 	const summary = useMemo(() => summaryOf([...history.reports.values()], only), [history.reports, only]);
 	const reading = tab !== "limits" && machines.length > 0 ? history.reading : undefined;
 	return (
@@ -204,9 +204,11 @@ function Shown({
 				<div className={styles.column}>
 					{listed.kind === "failed" ? <ErrorLine text={listed.error} /> : null}
 					{listed.kind === "unavailable" ? <NotAvailable /> : null}
-					{settled && machines.length === 0 ? <p className={styles.note}>{t("noEnvironment")}</p> : null}
+					{settled && machines.length === 0 && (tab !== "limits" || !limits.hasPlans) ? (
+						<p className={styles.note}>{t("noEnvironment")}</p>
+					) : null}
 					{tab === "limits" ? (
-						machines.length === 0 ? null : (
+						machines.length === 0 && !limits.hasPlans ? null : (
 							<LimitsView limits={limits} nameOf={all ? nameOf : undefined} only={only} words={words} />
 						)
 					) : (

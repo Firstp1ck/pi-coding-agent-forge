@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "usage-test.google-plan",
+	"version": "0.0.0",
+	"title": "Google AI plan for tests",
+	"description": "A model provider that says it is a Google AI plan, its requests going to a stand-in.",
+	"requires": ["pi.providers"]
+}

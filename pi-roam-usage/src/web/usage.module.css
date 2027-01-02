@@ -7,6 +7,7 @@
 	--usage-codex: var(--semantic-color-text-primary);
 	--usage-claude: var(--semantic-color-background-fill-data-viz-200);
 	--usage-antigravity: var(--semantic-color-background-fill-data-viz-700);
+	--usage-google: var(--semantic-color-background-fill-data-viz-400);
 	--usage-pi: var(--semantic-color-background-fill-data-viz-500);
 	--usage-pi-roam: var(--semantic-color-background-fill-data-viz-100);
 	--usage-line: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
@@ -22,6 +23,10 @@
 
 .modal [data-source="antigravity"] {
 	--source: var(--usage-antigravity);
+}
+
+.modal [data-source="google"] {
+	--source: var(--usage-google);
 }
 
 .modal [data-source="pi"] {

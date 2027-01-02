@@ -9,7 +9,14 @@ import type { AccountLimits, AllLimits } from "./read.ts";
 import styles from "./usage.module.css";
 import { NAMES, type Words } from "./words.ts";
 
-const ASKS = { codex: "asksCodex", claude: "asksClaude", antigravity: "asksAntigravity" } as const;
+const ASKS = {
+	codex: "asksCodex",
+	claude: "asksClaude",
+	antigravity: "asksAntigravity",
+	google: "asksGoogle",
+} as const;
+const ORDER = [...ACCOUNTS, "google"] as const;
+const DEFAULT_GOOGLE_NAME = "Google AI Ultra plan";
 
 export function LimitsView({
 	limits,
@@ -26,8 +33,11 @@ export function LimitsView({
 	const { t } = words;
 	if (limits.accounts === undefined) return null;
 	const accounts = once(limits.accounts).filter(
-		({ account, limits: read }) => read.kind !== "none" && (only === undefined || only === account),
+		(entry) =>
+			entry.limits.kind !== "none" &&
+			(only === undefined || (entry.kind === "plan" ? only === "pi-roam" : only === entry.account)),
 	);
+	const visiblePlans = accounts.filter((entry) => entry.kind === "plan").length;
 	if (accounts.length === 0)
 		return (
 			<EmptyState.Root>
@@ -39,15 +49,22 @@ export function LimitsView({
 				</EmptyState.Body>
 			</EmptyState.Root>
 		);
-	return ACCOUNTS.map((account) => (
+	return ORDER.map((account) => (
 		<Fragment key={account}>
 			{accounts
 				.filter((each) => each.account === account)
 				.map((each) => (
 					<AccountView
-						allow={(on) => limits.allow(each.machine, account, on)}
-						key={each.machine}
-						machine={nameOf?.(each.machine)}
+						allow={(on) => limits.allow(each, on)}
+						key={each.kind === "plan" ? `plan:${each.provider}` : `machine:${each.machine}`}
+						label={
+							each.kind === "plan"
+								? visiblePlans > 1 ||
+									(each.name !== "" && each.name !== DEFAULT_GOOGLE_NAME && each.name !== "Google AI")
+									? each.name
+									: undefined
+								: nameOf?.(each.machine)
+						}
 						of={each}
 						pending={limits.pending}
 						words={words}
@@ -69,19 +86,19 @@ function once(accounts: readonly AccountLimits[]): readonly AccountLimits[] {
 
 function AccountView({
 	of: { account, limits },
-	machine,
+	label,
 	allow,
 	pending,
 	words,
 }: {
 	readonly of: AccountLimits;
-	readonly machine: string | undefined;
+	readonly label: string | undefined;
 	readonly allow: (on: boolean) => void;
 	readonly pending: boolean;
 	readonly words: Words;
 }) {
 	const { t } = words;
-	const name = account === "claude" ? "Claude" : NAMES[account];
+	const name = account === "claude" ? "Claude" : account === "google" ? "Google AI" : NAMES[account];
 	const now = useNow();
 	return (
 		<section className={styles.account} data-usage-account={account}>
@@ -89,7 +106,7 @@ function AccountView({
 				<h3 className={styles.heading}>
 					<Mark source={account} />
 					{name}
-					{machine === undefined ? null : <span className={styles.quiet}>{machine}</span>}
+					{label === undefined ? null : <span className={styles.quiet}>{label}</span>}
 				</h3>
 				{limits.kind === "off" || limits.kind === "refused" ? null : (
 					<Button
@@ -156,7 +173,7 @@ function LimitView({
 	words,
 }: {
 	readonly limit: Limit;
-	readonly account: Account;
+	readonly account: Account | "google";
 	readonly now: number;
 	readonly words: Words;
 }) {

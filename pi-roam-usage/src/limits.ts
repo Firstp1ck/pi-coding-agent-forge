@@ -15,7 +15,7 @@ export function limitOf({ id, label, kind, used, resetsAt, seconds }: UsageWindo
 	return {
 		...known,
 		kind: seconds <= 0 ? "other" : seconds <= 12 * HOUR ? "session" : seconds <= 8 * DAY ? "weekly" : "monthly",
-		...(kind === "model" ? { scope: label } : {}),
+		...(kind === "model" && id !== "monthly" ? { scope: label } : {}),
 	};
 }
 

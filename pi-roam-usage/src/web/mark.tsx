@@ -6,9 +6,14 @@ import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
 import type { Source } from "../own.ts";
 import styles from "./usage.module.css";
 
-const MAKERS: Partial<Record<Source, string>> = { codex: "openai", claude: "anthropic", antigravity: "google" };
+const MAKERS: Partial<Record<Source | "google", string>> = {
+	codex: "openai",
+	claude: "anthropic",
+	antigravity: "google",
+	google: "google-ai-ultra",
+};
 
-export function Mark({ source }: { readonly source: Source }) {
+export function Mark({ source }: { readonly source: Source | "google" }) {
 	const Logo = useComponent(ProviderMark);
 	const maker = MAKERS[source];
 	const kind = maker === undefined ? undefined : builtInKindOf(maker)?.name;

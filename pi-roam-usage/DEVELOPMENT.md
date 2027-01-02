@@ -24,7 +24,7 @@ Tests use disposable Pis with made-up histories (`tests/histories.ts`) and stand
 | `src/report.ts`, `src/prices.ts` | records to a report for one range, with costs; pure |
 | `src/limits.ts` | the readings of `@firstpick/pi-utils/usage-limits` as the page's limits, and their place in the store |
 | `src/histories.ts`, `src/price-list.ts` | the answers and the reads under way, shared by everyone who asks; the held price list |
-| `src/server.ts`, `src/own.ts`, `src/store.ts` | `Usage { machine }`, its shapes, what is stored |
+| `src/server.ts`, `src/own.ts`, `src/store.ts` | `Usage { machine }`, `PlanLimits {}`, their shapes and what is stored |
 | `src/web.tsx`, `src/web/route.ts` | the modal route `firstpick.usage.page`, the command, the sidebar button |
 | `src/web/foot.ts`, `src/web/icon.tsx` | the icon in Thread Sidebar's foot. The registry is declared as in its `src/contract.web.ts`; without that plugin its value is `undefined`, and the button below Search shows |
 | `src/web/read.ts`, `src/web/summary.ts` | what the page asks for, and several machines' reports as one |
@@ -50,7 +50,7 @@ How these programs write their usage, and the design of the page, follow [T3 Cod
 
 ## The object
 
-`Usage { machine }` is for people. Each call checks **Use** on the machine at the Pi workspace.
+`Usage { machine }` is for people. Each call checks **Use** on the machine at the Pi workspace. `PlanLimits {}` is for people who have **Manage** on a **Google AI Ultra plan** model provider at Pi; the server holds that provider through `thingAs(self, ModelProvider)` to authorize and query `v1alpha:getUsagePerUserQuota`, keeping readings in the same store under `account: "google"`.
 
 | Method | Answer |
 | --- | --- |

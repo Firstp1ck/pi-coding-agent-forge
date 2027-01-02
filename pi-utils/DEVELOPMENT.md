@@ -105,7 +105,7 @@ Measured on 2027-01-01 with one account, while Claude Code asked beside: of eigh
 
 Everything is kept by `account`: Claude's account and organization ids, or ChatGPT's workspace id and the token's `sub`, else the token itself. Antigravity and a Google AI plan tell no account, so all of theirs look the same: numbers can outlive a change of it until the next answer. Antigravity's go as soon as it says that nobody is signed in. Each read looks into the sign-in's file first, also for a kept answer, and again after a request; if the account or a refused token changed meanwhile, it starts over. Looks are numbered, so a slow one can't undo what a later one found. Of an account that is no longer signed in only its wait stays, and an answer asked for before it left isn't kept. A file that can't be read, or an expired sign-in of the same account, keeps the numbers. A wait is looked at before a renewal too, because Codex asks for the limits itself as it renews. `Retry-After: 0` counts as none given. An answer that names none of the known fields is a failure, not "no limits". `usage-readings.test.ts` covers this with a mocked clock, `usage-restart.test.ts` in Overview the restart with a real database.
 
-Google leaves `remainingPercentage` out of some answers. That counts as unknown, never as a used-up allowance.
+Google leaves `remainingPercentage` out of some answers. That counts as unknown, never as a used-up allowance. The endpoint gives a reset time without a window length; a 30-day month is used for pace display.
 
 ### Renewing the sign-ins
 

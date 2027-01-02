@@ -99,7 +99,7 @@ A side chat uses the session's model, so its messages cost money like any other.
 
 The plugin can run commands on the session machine only if you have **Use** there. **Usage limits** is opt-in: pressing **Allow** lets the plugin use your Claude Code or Codex CLI login to ask its provider for limits. It does not use your Pi Roam login for that or send the token to the browser.
 
-Gemini models of the **Google AI Ultra plan** are the exception: their requests count against a monthly allowance that only the plan's login in Pi Roam can ask for. **Allow** uses that login, and sends it to Google alone. Antigravity has limits of its own, which Gemini sessions in Pi Roam don't use. You see those in the [Usage](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-roam-usage/README.md) plugin.
+Gemini models of the **Google AI Ultra plan** are the exception: their requests count against a monthly allowance that only the plan's login in Pi Roam can ask for. **Allow** uses that login, and sends it to Google alone. Antigravity has limits of its own, which Gemini sessions in Pi Roam don't use. Both show in the [Usage](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-roam-usage/README.md) plugin.
 
 The last numbers and a scrambled account ID are stored in Pi Roam's database, so they are still there after a restart. For Claude, the plugin also looks into `~/.claude.json` for the limits Claude Code last read itself. **Stop reading the sign-in** deletes the stored numbers once nobody else uses them on that machine.
 
