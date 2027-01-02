@@ -26,7 +26,7 @@ It starts from everything said up to the last finished turn. Its model, thinking
 - Until its tools are checked, no tool runs in it, whoever writes there. That takes a moment after it appears in the list.
 - From then on it has its own settings, as a subagent does. Tools taken from the first conversation later stay in the side chat.
 - If opening one fails half-way, a record of it can stay in the session's store. It is in no list and runs nothing.
-- It can't start subagents of its own, as no subagent can.
+- Its agent can't start subagents of its own, as no subagent can. You can open another side chat from an answer in it, if you may open one at all. It starts from what was said in this one.
 - **Who may open one:** a person with both Send and Configure on the session's agents, which is an Editor. That is the level Pi asks of the session's own agents for starting a subagent. Others get Cite alone. A reader without a composer gets no toolbar.
 
 ## Disabling and updating
