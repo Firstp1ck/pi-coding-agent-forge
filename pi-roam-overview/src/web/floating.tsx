@@ -19,7 +19,7 @@ import { overviewPlugin } from "../plugin.ts";
 import { OverviewCard } from "./card.tsx";
 import { DrawerIcon, PanelIcon } from "./icons.tsx";
 import styles from "./overview.module.css";
-import { type Part, tell, useArea } from "./panels.ts";
+import { type Part, SurfacesPane, tell, useArea } from "./panels.ts";
 import { setPrefs, usePrefs } from "./prefs.ts";
 
 export const ToggleOverview: Command = {
@@ -193,7 +193,8 @@ export function Overlay({
 	);
 }
 
-/** The drawer's and the panel's buttons and commands, where the session's area is a pane grid (not on a phone). */
+/** The drawer's and the panel's buttons and commands, where the session's area is a pane grid (not on a phone, which has
+ * the launcher's command alone). */
 function PartButtons({ session }: Pick<SideCommandsProps<undefined>, "session">) {
 	const side = useSessionSide();
 	const key = side?.area;
@@ -205,7 +206,7 @@ function PartButtons({ session }: Pick<SideCommandsProps<undefined>, "session">)
 	}, [key, session]);
 	useCommand(ToggleDrawer, controls && (() => controls.toggle("drawer")));
 	useCommand(TogglePanel, controls && (() => controls.toggle("panel")));
-	useCommand(OpenSurface, controls && (() => controls.openLauncher()));
+	useCommand(OpenSurface, controls ? () => controls.openLauncher() : side && (() => side.open(SurfacesPane)));
 	if (controls === undefined) return null;
 	const button = (part: Part, command: Command, icon: ReactNode) => (
 		<TitleBarItem id={command.id}>

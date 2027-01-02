@@ -18,6 +18,7 @@
 - **Open a surface** in an empty right panel: Browser, Terminal, Files, Diff, Pull request, Linked items, Subagents and Side chat.
 - A Browser tab for servers on this device. Pi Roam's page may now embed pages from `localhost` and `127.0.0.1`.
 - Side chats: ask something beside the conversation while the agent works.
+- **Open a surface** is among the views a tab group's **+** and a phone's **+** offer, so you can start a side chat on a phone.
 - When **Commit and Push** commits but can't push, the form closes and the card says that the commit is saved and **Push** tries again. What an action came to stays in sight while the card scrolls.
 - On a phone, the title bar's button also shows the card from another view, and looks pressed only while the card shows.
 - A name Git refuses for a new worktree stays in the form, to correct it.

@@ -104,6 +104,7 @@ A backend can't name the commit a range starts from: the git backend diffs from 
 
 **Hiding.** Pi Roam's grid takes no room for a pane its tree names but its host doesn't list. The replacement renders the grid it found in `Components`, minus the hidden panes, so the tree, its sizes and the history stay Pi Roam's. The token has no `BuiltIn` prop, so the original is taken from the registry before the replacement is contributed. Another plugin that replaces `PaneLayout` conflicts with this one. A new view that Pi Roam puts beside the terminals alone is moved to the panel, unless the person picked it from that group's **+** menu, whose clicks the replacement notes. What is new is read against a stored list of the panes drawn last, so a view named by a link counts too.
 
+**On a phone** there is no pane grid, so no controls. The launcher is then a view like any other, from the strip's **+** or the command. What is picked there replaces it, and its tab closes once it is left: closing the tab in view is a move in the history of its own, which would lose the step back to the chat.
 **Side chat.** `side-chat.ts` is the same code as in Cite, whose [development guide](../pi-roam-cite/DEVELOPMENT.md) says what it relies on. Change both; a test compares them.
 
 These aren't promised by Pi Roam's docs. Run the tests after an upgrade.

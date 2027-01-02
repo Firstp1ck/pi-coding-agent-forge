@@ -1,4 +1,5 @@
-// "Open a surface": what the right panel shows while nothing is open in it. A row opens its view and closes this one;
+// "Open a surface": what the right panel shows while nothing is open in it, and a view to open from any "+", a phone's
+// too. A row opens its view and closes this one;
 // a row that can't says why. While it shows, a row's letter opens it wherever the focus is but in a text field.
 
 import type { SessionId } from "@earendil-works/pi-roam/v1";
@@ -36,7 +37,7 @@ import { useFacts } from "./facts.ts";
 import { ChangesIcon, PullRequestIcon } from "./icons.tsx";
 import { isLoopback } from "./local-url.ts";
 import styles from "./overview.module.css";
-import { useArea } from "./panels.ts";
+import { LAUNCHER, useArea } from "./panels.ts";
 import { Menu, MenuItem } from "./ui.tsx";
 
 type Choice = { readonly key: string; readonly label: string; readonly open: () => void };
@@ -180,6 +181,9 @@ function useSurfaces(session: SessionId, conversation: ConversationKey) {
 			here.current = false;
 		};
 	}, [shown]);
+	/** Without a pane grid (a phone) nothing else closes the tab, and only once it is left: closing it is a move too. */
+	const picked = useRef<typeof tabs>(undefined);
+	useEffect(() => () => picked.current?.close([LAUNCHER]), []);
 	const agent = useSessionAgent(session, READ);
 	const hold = useHeld(SideChats, { session }, NO_READ);
 	const can = hold.kind === "ready" ? hold.held.can : undefined;
@@ -203,7 +207,8 @@ function useSurfaces(session: SessionId, conversation: ConversationKey) {
 	);
 
 	const leaving = (open: () => void) => () => {
-		controls?.leaveLauncher();
+		if (controls === undefined) picked.current = tabs;
+		else controls.leaveLauncher();
 		open();
 	};
 	const openThing = (thing: (typeof things)[number]) => leaving(() => side?.open(thing.thing));
@@ -213,8 +218,7 @@ function useSurfaces(session: SessionId, conversation: ConversationKey) {
 			const made = await opener!.open({ conversation, name: t("sideChat") }, ctx);
 			// Hidden, closed or covered meanwhile, the panel stays so: the chat is listed with the subagents.
 			if (!here.current) return;
-			controls?.leaveLauncher();
-			side?.open(SubagentPane, made.conversation);
+			leaving(() => side?.open(SubagentPane, made.conversation))();
 		});
 
 	const surfaces: readonly Surface[] = [

@@ -50,8 +50,6 @@ export default defineFacet((host, self) => {
 			title: messages.message("openSurface"),
 			icon: PanelIcon,
 			component: Surfaces,
-			// The "+" lists the same views by itself.
-			opens: "open",
 		}),
 		sidePart({
 			token: BrowserPane,

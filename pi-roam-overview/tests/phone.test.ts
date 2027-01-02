@@ -61,4 +61,25 @@ describe("on a phone", { skip: BROWSER_SKIP }, () => {
 		await w.page.browser.click(TOGGLE);
 		await wait(`${CARD} === null`);
 	});
+
+	it("opens a side chat from the list of views, and Back returns to the chat", async () => {
+		const surfaces = `[data-coding-add-item="firstpick.overview.surfaces"]`;
+		await w.page.browser.type("[contenteditable]", "What is this?");
+		await press(`document.querySelector('button[aria-label="Send"]')`);
+		await wait(`document.querySelectorAll("[data-transcript-answer] time").length === 1`);
+		await w.page.browser.click("[data-coding-add]");
+		await there(surfaces);
+		await w.page.browser.click(surfaces);
+		await there("[data-surface=sideChat]:not([aria-disabled])");
+		await shot("phone-surfaces");
+		await w.page.browser.click("[data-surface=sideChat]");
+		await wait(`document.querySelector("[data-subagents-pane]")?.innerText.includes("First.")`);
+		await wait(
+			`![...document.querySelectorAll('[role="tab"]')].some((tab) => tab.innerText.includes("Open a surface"))`,
+		);
+		await wait(shown("Side chat"));
+		await w.page.browser.evaluate("history.back()");
+		await wait(shown("Chat"));
+		assert.deepEqual(w.page.server.errors, []);
+	});
 });
