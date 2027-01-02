@@ -65,7 +65,8 @@ export function plain(markdown: string): string {
 		.slice(0, READ_MAX)
 		.replaceAll(CODE, "")
 		.replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, "")
-		.replace(/(`+)([^\n]*?[^`\n])\1(?!`)/g, (_all, _marks, code: string) => {
+		// A whole run of backticks or none: tried at each of its lengths, a long run takes seconds.
+		.replace(/(?<!`)(`+)(?!`)([^\n]*?[^`\n])\1(?!`)/g, (_all, _marks, code: string) => {
 			codes.push(code);
 			return CODE;
 		})

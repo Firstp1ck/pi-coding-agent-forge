@@ -274,4 +274,16 @@ describe("plain", () => {
 		["![a cat](cat.png) [docs](https://x.y/z)", "a cat docs"],
 	] as const)
 		it(JSON.stringify(markdown), () => assert.equal(plain(markdown), text));
+
+	for (const part of ["`", "`a", "*a ", "_a ", "**", "~~a ", "[", "[a](", "> ", "- ", "- - - x", "`a*b_[c]("])
+		it(`takes no time for an answer of ${JSON.stringify(part)} over and over`, () => {
+			const answer = `x${part.repeat(6_000)}`.slice(0, 6_000);
+			// The fastest of three: another program's work is no slowness of ours.
+			const took = [1, 2, 3].map(() => {
+				const started = performance.now();
+				plain(answer);
+				return performance.now() - started;
+			});
+			assert.ok(Math.min(...took) < 100, `${took.map(Math.round)} ms`);
+		});
 });
