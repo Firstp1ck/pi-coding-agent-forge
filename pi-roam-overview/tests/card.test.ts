@@ -171,13 +171,15 @@ it("leads from a push the moved remote refused to a pull, also when it can't be 
 	await w.page.browser.type("[data-overview-float] form textarea", "Mine");
 	await press("Commit and Push", "[data-overview-float] form");
 	await shows(
-		"Commit saved locally, but the push failed: the remote has commits you don't have, and fetching them failed.",
+		"Commit saved locally, but the push was refused: the remote has commits you don't have, and fetching them failed.",
 	);
 	const head = await git("rev-parse", "HEAD");
 	assert.equal(await git("log", "-1", "--format=%s"), "Mine");
 	await git("config", "remote.origin.url", origin);
 	await press("Push 1");
-	await shows("Nothing was pushed: the remote has commits you don't have. Use Pull to bring them in, then Push.");
+	await shows(
+		"This branch wasn't pushed: the remote has commits you don't have. Use Pull to bring them in, then Push.",
+	);
 	assert.equal(await git("rev-parse", "HEAD"), head, "nothing is merged unasked");
 	await shot("push-behind");
 	await press("Pull 1");
