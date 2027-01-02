@@ -204,6 +204,10 @@
 	margin-inline: auto;
 }
 
+.column[data-stale] > :not(.reading, [role="alert"]) {
+	visibility: hidden;
+}
+
 .heading.heading {
 	display: flex;
 	align-items: center;
@@ -263,6 +267,21 @@
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);
 	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Over the hidden numbers, in sight however far they are scrolled, and only if it takes a while. */
+.column[data-stale] > .reading {
+	position: sticky;
+	inset-block-start: 0;
+	block-size: 0;
+	margin-block-end: calc(-1 * var(--semantic-dimension-space-gap-xx-large));
+	animation: late 0s 300ms backwards;
+}
+
+@keyframes late {
+	from {
+		visibility: hidden;
+	}
 }
 
 .progress {

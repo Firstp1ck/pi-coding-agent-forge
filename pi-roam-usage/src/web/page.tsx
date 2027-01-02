@@ -135,6 +135,8 @@ function Shown({
 	const limits = useLimits(pi, machines, tab === "limits");
 	const summary = useMemo(() => summaryOf([...history.reports.values()], only), [history.reports, only]);
 	const reading = tab !== "limits" && machines.length > 0 ? history.reading : undefined;
+	// The last range's numbers keep their place, unseen, until those of the range chosen are there.
+	const stale = tab !== "limits" && history.reports.size > 0 && history.of !== range;
 	return (
 		<>
 			<header className={styles.header}>
@@ -201,7 +203,7 @@ function Shown({
 				</div>
 			</header>
 			<div aria-busy={reading !== undefined} className={styles.body} data-usage-view={tab}>
-				<div className={styles.column}>
+				<div className={styles.column} data-stale={stale ? "" : undefined}>
 					{listed.kind === "failed" ? <ErrorLine text={listed.error} /> : null}
 					{listed.kind === "unavailable" ? <NotAvailable /> : null}
 					{settled && machines.length === 0 && (tab !== "limits" || !limits.hasPlans) ? (
@@ -214,7 +216,7 @@ function Shown({
 					) : (
 						<>
 							{reading === undefined ? null : (
-								<Reading first={history.reports.size === 0} {...reading} words={words} />
+								<Reading first={history.reports.size === 0 || stale} {...reading} words={words} />
 							)}
 							{[...history.troubles].map(([machine, trouble]) => (
 								<div className={styles.note} data-usage-trouble="" key={machine} role="alert">
@@ -226,7 +228,7 @@ function Shown({
 							))}
 							{history.reports.size === 0 ? null : (
 								<>
-									<HistoryView of={tab} range={range} summary={summary} words={words} />
+									<HistoryView of={tab} range={history.of ?? range} summary={summary} words={words} />
 									<Notes summary={summary} words={words} />
 								</>
 							)}

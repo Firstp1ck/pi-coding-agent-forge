@@ -50,6 +50,35 @@ it("changes view, time and grouping, each in the address and none a step back", 
 	await w.page.browser.wait(`document.querySelector("[data-usage-by=day] tbody").rows.length > 5`);
 });
 
+it("shows no total of the last range under the one just chosen", async () => {
+	const { browser } = w.page;
+	// What the page asks from here on waits in the browser until it is let go.
+	await browser.evaluate(`(() => {
+		const send = WebSocket.prototype.send;
+		const held = [];
+		WebSocket.prototype.send = function (data) { held.push([this, data]); };
+		window.letGo = () => {
+			WebSocket.prototype.send = send;
+			for (const [socket, data] of held) send.call(socket, data);
+		};
+	})()`);
+	const seen = `document.querySelector("[data-usage-total]").checkVisibility({ visibilityProperty: true })`;
+	const before = await total();
+	assert.equal(await browser.evaluate(seen), true);
+	try {
+		await press("7 days");
+		await browser.wait(`document.querySelector("[data-usage-view]").getAttribute("aria-busy") === "true"`);
+		assert.equal(await browser.evaluate(seen), false);
+		await shows("Reading the histories");
+	} finally {
+		await browser.evaluate("window.letGo()");
+	}
+	await browser.wait(seen);
+	assert.notEqual(await total(), before);
+	await press("30 days");
+	await browser.wait(`document.querySelector("[data-usage-total]").innerText === ${JSON.stringify(before)}`);
+});
+
 it("shows one program alone", async () => {
 	await w.page.browser.evaluate(`document.querySelector('[data-usage] [aria-label^="Providers"]').click()`);
 	await press("Claude Code");

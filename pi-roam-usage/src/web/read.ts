@@ -44,6 +44,8 @@ export type Trouble = "node" | "failed" | { readonly words: string };
 export type Histories = {
 	/** The machines' reports, all of one range; the last ones until the next are there. */
 	readonly reports: ReadonlyMap<MachineId, Report>;
+	/** The range the reports are of: another than the one asked for while that is read. */
+	readonly of: Range | undefined;
 	/** The bytes read and to read on the machines still at it. */
 	readonly reading: { readonly done: number; readonly total: number } | undefined;
 	readonly troubles: ReadonlyMap<MachineId, Trouble>;
@@ -59,7 +61,7 @@ export function useHistories(machines: readonly MachineId[], range: Range | unde
 	const action = useAction();
 	const [turn, setTurn] = useState(0);
 	const [answers, setAnswers] = useState<Answers>({ key: "", of: new Map() });
-	const [last, setLast] = useState<ReadonlyMap<MachineId, Report>>(new Map());
+	const [last, setLast] = useState<Pick<Histories, "reports" | "of">>({ reports: new Map(), of: undefined });
 	const refresh = useCallback(() => setTurn((now) => now + 1), []);
 	const key = `${range}:${turn}`;
 	const ask = useEffectEvent((reader: Reader, asked: Range, until: number, how: { fresh: boolean; shown: boolean }) =>
@@ -118,10 +120,13 @@ export function useHistories(machines: readonly MachineId[], range: Range | unde
 	}, [answers, errors, key, machines]);
 	// Kept while the next are read, so the page changes once instead of going blank.
 	useEffect(() => {
-		if (now.reading === undefined) setLast(now.reports);
-	}, [now]);
-	const kept = useMemo(() => new Map([...last].filter(([machine]) => machines.includes(machine))), [last, machines]);
-	return { ...now, reports: now.reading === undefined ? now.reports : kept, refresh };
+		if (now.reading === undefined) setLast({ reports: now.reports, of: range });
+	}, [now, range]);
+	const kept = useMemo(
+		() => new Map([...last.reports].filter(([machine]) => machines.includes(machine))),
+		[last, machines],
+	);
+	return { ...now, ...(now.reading === undefined ? { of: range } : { reports: kept, of: last.of }), refresh };
 }
 
 export type LimitAnswer = Limits | { readonly kind: "refused"; readonly words: string };
