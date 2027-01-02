@@ -14,6 +14,7 @@ import {
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
+import type { FocusEvent } from "react";
 import { GuardKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -31,6 +32,14 @@ function GuardSettings({ workspace }: GuardProps) {
 	);
 }
 
+/** Without clipboard access the button can't copy: Tab reaches the ID and selects it, for the browser's own copy. */
+const READ_ONLY_FIELD = {
+	role: "textbox",
+	"aria-readonly": true,
+	tabIndex: 0,
+	onFocus: (event: FocusEvent<HTMLElement>) => getSelection()?.selectAllChildren(event.currentTarget),
+} as const;
+
 /** The ID of the place these settings are shown at. Only a session's can be copied: the reviewer profile takes no other. */
 function ShownId({ workspace }: Pick<GuardProps, "workspace">) {
 	const { t } = useMessages(messages);
@@ -47,7 +56,11 @@ function ShownId({ workspace }: Pick<GuardProps, "workspace">) {
 				<ValueRow
 					label={t(session ? "sessionId" : "placeId")}
 					description={
-						<InlineCode variant="plain" style={{ userSelect: "text", overflowWrap: "anywhere" }}>
+						<InlineCode
+							variant="plain"
+							style={{ display: "inline-block", userSelect: "text", overflowWrap: "anywhere" }}
+							{...(session ? { ...READ_ONLY_FIELD, "aria-label": t("sessionId") } : {})}
+						>
 							{workspace}
 						</InlineCode>
 					}

@@ -26,6 +26,11 @@ async function press(browser: Browser, key: keyof typeof KEYS): Promise<void> {
 	await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
 }
 
+/** Presses Tab until `there`, or often enough to have passed every control. */
+async function tabUntil(browser: Browser, there: () => Promise<boolean>): Promise<void> {
+	for (let presses = 0; presses < 60 && !(await there()); presses++) await press(browser, "Tab");
+}
+
 let folder: string;
 let page: OpenedPage | undefined;
 afterEach(async () => {
@@ -93,13 +98,33 @@ it("copies a session's ID by keyboard and says so, and offers no other place's",
 	const { browser } = w;
 	const copy = (from: string) => browser.evaluate<boolean>(`${from}?.matches('button[aria-label="Copy session ID"]') ?? false`);
 	await guardAt(w, w.session);
-	for (let presses = 0; presses < 60 && !(await copy("document.activeElement")); presses++) await press(browser, "Tab");
+	await tabUntil(browser, () => copy("document.activeElement"));
 	assert.ok(await copy("document.activeElement"), "Tab reaches the copy control");
 	await press(browser, "Enter");
 	await browser.wait('[...document.querySelectorAll("[role=status], [aria-live]")].some((each) => each.textContent === "Copied")');
 	assert.equal(await browser.evaluate("navigator.clipboard.readText()"), w.session);
 	await guardAt(w, w.project);
 	assert.equal(await browser.evaluate("document.querySelector('[data-copy-state]')"), null);
+	assert.deepEqual(browser.errors, []);
+	assert.deepEqual(w.server.errors, []);
+});
+
+it("lets Tab select a session's ID whole where the browser refuses the clipboard", { skip: BROWSER_SKIP }, async () => {
+	const w = await guarded();
+	const { browser } = w;
+	await browser.call("Browser.setPermission", {
+		origin: w.page.origin,
+		permission: { name: "clipboard-write", allowWithoutSanitization: false },
+		setting: "denied",
+		browserContextId: browser.context,
+	});
+	await guardAt(w, w.session);
+	const selected = () => browser.evaluate<string>("getSelection().toString()");
+	await tabUntil(browser, async () => (await selected()) !== "");
+	assert.equal(await selected(), w.session);
+	await press(browser, "Tab");
+	await press(browser, "Enter");
+	await browser.wait("document.activeElement.dataset.copyState === 'error'");
 	assert.deepEqual(browser.errors, []);
 	assert.deepEqual(w.server.errors, []);
 });
