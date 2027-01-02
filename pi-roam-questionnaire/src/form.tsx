@@ -32,6 +32,9 @@ type Props = RequestFormProps<Static<typeof QuestionsRequest.input>, Static<type
 
 type Work = { readonly at: number; readonly hidden: boolean; readonly drafts: Readonly<Record<string, Draft>> };
 
+/** How soon a second press is the same double-tap, in ms: a page may get its taps as two single clicks. */
+const DOUBLE_TAP = 400;
+
 /** What is picked and typed so far, by request. */
 const works = new Map<RequestId, Work>();
 
@@ -104,9 +107,12 @@ function Panel(form: Props) {
 	const [tried, setTried] = useState<string>();
 	// A press while the request is read again (another one changed): sent once it may be.
 	const [wanted, setWanted] = useState(false);
+	// When Next brought this question up, while nothing is picked or typed since.
+	const turned = useRef(-Infinity);
 	const last = at === questions.length - 1;
 
 	const put = (to: Draft) => {
+		turned.current = -Infinity;
 		setTried(undefined);
 		change({ drafts: { ...drafts, [question.id]: to } });
 	};
@@ -120,7 +126,10 @@ function Panel(form: Props) {
 		if (pending || wanted) return;
 		if (problem !== undefined) setTried(question.id);
 		else if (last) setWanted(true);
-		else go(at + 1);
+		else {
+			turned.current = performance.now();
+			go(at + 1);
+		}
 	};
 	useEffect(() => {
 		if (!wanted || refreshing) return;
@@ -256,8 +265,8 @@ function Panel(form: Props) {
 						<Button
 							data-questionnaire-next=""
 							// A double-click is one press: its second click would answer the question it has just brought up.
-							onClick={({ detail }) => {
-								if (detail < 2) on();
+							onClick={({ detail, timeStamp }) => {
+								if (detail < 2 && timeStamp - turned.current > DOUBLE_TAP) on();
 							}}
 							pending={pending || wanted}
 						>

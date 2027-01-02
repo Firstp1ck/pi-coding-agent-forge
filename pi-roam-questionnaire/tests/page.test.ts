@@ -38,6 +38,9 @@ const checked = (browser: Browser) =>
 const focused = (browser: Browser, selector: string) =>
 	browser.wait(`document.activeElement?.closest(${JSON.stringify(selector)}) != null`);
 
+/** Whether nothing was sent, nor is on its way. */
+const unsent = `document.querySelector("${NEXT}")?.ariaDisabled === null`;
+
 /** Counts the clicks and the Enter presses the page gets, a held key's repeats too, as `presses`. */
 const countPresses = (browser: Browser) =>
 	browser.evaluate(`(() => {
@@ -146,11 +149,28 @@ describe("the panel", { skip: process.env.PI_ROAM_BROWSER_TESTS !== "1" }, () =>
 		await focused(browser, option("types"));
 		await enterDown(browser, true);
 		await browser.wait("presses.enters === 2");
-		assert.equal(await browser.evaluate(`document.querySelector("${NEXT}").ariaDisabled`), null, "the held key sends nothing");
+		assert.ok(await browser.evaluate(unsent), "the held key sends nothing");
 		await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...ENTER });
 		assert.equal(await w.result(), undefined);
 		await press(browser, "Enter");
 		assert.equal((await answers(w)).status, "answered", "a press of its own does");
+	});
+
+	it("goes on one question for a double-tap whose taps the page gets as two clicks", async () => {
+		const w = await asked({ questions: [QUESTIONS[2]!, { ...QUESTIONS[1]!, minSelections: 0 }] });
+		const { browser } = w;
+		await browser.click(option("data"));
+		await browser.evaluate(`(async () => {
+			const next = document.querySelector("${NEXT}");
+			next.click();
+			await new Promise(requestAnimationFrame);
+			next.click();
+		})()`);
+		assert.match(await text(browser, `${PANEL} header`), /2\/2/);
+		assert.ok(await browser.evaluate(unsent), "sends nothing");
+		await browser.click(option("unit"));
+		await browser.click(NEXT);
+		assert.equal((await answers(w)).answers[1].selected[0].id, "unit", "sent at once after a pick");
 	});
 
 	it("takes one's own words for an option in a single question, and says what is missing or too much", async () => {

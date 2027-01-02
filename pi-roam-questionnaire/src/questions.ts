@@ -3,7 +3,7 @@
 
 import { arr, bool, described, int, obj, oneOf, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 
-/** The bounds, those of the Pi questionnaire package this format comes from. Of text in characters, as `isLonger` counts them. */
+/** The bounds, those of the Pi questionnaire package this format comes from; a text's in characters, as `isLonger` counts. */
 export const LIMITS = { questions: 20, options: 50, id: 128, label: 200, prompt: 2_000, description: 500, other: 4_000 } as const;
 
 /** Whether `text` has more than `max` characters, counted as the schemas do: Unicode code points. */
