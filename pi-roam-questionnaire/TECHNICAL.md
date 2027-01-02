@@ -11,7 +11,7 @@
 | **Inbox → Waiting for me** | The same questions, without opening the session. |
 | The sidebar, with the [Thread Sidebar](../pi-roam-thread-sidebar/README.md) plugin | The session at the very top, marked **Needed**, until the questions are answered. Pi's own sidebar shows it as working. |
 
-What you have picked and typed stays while you visit another session or hide the panel. Reloading the page clears it, but the questions stay.
+What you have picked and typed stays while you visit another session or hide the panel. Reloading the page clears it, but the questions stay. Each browser tab keeps its own: what you pick in one doesn't show in another, and the first answers you send count.
 
 ## Keys
 
@@ -37,6 +37,8 @@ To use other keys, change **Questionnaire: pick option 1** to **9** in Pi Roam's
 ## Who may answer
 
 Anyone with the Participant role or above in the session. The first person to answer or dismiss settles the questions for everyone. Viewers see the card but can't answer.
+
+An owner of this Pi can be left out. **Share** then shows them as **Owner · from Global**: Pi Roam asks such an owner only where nobody else may answer, and does the same with its own question card. So once you give someone else the Participant role or above, the questions go to them, and you see only **Agent sent a request**. To be asked too, open **Share → Add access** in that session and give yourself Participant or above. This counts from the next questions on. For questions already asked, press **Stop** and have the agent ask again.
 
 Everyone who can read the session can open the agent's step and read the answers there. The card itself lists them only for the person who gave them.
 
@@ -72,5 +74,7 @@ If you also have the `questionnaire` skill of the Pi terminal package, agents ma
 **The agent asks in plain text.** Check that Questionnaire is loaded under **Plugins** and switched on in the place's settings. Then ask for the questionnaire by name.
 
 **There is a card but no panel.** Press **Answer…** on the card, or answer in the Inbox. After a Pi Roam update this can mean that the page changed: please [report it](https://github.com/Firstp1ck/pi-coding-agent-forge/issues).
+
+**The card says only "Agent sent a request".** The questions went to other people. See [Who may answer](#who-may-answer).
 
 **The questions are gone.** Someone else answered or dismissed them, or the agent was stopped. The card says which.

@@ -42,6 +42,7 @@ The arrow at the top right hides the questions while you read the conversation.
 
 - **Don't enter passwords, keys or other secrets.** Your answers are stored with the session, and the agent's model provider receives them.
 - While the agent waits, a message you send waits too. The agent reads it after your answers. Press **Dismiss** if you would rather explain in a message.
+- If you own this Pi and share a session, the questions can go to the others only. [Who may answer](TECHNICAL.md#who-may-answer) says how to be asked too.
 - An agent can still ask in plain text. The plugin tells it to use the questionnaire but can't force it.
 
 ## Technical details
