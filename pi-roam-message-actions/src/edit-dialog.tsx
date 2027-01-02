@@ -86,14 +86,15 @@ export function EditDialog(props: {
 						<Modal.Title>{t("title")}</Modal.Title>
 						<Modal.Description>{t("text")}</Modal.Description>
 						<Modal.Body>
-							{problem === undefined ? (
-								<p className={styles.files} data-message-actions-files={files?.kind ?? "checking"} role="status">
-									{files === undefined ? t("checking") : files.kind === "ready" ? t("changes", files.count) : t(files.why)}
-								</p>
-							) : (
+							{problem === undefined ? null : (
 								<div data-message-actions-problem="" role="alert">
 									<ErrorLine text={problem} />
 								</div>
+							)}
+							{look?.kind === "failed" ? null : (
+								<p className={styles.files} data-message-actions-files={files?.kind ?? "checking"} role="status">
+									{files === undefined ? t("checking") : files.kind === "ready" ? t("changes", files.count) : t(files.why)}
+								</p>
 							)}
 						</Modal.Body>
 						<Modal.Actions className={styles.actions}>

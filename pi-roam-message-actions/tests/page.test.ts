@@ -277,6 +277,29 @@ describe("edit from here", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
+	it("shows what the next press reverts after files changed behind the dialog", async () => {
+		const folder = worktree();
+		const w = await chat({ folder, turns: 1 });
+		const { browser } = w;
+		writeFileSync(join(folder, "a.txt"), "agent\n");
+		await browser.wait(there(EDIT));
+		await click(browser, EDIT, 0);
+		await browser.wait(there("[data-message-actions-files=ready]"));
+		assert.match(await text(browser, "[data-message-actions-files]"), /^1 file /);
+		writeFileSync(join(folder, "new.txt"), "mine\n");
+		await click(browser, "[data-message-actions-revert]");
+		await browser.wait(`${there("[data-message-actions-problem]")} && ${enabled("[data-message-actions-revert]")}`);
+		assert.match(await text(browser, "[data-message-actions-problem]"), /nothing was reverted/);
+		assert.match(await text(browser, "[data-message-actions-files]"), /^2 files /);
+		assert.equal(await w.main(), ROOT_MAIN);
+		assert.equal(readFileSync(join(folder, "new.txt"), "utf8"), "mine\n");
+		await click(browser, "[data-message-actions-revert]");
+		await eventually(async () => (await w.main()) !== ROOT_MAIN);
+		assert.ok(!existsSync(join(folder, "new.txt")));
+		await eventually(async () => (await text(browser, PROMPT)) === QUESTIONS[0]);
+		noErrors(w);
+	});
+
 	it("is not there for someone who may only take part", async () => {
 		const w = await chat({ role: "participant" });
 		await w.browser.wait(there(PROMPT));
