@@ -1,4 +1,4 @@
-import { InlineCode, Stack, Text } from "@earendil-works/elanor-react";
+import { CopyButton, InlineCode, Stack, Text } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -31,7 +31,7 @@ function GuardSettings({ workspace }: GuardProps) {
 	);
 }
 
-/** The ID of the place these settings are shown at. */
+/** The ID of the place these settings are shown at. Only a session's can be copied: the reviewer profile takes no other. */
 function ShownId({ workspace }: Pick<GuardProps, "workspace">) {
 	const { t } = useMessages(messages);
 	const names = useNames();
@@ -50,6 +50,18 @@ function ShownId({ workspace }: Pick<GuardProps, "workspace">) {
 						<InlineCode variant="plain" style={{ userSelect: "text", overflowWrap: "anywhere" }}>
 							{workspace}
 						</InlineCode>
+					}
+					control={
+						session ? (
+							<CopyButton
+								aria-label={t("copy")}
+								copiedLabel={t("copied")}
+								errorLabel={t("notCopied")}
+								// A row cuts off what reaches past its control, a focus ring too.
+								style={{ outlineOffset: "calc(-1 * var(--semantic-dimension-border-width-focus-halo))" }}
+								value={workspace}
+							/>
+						) : undefined
 					}
 				/>
 			</RowList>

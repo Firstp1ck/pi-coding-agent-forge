@@ -25,7 +25,7 @@ If Pi Roam reports that npm is unavailable, see the [folder install option](TECH
 Use Linux with Pi CLI 1.11.0 and Node.js 26.15.1 or newer on the Pi Roam host. Install only when your existing runs are idle. Download the [example reviewer profile](reviewer.example.json) to your current directory before following the steps below.
 
 1. Create a fresh private session with a dedicated empty working folder. Before prompting, add **Benchmark Guard** under that session's **Settings → + New**. Do not add it globally. The configuration applies to descendants and only one session ID is authorized by the reviewer file at a time.
-2. Open the guard from the session's own settings and copy the **Session ID** shown there. If the guard belongs to a project, the project's settings show a **Place ID** instead, which the profile does not accept. Set up the following dedicated profile as the Pi Roam server user. If a profile already exists, review it instead of overwriting it.
+2. Open the guard from the session's own settings and copy the **Session ID** shown there with the button beside it. If the guard belongs to a project, the project's settings show a **Place ID** instead, which the profile does not accept. Set up the following dedicated profile as the Pi Roam server user. If a profile already exists, review it instead of overwriting it.
 
 ```bash
 judge="$HOME/.config/pi/benchmark-judge"
