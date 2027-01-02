@@ -6,6 +6,7 @@
 - **Correct a refused answer:** press Next with too few or too many picks, then fix them. The panel says what is wrong and goes on once it fits.
 - **Double-click Next:** pick an option, double-click Next. The next question shows, and nothing is sent.
 - **Hold Enter:** pick an option by key, hold Enter. The next question shows, and nothing is sent until Enter is pressed again.
+- **Send right after Enter:** go on to an optional last question with Enter, click Send answers at once. The answers are sent, the last one empty.
 - **Double-click Send answers:** answer all questions, double-click Send answers. The agent gets the answers once.
 - **Type your own answer:** pick an option, then type words of your own and press Enter. They replace the option, or count as one more where several are allowed.
 - **Reach the length limit:** type more than 4,000 characters, emoji included, then shorten the text. It is refused above the limit and sent whole at it.
@@ -17,6 +18,7 @@
 - **Move between panel and Inbox:** pick in the panel, change it in the Inbox, return to the session. The panel shows the change.
 - **Answer by touch:** on a phone, swipe through 50 options, tap one, go through 20 questions and send. The agent gets the option that was tapped.
 - **Read a long question on a phone:** tap Next to a question longer than the screen. It shows from its start, and swiping down reaches the options.
+- **Read a long question by keyboard:** on a small screen, press Enter to go on to a question longer than it, then Tab. The focus is on the question, then on its first option, in the panel and in the Inbox.
 - **Answer as a Participant:** open a shared session, answer and send. The agent gets the answers, and a Viewer can read but not answer.
 - **Answer as the owner of a shared session:** give yourself a role under Share, have the agent ask, then answer. The questions show for you as for the others.
 - **Be second in a shared session:** start an answer while another person sends theirs. The panel goes, and the card names who answered.
@@ -37,6 +39,7 @@
 | Correct a refused answer | PASS |
 | Double-click Next | FIXED |
 | Hold Enter | FIXED |
+| Send right after Enter | FIXED |
 | Double-click Send answers | PASS |
 | Type your own answer | PASS |
 | Reach the length limit | FIXED |
@@ -48,6 +51,7 @@
 | Move between panel and Inbox | PASS |
 | Answer by touch | PASS |
 | Read a long question on a phone | FIXED |
+| Read a long question by keyboard | FIXED |
 | Answer as a Participant | PASS |
 | Answer as the owner of a shared session | PASS |
 | Be second in a shared session | PASS |
