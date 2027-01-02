@@ -28,11 +28,11 @@ One branch per plugin (`fix/roam-gui-<name>`), brought together on `main` after 
 
 | Plugin | Find | Fix | Review 1 | Fix | Review 2 | On main |
 | --- | --- | --- | --- | --- | --- | --- |
-| overview | | | | | | |
-| thread-sidebar | | | | | | |
-| usage | | | | | | |
-| message-actions | | | | | | |
-| cite | | | | | | |
+| overview | done | done | done | done | done | |
+| thread-sidebar | done | done | done | done | done | |
+| usage | done | done | done | done | done | |
+| message-actions | done | done | done | done | done | |
+| cite | done | done | done | done | done | |
 | people-chat | | | | | | |
 | themes | | | | | | |
 | questionnaire | | | | | | |
@@ -43,4 +43,5 @@ One branch per plugin (`fix/roam-gui-<name>`), brought together on `main` after 
 
 ## Problems
 
-None yet.
+- Prompt Rail's whole test suite could not start on the base: the shared fixture read a `package.json` its seed plugin doesn't have. Fixed on `main` (`a485c0cd`).
+- A test of People Chat hung once in the baseline run; the cause was a wait in the test that can miss its state.
