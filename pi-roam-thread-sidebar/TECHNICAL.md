@@ -15,7 +15,7 @@ The server gives you only the sessions, projects and names your role lets you se
 
 The branch comes from a read-only git query through Pi's version control plugin. Pi decides each query by session and machine, so every card asks for its own session, when it comes into view and again after new activity in that session. Nothing is shared between cards. A refused query shows no branch, and a branch goes as soon as the session's folder or your access to the machine changes. The query only looks at this device, so the list never connects to another machine. A branch switched outside Pi shows after the session's next activity.
 
-Someone whose role covers only some projects, and not Pi as a whole, sees Pi's project folders instead of the cards.
+Someone whose role covers only some projects, and not Pi as a whole, sees Pi's project folders instead of the cards. Choosing one of those projects in the sidebar's options shows its cards.
 
 Details on hover ask the server for nothing new. They show what the card already holds, and the machine, folder and branch lines go at once if you lose access to the machine.
 

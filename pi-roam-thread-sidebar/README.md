@@ -39,7 +39,7 @@ A card's menu is Pi's own: Pin, Rename, Move, Share, Settings, Archive and Delet
 
 **Snooze** a session to take it out of your list until later. Use the clock that shows while the pointer is on its card, or **Snooze…** in its ⋯ menu. Choose a time from the menu, **Indefinitely**, or **Custom…** for a date and time or a duration of your own.
 
-- **It comes back on top at its time**, marked **Woke** until you have opened it and moved on to another session.
+- **It comes back on top at its time**, right below your pinned threads, marked **Woke** until you have opened it and moved on to another session.
 - **It comes back early** when its agent gets a message, when a run fails, and while it has a new question or approval that you can answer. A question or failure that was there when you snoozed it doesn't count, nor does chat between people. While a message has it working, it is under Working like any other session.
 - **Its work goes on.** You can snooze a running session. An answer alone doesn't bring it back.
 - **Wake** brings it back by hand: the alarm on its card in Snoozed, or its ⋯ menu.
