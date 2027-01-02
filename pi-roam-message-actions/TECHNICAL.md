@@ -112,7 +112,7 @@ A terminal opens with your own shell in the conversation's folder. Run starts th
 - bash starts without your `.bashrc`, so your own aliases don't apply. It has the environment of your shell. An `rm` that asks first in your shell doesn't ask here.
 - A block with several lines is typed as one. A command that asks for something, such as a password, waits for you.
 - Where a block shows prompts (`$ npm test`), only the lines after a prompt run, not the output shown. The text of a here-document (`cat <<'EOF'`) in a script is never taken for a prompt.
-- Where it isn't clear which lines are commands, there is no button: a script with a prompt further down, or a prompt followed by a here-document. Copy what you need.
+- Where it isn't clear which lines are commands, there is no button: a script with a prompt further down, a prompt followed by a here-document, or a command with a `>` line right after it, which may continue the command or be its output. After a `\` at the end of a line, `> ` is a continuation. Copy what you need.
 - A block with hidden control or reordering characters isn't run.
 - Each block goes by its own language, also where two blocks show the same text, and inside a list or a quotation.
 - Blocks with no language or another one have no button, nor do an agent's notes while it still works.

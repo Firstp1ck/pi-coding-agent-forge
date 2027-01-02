@@ -48,7 +48,12 @@ describe("an answer's commands", () => {
 	it("are none where it is unclear which lines are commands", () => {
 		for (const code of ["npm install\n$ npm test", "echo '\n$ x\n'", "$ cat <<EOF\n$ x\nEOF", "echo '<<EOF'\n$ x", "$ cat a.sh\ncat <<EOF\n$ x\nEOF"])
 			assert.deepEqual(run(fenced("bash", code)), [], code);
-		assert.deepEqual(run(fenced("console", "$ cat <<EOF\n> x\n> EOF\nx")), []);
+		const loop = "$ for item in a b; do\n>   echo $item\n> done\na\nb";
+		for (const code of ["$ cat <<EOF\n> x\n> EOF\nx", loop, "$ ls \\\n> | while read x; do\n> echo $x\n> done", "$ x\n>"]) {
+			assert.deepEqual(run(fenced("console", code)), [], code);
+			assert.deepEqual(run(`> ${fenced("bash", code).replaceAll("\n", "\n> ")}`), [], code);
+		}
+		assert.deepEqual(run(fenced("console", "$ npm test\n\n> pkg@1 test")), [["$ npm test\n\n> pkg@1 test", "npm test"]]);
 	});
 
 	it("are found after a comment's or an output's lines too, where a prompt shows them", () => {

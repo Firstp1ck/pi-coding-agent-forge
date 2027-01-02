@@ -71,18 +71,21 @@ function literalLines(lines: readonly string[]): ReadonlySet<number> {
 
 /**
  * The commands after a `$ ` prompt where `lines` show one, else all of them. None where it is unclear which lines are
- * commands: a script with a prompt further down, or a prompt's here-document, whose text and output look alike.
+ * commands: a script with a prompt further down, a prompt's here-document, whose text and output look alike, or a `>`
+ * right after a command that didn't say it goes on, which starts output as well.
  */
 function linesToRun(lines: readonly string[], literal: ReadonlySet<number>, session: boolean): readonly string[] | undefined {
 	const isPrompt = (line: string, at: number) => line.startsWith("$ ") && !literal.has(at);
 	if (!lines.some(isPrompt)) return lines;
 	const first = lines.findIndex((line) => /^\s*[^\s#]/.test(line));
 	if (literal.size > 0 || (!session && !isPrompt(lines[first]!, first))) return undefined;
-	let continues = false;
-	const prompted = lines.flatMap((line) => {
-		const said = line.startsWith("$ ") ? line.slice(2) : continues ? line.replace(/^> /, "") : undefined;
-		continues = said?.endsWith("\\") === true;
-		return said === undefined ? [] : [said];
-	});
+	const prompted: string[] = [];
+	let before: string | undefined;
+	for (const line of lines) {
+		const goesOn = before?.endsWith("\\") === true;
+		if (before !== undefined && !goesOn && line.startsWith(">")) return undefined;
+		before = line.startsWith("$ ") ? line.slice(2) : goesOn ? line.replace(/^> /, "") : undefined;
+		if (before !== undefined) prompted.push(before);
+	}
 	return prompted.some((line) => /(?<!<)<<(?!<)/.test(line)) ? undefined : prompted;
 }
