@@ -123,13 +123,15 @@ function Panel(form: Props) {
 		change({ at: to });
 		went.current = true;
 	};
-	// The pressed button may be gone or mean another thing now: the new question takes the focus. Before anything else
-	// runs: a sheet that finds the focus gone with the old question takes it for itself.
+	// The pressed button may be gone or mean another thing now: the new question takes the focus. Its prompt at once: a
+	// sheet that finds the focus gone with the old question takes it for itself. Its option a frame later: options learn
+	// their place in the group only after they are drawn, and the arrows would start from no option or a wrong one.
 	useLayoutEffect(() => {
 		void at;
 		if (!went.current) return;
 		went.current = false;
-		focusFirst(root.current);
+		promptOf(root.current)?.focus({ preventScroll: true });
+		requestAnimationFrame(() => focusFirst(root.current));
 	}, [at]);
 	const on = () => {
 		if (pending || wanted) return;
@@ -356,6 +358,8 @@ function goesOn({ key, target, nativeEvent, altKey, ctrlKey, metaKey, shiftKey }
 const control = (root: HTMLElement | null, option: string) =>
 	[...(root?.querySelectorAll<HTMLElement>("[data-control]") ?? [])].find((each) => each.dataset.control === option);
 
+const promptOf = (root: HTMLElement | null) => root?.querySelector<HTMLElement>("[data-questionnaire-prompt]");
+
 /**
  * Shows the question from its start and focuses its picked option, else its first. Where a long prompt leaves that one
  * out of view, the prompt takes the focus: Tab leads from it to the options.
@@ -366,8 +370,7 @@ function focusFirst(root: HTMLElement | null): void {
 	// To the option first, which may be far down its list, then back to the start of a prompt longer than the screen.
 	option?.scrollIntoView({ block: "nearest" });
 	root?.querySelector("header")?.scrollIntoView({ block: "nearest" });
-	const prompt = root?.querySelector<HTMLElement>("[data-questionnaire-prompt]");
-	(option !== undefined && isInView(option) ? option : prompt)?.focus({ preventScroll: true });
+	(option !== undefined && isInView(option) ? option : promptOf(root))?.focus({ preventScroll: true });
 }
 
 /** Whether the middle of `control` shows, cut off by no scroller around it. */

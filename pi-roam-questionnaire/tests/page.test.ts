@@ -372,6 +372,37 @@ describe("the panel", { skip: process.env.PI_ROAM_BROWSER_TESTS !== "1" }, () =>
 		await focused(browser, `${sheet} ${option("store")}`);
 	});
 
+	for (const where of ["docked", "sheet"])
+		it(`moves by the arrows from the option that has the focus, after Next and Back (${where})`, async () => {
+			const again = { ...QUESTIONS[0]!, id: "again", label: "Again" };
+			const w = await asked({ questions: [QUESTIONS[0]!, again, QUESTIONS[2]!] });
+			const { browser } = w;
+			if (where === "sheet") await openInInbox(browser);
+			const panel = `[data-questionnaire=${where}]`;
+			const at = (wanted: string) =>
+				browser.wait(`document.querySelector("${panel} header").innerText.includes("${wanted}")`);
+			const moved: string[] = [];
+			const down = async () => {
+				await press(browser, "ArrowDown");
+				moved.push(await browser.evaluate<string>("document.activeElement.dataset.control"));
+			};
+			await browser.evaluate(`document.querySelector("${panel} [data-questionnaire-other]").focus()`);
+			await write(browser, "MariaDB");
+			await press(browser, "Enter");
+			await at("2/3");
+			await focused(browser, `${panel} ${option("sqlite")}`);
+			await down();
+			await browser.click(`${panel} ${option("pg")}`);
+			await browser.click(`${panel} [data-questionnaire-next]`);
+			await at("3/3");
+			await browser.click(`${panel} [data-questionnaire-back]`);
+			await at("2/3");
+			await focused(browser, `${panel} ${option("pg")}`);
+			await down();
+			assert.deepEqual(moved, ["pg", "duckdb"], "from the first option, then from the picked second");
+			await browser.wait(there(`${panel} [data-control=duckdb][data-checked]`));
+		});
+
 	it("fits a phone, in German", async () => {
 		const w = await asked({ viewport: PHONE, language: "de" });
 		const { browser } = w;

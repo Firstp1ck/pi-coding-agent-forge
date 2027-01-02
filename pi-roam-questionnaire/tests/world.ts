@@ -141,7 +141,7 @@ export const NEXT = `${PANEL} [data-questionnaire-next]`;
 
 export const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-const CODES: Readonly<Record<string, number>> = { Backspace: 8, Enter: 13, Escape: 27, Tab: 9 };
+const CODES: Readonly<Record<string, number>> = { ArrowDown: 40, ArrowUp: 38, Backspace: 8, Enter: 13, Escape: 27, Tab: 9 };
 
 /** Presses `key`, or a digit with Alt held. */
 export async function press(browser: Browser, key: string, alt = false): Promise<void> {
