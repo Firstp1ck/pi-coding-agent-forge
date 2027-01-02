@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.5]
+## [Unreleased]
 
 - Gemini sessions on the **Google AI Ultra plan** show what is left of the plan's monthly allowance, once you allow it.
 - The card shows before the first message too, on the start screen and on a project's page. A worktree picked there is where the session starts.

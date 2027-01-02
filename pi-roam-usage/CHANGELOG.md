@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.2]
+## [Unreleased]
 
 - **Google AI Ultra plan** monthly allowance now shows under **Limits** alongside Codex, Claude and Antigravity.
 - Limits are read the way the Overview plugin does it: a failed request no longer empties the page, which keeps the last numbers and says from when they are, why, and when the next try is.
