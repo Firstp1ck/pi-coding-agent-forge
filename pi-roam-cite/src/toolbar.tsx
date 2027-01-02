@@ -42,6 +42,7 @@ export function Toolbar(props: {
 			onMouseDown={(event) => event.preventDefault()}
 			ref={ref}
 			role="toolbar"
+			tabIndex={-1}
 		>
 			{refused === undefined ? (
 				<Button data-cite="" density="compact" hierarchy="tertiary" iconStart={<QuoteIcon />} onClick={onCite}>

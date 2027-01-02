@@ -2,7 +2,7 @@
 // moment, as with the keyboard and a phone's handles), until a press elsewhere, a scroll, Escape or another selection.
 // A transcript that scrolls by itself, following an answer being written, takes the toolbar along.
 
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Cited, citedIn, isSeen } from "./answers.ts";
 
 /** How long a selection must stand still to count as made, in milliseconds. */
@@ -31,28 +31,46 @@ export function useCited(
 	toText: () => void,
 ): readonly [Cited | undefined, () => void, () => Cited | undefined] {
 	const [cited, setCited] = useState<Cited>();
-	const shown = useRef(false);
+	const shown = useRef<Cited>(undefined);
 	const latest = useRef(toText);
-	useEffect(() => {
-		shown.current = cited !== undefined;
+	useLayoutEffect(() => {
+		shown.current = cited;
 		latest.current = toText;
 	});
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	/** Whether Tab went into the toolbar of this selection: it takes that key from the page once. */
 	const entered = useRef(false);
-	const read = useCallback(() => {
-		entered.current = toolbar.current?.contains(document.activeElement) === true;
-		const now = citedIn(within.current);
-		setCited(now);
-		return now;
-	}, [within, toolbar]);
 	/** What was selected as the pointer came down on the toolbar: some browsers take the selection away with that press. */
 	const held = useRef<Cited>(undefined);
+	/** Whether the focus was in the toolbar as it was last read for. */
+	const focused = useRef(false);
 	const hide = useCallback(() => {
 		clearTimeout(timer.current);
 		held.current = undefined;
+		focused.current = false;
 		setCited(undefined);
 	}, []);
+	/** Puts the toolbar away where the focus doesn't go elsewhere by itself: out of the toolbar it goes to the composer. */
+	const dismiss = useCallback(() => {
+		const had = toolbar.current?.contains(document.activeElement) === true;
+		hide();
+		if (had) latest.current();
+	}, [toolbar, hide]);
+	const read = useCallback(() => {
+		const now = citedIn(within.current);
+		if (now === undefined) dismiss();
+		else {
+			focused.current = entered.current = toolbar.current?.contains(document.activeElement) === true;
+			setCited(now);
+		}
+		return now;
+	}, [within, toolbar, dismiss]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: another selection changes the toolbar's buttons.
+	useLayoutEffect(() => {
+		// A selection grown too long took the focused button away: what the toolbar says instead has the focus.
+		if (focused.current && document.activeElement === document.body) toolbar.current?.focus({ preventScroll: true });
+		focused.current = false;
+	}, [toolbar, cited]);
 	useEffect(() => {
 		let pressed = false;
 		let before = standing();
@@ -70,7 +88,9 @@ export function useCited(
 		};
 		/** The same selection again where it stands now; put away once it doesn't show any more. */
 		const follow = () => {
-			if (shown.current) setCited((now) => (now !== undefined && isSeen(now.range, within.current) ? { ...now } : undefined));
+			if (shown.current === undefined) return;
+			if (isSeen(shown.current.range, within.current)) setCited({ ...shown.current });
+			else dismiss();
 		};
 		const inside = (target: EventTarget | null) => target instanceof Node && toolbar.current?.contains(target) === true;
 		const on = new AbortController();
@@ -93,7 +113,7 @@ export function useCited(
 			if (pressed) return;
 			if (document.getSelection()?.isCollapsed !== false) {
 				looked = standing();
-				hide();
+				dismiss();
 			} else if (moved(looked)) look(STILL);
 		});
 		let input = Number.NEGATIVE_INFINITY;
@@ -104,27 +124,23 @@ export function useCited(
 		listen("scroll", () => {
 			if (!shown.current) return;
 			if (performance.now() - input > THEIRS) return follow();
-			hide();
+			dismiss();
 			// A phone keeps its selection and handles over a scroll, and its own menu comes back after it: so does this.
 			if (onTouch()) look(STILL);
 		});
 		listen("keydown", (event) => {
 			held.current = undefined;
 			if (!shown.current || event.isComposing || event.defaultPrevented) return;
-			if (event.key === "Escape") {
-				const had = inside(document.activeElement);
-				hide();
-				if (had) latest.current();
-			} else if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+			if (event.key === "Escape") dismiss();
+			else if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
 				const buttons = [...(toolbar.current?.querySelectorAll("button") ?? [])];
 				if (!inside(document.activeElement)) {
 					if (entered.current || buttons.length === 0) return;
 					entered.current = true;
 					buttons[0]!.focus({ preventScroll: true });
-				} else if (document.activeElement === buttons.at(-1)) {
+				} else if (document.activeElement === (buttons.at(-1) ?? toolbar.current)) {
 					// The toolbar is the page's last element: the browser's own next step would be out of the page.
-					hide();
-					latest.current();
+					dismiss();
 				} else return;
 			} else return;
 			// Escape would stop the agent's run, Tab leave the page's order: here they are the toolbar's.
@@ -138,7 +154,7 @@ export function useCited(
 			on.abort();
 			clearTimeout(timer.current);
 		};
-	}, [within, toolbar, hide, read]);
+	}, [within, toolbar, hide, dismiss, read]);
 	// The toolbar waits for a selection to stand still, a press or a key on it need not.
 	const current = () => (document.getSelection()?.isCollapsed === false ? undefined : held.current) ?? read();
 	return [cited, hide, current];

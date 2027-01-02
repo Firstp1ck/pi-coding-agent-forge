@@ -347,6 +347,43 @@ describe("the toolbar", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
+	it("leaves the focus in sight as it goes, or its button does", async () => {
+		const w = await chat({ script: [`First words. ${"many words ".repeat(800)}`, LATER], turns: 2 });
+		const { browser } = w;
+		const words = "The limit is";
+		const inText = async (when: string) => {
+			await browser.wait(`!${there(TOOLBAR)}`);
+			assert.ok(await browser.evaluate(`document.activeElement.matches("${PROMPT}")`), when);
+			assert.equal(await browser.evaluate(there(COMMENT)), false, when);
+		};
+		const entered = async () => {
+			await select(browser, words);
+			await browser.wait(there(TOOLBAR));
+			await press(browser, "Tab");
+			await focused(browser, "[data-cite]");
+		};
+		const over = `(() => { const { anchorNode, anchorOffset } = getSelection(); const first = document.querySelector("[data-row-key]"); getSelection().setBaseAndExtent(anchorNode, anchorOffset, first, 0); })()`;
+		await entered();
+		await browser.evaluate(over);
+		await press(browser, "Enter");
+		await inText("refused over several messages");
+		await entered();
+		await browser.evaluate(over);
+		await inText("the toolbar went by itself");
+		await entered();
+		await browser.evaluate("getSelection().removeAllRanges()");
+		await inText("the selection went");
+
+		await entered();
+		await browser.evaluate(`getSelection().selectAllChildren(document.querySelector("${ANSWERS} [data-transcript-markdown]"))`);
+		await press(browser, "Enter");
+		await browser.wait(there("[data-cite-refused]"));
+		assert.ok(await browser.evaluate(`document.activeElement.matches("${TOOLBAR}")`), "too long: where it is said");
+		await press(browser, "Tab");
+		await inText("past the toolbar");
+		noErrors(w);
+	});
+
 	it("lets Tab out past its last button, to the text", async () => {
 		const w = await chat();
 		const { browser } = w;
