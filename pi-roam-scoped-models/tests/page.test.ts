@@ -173,7 +173,7 @@ it("searches every provider, and Enter takes the best match", { skip: BROWSER_SK
 	// The search stays as typed, and a model without levels says so.
 	assert.equal(await evaluate(`document.querySelector("${SEARCH}").value`), "lmstudio gemma5");
 	await wait(
-		`document.querySelector("${WINDOW} [data-scoped-models-levels]")?.innerText.includes("no reasoning levels")`,
+		`document.querySelector("${WINDOW} [data-scoped-models-levels]")?.innerText.includes("no thinking levels")`,
 	);
 	await w.page.browser.click('[data-scoped-models-tab="favorites"]');
 	await shows("qwen4-35b-a3b", "gpt-test-sol", "claude-test-sonnet");
@@ -286,14 +286,14 @@ it("sets the default model in a settings row, and takes it back", { skip: BROWSE
 	const defaults = `[...document.querySelectorAll("button, a")].findLast((each) => each.innerText.trim().startsWith("Session defaults"))`;
 	await wait(defaults);
 	await evaluate(`void ${defaults}.click()`);
-	await wait(`document.querySelector('${ROW}')?.innerText.includes("Choose model")`);
+	await wait(`document.querySelector('${ROW}')?.innerText.includes("Choose a model")`);
 	await w.page.browser.click(ROW);
 	await focused(SEARCH);
 	await press("2", CTRL);
 	await wait(`/GPT-7 Sol\\s+Medium/.test(document.querySelector('${ROW}')?.innerText)`);
 	await w.page.browser.click("[data-providers-no-model]");
 	await wait(`!document.querySelector("${WINDOW}")`);
-	await wait(`document.querySelector('${ROW}')?.innerText.includes("Choose model")`);
+	await wait(`document.querySelector('${ROW}')?.innerText.includes("Choose a model")`);
 });
 
 it("leaves no error behind", { skip: BROWSER_SKIP }, () => {

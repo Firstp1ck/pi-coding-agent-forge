@@ -1,14 +1,14 @@
 # Scoped Models
 
-Keep the models you use in a short list of favorites, and pick the model and its reasoning level in one window in Pi Roam.
+Keep the models you use in a short list of favorites, and pick the model and its thinking level in one window in Pi Roam.
 
-![The model picker above the message box, with five favorite models, their keys and the reasoning levels of the chosen one](docs/screenshots/favorites-dark.png)
+![The model picker above the message box, with five favorite models, their keys and the thinking levels of the chosen one](docs/screenshots/favorites-dark.png)
 
 ## What you can do
 
 - Star the models you use. The picker opens with them instead of a list of every model.
 - Open one provider at a time from the icons at the side, or search all of them at once.
-- Choose one of the first nine models with Ctrl+1 to Ctrl+9, and set its reasoning level beside it.
+- Choose one of the first nine models with Ctrl+1 to Ctrl+9, and set its thinking level beside it.
 - Put your favorites in your own order.
 - Start with the models you enabled in the Pi terminal agent under `/scoped-models`.
 
@@ -29,7 +29,7 @@ Run `pi-roam plugin off firstpick.scoped-models` to get Pi Roam's own picker bac
 1. Press the model's name below the message box.
 2. Press a provider's icon at the left and then the star on each model you want to keep. If you have enabled models in the Pi terminal agent, press the star at the top left instead and choose **Add the models enabled in Pi**.
 3. Open the picker again. It now starts with your favorites.
-4. Press a model, then a reasoning level. Press Escape to go back to your message.
+4. Press a model, then a thinking level. Press Escape to go back to your message.
 
 Type to search every provider. You can leave out dots and letters, so `gpt62` finds GPT-6.2 and `snnt` finds Sonnet. A favorite comes before other models that match as well.
 
@@ -40,7 +40,7 @@ Type to search every provider. You can leave out dots and letters, so `gpt62` fi
 | Ctrl+1 to Ctrl+9 | Choose that model |
 | Ctrl+D | Add the marked model to your favorites, or remove it |
 | Alt+Up, Alt+Down | Move the marked favorite |
-| Right, Left | Go to the reasoning levels or the providers, and back |
+| Right, Left | Go to the thinking levels or the providers, and back |
 
 On a Mac, use Cmd instead of Ctrl. You can change all but the last row under **Keyboard shortcuts** in your settings.
 

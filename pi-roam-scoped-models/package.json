@@ -20,7 +20,7 @@
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-concurrency=1 --test-timeout=180000 --test-force-exit \"tests/*.test.ts\"",
 		"screenshots": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register tests/screenshots.ts"
 	},
-	"description": "Star your favorite models and pick them first: a model picker for Pi Roam with a favorites tab, a tab per provider, shortcuts and reasoning levels in one window.",
+	"description": "Star your favorite models and pick them first: a model picker for Pi Roam with a favorites tab, a tab per provider, shortcuts and thinking levels in one window.",
 	"license": "MIT",
 	"publishConfig": {
 		"access": "public"

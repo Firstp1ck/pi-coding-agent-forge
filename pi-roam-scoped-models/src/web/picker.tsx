@@ -1,4 +1,4 @@
-// The model picker wherever Pi Roam draws one (`ModelPicker`): one button with the model and its reasoning level, which
+// The model picker wherever Pi Roam draws one (`ModelPicker`): one button with the model and its thinking level, which
 // opens the window (window.tsx). In a toolbar (`ghost`), a form (`field`) or a settings list (`rows`); plain text where
 // the choice can't be changed.
 
@@ -53,7 +53,7 @@ export function ScopedModelPicker({ models, variant = "field", ...props }: Model
 		return place(
 			"read",
 			<span className={styles.trigger} data-providers-picker="read" data-variant={variant}>
-				<Choice chosen={chosen} none={t("noModel")} value={value} variant={variant} />
+				<Choice chosen={chosen} none={t("noModelChosen")} value={value} variant={variant} />
 			</span>,
 		);
 	}

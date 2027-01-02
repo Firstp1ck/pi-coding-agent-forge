@@ -8,7 +8,7 @@ The picker is used wherever Pi Roam lets you choose a model: below the message b
 
 **Change model…** and **Set default model…** in the command menu list your favorites first, then each provider's models.
 
-On a phone, the reasoning levels are below the models, and every star shows. Opening the picker doesn't open the keyboard. Press the search field for that.
+On a phone, the thinking levels are below the models, and every star shows. Opening the picker doesn't open the keyboard. Press the search field for that.
 
 ## Favorites
 
@@ -37,7 +37,7 @@ Entries for providers or models you don't have in Pi Roam are skipped.
 - If you are signed in to the same provider twice, letters on its icon tell the two apart.
 - **+** adds a model provider in the place you are in. In a session, that is the session. To add one for the whole Pi, use its settings.
 
-## Reasoning levels
+## Thinking levels
 
 Only the levels the chosen model has are listed. If you choose a model without your current level, it runs at the next higher one it has, or at its highest. Your own level is kept and used again with the next model that has it. This is Pi Roam's rule.
 

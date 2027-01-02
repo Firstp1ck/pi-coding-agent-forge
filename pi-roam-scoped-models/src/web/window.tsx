@@ -1,4 +1,4 @@
-// The picker's window: the favorites and the providers at the side, the models with their search, and the reasoning
+// The picker's window: the favorites and the providers at the side, the models with their search, and the thinking
 // levels of the chosen one. It stays open after a choice, so the level can be set with it; Escape or a press outside
 // closes it.
 

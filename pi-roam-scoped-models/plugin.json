@@ -3,7 +3,7 @@
 	"name": "firstpick.scoped-models",
 	"version": "0.1.0",
 	"title": "Scoped Models",
-	"description": "Star your favorite models and pick them first: a model picker for Pi Roam with a favorites tab, a tab per provider, shortcuts and reasoning levels in one window.",
+	"description": "Star your favorite models and pick them first: a model picker for Pi Roam with a favorites tab, a tab per provider, shortcuts and thinking levels in one window.",
 	"icon": "smart_toy",
 	"requires": ["pi.commands", "pi.preferences", "pi.providers"]
 }

@@ -10,7 +10,7 @@ import { FavoriteFirstChoices } from "./choices.tsx";
 
 // Pi Roam's commands, named by their ids: its contract doesn't export them. It declares them, with their own titles.
 const ChangeModel: Command = { id: "pi.providers.change-model", title: messages.message("chooseModel") };
-const ThinkingLevel: Command = { id: "pi.providers.thinking-level", title: messages.message("reasoning") };
+const ThinkingLevel: Command = { id: "pi.providers.thinking-level", title: messages.message("thinkingLevel") };
 
 export function FavoriteFirstCommands({ models, value, onChange }: ModelCommandsProps) {
 	const live = useLive(useMemo(() => ({ models, value, onChange }), [models, value, onChange]));

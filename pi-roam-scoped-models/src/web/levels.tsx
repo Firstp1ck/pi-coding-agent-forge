@@ -1,4 +1,4 @@
-// The reasoning levels of the chosen model.
+// The thinking levels of the chosen model.
 
 import { CheckIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ModelPickerProps } from "@earendil-works/pi-roam/v1/web/providers";
@@ -27,7 +27,7 @@ export function Levels({
 	return (
 		<div className={styles.levels} data-scoped-models-levels="">
 			<div className={`${styles.head} ${styles.levelsHead}`}>
-				<span>{t("reasoning")}</span>
+				<span>{t("thinkingLevel")}</span>
 				<span className={styles.levelsModel}>{model?.name ?? value?.model}</span>
 			</div>
 			{value === null || levels.length === 0 ? (
@@ -36,7 +36,7 @@ export function Levels({
 				</p>
 			) : (
 				<div
-					aria-label={t("reasoning")}
+					aria-label={t("thinkingLevel")}
 					className={styles.levelList}
 					onKeyDown={(event) => arrows(event, { key: "ArrowLeft", leave: focusSearch })}
 					role="radiogroup"

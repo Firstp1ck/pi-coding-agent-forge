@@ -1,4 +1,4 @@
-// The reasoning levels of a model as the picker shows them. Pure.
+// The thinking levels of a model as the picker shows them. Pure.
 
 import { THINKING_LEVELS, type ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import type { ModelInfo } from "@earendil-works/pi-roam/v1/providers";

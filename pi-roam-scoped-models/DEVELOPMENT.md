@@ -20,7 +20,7 @@ To link the checkout into a Pi, follow the [Forge development sync instructions]
 | File | What |
 | --- | --- |
 | `src/models.ts` | the providers' models as the picker lists them, the search, and the changes to the favorites; pure |
-| `src/levels.ts` | the reasoning levels of a model; pure |
+| `src/levels.ts` | the thinking levels of a model; pure |
 | `src/terminal-scope.ts` | Pi's `enabledModels` matched with the offered models; pure |
 | `src/own.ts` | the `favorites` preference and the remote object `TerminalScope` |
 | `src/server.ts` | declares the preference, and reads Pi's settings file for an owner |
@@ -44,7 +44,7 @@ Pi Roam's page has component tokens for its model controls. This plugin replaces
 
 The button keeps the attributes `data-providers-picker` and `data-providers-model-trigger` of the original, as Pi Roam's composer styles the first.
 
-Pi Roam 1.12.0 is the oldest version that works: earlier ones don't say which reasoning levels a model has. After an upgrade, compare `ModelPickerProps` and `ModelCommandsProps` in its providers plugin with what is used here.
+Pi Roam 1.12.0 is the oldest version that works: earlier ones don't say which thinking levels a model has. After an upgrade, compare `ModelPickerProps` and `ModelCommandsProps` in its providers plugin with what is used here.
 
 ## The window
 
