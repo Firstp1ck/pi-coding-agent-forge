@@ -165,9 +165,11 @@ function Panel(form: Props) {
 			className={docked ? styles.docked : styles.panel}
 			data-questionnaire={docked ? "docked" : "sheet"}
 			onKeyDown={(event) => {
-				if (!goesOn(event)) return;
+				// A held key is one press: its repeats would answer the questions that come after this one.
+				const held = event.key === "Enter" && event.repeat && !event.nativeEvent.isComposing;
+				if (!held && !goesOn(event)) return;
 				event.preventDefault();
-				on();
+				if (!held) on();
 			}}
 			ref={root}
 		>
@@ -251,7 +253,14 @@ function Panel(form: Props) {
 								{t("back")}
 							</Button>
 						)}
-						<Button data-questionnaire-next="" onClick={on} pending={pending || wanted}>
+						<Button
+							data-questionnaire-next=""
+							// A double-click is one press: its second click would answer the question it has just brought up.
+							onClick={({ detail }) => {
+								if (detail < 2) on();
+							}}
+							pending={pending || wanted}
+						>
 							{t(last ? "send" : "next")}
 						</Button>
 					</div>

@@ -38,6 +38,27 @@ const checked = (browser: Browser) =>
 const focused = (browser: Browser, selector: string) =>
 	browser.wait(`document.activeElement?.closest(${JSON.stringify(selector)}) != null`);
 
+/** Counts the clicks and the Enter presses the page gets, a held key's repeats too, as `presses`. */
+const countPresses = (browser: Browser) =>
+	browser.evaluate(`(() => {
+		window.presses = { clicks: 0, enters: 0 };
+		addEventListener("click", ({ detail }) => { if (detail > 0) presses.clicks++; });
+		addEventListener("keydown", ({ key }) => { if (key === "Enter") presses.enters++; });
+	})()`);
+
+const ENTER = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+const enterDown = (browser: Browser, autoRepeat: boolean) =>
+	browser.call("Input.dispatchKeyEvent", { type: "keyDown", autoRepeat, ...ENTER, text: "\r" });
+
+/** Two clicks in one place, as close together as a person's double-click. */
+async function doubleClick(browser: Browser, selector: string) {
+	const { x, y, width, height } = await browser.box(selector);
+	const at = { x: x + width / 2, y: y + height / 2, button: "left" };
+	for (const clickCount of [1, 2])
+		for (const type of ["mousePressed", "mouseReleased"])
+			await browser.call("Input.dispatchMouseEvent", { type, ...at, clickCount });
+}
+
 async function answers({ browser, result }: World) {
 	await browser.wait(`!${there(PANEL)}`);
 	for (let tries = 0; tries < 100; tries++) {
@@ -104,6 +125,32 @@ describe("the panel", { skip: process.env.PI_ROAM_BROWSER_TESTS !== "1" }, () =>
 		await press(browser, "Enter");
 		assert.equal((await answers(w)).answers[2].selected[0].id, "store");
 		assert.equal(await text(browser, PROMPT), "a draft", "the draft is untouched");
+	});
+
+	it("goes on one question for a double-click or a held Enter, and sends nothing with it", async () => {
+		const optional = ["first", "second", "third"].map((id) => ({
+			...QUESTIONS[1]!,
+			id,
+			label: id,
+			minSelections: 0,
+		}));
+		const w = await asked({ questions: optional });
+		const { browser } = w;
+		await countPresses(browser);
+		await doubleClick(browser, NEXT);
+		await browser.wait("presses.clicks === 2");
+		assert.match(await text(browser, `${PANEL} header`), /2\/3/, "the second click turns no page");
+		await focused(browser, option("types"));
+		await enterDown(browser, false);
+		await progress(browser, "3/3");
+		await focused(browser, option("types"));
+		await enterDown(browser, true);
+		await browser.wait("presses.enters === 2");
+		assert.equal(await browser.evaluate(`document.querySelector("${NEXT}").ariaDisabled`), null, "the held key sends nothing");
+		await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...ENTER });
+		assert.equal(await w.result(), undefined);
+		await press(browser, "Enter");
+		assert.equal((await answers(w)).status, "answered", "a press of its own does");
 	});
 
 	it("takes one's own words for an option in a single question, and says what is missing or too much", async () => {
