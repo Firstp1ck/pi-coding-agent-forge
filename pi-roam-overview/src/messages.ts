@@ -102,6 +102,8 @@ export const messages = overviewPlugin.messages({
 		pushCount: (count: number) => `Push ${count}`,
 		pull: "Pull",
 		pullCount: (count: number) => `Pull ${count}`,
+		pullConflicts: (count: number, files: string) =>
+			`Nothing was pulled. Your commits and the remote's change the same lines in ${files}${count > 5 ? ` and ${count - 5} more` : ""}. Merge them in a terminal, or ask the agent to.`,
 		createPr: "Create PR",
 		draftPr: "As draft",
 		prTitle: "Title (empty: from the commits)",
@@ -308,6 +310,8 @@ export const messages = overviewPlugin.messages({
 		pushCount: (count: number) => `${count} pushen`,
 		pull: "Pull",
 		pullCount: (count: number) => `${count} pullen`,
+		pullConflicts: (count: number, files: string) =>
+			`Es wurde nichts gepullt. Deine Commits und die vom Remote ändern dieselben Stellen in ${files}${count > 5 ? ` und ${count - 5} weiteren` : ""}. Führe sie im Terminal zusammen oder bitte den Agenten darum.`,
 		createPr: "PR erstellen",
 		draftPr: "Als Entwurf",
 		prTitle: "Titel (leer: aus den Commits)",

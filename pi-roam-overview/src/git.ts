@@ -7,7 +7,7 @@ import { changesOf } from "./change-counts.ts";
 import { COMMIT_CONTEXT_LIMIT } from "./commit-draft.ts";
 import type { Bases, Branch, Git, Repository, Worktree } from "./contract.ts";
 import { messages } from "./messages.ts";
-import type { Shell } from "./shell.ts";
+import { refused, type Shell } from "./shell.ts";
 
 const READ = [
 	"git",
@@ -414,7 +414,27 @@ export function confirmsPush(output: string, branch: string) {
 	});
 }
 
+/** What a pull stopped in the middle of: a merge, or a rebase where the configuration asks for one. */
+async function stoppedIn(shell: Shell): Promise<"merge" | "rebase" | undefined> {
+	if ((await read(shell, "rev-parse", "--verify", "--quiet", "MERGE_HEAD")) !== "") return "merge";
+	return (await read(shell, "rev-parse", "--verify", "--quiet", "REBASE_HEAD")) === "" ? undefined : "rebase";
+}
+
+/** Brings in the upstream's commits, merged with local ones. One that can't be finished is undone. */
 export async function pull(shell: Shell): Promise<string> {
-	const out = await shell.must(["git", "pull", "--ff-only"], SLOW);
-	return out.stdout + out.stderr;
+	const before = await stoppedIn(shell);
+	// Without a choice in the configuration, Git refuses to pull into a branch with commits of its own.
+	const ff = (await read(shell, "config", "--get", "pull.ff")) === "" ? ["--ff"] : [];
+	const out = await shell.run(["git", "pull", ...ff, "--no-edit"], SLOW);
+	if (out.code === 0) return out.stdout + out.stderr;
+	// One under way before is the person's own: Git refused the pull, and undoing it would lose their work.
+	const stopped = before === undefined ? await stoppedIn(shell) : undefined;
+	if (stopped === undefined) throw refused("git pull", out);
+	const files = (await read(shell, "diff", "--name-only", "--diff-filter=U")).split("\n").filter(Boolean);
+	// The card can't resolve conflicts, and an agent may be working in this folder.
+	await shell.must(["git", stopped, "--abort"], SLOW);
+	if (files.length === 0) throw refused("git pull", out);
+	throw invalid("args", "overview: pull has conflicts", {
+		message: messages.message("pullConflicts", files.length, files.slice(0, 5).join(", ")),
+	});
 }

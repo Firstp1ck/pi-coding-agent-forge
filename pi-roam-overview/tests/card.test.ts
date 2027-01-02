@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { access, readFile, rm, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { after, before, it } from "node:test";
@@ -79,6 +79,49 @@ it("can still commit only with a typed message, then push separately", async () 
 	await press("Push 1");
 	await w.page.browser.wait(`!${CARD}.innerText.includes("Push 1")`);
 	assert.equal(await git("rev-list", "--count", "@{upstream}..HEAD"), "0");
+});
+
+it("pulls into a branch with commits of its own, then pushes the merge; says which files conflict", async () => {
+	const other = join(w.folder, "../colleague");
+	const theirs = async (...args: string[]) =>
+		run("git", ["-c", "user.name=Ada", "-c", "user.email=ada@example.invalid", ...args], { cwd: other });
+	const both = async (file: string, mine: string, colleagues: string) => {
+		for (const [folder, text] of [
+			[other, colleagues],
+			[w.folder, mine],
+		] as const)
+			await writeFile(join(folder, file), text);
+		await theirs("add", file);
+		await theirs("commit", "-m", `${file}: theirs`);
+		await theirs("push");
+		await git("add", file);
+		await git("commit", "-m", `${file}: mine`);
+		await git("fetch");
+	};
+	await run("git", ["clone", "-q", "-b", "perf/library-speedups", join(w.folder, "../shop.git"), other]);
+	await both("same.txt", "the same\n", "the same\n");
+	await writeFile(join(other, "theirs.txt"), "theirs\n");
+	await theirs("add", "theirs.txt");
+	await theirs("commit", "-m", "Their file");
+	await theirs("push");
+	await git("fetch");
+	await press("Pull 2");
+	await press("Push 2");
+	await w.page.browser.wait(`!${CARD}.innerText.includes("Push 2")`);
+	assert.equal(await git("rev-list", "--left-right", "--count", "HEAD...@{upstream}"), "0\t0");
+	await access(join(w.folder, "theirs.txt"));
+
+	await theirs("pull", "--ff-only");
+	await both("same.txt", "mine\n", "theirs\n");
+	const head = await git("rev-parse", "HEAD");
+	await press("Pull 1");
+	await shows("Nothing was pulled. Your commits and the remote's change the same lines in same.txt.");
+	await shot("pull-conflict");
+	assert.equal(await git("rev-parse", "HEAD"), head);
+	assert.equal(await git("status", "--porcelain", "--untracked-files=no"), "");
+	// The next tests start from what the remote has.
+	await git("reset", "--hard", "@{upstream}");
+	await rm(other, { recursive: true, force: true });
 });
 
 it("creates a branch and switches back", async () => {

@@ -140,6 +140,17 @@ If generation fails, including when Overview cannot safely read the patch, nothi
 
 **Commit and Push** is available on a named branch with a remote when the local checkout is not known to be behind its upstream. It stages all changes, including untracked files, and runs Git with the machine's configured push destination, refspecs, and hooks. When `push.autoSetupRemote` is unset, Overview enables it for the push so Git can set up tracking on first publication. Pending local commits may be pushed too. Avoid switching branches or making another commit in the same worktree while it runs. If the commit fails after staging, your changes remain staged. If the push fails or cannot be confirmed, your commit stays local; check the remote before using **Push** to retry. **Commit only** works without a remote.
 
+## Pulling
+
+**Pull** fetches, then brings the remote branch's commits into yours. If you have commits of your own, it makes a merge commit, and **Push** then sends your commits and the merge.
+
+- Your Git configuration decides where it says something: with `pull.rebase` your commits are put on top of the remote's instead, and with `pull.ff` set to `only` a branch with commits of its own isn't pulled.
+- If both sides changed the same lines, Overview undoes the pull and names the files. Your branch is as it was. Run `git pull` in a terminal to resolve the conflicts, or ask the agent to.
+- Uncommitted changes stay. If the pull would overwrite them, Git refuses it, and you can commit them first.
+- A merge you have already started yourself is left alone.
+
+The number beside **Pull** is from the last fetch, so a pull can bring more.
+
 ## Provider and tool availability
 
 Pull request actions require `gh` authentication on the session machine. With a different CLI sign-in from Pi Roam, usage limits of Claude and Codex will show the CLI account's limits. Do not press **Allow** if you do not want the host to send the token to its provider. Linux-only panels need `ss` and `/proc`; an unavailable panel does not stop the rest of the card.
