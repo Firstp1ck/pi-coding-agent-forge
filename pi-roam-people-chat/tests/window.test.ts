@@ -327,3 +327,20 @@ it("covers nothing on a phone until it is opened, and closes with a press outsid
 	await browser.evaluate(`document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))`);
 	await browser.wait(`!document.querySelector("${WINDOW}")`);
 });
+
+it("opens over the chat from another view on a phone, and looks pressed only while it shows", async () => {
+	const { browser } = w.page;
+	const pressed = (on: boolean) => `document.querySelector("${TOGGLE}").getAttribute("aria-pressed") === "${on}"`;
+	await browser.wait(pressed(false));
+	await browser.click("[data-coding-add]");
+	const files = `[...document.querySelectorAll("[data-things-row-sheet] button")].find((each) => each.innerText === "Files")`;
+	await browser.wait(files);
+	await browser.evaluate(`${files}.click()`);
+	await browser.wait(`document.querySelector("[data-transcript]")?.checkVisibility() !== true`);
+	await browser.wait(`!document.querySelector("[data-things-row-sheet]")`);
+	await browser.click(TOGGLE);
+	await browser.wait(`document.querySelector("${WINDOW} ${UNLOCK}")?.checkVisibility() && ${pressed(true)}`);
+	await browser.wait(`document.querySelector("${WINDOW}").contains(document.activeElement)`);
+	await browser.click(TOGGLE);
+	await browser.wait(`!document.querySelector("${WINDOW}") && ${pressed(false)}`);
+});

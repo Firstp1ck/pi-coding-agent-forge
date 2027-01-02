@@ -44,7 +44,7 @@ Someone who has used a people chat on this Pi before can be let in even while th
 
 When someone loses access to the session, the chat gets a new key the next time a person who can write has it open. What is written from then on can't be opened with the old one.
 
-On a wide screen the window stays open until you close it. On a phone, or beside an open pane, a press outside closes it. **+ → People chat** opens the same chat as a tab.
+On a wide screen the window stays open until you close it. On a phone, or beside an open pane, a press outside closes it. If another view covers the chat there, such as Files, the button takes you back to the chat and opens the window. **+ → People chat** opens the same chat as a tab.
 
 ### Send something to Pi
 

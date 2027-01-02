@@ -12,7 +12,7 @@ import {
 	usePageSlot,
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
-import type { SideCommandsProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type SideCommandsProps, useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useRef, useState } from "react";
 import { messages } from "../messages.ts";
 import { peopleChatPlugin } from "../plugin.ts";
@@ -40,12 +40,24 @@ export function Floating({ session, conversation }: SideCommandsProps<undefined>
 	const [popped, setPopped] = useState(false);
 	const marker = useRef<HTMLTemplateElement>(null);
 	const { transcript, wide } = useTranscript(marker, conversation);
-	const open = wide ? kept : popped;
+	const openConversation = useOpenConversation();
+	/** Asked for while no transcript shows, as behind another view on a phone: it opens once one does. */
+	const [revealing, setRevealing] = useState(false);
+	const shows = transcript !== undefined && (wide ? kept : popped);
 	const toggle = () => {
-		// Pressed before the transcript is there: which of the two counts isn't known yet.
-		if (wide || transcript === undefined) setKept(!open);
-		if (!wide) setPopped(!open);
+		// Looked at again here: the transcript found last may have been covered a moment ago.
+		if (transcript === undefined || transcript.getClientRects().length === 0) {
+			setRevealing(true);
+			openConversation?.(conversation);
+		} else if (wide) setKept(!kept);
+		else setPopped(!popped);
 	};
+	useEffect(() => {
+		if (!revealing || transcript === undefined) return;
+		setRevealing(false);
+		if (wide) setKept(true);
+		else setPopped(true);
+	}, [revealing, transcript, wide, setKept]);
 	useCommand(ToggleChat, toggle);
 	const card = useRef<HTMLElement>(null);
 	const button = useRef<HTMLButtonElement>(null);
@@ -54,7 +66,6 @@ export function Floating({ session, conversation }: SideCommandsProps<undefined>
 		pressed.current = true;
 		toggle();
 	};
-	const shows = open && transcript !== undefined;
 	// Opened or closed by hand, the focus follows; a window open from the start takes none. With a touch screen the
 	// window itself gets it: a field would raise the keyboard.
 	useEffect(() => {
@@ -98,7 +109,7 @@ export function Floating({ session, conversation }: SideCommandsProps<undefined>
 				<span className={styles.toggle}>
 					<IconButton
 						aria-label={name}
-						aria-pressed={open}
+						aria-pressed={shows}
 						data-people-chat-toggle=""
 						onClick={press}
 						ref={button}
