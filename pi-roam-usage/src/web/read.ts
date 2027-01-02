@@ -51,6 +51,8 @@ export type Histories = {
 	/** The bytes read and to read on the machines still at it. */
 	readonly reading: { readonly done: number; readonly total: number } | undefined;
 	readonly troubles: ReadonlyMap<MachineId, Trouble>;
+	/** Machines the reports shown leave out, as their last read failed, while they are read again. */
+	readonly missing: readonly MachineId[];
 	readonly refresh: () => void;
 };
 
@@ -130,9 +132,10 @@ export function useHistories(machines: readonly MachineId[], range: Range | unde
 		() => new Map([...last.reports].filter(([machine]) => machines.includes(machine))),
 		[last, machines],
 	);
-	if (now.reading === undefined) return { ...now, of: range, stale: false, refresh };
+	if (now.reading === undefined) return { ...now, of: range, stale: false, missing: [], refresh };
 	const stale = last.of !== range || machines.some((machine) => !last.machines.includes(machine));
-	return { ...now, reports: kept, of: last.of, stale, refresh };
+	const missing = stale ? [] : machines.filter((machine) => !kept.has(machine) && !now.troubles.has(machine));
+	return { ...now, reports: kept, of: last.of, stale, missing, refresh };
 }
 
 /** How often the page looks whether a limit's next try is due. */

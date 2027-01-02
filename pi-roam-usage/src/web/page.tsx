@@ -218,14 +218,20 @@ function Shown({
 							{reading === undefined ? null : (
 								<Reading first={history.reports.size === 0 || stale} {...reading} words={words} />
 							)}
-							{[...history.troubles].map(([machine, trouble]) => (
-								<div className={styles.note} data-usage-trouble="" key={machine} role="alert">
-									<span>{all ? t("at", nameOf(machine), said(trouble, words)) : said(trouble, words)}</span>
-									<Button density="compact" hierarchy="tertiary" onClick={history.refresh}>
-										{t("retry")}
-									</Button>
-								</div>
-							))}
+							{machines.map((machine) => {
+								const trouble = history.troubles.get(machine);
+								const again = history.reports.size > 0 && history.missing.includes(machine);
+								if (trouble === undefined && !again) return null;
+								const line = trouble === undefined ? t("reading") : said(trouble, words);
+								return (
+									<div className={styles.note} data-usage-trouble="" key={machine} role="alert">
+										<span>{all ? t("at", nameOf(machine), line) : line}</span>
+										<Button density="compact" disabled={again} hierarchy="tertiary" onClick={history.refresh}>
+											{t("retry")}
+										</Button>
+									</div>
+								);
+							})}
 							{history.reports.size === 0 ? null : (
 								<>
 									<HistoryView of={tab} range={history.of ?? range} summary={summary} words={words} />

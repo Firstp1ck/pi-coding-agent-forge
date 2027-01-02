@@ -47,6 +47,8 @@ The page starts with the device Pi Roam runs on. If you may use other machines t
 
 You need **Use** on a machine at the top level of your Pi. Everyone who has it sees the usage of the account that the machine's connection runs as, including Pi Roam sessions of other people on this Pi. They see programs, models and amounts, but no session names or text.
 
+If a machine can't be read, the page names it beside the numbers of the others, also while you try it again.
+
 A subscription that is signed in on several machines shows once under **Limits**. Its history is added up, as each machine has its own. Two machines that share one home folder count twice.
 
 Remote machines need `node` 22.18 or newer on the `PATH` of the connection. This device uses Pi Roam's own Node.js. The plugin is tested on Linux. macOS, Windows and SSH machines are not tested.
