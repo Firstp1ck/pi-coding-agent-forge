@@ -403,6 +403,44 @@ it("saves no theme with a color code that is none, and says which", async () => 
 	await canvasIs(canvas("nord"));
 });
 
+const write = async (role: string, text: string) => {
+	await evaluate(`${code(role)}.focus(); ${code(role)}.select()`);
+	// One digit after the other, over the codes that are colors before the last one is there.
+	for (const digit of text) await w.page.browser.call("Input.insertText", { text: digit });
+};
+
+it("lets no code typed in one mode touch the other's, and saves what each was given", async () => {
+	await press(labeled("Duplicate Dracula"));
+	await type(`document.querySelector("[data-theme-editor] input[required]")`, "Two modes");
+	await evaluate(`document.querySelector("[data-theme-editor] details").open = true`);
+	await write("Keyword", "#12345");
+	await press(pick("Light"));
+	await wait(`${code("Background")}.value === "#fcfcfc"`);
+	assert.notEqual(await evaluate(`${code("Keyword")}.value`), "#12345");
+	await write("Keyword", "#abcdef");
+	await press(pick("Dark"));
+	await wait(`${code("Keyword")}.value === "#12345"`);
+	await press(named("Save theme"));
+	await wait(`document.querySelector("[data-error-line]")`);
+	await write("Keyword", "#fedcba");
+	// A light background goes to the light mode, where the keyword stays.
+	await write("Background", "#f4efe3");
+	await wait(`${code("Keyword")}.value === "#abcdef"`);
+	await press(pick("Dark"));
+	await wait(`${code("Keyword")}.value === "#fedcba"`);
+	assert.equal(await evaluate(`${code("Background")}.value`), canvas("dracula"));
+	await press(named("Save theme"));
+	await wait(card("Two modes"));
+	const { id, colors } = (await stored()).find(({ name }) => name === "Two modes")!;
+	assert.deepEqual([colors.canvas, colors.keyword], [canvas("dracula"), "#fedcba"]);
+	await elsewhere(async (mine, own) => {
+		await mine.remove!({ id }, own);
+		await mine.change!({ dark: "nord" }, own);
+	});
+	await wait(`${card("Two modes")} === null`);
+	await canvasIs(canvas("nord"));
+});
+
 it("goes on with the keyboard in the editor, and after it from the button that opened it", async () => {
 	const theme = made("Keyed");
 	await elsewhere((mine, own) => mine.keep!({ themes: [theme], look: {} }, own));

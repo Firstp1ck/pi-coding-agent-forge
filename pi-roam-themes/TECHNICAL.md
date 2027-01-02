@@ -47,9 +47,9 @@ The background images that the Web UI has for Catppuccin Mocha and Matrix are no
 
 ## The editor
 
-- **Background, Text and Accent** set other colors too, also those you changed before: the background and the text set the sidebar, messages and code, lines and quiet text, and the accent sets the links. Choose these three first.
-- **For** switches the theme between light and dark mode. The other mode starts from Pi Roam's own colors with your accents. Until you close the editor, each mode keeps the colors you gave it. Only the one you see is saved.
-- **Color codes** have three or six digits, such as `#1e66f5`. With a code that isn't valid, **Save theme** saves nothing and takes you to its field.
+- **Background, Text and Accent** set other colors too, also those you changed before: the background and the text set the sidebar, messages and code, lines and quiet text, and the accent sets the links. Choose these three first. A background for the other mode moves you there. If you were in that mode before, its other colors stay as they are.
+- **For** switches the theme between light and dark mode. The other mode starts from Pi Roam's own colors with your accents. Until you close the editor, each mode keeps the colors and codes you gave it. Only the one you see is saved.
+- **Color codes** have three or six digits, such as `#1e66f5`. With a code that isn't valid, **Save theme** saves nothing and takes you to its field. The color stays what it was before you typed.
 - Two themes can have the same name. Each is kept by itself.
 
 ## Theme files

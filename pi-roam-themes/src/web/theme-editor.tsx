@@ -4,10 +4,11 @@ import { Button, SegmentedControl } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/pi-roam/v1";
 import { ArrowBackIcon, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { hexOf, mix } from "../color.ts";
+import { hexOf } from "../color.ts";
+import { type Draft, draftOf, inMode, isWrong, shownSide, withChosen, withRefused, withText } from "../draft.ts";
 import { messages } from "../messages.ts";
-import { CODE_ROLES, type ColorRole, type Colors, type Mode, modeOf } from "../pi-theme.ts";
-import { STOCK, type Theme } from "../theme.ts";
+import { CODE_ROLES, type ColorRole, type Colors, type Mode } from "../pi-theme.ts";
+import type { Theme } from "../theme.ts";
 import { tokensOf } from "../tokens.ts";
 import styles from "./appearance.module.css";
 import { useShownMode } from "./appearance.tsx";
@@ -16,20 +17,6 @@ import { tryTheme } from "./tried.ts";
 
 const MAIN = ["canvas", "text", "accent"] as const;
 const MORE = ["side", "fill", "muted", "border", "accent2", "label", "link", "success", "warning", "error"] as const;
-
-/** A changed main color takes those made from it along; each can still be changed after. */
-export function withColor(colors: Colors, role: ColorRole, color: string, mode: Mode): Colors {
-	const next = { ...colors, [role]: color };
-	if (role === "accent") return { ...next, link: color };
-	if (role !== "canvas" && role !== "text") return next;
-	return {
-		...next,
-		side: mix(next.canvas, "#000000", mode === "light" ? 0.04 : 0.25),
-		fill: mix(next.canvas, next.text, 0.1),
-		border: mix(next.canvas, next.text, 0.35),
-		muted: mix(next.text, next.canvas, 0.3),
-	};
-}
 
 /** The variables the page would have with the draft, for a part of a page that is in the other mode. */
 const tokenStyle = (colors: Colors, mode: Mode, contrast: number) =>
@@ -50,18 +37,16 @@ export function ThemeEditor({
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const [draft, setDraft] = useState(theme);
-	/** The draft's colors in the mode it was in before, for when it comes back to it. */
-	const [left, setLeft] = useState<{ readonly [mode in Mode]?: Colors }>({});
-	/** Color codes as they are being typed. */
-	const [typed, setTyped] = useState<Typed>({});
-	/** The color whose code kept the theme from being saved. */
-	const [refused, setRefused] = useState<ColorRole>();
+	const [named, setNamed] = useState(theme.name);
+	const [draft, setDraft] = useState(() => draftOf(theme.mode, theme.colors));
+	/** The color being changed, until its field is left, and the draft as it was before. */
+	const changing = useRef<{ readonly role: ColorRole; readonly before: Draft }>(undefined);
 	const form = useRef<HTMLFormElement>(null);
 	const shown = useShownMode();
 	const action = useAction();
-	const { colors, mode } = draft;
-	useLayoutEffect(() => tryTheme(draft), [draft]);
+	const { mode } = draft;
+	const { colors, typed, refused } = shownSide(draft);
+	useLayoutEffect(() => tryTheme({ id: theme.id, name: theme.name, mode, colors }), [theme, mode, colors]);
 	/** Whether this editor still shows: a save that ends after it was closed closes no other. */
 	const open = useRef(false);
 	useEffect(() => {
@@ -73,32 +58,42 @@ export function ThemeEditor({
 			tryTheme(undefined);
 		};
 	}, []);
-	const name = draft.name.trim();
-	const set = (role: ColorRole, color: string) => {
-		// A dark background makes it a theme for dark mode, whatever it was.
-		const to = role === "canvas" ? modeOf(color) : mode;
-		if (to !== mode) setLeft({ ...left, [mode]: colors });
-		setDraft((now) => ({ ...now, mode: to, colors: withColor(now.colors, role, color, to) }));
+	const name = named.trim();
+	/** The draft as the change of a color ends: a code that is none stays, without the colors passed on the way. */
+	const settled = () => {
+		const ended = changing.current;
+		changing.current = undefined;
+		if (ended === undefined) return draft;
+		const text = typed[ended.role];
+		return isWrong(text) ? withText(ended.before, ended.role, text) : withText(draft, ended.role, undefined);
 	};
-	const field = (role: ColorRole) => (
-		<Fragment key={role}>
-			<ColorField
-				color={colors[role]}
-				label={t(role)}
-				onChange={(color) => set(role, color)}
-				onType={(text) => {
-					setTyped((now) => ({ ...now, [role]: text }));
-					if (role === refused && !isWrong(text)) setRefused(undefined);
-				}}
-				typed={typed[role]}
-			/>
-			{refused === role ? (
-				<div className={styles.colorRefused}>
-					<ErrorLine text={t("notAColor", t(role))} />
-				</div>
-			) : null}
-		</Fragment>
-	);
+	const field = (role: ColorRole) => {
+		const before = () => {
+			if (changing.current?.role !== role) changing.current = { role, before: settled() };
+			return changing.current.before;
+		};
+		return (
+			<Fragment key={role}>
+				<ColorField
+					color={colors[role]}
+					label={t(role)}
+					onChoose={(color) => setDraft(withChosen(before(), role, color))}
+					onLeave={() => setDraft(settled())}
+					onType={(text) => {
+						const start = before();
+						const color = hexOf(text);
+						setDraft(color === undefined ? withText(draft, role, text) : withChosen(start, role, color, text));
+					}}
+					typed={typed[role]}
+				/>
+				{refused === role ? (
+					<div className={styles.colorRefused}>
+						<ErrorLine text={t("notAColor", t(role))} />
+					</div>
+				) : null}
+			</Fragment>
+		);
+	};
 	return (
 		<form
 			className={styles.body}
@@ -109,7 +104,7 @@ export function ThemeEditor({
 				if (name === "") return;
 				const wrong = [...MAIN, ...MORE, ...CODE_ROLES].find((role) => isWrong(typed[role]));
 				if (wrong !== undefined) {
-					setRefused(wrong);
+					setDraft(withRefused(settled(), wrong));
 					const code = form.current?.querySelector<HTMLElement>("[data-color-code][aria-invalid=true]");
 					// In a closed part nothing can be focused.
 					code?.closest("details")?.setAttribute("open", "");
@@ -117,7 +112,7 @@ export function ThemeEditor({
 					return;
 				}
 				void action
-					.run((ctx) => onSave({ ...draft, name }, ctx))
+					.run((ctx) => onSave({ id: theme.id, name, mode, colors }, ctx))
 					.then((done) => {
 						if (done.kind === "done" && open.current) onClose();
 					});
@@ -135,13 +130,10 @@ export function ThemeEditor({
 					<input
 						className={styles.field}
 						maxLength={60}
-						onChange={(event) => {
-							const { value } = event.currentTarget;
-							setDraft((now) => ({ ...now, name: value }));
-						}}
+						onChange={(event) => setNamed(event.currentTarget.value)}
 						required
 						type="text"
-						value={draft.name}
+						value={named}
 					/>
 				</label>
 				<div className={styles.named}>
@@ -150,14 +142,7 @@ export function ThemeEditor({
 						aria-label={t("mode")}
 						onValueChange={([next]) => {
 							if (next === undefined || next === mode) return;
-							// The other mode needs other colors: those it had, or Pi Roam's with the accents kept.
-							const { accent, accent2, label, link } = colors;
-							setLeft({ ...left, [mode]: colors });
-							setDraft((now) => ({
-								...now,
-								mode: next,
-								colors: left[next] ?? { ...STOCK[next], accent, accent2, label, link },
-							}));
+							setDraft(inMode(settled(), next));
 						}}
 						value={[mode]}
 					>
@@ -197,24 +182,22 @@ export function ThemeEditor({
 	);
 }
 
-type Typed = { readonly [role in ColorRole]?: string | undefined };
-
-const isWrong = (typed: string | undefined) => typed !== undefined && hexOf(typed) === undefined;
-
 /** A color as the browser's picker and as its code. A code being typed counts once it is one; one that isn't stays. */
 function ColorField({
 	label,
 	color,
 	typed,
-	onChange,
+	onChoose,
 	onType,
+	onLeave,
 }: {
 	readonly label: string;
 	readonly color: string;
 	/** The code being typed; undefined: the color's own shows. */
 	readonly typed: string | undefined;
-	readonly onChange: (color: string) => void;
-	readonly onType: (text: string | undefined) => void;
+	readonly onChoose: (color: string) => void;
+	readonly onType: (text: string) => void;
+	readonly onLeave: () => void;
 }) {
 	const { t } = useMessages(messages);
 	return (
@@ -222,10 +205,8 @@ function ColorField({
 			<input
 				aria-label={label}
 				className={styles.swatch}
-				onChange={(event) => {
-					onType(undefined);
-					onChange(event.currentTarget.value);
-				}}
+				onBlur={onLeave}
+				onChange={(event) => onChoose(event.currentTarget.value)}
 				type="color"
 				value={color}
 			/>
@@ -236,16 +217,8 @@ function ColorField({
 				className={styles.colorCode}
 				data-color-code=""
 				maxLength={7}
-				onBlur={() => {
-					if (!isWrong(typed)) onType(undefined);
-				}}
-				onChange={(event) => {
-					const text = event.currentTarget.value;
-					onType(text);
-					// Three digits are a color too, and may still become six.
-					const code = hexOf(text);
-					if (code !== undefined) onChange(code);
-				}}
+				onBlur={onLeave}
+				onChange={(event) => onType(event.currentTarget.value)}
 				spellCheck={false}
 				type="text"
 				value={typed ?? color}

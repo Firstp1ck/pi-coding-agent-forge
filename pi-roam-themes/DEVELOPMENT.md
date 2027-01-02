@@ -25,6 +25,7 @@ To link the checkout into a Pi, follow the [Forge development sync instructions]
 | `src/color.ts` | mixing and contrast on `#rrggbb`; pure |
 | `src/pi-theme.ts` | the 21 colors of a theme, and Pi's theme files read and written; pure |
 | `src/tokens.ts` | those colors as Pi Roam's CSS variables, and the style sheet; pure |
+| `src/draft.ts` | the colors of a theme being made, for each mode apart; pure |
 | `src/palettes.ts` | generated from `pi-package-themes-bundle/themes` |
 | `src/theme.ts` | the stored shape, Pi Roam's own colors, which themes share a card |
 | `src/look.ts` | what a person chose, and the sheet from it |
