@@ -102,6 +102,11 @@
 	padding-inline-start: var(--semantic-dimension-space-padding-x-small);
 }
 
+/* Opened with the keyboard it only shows: the chat under it is the pointer's. */
+.positioner[data-by="focus"] {
+	pointer-events: none;
+}
+
 .card.card {
 	display: grid;
 	gap: var(--semantic-dimension-space-gap-x-small);

@@ -38,7 +38,9 @@ Without both variables only the worker tests run. To live-link the checkout, fol
 
 **The rail's own scrolling.** The rail scrolls to the current line when that line changes, and never under the pointer. A press, a wheel turn or an arrow key in it ends that until the next change. During a jump Pi's layout moves the rail for a few frames while the current line is still the old one, and a pointer near its edge is then off it without having moved. So `:hover` alone can't tell that the person is still there.
 
-**The card and Escape.** The pointer opens the card with the focus elsewhere, so its Escape is heard on the window, last of all. Whatever is in front of the card takes the key first, by stopping it (Base UI's popups do) or with `preventDefault`. Base UI's own Escape for the tooltip is turned off, because it can't tell. The message field is the exception: it would stop the run before the window hears the key. There the key is marked as taken on its way down, unless the field has a list of suggestions open. A popup that closes on Escape but does neither can't be noticed, and the card closes with it. The card's distance from the rail is padding of its positioner, so the pointer never crosses a gap that is neither.
+**The card and Escape.** The pointer opens the card with the focus elsewhere, so its Escape is heard on the window, last of all. Whatever is in front of the card takes the key first, by stopping it (Base UI's popups do) or with `preventDefault`. Base UI's own Escape for the tooltip is turned off, because it can't tell. The message field is the exception: it would stop the run before the window hears the key. There the key is marked as taken on its way down, unless the field has a list of suggestions open. A popup that closes on Escape but does neither can't be noticed, and the card closes with it.
+
+**The card and the pointer.** Its distance from the rail is padding of its positioner, so the pointer never crosses a gap that is neither. Only a card opened by pointing takes the pointer. The wheel over it is handed to the chat's list as an event and a scroll, because the list undoes a scroll it heard no wheel for while an answer is written.
 
 ## Tests
 
@@ -75,6 +77,7 @@ Most of it uses documented extension points. It also relies on these, which Pi's
 | `data-reversed` on a scroller that stands on its end | `transcript.ts` | a wrong current line in browsers without scroll anchoring |
 | The box as the nearest inline-size container, its column at most 52rem wide | `rail.module.css` | no rail, or one too near the text |
 | `data-composer` on the message field's panel, and `aria-controls` on the field while its suggestions are open | `transcript.ts` | Escape on a card stops the run, or leaves the suggestions open |
+| A `wheel` event on the scroller marking the next scroll as the reader's | `transcript.ts` | a wheel turn over the card is undone while an answer is written |
 | `commands` drawn inside the session's frame | `rail.tsx` | no rail |
 
 The design follows T3 Code's. No source or images of it are included.

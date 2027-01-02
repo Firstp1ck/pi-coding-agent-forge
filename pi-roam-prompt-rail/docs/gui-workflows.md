@@ -7,12 +7,13 @@
 - **Go back after a wrong jump:** press a line, scroll the chat, press another line, then press Back. The chat returns to the exact place it was read at.
 - **Reload or open a prompt in another tab:** reload after a jump, or press a line with Ctrl. The reload shows the same prompt, and the new tab opens at the chosen one.
 - **Compare cards:** point at a line, leave the rail, and point at another line. Each card shows its own prompt and the start of its answer.
-- **Read on the card:** point at a line and move the pointer onto its card. The card stays until the pointer leaves it or the wheel is turned over it.
+- **Read on the card:** point at a line and move the pointer onto its card. The card stays until the pointer leaves it. Turning the wheel over it closes it and scrolls the chat.
 - **Go to a prompt by keyboard:** press Shift+Tab from the message field, move with Home and the arrow keys, and press Enter. The chat shows the prompt, and its line keeps the focus.
 - **Put a card away by keyboard:** open a card with an arrow key, press Escape, then press Down. Only the card closes, and the next line opens its own.
 - **Put a card away during an answer:** send a prompt, point at an older line, and press Escape with the focus still in the message field. The card closes, and the answer goes on.
 - **Hold Escape on a card:** send a prompt, point at an older line, and hold Escape. Only the card closes. A new press in the empty message field stops the answer.
 - **Close what is in front of a card:** open the model list or type `/`, point at a line, and press Escape twice. The list goes with the first press, the card with the second, and the answer goes on.
+- **Select text under a card:** open a card with the keyboard and drag over the answer beneath it. The text is selected.
 - **Read older prompts during an answer:** send a prompt, press an older line, then press Back. The chat stays at the older prompt while the answer grows, and Back returns to the answer.
 - **Send while the agent works:** send a second message during an answer and watch the rail. The message gets one line when the agent takes it.
 - **Make room or take it:** pull the sidebar's grip, or open and close the right pane. The rail goes when there is no room beside the text and returns when there is.
@@ -40,6 +41,7 @@
 | Put a card away during an answer | FIXED |
 | Hold Escape on a card | FIXED |
 | Close what is in front of a card | FIXED |
+| Select text under a card | FIXED |
 | Read older prompts during an answer | PASS |
 | Send while the agent works | PASS |
 | Make room or take it | PASS |

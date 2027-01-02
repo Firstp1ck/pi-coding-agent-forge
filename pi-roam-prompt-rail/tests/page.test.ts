@@ -272,12 +272,27 @@ describe("the card", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await browser.evaluate(shown), 0, "left");
 		await ontoCard();
 		const at = { x: box.x + 40, y: box.y + 20 };
+		const fromEnd = () =>
+			browser.evaluate<number>(`(({ scrollHeight, clientHeight, scrollTop }) => scrollHeight - clientHeight - scrollTop)(document.querySelector("${SCROLLER}"))`);
+		const before = await fromEnd();
 		await wheel(browser, -100, at);
-		assert.equal(await browser.evaluate(shown), 0, "the wheel is the chat's");
-		const top = () => browser.evaluate<number>(`document.querySelector("${SCROLLER}").scrollTop`);
-		const before = await top();
+		assert.equal(await browser.evaluate(shown), 0, "closed by the wheel");
+		assert.ok(Math.abs((await fromEnd()) - before - 100) <= 1, `the same turn scrolls the chat, by ${(await fromEnd()) - before}`);
 		await wheel(browser, -100, at);
-		assert.notEqual(await top(), before);
+		assert.ok(Math.abs((await fromEnd()) - before - 200) <= 1, "and the next one");
+	});
+
+	it("lets the pointer through to the chat when the keyboard opened it", async () => {
+		const { browser, prompts } = await chat();
+		await away(browser);
+		await browser.evaluate(`document.querySelector(${JSON.stringify(lineOf(prompts[22]!))}).focus({ focusVisible: true })`);
+		await browser.wait(there(CARD));
+		const box = await browser.box(CARD);
+		const under = (x: number, y: number) =>
+			browser.evaluate<string>(`document.elementFromPoint(${x}, ${y}).closest('${CARD}, ${SCROLLER}')?.matches('${CARD}') ? "card" : "chat"`);
+		assert.equal(await under(box.x + box.width / 2, box.y + box.height / 2), "chat");
+		await pointAt(browser, prompts[22]!);
+		assert.equal(await under(box.x + box.width / 2, box.y + box.height / 2), "card", "pointed at, it is the pointer's");
 	});
 
 	it("B7: and the rail work by keyboard, with one Tab stop", async () => {

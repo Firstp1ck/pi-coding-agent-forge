@@ -27,7 +27,7 @@ A session forked from another one also has lines for the prompts it took over.
 
 If a subagent reports later and the agent answers again, the card shows the later answer. Once another session, a plugin or a widget writes to the agent, its answers no longer belong to your prompt, and the card stays as it was.
 
-The card stays while the pointer is on its line or on the card. It closes when the pointer leaves both, when you press the line, with Escape, and when you turn the mouse wheel over the card. That turn closes it, and the next one scrolls the chat.
+The card stays while the pointer is on its line or on the card. It closes when the pointer leaves both, when you press the line, with Escape, and when you turn the mouse wheel over the card. That turn scrolls the chat too. A card opened with the keyboard closes when you leave the line, and the mouse reaches the chat under it.
 
 There is no answer in the card while the agent still works, or when the run was stopped, failed, or was cut off at the model's output limit.
 

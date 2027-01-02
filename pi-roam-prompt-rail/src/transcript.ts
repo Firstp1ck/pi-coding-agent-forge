@@ -74,6 +74,18 @@ export function followReading({ scroller, rows }: Transcript, look: () => void):
 	};
 }
 
+/** The pixels of a line, for a wheel that counts in lines (Firefox's can). */
+const LINE = 20;
+
+/** Turns the wheel over the list as `event` did over something in front of it. */
+export function turnWheel({ scroller }: Transcript, event: WheelEvent): void {
+	const { deltaY, deltaMode } = event;
+	const unit = { [WheelEvent.DOM_DELTA_LINE]: LINE, [WheelEvent.DOM_DELTA_PAGE]: scroller.clientHeight }[deltaMode] ?? 1;
+	// Told first, the list takes the scroll for the reader's. Otherwise it goes back to its end while an answer is written.
+	scroller.dispatchEvent(new WheelEvent("wheel", { deltaY, deltaMode }));
+	scroller.scrollBy({ top: deltaY * unit, behavior: "instant" });
+}
+
 /**
  * Whether an Escape at `target` would stop the run: the message field's panel takes what nobody took before it. A list
  * of completions open at the field (it names it in `aria-controls`) does, and ignores a key that is taken already.

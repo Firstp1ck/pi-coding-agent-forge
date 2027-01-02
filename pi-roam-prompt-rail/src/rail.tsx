@@ -30,6 +30,7 @@ import {
 	readingIn,
 	stopsRun,
 	type Transcript,
+	turnWheel,
 } from "./transcript.ts";
 
 type Here = Pick<SideCommandsProps<undefined>, "session" | "conversation">;
@@ -101,6 +102,9 @@ function reveal(rail: HTMLElement, line: HTMLElement): void {
 		rail.scrollTop += inner.top + inner.height / 2 - (outer.top + outer.height / 2);
 }
 
+/** What opened the card. */
+type By = "pointer" | "focus";
+
 type LinesProps = Here & { readonly prompts: readonly Prompt[]; readonly transcript: Transcript };
 
 function Lines({ session, conversation, prompts, transcript }: LinesProps) {
@@ -109,7 +113,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 	const current = useCurrent(transcript, prompts);
 	const [focused, setFocused] = useState<EntryId>();
 	// What the card shows, kept as it closes: it fades out with its words in it.
-	const [shown, setShown] = useState<{ readonly entry: EntryId; readonly line: HTMLElement }>();
+	const [shown, setShown] = useState<{ readonly entry: EntryId; readonly line: HTMLElement; readonly by: By }>();
 	const [open, setOpen] = useState(false);
 	const positioner = useRef<HTMLDivElement>(null);
 	const answer = useId();
@@ -162,12 +166,28 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		return () => observer.disconnect();
 	}, [close, showCurrent]);
 
+	const placed = useCallback(
+		(element: HTMLDivElement | null) => {
+			positioner.current = element;
+			if (element === null) return;
+			// The element's own listener: React hands a wheel's turn over a portal inside a portal on twice.
+			const turned = (event: globalThis.WheelEvent) => {
+				if (!event.ctrlKey) turnWheel(transcript, event);
+			};
+			element.addEventListener("wheel", turned, { passive: true });
+			return () => {
+				positioner.current = null;
+				element.removeEventListener("wheel", turned);
+			};
+		},
+		[transcript],
+	);
 	const keepPlace = () => {
 		follows.current = false;
 	};
-	const show = (line: HTMLElement) => {
+	const show = (line: HTMLElement, by: By) => {
 		const entry = entryOf(line);
-		setShown((now) => (now?.entry === entry && now.line === line ? now : { entry, line }));
+		setShown((now) => (now?.entry === entry && now.line === line && now.by === by ? now : { entry, line, by }));
 		setOpen(true);
 	};
 	/** Whether the pointer stands still since it was last seen: the rail moved under it. */
@@ -188,7 +208,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 			}
 			quiet.current = undefined;
 		}
-		show(line);
+		show(line, "pointer");
 	};
 	const onPointerMove = (event: PointerEvent) => {
 		// The line under it may have changed while the card stayed closed; otherwise `onPointerOver` has told.
@@ -202,13 +222,13 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 			if (still) quiet.current.left = true;
 			else quiet.current = undefined;
 			close();
-		} else if (line?.matches(":focus-visible") && rail.current?.contains(line)) show(line);
+		} else if (line?.matches(":focus-visible") && rail.current?.contains(line)) show(line, "focus");
 		else close();
 		showCurrent();
 	};
 	const onWheel = (event: WheelEvent) => {
 		if (!(event.target instanceof Node) || !positioner.current?.contains(event.target)) keepPlace();
-		// The chat's to scroll, and the card lies over it. With Ctrl it zooms the page.
+		// With Ctrl it zooms the page.
 		else if (!event.ctrlKey && card !== undefined) putAway(card);
 	};
 	const onOpenChange: ComponentProps<typeof Tooltip.Root>["onOpenChange"] = (opens, details) => {
@@ -236,7 +256,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		setFocused(entryOf(line));
 		if (!line.matches(":focus-visible")) return;
 		quiet.current = undefined;
-		show(line);
+		show(line, "focus");
 	};
 	const onBlur = ({ relatedTarget }: FocusEvent) => {
 		if (relatedTarget instanceof Node && rail.current?.contains(relatedTarget)) return;
@@ -327,9 +347,10 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 						align="center"
 						anchor={shown?.line ?? null}
 						className={styles.positioner}
+						data-by={shown?.by}
 						collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
 						collisionPadding={8}
-						ref={positioner}
+						ref={placed}
 						side="inline-end"
 						sideOffset={0}
 					>
