@@ -17,6 +17,7 @@ import {
 	useLayoutEffect,
 	useRef,
 	useState,
+	type WheelEvent,
 } from "react";
 import { messages } from "./messages.ts";
 import { type Prompt, Prompts } from "./own.ts";
@@ -96,22 +97,33 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 	// What the card shows, kept as it closes: it fades out with its words in it.
 	const [shown, setShown] = useState<{ readonly entry: EntryId; readonly line: HTMLElement }>();
 	const [open, setOpen] = useState(false);
+	const positioner = useRef<HTMLDivElement>(null);
 	const answer = useId();
 	const close = useCallback(() => setOpen(false), []);
 	/** Where the pointer was last seen. */
 	const pointer = useRef<{ readonly x: number; readonly y: number }>(undefined);
-	/** The line pressed last, or whose card Escape closed: its card stays closed. And whether the pointer is off the rail since. */
+	/** The line whose card was put away last and stays closed, and whether the pointer is off the rail since. */
 	const quiet = useRef<{ readonly entry: EntryId; left: boolean }>(undefined);
+	/** Closes the card of `entry`'s line for an act of the person: it doesn't open again of itself. */
+	const putAway = useCallback(
+		(entry: EntryId) => {
+			quiet.current = { entry, left: rail.current?.matches(":hover") !== true };
+			close();
+		},
+		[close],
+	);
+	/** Whether the pointer is on the rail or its card. */
+	const isPointed = useCallback(() => [rail, positioner].some(({ current }) => current?.matches(":hover") === true), []);
 	/** Whether the rail keeps the current line in view: not once a person moved or used it, until they read on. */
 	const follows = useRef(true);
 
 	const showCurrent = useCallback(() => {
 		const element = rail.current;
-		// Not under the pointer: another line would be there before the press.
-		if (element === null || !follows.current || element.matches(":hover")) return;
+		// Not under the pointer: another line would be there before the press, and the card would go from under it.
+		if (element === null || !follows.current || isPointed()) return;
 		const line = element.querySelector<HTMLElement>("[aria-current]");
 		if (line !== null) reveal(element, line);
-	}, []);
+	}, [isPointed]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: what changes which line is the current one.
 	useLayoutEffect(() => {
 		follows.current = true;
@@ -174,6 +186,11 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		else close();
 		showCurrent();
 	};
+	const onWheel = (event: WheelEvent) => {
+		if (!(event.target instanceof Node) || !positioner.current?.contains(event.target)) keepPlace();
+		// The chat's to scroll, and the card lies over it. With Ctrl it zooms the page.
+		else if (!event.ctrlKey && card !== undefined) putAway(card);
+	};
 	const onClick = (event: MouseEvent) => {
 		const line = lineOf(event.target);
 		if (line === null) return;
@@ -184,8 +201,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		}
 		keepPlace();
 		// The card would cover the prompt gone to.
-		quiet.current = { entry: entryOf(line), left: rail.current?.matches(":hover") !== true };
-		close();
+		putAway(entryOf(line));
 	};
 	const onFocus = ({ target }: FocusEvent) => {
 		const line = lineOf(target);
@@ -198,7 +214,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 	const onBlur = ({ relatedTarget }: FocusEvent) => {
 		if (relatedTarget instanceof Node && rail.current?.contains(relatedTarget)) return;
 		setFocused(undefined);
-		if (rail.current?.matches(":hover") !== true) close();
+		if (!isPointed()) close();
 	};
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -225,12 +241,11 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 			// This Escape is the card's, wherever the focus is: in the message field it would stop the run.
 			event.stopPropagation();
 			event.preventDefault();
-			quiet.current = { entry: card, left: rail.current?.matches(":hover") !== true };
-			close();
+			putAway(card);
 		};
 		window.addEventListener("keydown", onEscape, true);
 		return () => window.removeEventListener("keydown", onEscape, true);
-	}, [card, close]);
+	}, [card, putAway]);
 	return (
 		<nav
 			aria-label={t("prompts")}
@@ -244,7 +259,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 			onPointerMove={onPointerMove}
 			onPointerOver={onPointerOver}
 			onTouchMove={keepPlace}
-			onWheel={keepPlace}
+			onWheel={onWheel}
 			ref={rail}
 		>
 			<ol className={styles.lines}>
@@ -269,8 +284,9 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 						className={styles.positioner}
 						collisionAvoidance={{ side: "none", align: "shift", fallbackAxisSide: "none" }}
 						collisionPadding={8}
+						ref={positioner}
 						side="inline-end"
-						sideOffset={4}
+						sideOffset={0}
 					>
 						<Tooltip.Popup className={styles.card} data-prompt-rail-card={prompt?.entry} role="tooltip">
 							<p className={styles.title} dir="auto">

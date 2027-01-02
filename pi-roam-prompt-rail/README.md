@@ -26,7 +26,7 @@ Before publication, run `pi-roam plugin install "$PWD"` from this package direct
 
 Open a session in Coding. The lines are at the left edge of the chat, the oldest prompt at the top.
 
-1. Point at a line. It gets longer, and a card shows the prompt and the start of its final answer.
+1. Point at a line. It gets longer, and a card shows the prompt and the start of its final answer. You can move the pointer onto the card to read it.
 2. Press the line to go to that prompt.
 3. Press your browser's Back button to return to where you were reading.
 

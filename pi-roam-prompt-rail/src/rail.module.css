@@ -90,9 +90,9 @@
 	}
 }
 
-/* It only shows: the pointer moves on to the next line through it. */
+/* The card's distance from the rail is part of it: the pointer can move onto the card without leaving both. */
 .positioner {
-	pointer-events: none;
+	padding-inline-start: var(--semantic-dimension-space-padding-x-small);
 }
 
 .card.card {

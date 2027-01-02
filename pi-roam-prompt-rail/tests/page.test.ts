@@ -244,6 +244,41 @@ describe("the card", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("stays while the pointer moves onto it, and goes when it leaves or the wheel is turned there", async () => {
+		const { browser, prompts } = await chat();
+		const entry = prompts[22]!;
+		const shown = `Number(document.querySelector("${CARD}")?.dataset.promptRailCard ?? 0)`;
+		const move = async (x: number, y: number) => {
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+			// Longer than the card takes to go.
+			await pause(300);
+		};
+		const ontoCard = async () => {
+			await pointAt(browser, entry);
+			await browser.wait(`${shown} === ${entry}`);
+			const line = await browser.box(lineOf(entry));
+			const box = await browser.box(CARD);
+			for (const x of [line.x + line.width + 1, box.x - 1, box.x + 1, box.x + 40]) {
+				await move(x, line.y + line.height / 2);
+				assert.equal(await browser.evaluate(shown), entry, `${x - line.x - line.width} pixels beside the line`);
+			}
+			await move(box.x + box.width - 5, box.y + box.height - 5);
+			assert.equal(await browser.evaluate(shown), entry, "at its far corner");
+			return box;
+		};
+		const box = await ontoCard();
+		await move(box.x + box.width + 20, box.y);
+		assert.equal(await browser.evaluate(shown), 0, "left");
+		await ontoCard();
+		const at = { x: box.x + 40, y: box.y + 20 };
+		await wheel(browser, -100, at);
+		assert.equal(await browser.evaluate(shown), 0, "the wheel is the chat's");
+		const top = () => browser.evaluate<number>(`document.querySelector("${SCROLLER}").scrollTop`);
+		const before = await top();
+		await wheel(browser, -100, at);
+		assert.notEqual(await top(), before);
+	});
+
 	it("B7: and the rail work by keyboard, with one Tab stop", async () => {
 		const { browser, prompts } = await chat();
 		const focused = () => browser.evaluate<number>("Number(document.activeElement?.dataset.promptRailLine ?? 0)");
