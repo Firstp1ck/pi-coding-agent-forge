@@ -33,7 +33,7 @@ export function Environment() {
 }
 
 export function Workspace() {
-	const { snapshot, overview, location, act, move, working } = useCard();
+	const { snapshot, overview, location, act, move, working, pending } = useCard();
 	const { t } = useMessages(messages);
 	const [adding, setAdding] = useState(false);
 	const { git } = snapshot;
@@ -88,12 +88,13 @@ export function Workspace() {
 					fields={[{ name: "branch", label: t("branchName"), required: true }]}
 					onCancel={() => setAdding(false)}
 					onSubmit={({ branch = "" }) => {
-						setAdding(false);
 						void act(async (ctx) => {
 							const made = await overview.addWorktree({ at: location, branch: branch.trim() }, ctx);
+							setAdding(false);
 							await move(made.folder, ctx);
 						});
 					}}
+					pending={pending}
 					submit={t("createWorktree")}
 				/>
 			) : null}

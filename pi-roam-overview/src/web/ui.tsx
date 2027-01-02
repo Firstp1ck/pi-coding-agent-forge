@@ -185,6 +185,7 @@ export function InlineForm({
 	onSubmit,
 	onCancel,
 	extra,
+	pending = false,
 }: {
 	readonly fields: readonly {
 		readonly name: string;
@@ -198,11 +199,13 @@ export function InlineForm({
 	readonly onSubmit: (values: Record<string, string>) => void;
 	readonly onCancel: () => void;
 	readonly extra?: ReactNode;
+	/** What was sent is still being done: it can't be sent again. */
+	readonly pending?: boolean;
 }) {
 	const [values, setValues] = useState<Record<string, string>>(() =>
 		Object.fromEntries(fields.map((field) => [field.name, field.value ?? ""])),
 	);
-	const ready = fields.every((field) => !field.required || (values[field.name] ?? "").trim() !== "");
+	const ready = !pending && fields.every((field) => !field.required || (values[field.name] ?? "").trim() !== "");
 	const send = (event?: FormEvent) => {
 		event?.preventDefault();
 		if (ready) onSubmit(values);
