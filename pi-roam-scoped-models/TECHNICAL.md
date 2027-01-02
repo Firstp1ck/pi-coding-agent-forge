@@ -45,7 +45,9 @@ Only the levels the chosen model has are listed. If you choose a model without y
 
 ## Search
 
-Each word must match the model's name, its ID or its provider. Dots, dashes and accents don't matter. A whole word counts more than a part of one, and letters with others between them count least. `openrouter/opus` finds only OpenRouter's models.
+Each word must match the model's name, its ID or its provider. Dots, dashes and accents don't matter. A whole word counts more than a part of one, and letters with others between them count least.
+
+A provider's whole name before a slash limits the search to it: `openrouter/opus` finds only OpenRouter's models. The start of a model's ID counts too, so `openai/gpt` also finds OpenRouter's `openai/gpt-6.2`, after OpenAI's own models.
 
 ## Keys
 

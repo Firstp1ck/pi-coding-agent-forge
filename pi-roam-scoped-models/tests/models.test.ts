@@ -67,6 +67,23 @@ test("finds a version without its dot, skipped letters, either order, and a prov
 	assert.equal(names("  / "), undefined);
 });
 
+test("keeps to the provider named before a slash, and to ids that start so", () => {
+	const tabs = tabsOf([
+		...ROWS,
+		provider("mirror", "other-local", "other-local", [model("other-local-gpt", "OpenRouter GPT Mirror")]),
+	]);
+	const found = (query: string) => search(tabs, query, new Set())?.map(({ provider: of }) => of);
+	assert.deepEqual(found("openrouter/gpt"), ["router"]);
+	assert.deepEqual(found("Open Router/gpt"), ["router"]);
+	assert.deepEqual(found("openrouter/gpt mirror"), []);
+	assert.deepEqual(found("openrouter gpt mirror"), ["mirror"]);
+	assert.equal(found("openrouter/")?.length, 4);
+	assert.deepEqual(found("openai/gpt-6.2-sol"), ["own", "work", "router"]);
+	assert.deepEqual(found("openai work/gpt62"), ["work"]);
+	// No provider has this name, so it is a part of the id.
+	assert.deepEqual(found("z-ai/glm"), ["router"]);
+});
+
 test("puts a favorite before its equals, not before a better match", () => {
 	assert.equal(names("gpt62", [fav("work", "gpt-6.2-sol")])?.[0], "work:GPT-6.2 Sol");
 	assert.equal(names("gpt62", [fav("router", "openai/gpt-6.2-sol")])?.[0], "own:GPT-6.2 Sol");

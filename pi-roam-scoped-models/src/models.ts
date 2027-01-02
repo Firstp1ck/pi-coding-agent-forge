@@ -81,7 +81,10 @@ export function favoritesIn(tabs: readonly ProviderTab[], favorites: readonly Fa
 	return favorites.flatMap((favorite) => offered.get(keyOf(favorite)) ?? []);
 }
 
-/** The models that match every word of `query`, best first; a favorite before its equals. Undefined without a word. */
+/**
+ * The models that match every word of `query`, best first; a favorite before its equals. Undefined without a word. A
+ * provider named before a "/" leaves only its own models, and those whose id starts so ("openai/gpt-6.2" of OpenRouter).
+ */
 export function search(
 	tabs: readonly ProviderTab[],
 	query: string,
@@ -92,8 +95,18 @@ export function search(
 		.map((term) => fold(term).joined)
 		.filter((term) => term !== "");
 	if (terms.length === 0) return undefined;
+	const slash = query.indexOf("/");
+	const prefix = slash === -1 ? "" : query.slice(0, slash);
+	const isNamed = ({ label, providerName }: ProviderTab) => sameName(label, prefix) || sameName(providerName, prefix);
+	const narrowed = fold(prefix).joined !== "" && tabs.some(isNamed);
 	return tabs
-		.flatMap(({ models }) => models)
+		.flatMap((tab) =>
+			!narrowed || isNamed(tab)
+				? tab.models
+				: tab.models.filter(
+						({ info: { model } }) => model.includes("/") && sameName(model.split("/", 1)[0]!, prefix),
+					),
+		)
 		.map((model) => {
 			const score = terms.reduce(
 				(sum, term) => sum + Math.min(...model.texts.map((text) => distance(term, text))),
