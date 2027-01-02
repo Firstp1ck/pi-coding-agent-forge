@@ -7,6 +7,8 @@
 - Open the dialog of Edit from here, then press Cancel or Escape: chat and draft are as they were.
 - Press a Revert button in the dialog, then reload the page at once: the message and the earlier draft stand in the composer of the rewound chat.
 - Open the session in two tabs, then press a Revert button in one: that tab's composer has the message and the draft once, and the other tab never adds them again.
+- Write a different draft in two tabs, then press a Revert button in both at once: the tab whose rewind happened has its message and its own draft, and the other rewind is refused.
+- Press a Revert button as the connection drops before the request leaves, then send a new message: the draft stays, and the copy kept for the lost request is gone.
 - Press a Revert button as the connection drops before the request leaves, then let someone else rewind the chat: no text appears in the new composer that belongs to the lost request.
 - Press Revert files too with browser storage full, read the refusal, then reload: the saved draft is still in the composer.
 - Change files in a worktree, open the dialog and press Revert files too: files and staging area are back to before the message, ignored files untouched.
@@ -32,6 +34,8 @@
 | Cancel Edit from here | PASS |
 | Reload the page during a rewind | FIXED |
 | Rewind with the session open in two tabs | FIXED |
+| Rewind from two tabs at once | FIXED |
+| Lose a rewind request, then go on with the chat | FIXED |
 | Lose a rewind request, then see another person's rewind | FIXED |
 | Get a rewind refused with browser storage full | FIXED |
 | Edit a message and revert the files | PASS |

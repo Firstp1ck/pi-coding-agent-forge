@@ -80,27 +80,37 @@ const INFO = ["info"] as const;
 const MAKES = ["makes"] as const;
 
 /** Takes the draft of a rewind this browser asked for, once its conversation is the main one. Draws nothing. */
-function TakeDraft(props: Here & { readonly person: PersonId; readonly rewind: Access<typeof Rewind, "configure"> }) {
-	const { session, conversation, person, rewind } = props;
+function TakeDraft(props: Here & {
+	readonly person: PersonId;
+	readonly rewind: Access<typeof Rewind, "configure">;
+	/** The newest message of a person shown in the conversation. */
+	readonly newest: number;
+}) {
+	const { session, conversation, person, rewind, newest } = props;
 	const actions = Composer.useActions<ComposerChip>();
 	const { overlap } = useAction(rewind);
 	useEffect(() => {
-		const key = handedKey(person, session);
-		const handed = handedAt(key);
-		if (handed === undefined || handed.left === conversation) return;
+		const at = handedKey(person, session);
+		const left = handedAt(at).filter((handed) => handed.left !== conversation);
+		if (left.length === 0) return;
 		let still = true;
 		void overlap(async (ctx) => {
 			const { id } = await rewind.madeBy({ conversation }, ctx);
 			if (!still) return;
-			// The session went on without that rewind, which is refused from now on.
-			if (id !== handed.id) return dropHanded(key, handed.id);
-			const taken = await take(key, id, actions, () => still);
+			// The session went on without the others, which are refused from now on.
+			for (const other of left) if (other.id !== id) dropHanded(at, other.id);
+			const taken = id !== null && (await take(at, id, actions, () => still));
 			if (taken && !matchMedia("(pointer: coarse)").matches) actions.focus({ at: "end" });
 		});
 		return () => {
 			still = false;
 		};
 	}, [person, session, conversation, rewind, overlap, actions]);
+	useEffect(() => {
+		// Refused from now on too: something was said after it was asked for.
+		const at = handedKey(person, session);
+		for (const { id, left, last } of handedAt(at)) if (left === conversation && newest > last) dropHanded(at, id);
+	}, [person, session, conversation, newest]);
 	return null;
 }
 
@@ -169,7 +179,13 @@ function MessageButtons({ session, conversation, view, isMain }: InView & { read
 				),
 			)}
 			{person === undefined || rewind === undefined ? null : (
-				<TakeDraft conversation={conversation} person={person} rewind={rewind} session={session} />
+				<TakeDraft
+					conversation={conversation}
+					newest={Math.max(0, ...[...said.values()].map(({ entry }) => entry))}
+					person={person}
+					rewind={rewind}
+					session={session}
+				/>
 			)}
 			{editing === undefined || person === undefined || rewind === undefined ? null : (
 				<EditDialog

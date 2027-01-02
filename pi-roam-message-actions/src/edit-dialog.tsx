@@ -5,7 +5,7 @@ import { Button, Composer, type ComposerChip, Modal } from "@earendil-works/elan
 import { isChordError, type PersonId, type SessionId, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useState } from "react";
-import { before, draftOf, hand, handedKey, isUploading } from "./draft.ts";
+import { before, draftOf, dropHanded, hand, handedKey, isUploading } from "./draft.ts";
 import styles from "./message-actions.module.css";
 import { messages } from "./messages.ts";
 import type { Files, Look, Rewind, Target } from "./own.ts";
@@ -61,13 +61,13 @@ export function EditDialog(props: {
 		setFailed(undefined);
 		const { last } = look.value;
 		const id = uuidv7();
-		const handed = { id, left: target.conversation, draft: before(draftOf(look.value), draft) };
-		const takeBack = await hand(handedKey(person, session), handed);
+		const at = handedKey(person, session);
+		await hand(at, { id, left: target.conversation, last, draft: before(draftOf(look.value), draft) });
 		const state = how === "revert" && files?.kind === "ready" ? { files: files.state } : {};
 		const done = await asking.overlap((ctx) =>
 			rewind.rewind({ ...target, id, last, ...state }, ctx).catch((error: unknown) => {
 				// Any other failure, such as a lost connection, doesn't say whether the chat was rewound.
-				if (isChordError(error, "invalid") || isChordError(error, "forbidden")) takeBack();
+				if (isChordError(error, "invalid") || isChordError(error, "forbidden")) dropHanded(at, id);
 				throw error;
 			}),
 		);

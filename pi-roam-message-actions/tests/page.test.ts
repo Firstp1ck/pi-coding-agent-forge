@@ -279,6 +279,63 @@ describe("edit from here", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await drafted(w), both);
 	});
 
+	it("gives each of two tabs that press at once its own draft, or none", async () => {
+		const w = await chat();
+		const { browser } = w;
+		const queue = (page: string) => `{
+			const { prototype } = ${page}.WebSocket;
+			const { send } = prototype;
+			const queued = [];
+			${page}.deliver = () => {
+				prototype.send = send;
+				for (const [socket, data] of queued) send.call(socket, data);
+			};
+			prototype.send = function (data) { queued.push([this, data]); };
+		}`;
+		const records = `Object.keys(localStorage).filter((key) => key.includes("handed-draft")).length`;
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 2`);
+		// A page opens another only after a person did something in it.
+		await press(browser, "End");
+		await browser.evaluate("void (window.other = window.open(location.href))");
+		await browser.wait(`other.document.querySelectorAll("${EDIT}").length === 2 && other.document.querySelector("${PROMPT}") !== null`);
+		await browser.evaluate(`{
+			other.document.querySelector("${PROMPT}").focus();
+			other.document.execCommand("insertText", false, "Another draft");
+			other.document.querySelectorAll("${EDIT}")[1].click();
+		}`);
+		await browser.wait(`other.document.querySelector("[data-message-actions-keep]")?.matches(":not(:disabled)") === true`);
+		await draftAndPress(w, queue("window"));
+		await browser.wait(`${records} === 1`);
+		await browser.evaluate(`{ ${queue("other")}; other.document.querySelector("[data-message-actions-keep]").click(); }`);
+		await browser.wait(`${records} === 2`);
+		await browser.evaluate("deliver()");
+		await rewound(w);
+		await browser.evaluate("other.deliver()");
+		await browser.wait(`${read()} === ${JSON.stringify(both)} && ${records} === 0`);
+		await browser.wait(`other.document.querySelectorAll("${EDIT}").length === 1`);
+		await reload(w);
+		await browser.wait(`${read()} !== ""`);
+		assert.equal(await drafted(w), both);
+	});
+
+	it("forgets a rewind that never came once the chat goes on, or a record it can't read", async () => {
+		const w = await chat();
+		const { browser } = w;
+		await draftAndPress(w, offline(0));
+		await browser.wait(handed);
+		const key = await browser.evaluate<string>(`Object.keys(localStorage).find((key) => key.includes("handed-draft"))`);
+		await reload(w);
+		await browser.wait(`document.querySelectorAll("${EDIT}").length === 2 && ${read()} === "A draft"`);
+		assert.equal(await browser.evaluate(handed), true, "the rewind could still come");
+		await w.say("Go on");
+		await browser.wait(`!${handed}`);
+		await browser.evaluate(`localStorage.setItem(${JSON.stringify(key)}, '{"id":"x"}')`);
+		await reload(w);
+		await browser.wait(`!${handed}`);
+		assert.equal(await drafted(w), "A draft");
+		noErrors(w);
+	});
+
 	it("keeps the saved draft when the rewind is refused and browser storage is full", async () => {
 		const folder = worktree();
 		const w = await chat({ folder });
