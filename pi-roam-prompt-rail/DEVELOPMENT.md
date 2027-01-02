@@ -38,9 +38,11 @@ Without both variables only the worker tests run. To live-link the checkout, fol
 
 **The rail's own scrolling.** The rail scrolls to the current line when that line changes, and never under the pointer. A press, a wheel turn or an arrow key in it ends that until the next change. During a jump Pi's layout moves the rail for a few frames while the current line is still the old one, and a pointer near its edge is then off it without having moved. So `:hover` alone can't tell that the person is still there.
 
+**The card.** While it shows, Escape is taken at the window in the capture phase: the pointer opens it with the focus elsewhere, and the message field's own Escape stops the run. Its distance from the rail is padding of its positioner, so the pointer never crosses a gap that is neither.
+
 ## Tests
 
-`tests/worker.test.ts` runs the worker part on a real server and store. `tests/page.test.ts` uses a real Pi and headless Chromium. The names start with the plan's check they prove (A1 to A6, B1 to B11).
+`tests/worker.test.ts` runs the worker part on a real server and store. `tests/page.test.ts` uses a real Pi and headless Chromium. Names that start with a letter and a number name the plan's check they prove (A1 to A6, B1 to B11).
 
 `tests/seed/` is a small plugin that appends entries to a session, so a long history needs no runs. `tests/history.ts` makes the entries as Pi writes them. For a slow answer, `tests/world.ts` copies Pi's own test provider and gives it a speed. It stops with a message if that provider changes.
 
