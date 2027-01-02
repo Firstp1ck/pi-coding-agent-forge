@@ -69,6 +69,18 @@ async function doubleClick(browser: Browser, selector: string, counts = [1, 2]) 
 /** One click the browser still counts as the second in its place. */
 const secondClick = (browser: Browser, selector: string) => doubleClick(browser, selector, [2]);
 
+/** Opens the questions in the Inbox's sheet, on a page of size `viewport` from there on. */
+async function openInInbox(browser: Browser, viewport = DESKTOP) {
+	// By the page's own link: a load would clear the draft.
+	await browser.evaluate(`[...document.querySelectorAll("a, button")].find((each) => /inbox/i.test(each.getAttribute("aria-label") ?? each.innerText)).click()`);
+	await browser.wait(`document.querySelector("${PROMPT}") === null`);
+	await browser.size(viewport);
+	await pause(1_000);
+	if (!(await browser.evaluate(there("[data-questionnaire=sheet]"))))
+		await browser.evaluate(`[...document.querySelectorAll("main a, main button")].find((each) => /Which database/.test(each.innerText)).click()`);
+	await browser.wait(there("[data-questionnaire=sheet] [data-questionnaire-next]"));
+}
+
 async function answers({ browser, result }: World) {
 	await browser.wait(`!${there(PANEL)}`);
 	for (let tries = 0; tries < 100; tries++) {
@@ -272,12 +284,7 @@ describe("the panel", { skip: process.env.PI_ROAM_BROWSER_TESTS !== "1" }, () =>
 		await browser.click(option("pg"));
 		await browser.click(`${PANEL} [data-questionnaire-hide]`);
 		await browser.wait(`!${there(option("pg"))}`);
-		// By the page's own link: a load would clear the draft.
-		await browser.evaluate(`[...document.querySelectorAll("a, button")].find((each) => /inbox/i.test(each.getAttribute("aria-label") ?? each.innerText)).click()`);
-		await pause(1_000);
-		if (!(await browser.evaluate(there("[data-questionnaire=sheet]"))))
-			await browser.evaluate(`[...document.querySelectorAll("main a, main button")].find((each) => /Which database/.test(each.innerText)).click()`);
-		await browser.wait(there("[data-questionnaire=sheet] [data-questionnaire-next]"));
+		await openInInbox(browser);
 		assert.deepEqual(
 			await browser.evaluate(`[...document.querySelectorAll("[data-questionnaire=sheet] [data-control][data-checked]")].map((each) => each.dataset.control)`),
 			["pg"],
@@ -324,17 +331,45 @@ describe("the panel", { skip: process.env.PI_ROAM_BROWSER_TESTS !== "1" }, () =>
 		assert.ok(next.y + next.height < DESKTOP.height);
 	});
 
-	it("opens a question longer than a phone at its start", async () => {
+	it("opens a question longer than a phone at its start, the focus there too", async () => {
 		const prompt = `${"A criterion to read before the decision. ".repeat(40)}\n\nWhich one?`;
 		const w = await asked({ viewport: PHONE, questions: [QUESTIONS[0]!, { ...QUESTIONS[2]!, prompt }] });
 		const { browser } = w;
 		await browser.click(option("pg"));
 		await browser.click(NEXT);
 		await progress(browser, "2/2");
+		const focus = "document.activeElement?.dataset.control ?? document.activeElement?.tagName";
+		assert.equal(await browser.evaluate(focus), "P", "the first option is out of view");
+		const isShown = async (selector: string) => {
+			const { y, height } = await browser.box(selector);
+			const shown = `document.elementFromPoint(${PHONE.width / 2}, ${y + height / 2})`;
+			return y > 0 && (await browser.evaluate(`${shown}?.closest(${JSON.stringify(selector)}) != null`));
+		};
+		assert.ok(await isShown(`${PANEL} header`), "its start shows");
+		await press(browser, "Tab");
 		await focused(browser, option("store"));
-		const { y, height } = await browser.box(`${PANEL} header`);
-		const shown = `document.elementFromPoint(${PHONE.width / 2}, ${y + height / 2})`;
-		assert.ok(y > 0 && (await browser.evaluate(`${shown}?.closest("${PANEL} header") != null`)), `the header is at ${y}`);
+		assert.ok(await isShown(option("store")), "Tab leads to the first option");
+	});
+
+	it("keeps the focus on a long question in the Inbox's sheet too", async () => {
+		const prompt = `${"A criterion to read before the decision.\n\n".repeat(20)}Which one?`;
+		const w = await asked({ questions: [QUESTIONS[0]!, { ...QUESTIONS[2]!, prompt }] });
+		const { browser } = w;
+		await openInInbox(browser, PHONE);
+		const sheet = "[data-questionnaire=sheet]";
+		await browser.evaluate(`document.querySelector("${sheet} [data-questionnaire-other]").focus()`);
+		await write(browser, "MariaDB");
+		// The sheet takes a focus it finds lost, and again a frame later, which the question may or may not survive.
+		await browser.evaluate(`(() => {
+			window.taken = 0;
+			addEventListener("focusin", ({ target }) => { if (!target.closest("${sheet}")) taken++; });
+		})()`);
+		await press(browser, "Enter");
+		await browser.wait(`document.querySelector("${sheet} header").innerText.includes("2/2")`);
+		await focused(browser, `${sheet} [data-questionnaire-prompt]`);
+		assert.equal(await browser.evaluate("taken"), 0, "the sheet never has the focus itself");
+		await press(browser, "Tab");
+		await focused(browser, `${sheet} ${option("store")}`);
 	});
 
 	it("fits a phone, in German", async () => {

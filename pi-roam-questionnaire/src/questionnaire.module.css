@@ -62,6 +62,11 @@
 	user-select: text;
 }
 
+.prompt:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}
+
 .promptHidden {
 	overflow: hidden;
 	text-overflow: ellipsis;

@@ -19,7 +19,7 @@ What you have picked and typed stays while you visit another session or hide the
 | --- | --- |
 | Alt+1 to Alt+9 | Picks that option, also while you write in the message field. In a question with several answers, a second press takes it back. |
 | Enter | Goes to the next question, or sends the answers on the last one. The focus must be on an option or in your own answer. |
-| Tab, arrow keys, Space | Move between options and pick them, as in any form. |
+| Tab, arrow keys, Space | Move between options and pick them, as in any form. Where a long question leaves no room for its options, it opens at its start, and Tab leads to them. |
 
 Holding Enter or double-clicking **Next** goes on by one question, and never sends the answers of a question it has just brought up. On a touchscreen, a second tap on the button within 0.4 seconds counts as a double-tap and does the same.
 

@@ -7,7 +7,7 @@
 import { Button, Checkbox, Chip, IconButton, Input, Radio } from "@earendil-works/elanor-react";
 import type { MessagesOf, RequestId, Static, Translator } from "@earendil-works/pi-roam/v1";
 import { type Command, ExpandLessIcon, ExpandMoreIcon, type RequestFormProps, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type KeyboardEvent, type MouseEvent, use, useEffect, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, use, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { QuestionsRequest } from "./contract.ts";
 import { Docked, useIsDocked } from "./docked.ts";
 import { PICK_OPTION, PickKey } from "./keys.ts";
@@ -110,6 +110,7 @@ function Panel(form: Props) {
 	// What tells a click on Next that belongs to the one before it from a press of its own.
 	// `between`: a key was pressed, or something picked or typed, since that one.
 	const presses = useRef({ touch: false, tapped: -Infinity, between: false });
+	const went = useRef(false);
 	const last = at === questions.length - 1;
 
 	const put = (to: Draft) => {
@@ -120,9 +121,16 @@ function Panel(form: Props) {
 	const go = (to: number) => {
 		setTried(undefined);
 		change({ at: to });
-		// The pressed button may be gone or mean another thing now: the new question takes the focus.
-		requestAnimationFrame(() => focusFirst(root.current));
+		went.current = true;
 	};
+	// The pressed button may be gone or mean another thing now: the new question takes the focus. Before anything else
+	// runs: a sheet that finds the focus gone with the old question takes it for itself.
+	useLayoutEffect(() => {
+		void at;
+		if (!went.current) return;
+		went.current = false;
+		focusFirst(root.current);
+	}, [at]);
 	const on = () => {
 		if (pending || wanted) return;
 		if (problem !== undefined) setTried(question.id);
@@ -209,7 +217,13 @@ function Panel(form: Props) {
 					</IconButton>
 				) : null}
 			</header>
-			<p aria-live="polite" className={hidden ? styles.promptHidden : styles.prompt} id={promptId}>
+			<p
+				aria-live="polite"
+				className={hidden ? styles.promptHidden : styles.prompt}
+				data-questionnaire-prompt=""
+				id={promptId}
+				tabIndex={-1}
+			>
 				{question.prompt}
 			</p>
 			{hidden ? null : (
@@ -342,12 +356,25 @@ function goesOn({ key, target, nativeEvent, altKey, ctrlKey, metaKey, shiftKey }
 const control = (root: HTMLElement | null, option: string) =>
 	[...(root?.querySelectorAll<HTMLElement>("[data-control]") ?? [])].find((each) => each.dataset.control === option);
 
-/** Focuses the question's picked option, else its first, with the start of the question in view. */
+/**
+ * Shows the question from its start and focuses its picked option, else its first. Where a long prompt leaves that one
+ * out of view, the prompt takes the focus: Tab leads from it to the options.
+ */
 function focusFirst(root: HTMLElement | null): void {
 	const all = [...(root?.querySelectorAll<HTMLElement>("[data-control]") ?? [])];
-	(all.find((each) => each.hasAttribute("data-checked")) ?? all[0])?.focus();
-	// The focus scrolled to the option, past the start of a prompt longer than the screen.
+	const option = all.find((each) => each.hasAttribute("data-checked")) ?? all[0];
+	// To the option first, which may be far down its list, then back to the start of a prompt longer than the screen.
+	option?.scrollIntoView({ block: "nearest" });
 	root?.querySelector("header")?.scrollIntoView({ block: "nearest" });
+	const prompt = root?.querySelector<HTMLElement>("[data-questionnaire-prompt]");
+	(option !== undefined && isInView(option) ? option : prompt)?.focus({ preventScroll: true });
+}
+
+/** Whether the middle of `control` shows, cut off by no scroller around it. */
+function isInView(control: HTMLElement): boolean {
+	const { x, y, width, height } = control.getBoundingClientRect();
+	const shown = document.elementFromPoint(x + width / 2, y + height / 2);
+	return control.closest("[data-questionnaire-option]")?.contains(shown) ?? false;
 }
 
 function wordsOfProblem(
