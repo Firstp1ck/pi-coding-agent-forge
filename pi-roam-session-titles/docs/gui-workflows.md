@@ -10,6 +10,7 @@
 - **Change session during a request:** generate, open another session, come back and open the panel, and the suggestion is there.
 - **Return to an older suggestion:** generate, close the panel, send a new message and open the panel again; it says there are newer messages, and Regenerate includes them.
 - **Change the chat's provider during a request:** generate, change the chat's model on a second page, and the panel keeps naming the provider the text went to, then also the one Regenerate would use.
+- **Fail after the chat's provider changed:** generate, change the chat's model on a second page, let the request fail and open the panel; it names the provider of the last attempt and the next one.
 - **Discard a suggestion:** generate, close the panel, reload, and the session keeps its name.
 - **Recover from an obstacle:** generate in an empty session or with a failing or missing model, read the reason, send a message or pick another model, and generate again.
 - **Rename from a second page:** generate, rename the session elsewhere, and the suggestion can't be applied until you regenerate it.
@@ -33,6 +34,7 @@
 | Change session during a request | FIXED |
 | Return to an older suggestion | FIXED |
 | Change the chat's provider during a request | FIXED |
+| Fail after the chat's provider changed | FIXED |
 | Discard a suggestion | PASS |
 | Recover from an obstacle | PASS |
 | Rename from a second page | PASS |

@@ -21,6 +21,9 @@ export const messages = sessionTitles.messages({
 		generateTitle: "Generate session title",
 		sendsTo: (model: string, provider: string) =>
 			`Generate sends text from across the main conversation to ${model} (${provider}). Long conversations are shortened. Review the title before applying it.`,
+		generatingWith: (model: string, provider: string) =>
+			`Generating with ${model} (${provider}) from text across the main conversation. Long conversations are shortened. Review the title before applying it.`,
+		lastAttempt: (model: string, provider: string) => `Last attempt: ${model} (${provider})`,
 		sentTo: (model: string, provider: string) =>
 			`Text from across the main conversation was sent to ${model} (${provider}). Long conversations are shortened. Review the title before applying it.`,
 		regenerateSendsTo: (model: string, provider: string) => `Regenerate sends the text to ${model} (${provider}).`,
@@ -56,6 +59,9 @@ export const messages = sessionTitles.messages({
 		generateTitle: "Sitzungstitel generieren",
 		sendsTo: (model: string, provider: string) =>
 			`Beim Generieren wird Text aus der gesamten Hauptunterhaltung an ${model} (${provider}) gesendet. Lange Unterhaltungen werden gekürzt. Prüfe den Titel, bevor du ihn übernimmst.`,
+		generatingWith: (model: string, provider: string) =>
+			`Der Titel wird mit ${model} (${provider}) aus Text der gesamten Hauptunterhaltung generiert. Lange Unterhaltungen werden gekürzt. Prüfe den Titel, bevor du ihn übernimmst.`,
+		lastAttempt: (model: string, provider: string) => `Letzter Versuch: ${model} (${provider})`,
 		sentTo: (model: string, provider: string) =>
 			`Text aus der gesamten Hauptunterhaltung wurde an ${model} (${provider}) gesendet. Lange Unterhaltungen werden gekürzt. Prüfe den Titel, bevor du ihn übernimmst.`,
 		regenerateSendsTo: (model: string, provider: string) =>

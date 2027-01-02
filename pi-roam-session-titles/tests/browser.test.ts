@@ -265,10 +265,10 @@ test(
 
 /**
  * A session that chats with one (`chat`) of two providers of the same newest Luna (`other`): the first listed, as the
- * last one is the default without a chat. Titles wait for `release`.
+ * last one is the default without a chat. Titles wait for `release`, which may fail them.
  */
 async function twoProviders(language: "en" | "de" = "en") {
-	const { promise, resolve: release } = Promise.withResolvers<void>();
+	const { promise, resolve: release } = Promise.withResolvers<number | undefined>();
 	const titles: (string | undefined)[] = [];
 	const endpoint = createServer((req, res) => {
 		let body = "";
@@ -279,7 +279,11 @@ async function twoProviders(language: "en" | "de" = "en") {
 			const title = body.includes("Write one short, specific title");
 			if (title) {
 				titles.push(req.url);
-				await promise;
+				const status = await promise;
+				if (status) {
+					res.writeHead(status).end("{}");
+					return;
+				}
 			}
 			const event = (delta: object, finish_reason: string | null) =>
 				`data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", created: 1, model: "x", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
@@ -293,7 +297,7 @@ async function twoProviders(language: "en" | "de" = "en") {
 	const at = endpoint.address();
 	assert.ok(at && typeof at !== "string");
 	const closeEndpoint = async () => {
-		release();
+		release(undefined);
 		endpoint.closeAllConnections();
 		await new Promise<void>((resolve) => endpoint.close(() => resolve()));
 	};
@@ -406,7 +410,7 @@ test(
 				select.dispatchEvent(new Event("change", { bubbles: true }));
 			})()`);
 			await browser.wait(says(`main conversation to Team Luna (${w.chat}).`));
-			w.release();
+			w.release(undefined);
 			await browser.evaluate(`${BUTTON("Generate")}.click()`);
 			await browser.wait(BUTTON("Apply title"));
 			assert.deepEqual(w.titles, [`/${w.chat}/v1/chat/completions`]);
@@ -444,7 +448,7 @@ test(
 				),
 				true,
 			);
-			w.release();
+			w.release(undefined);
 			await browser.wait(BUTTON("Apply title"));
 			await reopen();
 			await browser.wait(BUTTON("Apply title"));
@@ -487,11 +491,45 @@ test(
 				`document.querySelector("[data-providers-model-trigger]").textContent.includes(${JSON.stringify(w.other)})`,
 			);
 			assert.equal(await browser.evaluate(says(w.other)), false);
-			assert.equal(await browser.evaluate(says(`was sent to Team Luna (${w.chat}).`)), true);
-			w.release();
+			assert.equal(await browser.evaluate(says(`Generating with Team Luna (${w.chat}) `)), true);
+			assert.equal(await browser.evaluate(says("was sent")), false);
+			w.release(undefined);
 			await browser.wait(BUTTON("Apply title"));
 			assert.equal(await browser.evaluate(says(`was sent to Team Luna (${w.chat}).`)), true);
 			assert.equal(await browser.evaluate(says(`Regenerate sends the text to Team Luna (${w.other}).`)), true);
+			assert.deepEqual(w.titles, [`/${w.chat}/v1/chat/completions`]);
+		} finally {
+			await w.close();
+		}
+	},
+);
+
+test(
+	"a failed request names its provider and the one the next would use",
+	{ skip: BROWSER_SKIP, timeout: 60_000 },
+	async () => {
+		const w = await twoProviders();
+		try {
+			const { browser } = w;
+			const says = (text: string) =>
+				`document.querySelector(${JSON.stringify(DIALOG)})?.textContent.includes(${JSON.stringify(text)})`;
+			await w.say("Design a basil seed trial");
+			await browser.wait(`document.querySelector(${JSON.stringify(ICON)})`);
+			await browser.click(ICON);
+			await browser.wait(BUTTON("Generate"));
+			await browser.evaluate(`${BUTTON("Generate")}.click()`);
+			await browser.wait(says("Generating…"));
+			await w.switchChat();
+			await browser.wait(
+				`document.querySelector("[data-providers-model-trigger]").textContent.includes(${JSON.stringify(w.other)})`,
+			);
+			await pressEscape(browser);
+			w.release(400);
+			await browser.wait(`!document.querySelector(${JSON.stringify(DIALOG)})`);
+			await browser.click(ICON);
+			await browser.wait(BUTTON("Generate"));
+			assert.equal(await browser.evaluate(says(`Last attempt: Team Luna (${w.chat})`)), true);
+			assert.equal(await browser.evaluate(says(`main conversation to Team Luna (${w.other}).`)), true);
 			assert.deepEqual(w.titles, [`/${w.chat}/v1/chat/completions`]);
 		} finally {
 			await w.close();
@@ -509,8 +547,17 @@ test("the panel and the worker's refusals are German too", { skip: BROWSER_SKIP,
 		await browser.wait(`document.querySelector(${JSON.stringify(icon)})`);
 		await browser.click(icon);
 		await browser.wait(button);
+		// Refused before anything is sent, so not even the passing state may say it was.
+		await browser.evaluate(`(() => {
+			window.seen = "";
+			new MutationObserver(() => {
+				window.seen += document.body.textContent;
+			}).observe(document.body, { subtree: true, childList: true, characterData: true });
+		})()`);
 		await browser.evaluate(`${button}.click()`);
 		await browser.wait('document.body.textContent.includes("Sende eine Textnachricht in der Hauptunterhaltung")');
+		assert.equal(await browser.evaluate('window.seen.includes("Der Titel wird mit Team Luna (")'), true);
+		assert.equal(await browser.evaluate('window.seen.includes("wurde an")'), false);
 		await speak(browser, "en");
 		await browser.evaluate('dispatchEvent(new Event("languagechange"))');
 		await browser.wait(BUTTON("Generate"));

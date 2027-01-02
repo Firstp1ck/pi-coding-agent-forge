@@ -30,7 +30,7 @@ const preference = plugin(sessionTitles.name).pageSlot<TitleModel | null>("model
 	initial: null,
 	stored: { version: 1, schema: union([TitleModel, nul()]) },
 });
-/** What a request was sent to and from: the picker, the chat and the conversation may all move on before it answers. */
+/** What a request uses: the picker, the chat and the conversation may all move on before it answers. */
 type Sent = {
 	readonly model: string;
 	readonly provider: string;
@@ -41,7 +41,7 @@ type Sent = {
 type Suggestion =
 	| { readonly kind: "running"; readonly sent: Sent }
 	| { readonly kind: "title"; readonly sent: Sent; readonly title: string; readonly previous: string }
-	| { readonly kind: "failed"; readonly error: string | MessageData };
+	| { readonly kind: "failed"; readonly sent: Sent; readonly error: string | MessageData };
 /** Each session's request and what it answered: a request goes on, and is paid for, while the panel is closed. */
 const suggestions = plugin(sessionTitles.name).pageSlot<Suggestion | undefined>("suggestion", { initial: undefined });
 const INFO = ["info", "activity"] as const;
@@ -149,9 +149,9 @@ function TitleForm({
 	const busy = generating || renameAction.pending;
 	const stale = preview !== undefined && preview.previous !== current;
 	const outdated = preview !== undefined && preview.sent.lastMessageAt < lastMessageAt;
-	const sent = suggestion?.kind === "failed" ? undefined : suggestion?.sent;
+	const failed = suggestion?.kind === "failed" ? suggestion : undefined;
 	const moved = preview && model && (preview.sent.provider !== model.provider || preview.sent.model !== model.model);
-	const failure = suggestion?.kind === "failed" ? suggestion.error : renameAction.error;
+	const failure = failed ? failed.error : renameAction.error;
 	const error = typeof failure === "object" ? messageText(failure) : failure;
 	const keyOf = (choice: TitleModel) => JSON.stringify([choice.provider, choice.model]);
 	// A failure the person has seen is over once they close the panel; a title stays to be applied later.
@@ -175,7 +175,7 @@ function TitleForm({
 			}),
 		);
 		if (result.kind === "done") setSuggestion({ kind: "title", sent, title: result.value, previous: current });
-		if (result.kind === "failed") setSuggestion({ kind: "failed", error: refusal ?? result.error });
+		if (result.kind === "failed") setSuggestion({ kind: "failed", sent, error: refusal ?? result.error });
 	};
 	const onApply = async () => {
 		if (!preview || stale || busy) return;
@@ -188,11 +188,13 @@ function TitleForm({
 		<div className={styles.content}>
 			<strong>{t("generateTitle")}</strong>
 			<Text>
-				{sent
-					? t("sentTo", sent.modelName, sent.providerName)
-					: model && destination
-						? t("sendsTo", model.name, destination.name)
-						: t("sends")}
+				{suggestion?.kind === "running"
+					? t("generatingWith", suggestion.sent.modelName, suggestion.sent.providerName)
+					: preview
+						? t("sentTo", preview.sent.modelName, preview.sent.providerName)
+						: model && destination
+							? t("sendsTo", model.name, destination.name)
+							: t("sends")}
 			</Text>
 			<label className={styles.field}>
 				<span>{t("titleModel")}</span>
@@ -230,6 +232,7 @@ function TitleForm({
 			) : null}
 			{generator.kind !== "loading" && !generate ? <Text>{t("editorsOnly")}</Text> : null}
 			{error ? <ErrorLine text={error} /> : null}
+			{failed ? <Text>{t("lastAttempt", failed.sent.modelName, failed.sent.providerName)}</Text> : null}
 			{preview ? (
 				<output className={styles.preview}>
 					<span>{t("suggested")}</span>
