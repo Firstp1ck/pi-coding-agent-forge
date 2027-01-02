@@ -744,7 +744,7 @@ test('list the Pi Roam plugins in the catalog and on their own page, and give ea
   t.after(() => rmSync(out, {recursive: true, force: true}));
   const read = file => readFileSync(join(out, file), 'utf8');
   const home = read('index.html');
-  assert.equal(roamIds.length, 11);
+  assert.equal(roamIds.length, 12);
   assert.doesNotMatch(home, /roam-card|roam-install/);
   const group = home.split('<section data-group="Plugin" id="pi-roam"')[1].split('</section>')[0];
   assert.deepEqual(cards(group).sort(), [...roamIds].sort());

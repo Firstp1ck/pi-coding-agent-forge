@@ -66,7 +66,7 @@ export const noteHeadings = {
   'pi-roam-usage': ['2edac04a', 'Costs are estimates', 'Models without a price', key, 'Use of your sign-ins', key, key],
   'pi-roam-themes': ['b7f2ad2e', key, tip, tip],
   'pi-roam-scoped-models': ['1d69c35e', tip, key],
-  'pi-roam-questionnaire': ['4e4d2b70', key, 'Messages wait too', tip],
+  'pi-roam-questionnaire': ['6b45079d', key, 'Messages wait too', 'Questions in shared sessions', tip],
 };
 
 export const fingerprint = notes => createHash('sha256').update(notes).digest('hex').slice(0, 8);
