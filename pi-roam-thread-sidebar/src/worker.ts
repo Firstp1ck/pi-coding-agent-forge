@@ -12,8 +12,10 @@ import {
 	allow,
 	constant,
 	invalid,
+	type PersonId,
 	type Reference,
 	reportError,
+	type SessionId,
 	SessionRequests,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -167,8 +169,9 @@ async function report(
 	context: Context,
 ): Promise<void> {
 	const known = await feed.known({}, context);
-	const { input, message, read } = await newestInput(open, known, placed, context);
-	if (input > known || read > known) await feed.report({ input, read, message }, context);
+	const { input, message, read, writers } = await newestInput(open, known, placed, context);
+	if (input > known || read > known)
+		await feed.report({ input, read, message, persons: [...writers.persons], agents: [...writers.agents] }, context);
 	for (const entry of placed.keys()) if (entry <= read) placed.delete(entry);
 }
 
@@ -204,40 +207,60 @@ function look(open: OpenHarness, context: Context): Promise<{ readonly busy: boo
 /** The newest places after a known one, 0 where there is none: of any input, of a message, and of all that was read. */
 type Newest = { readonly input: number; readonly message: number; readonly read: number };
 
+/** Who sent messages: persons, and other sessions' agents by their session. */
+type WrittenBy = { readonly persons: Set<PersonId>; readonly agents: Set<SessionId> };
+
+function note(writers: WrittenBy, author: InputAuthor | undefined): void {
+	if (author?.kind === "person") writers.persons.add(author.person);
+	if (author?.kind === "agent") writers.agents.add(author.session);
+}
+
 /** Whether an input comes from outside the session, not from one of its own agents. */
 function isMessage(author: InputAuthor | undefined): boolean {
 	return author?.kind === "person" || author?.kind === "agent" || author?.kind === "plugin";
 }
 
-/** In one commit: the newest input and message after `known`, placed or queued. */
-function newestInput(open: OpenHarness, known: number, placed: Placed, context: Context): Promise<Newest> {
+/** In one commit: the newest input and message after `known`, placed or queued, and who wrote the messages since. */
+function newestInput(
+	open: OpenHarness,
+	known: number,
+	placed: Placed,
+	context: Context,
+): Promise<Newest & { readonly writers: WrittenBy }> {
 	return open.durable.commit(async (tx) => {
 		let input = 0;
 		let message = 0;
 		let read = known;
+		const writers: WrittenBy = { persons: new Set(), agents: new Set() };
 		for await (const conversationId of conversations(tx)) {
 			for (const item of (await tx.doc(InboxDoc, conversationId)).items) {
 				if (item.mode === "write") continue;
 				input = Math.max(input, item.id);
-				if (isMessage(inputAuthor(item.entry))) message = Math.max(message, item.id);
+				const author = inputAuthor(item.entry);
+				note(writers, author);
+				if (isMessage(author)) message = Math.max(message, item.id);
 			}
 			const latest = (await tx.latestEntryId(conversationId)) ?? 0;
 			if (latest <= known) continue;
 			read = Math.max(read, latest);
-			const newest = await newestPlaced(tx, conversationId, known, placed);
+			const newest = await newestPlaced(tx, conversationId, known, placed, writers);
 			input = Math.max(input, newest.input);
 			message = Math.max(message, newest.message);
 		}
-		return { input, message, read };
+		return { input, message, read, writers };
 	}, context);
 }
 
-/** The newest input entry of a conversation after `known`, whatever kind its sender gave it, and its newest message. */
+/**
+ * The newest input entry of a conversation after `known`, whatever kind its sender gave it, and its newest message. Adds
+ * who wrote the messages to `writers`.
+ */
 async function newestPlaced(
 	tx: Tx,
 	conversationId: ConversationId,
 	known: number,
 	placed: Placed,
+	writers: WrittenBy,
 ): Promise<Omit<Newest, "read">> {
 	let input = 0;
 	let message = 0;
@@ -247,11 +270,13 @@ async function newestPlaced(
 	do {
 		const page = await tx.scanEntries({ conversationId, minEntryId, order: "descending" }, PAGE, cursor);
 		for (const entry of page.items) {
-			// Everything from here on was submitted before the newest message found.
-			if (entry.id <= message) return { input, message };
+			// Everything from here on was submitted before the newest message found. It is read on for its writers, but not
+			// through the whole past of a session looked at for the first time.
+			if (known === 0 && entry.id <= message) return { input, message };
 			const author = inputAuthor(entry);
 			if (author === undefined) continue;
 			input = Math.max(input, entry.id);
+			note(writers, author);
 			if (isMessage(author)) message = Math.max(message, placed.get(entry.id) ?? entry.id);
 		}
 		cursor = page.next;

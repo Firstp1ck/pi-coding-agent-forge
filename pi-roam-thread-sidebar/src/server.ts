@@ -45,7 +45,11 @@ function serveChanges(host: FacetHost<PiRoamPrincipal>): void {
 			const store = self.get(SettlementStore, {});
 			return {
 				known: (_args, ctx) => store.known({ session }, ctx),
-				report: (args, ctx) => store.report({ session, ...args }, ctx),
+				report: async ({ persons, agents, ...places }, ctx) => {
+					// Before the places are known: a report that fails in between is made again, writers and all.
+					if (persons.length > 0 || agents.length > 0) await store.wrote({ session, persons, agents }, ctx);
+					return store.report({ session, ...places }, ctx);
+				},
 				settle: (args, ctx) => store.settle({ session, ...args }, ctx),
 			};
 		},
@@ -54,8 +58,12 @@ function serveChanges(host: FacetHost<PiRoamPrincipal>): void {
 				constant(
 					principal.kind === "worker" ? allow({ session: principal.session }) : deny("thread-sidebar: a session's worker's"),
 				),
-			// A worker still running the old code can't tell messages apart: any input counts, as too early beats never.
-			accepts: { 1: { methods: { report: { args: (old) => ({ ...old, message: old.input }) } } } },
+			// A worker still running older code names no writers. The oldest can't tell messages apart either: any input
+			// counts, as too early beats never.
+			accepts: {
+				1: { methods: { report: { args: (old) => ({ ...old, message: old.input, persons: [], agents: [] }) } } },
+				2: { methods: { report: { args: (old) => ({ ...old, persons: [], agents: [] }) } } },
+			},
 		},
 	);
 	host.serve(

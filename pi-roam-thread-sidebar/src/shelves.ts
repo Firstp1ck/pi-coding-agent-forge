@@ -11,6 +11,7 @@ import {
 	constant,
 	deny,
 	type FacetHost,
+	MyMarks,
 	type PiRoamPrincipal,
 	RequestInbox,
 	SelectionList,
@@ -24,6 +25,7 @@ import { Every, Latest, NeededShelf, PINNED, SettledOne, SettledShelf, Shelf, Th
 import { threadSidebar } from "./plugin.ts";
 import { SettlementStore } from "./settlement-store.ts";
 import { SNOOZED } from "./snooze.ts";
+import { awaitAnswers } from "./unread.ts";
 
 const LISTS = { active: Threads, working: Working };
 
@@ -106,6 +108,13 @@ function serveShelf(host: FacetHost<PiRoamPrincipal>): void {
 			self.on(found, async ({ value }, ctx) => {
 				if (value.short) await list.more(ctx);
 			});
+			// The person's own, as this object is held for them.
+			const marks = self.get(MyMarks, {});
+			const written = self.list("written", [[self.get(SettlementStore, {}).written.by, { person: principal.person }]]);
+			const unmarked = self.derive([list.list, written.value], ([held, { rows }]) => ({ rows: held.rows, written: rows }));
+			self.on(unmarked, async ({ value }, ctx) =>
+				awaitAnswers(marks, value.rows, new Set(value.written.map(({ session }) => session)), ctx),
+			);
 			return {
 				page: self.derive([found], ([{ page }]) => page),
 				more: async () => {

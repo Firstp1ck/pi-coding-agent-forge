@@ -1,4 +1,4 @@
-// The settlements, a row per session, and the snoozes, a row per person and session. Every write is one transaction and
+// The settlements, a row per session, and the snoozes and writers, a row per person and session. Every write is one transaction and
 // compares places in the session's order, so a report or a click that comes late, twice or after a restart changes nothing
 // newer than itself.
 
@@ -28,7 +28,7 @@ import { Place, Settlement } from "./settlement.ts";
 import { Snooze } from "./snooze.ts";
 
 export const SettlementStore = threadSidebar.local("settlement-store", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		settlements: queries(Settlement, { settled: obj({}), one: obj({ session: SessionId }) }),
@@ -45,6 +45,10 @@ export const SettlementStore = threadSidebar.local("settlement-store", {
 		wake: method(obj({ person: PersonId, session: SessionId, at: EpochMs })),
 		/** Whether the session's last run failed, as seen during the person's snooze made at `at`: a new failure ends it. */
 		failing: method(obj({ person: PersonId, session: SessionId, at: EpochMs, failed: bool() })),
+		/** The sessions a person wrote to. */
+		written: queries(obj({ session: SessionId }), { by: obj({ person: PersonId }) }),
+		/** `persons` and the agents of the sessions `agents` wrote to `session`. An agent stands for whoever wrote to its own. */
+		wrote: method(obj({ session: SessionId, persons: arr(PersonId), agents: arr(SessionId) })),
 		/** These persons are gone, and their snoozes with them. */
 		forgetPersons: method(obj({ persons: arr(PersonId) })),
 	},
@@ -69,12 +73,21 @@ const Snoozes = threadSidebar.table("snoozes", {
 	indexes: { by_until: ["person", "until", "session"], by_session: ["session", "person"] },
 });
 
+/** Who wrote to a session, themselves or through an agent. */
+const Writers = threadSidebar.table("writers", {
+	version: 1,
+	columns: { session: SessionId, person: PersonId },
+	key: ["session", "person"],
+	indexes: { by_person: ["person", "session"] },
+});
+
 const fresh = (session: SessionId) => ({ session, settledAt: NO_TIME, revision: 0, through: 0, input: 0, read: 0 });
 
 export function serveSettlementStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SettlementStore, (_params, self) => {
 		const rows = self.table(Settlements);
 		const snoozed = self.table(Snoozes);
+		const writers = self.table(Writers);
 		return {
 			settlements: self.queries(
 				rows,
@@ -131,6 +144,7 @@ export function serveSettlementStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					tx.delete(rows, { session });
 					tx.deleteWhere(snoozed, (snooze) => eq(snooze.session, session));
+					tx.deleteWhere(writers, (writer) => eq(writer.session, session));
 					return null;
 				}, ctx),
 			snoozes: self.queries(
@@ -169,9 +183,30 @@ export function serveSettlementStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.put(snoozed, { ...snooze, failed, until: failed && snooze.until > now ? now : snooze.until });
 					return null;
 				}, ctx),
+			written: self.queries(
+				writers,
+				{ map: ({ session }) => ({ session }), reads: ["session"] },
+				{
+					// Index `by_person`.
+					by: ({ person }: { person: PersonId }) =>
+						query(Writers)
+							.where((row) => eq(row.person, person))
+							.orderBy((row) => row.session, "asc"),
+				},
+			),
+			wrote: ({ session, persons, agents }, ctx) =>
+				self.tx(async (tx) => {
+					const found = new Set(persons);
+					if (agents.length > 0) {
+						for await (const { person } of tx.rows(writers, query(Writers).where((row) => inArray(row.session, agents)))) found.add(person);
+					}
+					for (const person of found) tx.put(writers, { session, person });
+					return null;
+				}, ctx),
 			forgetPersons: ({ persons }, ctx) =>
 				self.tx(async (tx) => {
 					tx.deleteWhere(snoozed, (snooze) => inArray(snooze.person, persons));
+					tx.deleteWhere(writers, (writer) => inArray(writer.person, persons));
 					return null;
 				}, ctx),
 		};

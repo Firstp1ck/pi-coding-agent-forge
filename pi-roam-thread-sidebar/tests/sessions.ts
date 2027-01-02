@@ -3,13 +3,13 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Ctx, type EpochMs, BACKGROUND_CONTEXT as context, idOf, type JsonValue, type PiRoamPrincipal, Request, RequestInbox, type SessionId, sessionOf, ThingsList, until, uuidv7, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
+import { type Ctx, type EpochMs, BACKGROUND_CONTEXT as context, idOf, type JsonValue, MyMarks, type PiRoamPrincipal, Request, RequestInbox, type SessionId, sessionOf, ThingsList, until, uuidv7, type WorkspaceId, withTicks } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import type { InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation, AgentKind, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, AgentKind, ReadAt, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids, owner as machineOwner, type PagePerson, TEST_MODEL_PROVIDER, type TestServer, testModelProvider, testServer, within } from "@earendil-works/pi-roam/v1/testing";
-import { NeededShelf } from "../src/own.ts";
+import { NeededShelf, Shelf } from "../src/own.ts";
 import { MAY_SETTLE, Reopening, Settling } from "../src/settlement.ts";
 import { SettlementStore } from "../src/settlement-store.ts";
 import { SnoozedShelf, Snoozing } from "../src/snooze.ts";
@@ -124,6 +124,20 @@ export async function kit(more: readonly string[] = []) {
 				const { rows } = await until(shelf.page, () => true, within("the shelf", ctx));
 				return rows.map(({ row, attention }) => ({ session: sessionOf(row as WorkspaceId), attention }));
 			}),
+		/** The newest answer of an active session and how far `who` has read it, as their shelf has them; `read` is missing without a mark. */
+		reading: (session: SessionId, who: PagePerson = owner) =>
+			as(who, async (ctx) => {
+				const shelf = await ctx.get(Shelf, { screen: "test", workspace: home, shelf: "active" });
+				const { rows } = await until(shelf.page, () => true, within("the shelf", ctx));
+				const row = rows.find(({ row }) => sessionOf(row as WorkspaceId) === session);
+				return { answeredAt: row?.summary?.answeredAt as number | undefined, read: row?.marks[ReadAt.name] as number | undefined };
+			}),
+		/** Reads `session` up to `value`, as Pi's transcript does when an answer shows. */
+		read: (session: SessionId, value: number, who: PagePerson = owner) =>
+			as(who, async (ctx) => (await ctx.get(MyMarks, {})).set({ workspace: session, row: session, mark: ReadAt.name, value }, ctx)),
+		/** A message of `from`'s agent. */
+		byAgent: (session: SessionId, from: SessionId) =>
+			asServer(async (ctx) => (await ctx.get(SessionControl, { session })).send({ text: "Go.", author: { kind: "agent", session: from, name: "Errands" }, requestId: uuidv7() }, ctx)),
 		/** Dismisses what `session` asks `who`. */
 		decline: (session: SessionId, who: PagePerson = owner) =>
 			as(who, async (ctx) => {
