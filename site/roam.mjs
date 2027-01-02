@@ -24,6 +24,10 @@ const cards = {
     icon: 'git',
     shot: ['buttons-dark.png', 'A chat in Pi Roam with Copy and a pencil under the message, the button Run in terminal on a command and a fork button under the answer'],
   },
+  'pi-roam-prompt-rail': {
+    icon: 'list',
+    shot: ['rail-dark.png', 'A chat in Pi Roam with a column of short lines at its left edge, and a card beside one line with a prompt and the start of its answer'],
+  },
   'pi-roam-thread-sidebar': {
     icon: 'list',
     note: 'Replaces the sidebar in Coding. Pi’s own sidebar comes back when you turn the plugin off.',
