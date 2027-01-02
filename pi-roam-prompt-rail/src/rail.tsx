@@ -283,6 +283,11 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 	useEffect(() => {
 		/** The press kept from the message field, which would take it to stop the run. */
 		let kept: globalThis.KeyboardEvent | undefined;
+		const take = (event: globalThis.KeyboardEvent, entry: EntryId) => {
+			event.preventDefault();
+			closing.current = true;
+			putAway(entry);
+		};
 		const first = (event: globalThis.KeyboardEvent) => {
 			if (event.key !== "Escape") return;
 			if (!event.repeat) closing.current = false;
@@ -290,7 +295,14 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 				// Still the press that closed the card.
 				event.stopPropagation();
 				event.preventDefault();
-			} else if (card !== undefined && isPlainEscape(event) && stopsRun(event.target)) {
+			} else if (card === undefined || !isPlainEscape(event)) {
+				return;
+			} else if (lineOf(event.target) !== null) {
+				// The focus is in the rail, so nothing is in front of the card. A tooltip of the button the focus came from
+				// can still be there, and would take the key.
+				event.stopPropagation();
+				take(event, card);
+			} else if (stopsRun(event.target)) {
 				// Not stopped here: something in front of the card may close with it, and `last` doesn't hear it then.
 				kept = event;
 				event.preventDefault();
@@ -300,9 +312,7 @@ function Lines({ session, conversation, prompts, transcript }: LinesProps) {
 		const last = (event: globalThis.KeyboardEvent) => {
 			if (card === undefined || event.repeat || !isPlainEscape(event)) return;
 			if (event.defaultPrevented && event !== kept) return;
-			event.preventDefault();
-			closing.current = true;
-			putAway(card);
+			take(event, card);
 		};
 		window.addEventListener("keydown", first, true);
 		window.addEventListener("keydown", last);

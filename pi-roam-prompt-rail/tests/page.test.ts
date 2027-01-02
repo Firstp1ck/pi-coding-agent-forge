@@ -384,6 +384,19 @@ describe("the card and Escape", { skip: BROWSER_SKIP }, () => {
 		await browser.wait(`!${there("[data-composer-stop]")}`);
 	});
 
+	it("closes the card at once after a key in the rail, a tooltip elsewhere still open", async () => {
+		const { browser, prompts } = await chat();
+		const invite = await browser.box(`button[aria-label^="Invite people"]`);
+		await browser.evaluate(`document.querySelector("[data-message]").focus()`);
+		await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: invite.x + invite.width / 2, y: invite.y + invite.height / 2 });
+		await browser.wait(`[...document.querySelectorAll("[data-open]")].some((each) => each.innerText.startsWith("Invite people"))`);
+		// Over Invite into the rail. Sent together: nothing is drawn between the keys.
+		await Promise.all([press(browser, "Tab", true), press(browser, "Tab", true), press(browser, "Home"), press(browser, "Escape")]);
+		await pause(400);
+		assert.equal(await browser.evaluate(`Number(document.activeElement.dataset.promptRailLine)`), prompts[0], "the focus stays");
+		assert.equal(await count(browser, CARD), 0);
+	});
+
 	it("closes an open dialog or list first, and the card with the next press", async () => {
 		const { browser, prompts } = await running();
 		const again = async () => {
