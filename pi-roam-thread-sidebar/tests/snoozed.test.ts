@@ -252,6 +252,64 @@ describe("Snoozed", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
+	it("opens no dialog over what the person did since: another menu, its own again, another dialog, another session", async () => {
+		const w = await rail({ viewport: DESKTOP });
+		const { browser } = w;
+		const MENUS = '[role="menu"]';
+		const item = (action: string) => `[data-coding-menu][data-open] [data-coding-action="firstpick.thread-sidebar.${action}"]`;
+		// A slow fade: time enough for the next press, whatever the machine is doing.
+		await browser.evaluate(`void document.head.append(Object.assign(document.createElement("style"), { textContent: "[data-coding-menu] { transition: opacity 1.5s !important; } [data-coding-menu][data-closed] { opacity: 0; }" }))`);
+		const ask = async (action: string) => {
+			await browser.wait(`!document.querySelector('${MENUS}')`);
+			await hover(browser, card(w, name));
+			await browser.click(`${card(w, name)} [data-coding-more]`);
+			await browser.wait(`document.querySelector('${item(action)}')`);
+			await still(browser, item(action));
+			await browser.click(item(action));
+			await browser.wait(`document.querySelector("[data-coding-menu][data-closed]")`);
+			await browser.evaluate(`void (window.asked = document.querySelector("[data-coding-menu]"))`);
+		};
+		const more = async (of: string) => {
+			await hover(browser, card(w, of));
+			await browser.click(`${card(w, of)} [data-coding-more]`);
+			await browser.wait(`document.querySelector("[data-coding-menu][data-open]")`);
+		};
+		const gone = async () => {
+			await browser.wait("!window.asked.isConnected");
+			await browser.evaluate("new Promise((done) => requestAnimationFrame(() => setTimeout(done)))");
+		};
+		const dialogs = () => browser.evaluate<number>(`document.querySelectorAll('[role="dialog"]').length`);
+		for (const action of ["snooze", "details"]) {
+			await ask(action);
+			await more(other);
+			await gone();
+			assert.equal(await dialogs(), 0, `${action}: another menu is open`);
+			assert.ok(await browser.evaluate(`document.querySelector("[data-coding-menu][data-open]") !== null`));
+			const next = action === "snooze" ? "details" : "snooze";
+			await still(browser, item(next));
+			await browser.click(item(next));
+			await browser.wait(`document.querySelector('[role="dialog"]')`);
+			assert.equal(await dialogs(), 1, `${next}: the last one asked for, alone`);
+			assert.ok(await browser.evaluate(`document.querySelector('${next === "details" ? "[data-thread-details]" : DIALOG}') !== null`));
+			await press(browser, "Escape");
+			await browser.wait(`!document.querySelector('[role="dialog"]')`);
+
+			await ask(action);
+			await more(name);
+			await press(browser, "Escape");
+			await gone();
+			assert.equal(await dialogs(), 0, `${action}: its menu was opened again and left`);
+
+			const to = action === "snooze" ? other : "Update setup steps";
+			await ask(action);
+			await browser.click(link(w, to));
+			await browser.wait(`location.pathname.includes("${w.at.get(to)}")`);
+			await gone();
+			assert.equal(await dialogs(), 0, `${action}: another session is open`);
+		}
+		noErrors(w);
+	});
+
 	it("keeps the time being typed while the person edits the menu's times", async () => {
 		const w = await rail({ viewport: DESKTOP });
 		const { browser } = w;

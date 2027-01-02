@@ -5,6 +5,7 @@
 - Snooze from a card's clock: open the menu, choose "In 1 hour" and unfold Snoozed. The card is there with the time left, also after a reload.
 - Snooze from a phone's row sheet: open Actions, choose Snooze… and a time. The row moves to Snoozed, and the keyboard goes on in the open drawer.
 - Snooze with the keyboard: open Actions, choose Snooze… with the arrow keys and Enter, then Tab to a time or press Escape. The focus is in the dialog, and Escape gives it back to Actions.
+- Change one's mind right after choosing: choose Snooze… or Session details, then at once open another card's menu or another session. Only the last choice shows.
 - Wake by hand: unfold Snoozed and choose Wake. The card returns to the list, and the empty shelf goes.
 - Snooze for a time of one's own: open Custom…, correct a refused duration and snooze. The session comes back at that time, marked Woke until the reader moves on.
 - Edit the snooze times: type a duration in Custom…, open Edit snooze options, add a time and go back. The typed duration is still there, and the menu offers the new time.
@@ -30,6 +31,7 @@
 | Snooze from a card's clock | FIXED |
 | Snooze from a phone's row sheet | FIXED |
 | Snooze with the keyboard | FIXED |
+| Change one's mind right after choosing | FIXED |
 | Wake by hand | PASS |
 | Snooze for a time of one's own | FIXED |
 | Edit the snooze times | FIXED |

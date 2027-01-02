@@ -17,19 +17,8 @@ export type Acts = {
 	readonly wake?: ((context: Context) => Promise<null>) | undefined;
 };
 
-/**
- * Calls once no menu is left on the page. One that fades out gives the focus back as it goes, and would take it from a
- * dialog opened before that. After a second it calls anyway: some other menu may have been opened meanwhile.
- */
-function afterMenus(call: () => void): void {
-	const late = performance.now() + 1_000;
-	const look = () => {
-		const open = [...document.querySelectorAll('[role="menu"]')].some((menu) => menu.checkVisibility());
-		if (open && performance.now() < late) requestAnimationFrame(look);
-		else call();
-	};
-	setTimeout(look);
-}
+/** What opens over the page: an opening dialog gives way to one that came after it was asked for. */
+const OVERLAYS = '[role="menu"], [role="dialog"], [role="alertdialog"]';
 
 /** Where the snooze dialog starts: at the times offered, or at one of the person's own. */
 export type SnoozeStep = "choices" | "custom";
@@ -50,6 +39,8 @@ export class SessionDetails {
 	readonly #acts = new Map<WorkspaceId, Acts>();
 	#sheet: WorkspaceId | undefined;
 	#snoozing: SnoozeOpen | undefined;
+	/** Takes back the one dialog that waits for its menu to go. */
+	#drop: (() => void) | undefined;
 	#root: WorkspaceId | undefined;
 	readonly #listeners = new Set<() => void>();
 
@@ -90,9 +81,43 @@ export class SessionDetails {
 	/** Opens the snooze dialog for `id`, once the menu that asked has closed, as `openSheet` does. */
 	openSnooze(id: WorkspaceId, step: SnoozeStep): void {
 		this.hover.dismiss();
-		afterMenus(() => {
-			if (this.has(id)) this.#setSnoozing({ id, step });
+		this.#afterMenu(id, () => this.#setSnoozing({ id, step }));
+	}
+
+	/**
+	 * Opens a dialog for `id` once the menu that asks, still open now, is off the page: one that fades out gives the focus
+	 * back only as it goes, and would take it from the dialog. The host tells nobody when that is. What the person does
+	 * meanwhile comes first: another dialog asked for, a menu (this one again too) or dialog opened, or another address.
+	 */
+	#afterMenu(id: WorkspaceId, open: () => void): void {
+		this.#drop?.();
+		const from = location.href;
+		const before = new Set(document.querySelectorAll(OVERLAYS));
+		const menu = [...before].find((each) => each.matches('[role="menu"][data-open]'));
+		let closing = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const watch = new MutationObserver(() => {
+			const isOpen = menu?.hasAttribute("data-open") === true;
+			if ((closing && isOpen) || [...document.querySelectorAll(OVERLAYS)].some((each) => !before.has(each))) return drop();
+			closing = !isOpen;
+			if (menu?.isConnected !== true) gone();
 		});
+		const drop = () => {
+			watch.disconnect();
+			clearTimeout(timer);
+			this.#drop = undefined;
+		};
+		// A task later: the menu gives the focus back in a microtask.
+		const gone = () => {
+			watch.disconnect();
+			timer = setTimeout(() => {
+				this.#drop = undefined;
+				if (location.href === from && this.has(id)) open();
+			});
+		};
+		this.#drop = drop;
+		if (menu === undefined) gone();
+		else watch.observe(document.body, { attributeFilter: ["data-open"], childList: true, subtree: true });
 	}
 
 	closeSnooze(): void {
@@ -124,9 +149,7 @@ export class SessionDetails {
 	/** Shows `id`'s details in a sheet, once the menu that asked has closed: a sheet over it would close with it. */
 	openSheet(id: WorkspaceId): void {
 		this.hover.dismiss();
-		afterMenus(() => {
-			if (this.has(id)) this.#setSheet(id);
-		});
+		this.#afterMenu(id, () => this.#setSheet(id));
 	}
 
 	closeSheet(): void {
