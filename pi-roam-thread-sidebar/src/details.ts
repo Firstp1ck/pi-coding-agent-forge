@@ -17,6 +17,20 @@ export type Acts = {
 	readonly wake?: ((context: Context) => Promise<null>) | undefined;
 };
 
+/**
+ * Calls once no menu is left on the page. One that fades out gives the focus back as it goes, and would take it from a
+ * dialog opened before that. After a second it calls anyway: some other menu may have been opened meanwhile.
+ */
+function afterMenus(call: () => void): void {
+	const late = performance.now() + 1_000;
+	const look = () => {
+		const open = [...document.querySelectorAll('[role="menu"]')].some((menu) => menu.checkVisibility());
+		if (open && performance.now() < late) requestAnimationFrame(look);
+		else call();
+	};
+	setTimeout(look);
+}
+
 /** Where the snooze dialog starts: at the times offered, or at one of the person's own. */
 export type SnoozeStep = "choices" | "custom";
 type SnoozeOpen = { readonly id: WorkspaceId; readonly step: SnoozeStep };
@@ -76,7 +90,7 @@ export class SessionDetails {
 	/** Opens the snooze dialog for `id`, once the menu that asked has closed, as `openSheet` does. */
 	openSnooze(id: WorkspaceId, step: SnoozeStep): void {
 		this.hover.dismiss();
-		setTimeout(() => {
+		afterMenus(() => {
 			if (this.has(id)) this.#setSnoozing({ id, step });
 		});
 	}
@@ -110,7 +124,7 @@ export class SessionDetails {
 	/** Shows `id`'s details in a sheet, once the menu that asked has closed: a sheet over it would close with it. */
 	openSheet(id: WorkspaceId): void {
 		this.hover.dismiss();
-		setTimeout(() => {
+		afterMenus(() => {
 			if (this.has(id)) this.#setSheet(id);
 		});
 	}

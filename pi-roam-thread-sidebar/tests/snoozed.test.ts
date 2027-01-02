@@ -23,6 +23,11 @@ const DIALOG = "[data-thread-snooze-dialog]";
 const choice = (id: string) => `[data-thread-snooze-choice="${id}"]`;
 const active = (browser: Browser) => names(browser, "[data-thread-list] > ul");
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const press = async (browser: Browser, key: "Enter" | "Escape") => {
+	const code = { key, code: key, windowsVirtualKeyCode: key === "Enter" ? 13 : 27 };
+	await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...code, ...(key === "Enter" ? { text: "\r" } : {}) });
+	await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...code });
+};
 const left = (w: Rail, of: string) => w.browser.wait(`!document.querySelector('[data-thread-list] > ul ${card(w, of)}')`);
 const back = (w: Rail, of: string) => w.browser.wait(`document.querySelector('[data-thread-list] > ul ${card(w, of)}')`);
 const inShelf = (w: Rail, of: string) => w.browser.wait(`document.querySelector('${SNOOZED} ${card(w, of)}')`);
@@ -222,6 +227,28 @@ describe("Snoozed", { skip: BROWSER_SKIP }, () => {
 			`(new Date(document.querySelector("[data-thread-snooze-date]").value + "T" + document.querySelector("[data-thread-snooze-time]").value) - new Date()) / 60_000`,
 		);
 		assert.ok(minutes > 58 && minutes <= 60, `${minutes} minutes`);
+		noErrors(w);
+	});
+
+	it("gives the keyboard the dialog its menu opened, and the menu's button once that closes, as the details do", async () => {
+		const w = await rail({ viewport: DESKTOP });
+		const { browser } = w;
+		for (const action of ["snooze", "details"]) {
+			// Opened by a press, the menu fades out, and gives the focus back only then.
+			await openMenu(w, name);
+			const item = `[data-coding-menu] [data-coding-action="firstpick.thread-sidebar.${action}"]`;
+			await still(browser, item);
+			await browser.wait(`document.querySelector("[data-coding-menu]").getAnimations({ subtree: true }).length === 0`);
+			await browser.evaluate(`document.querySelector('${item}').focus()`);
+			await press(browser, "Enter");
+			await browser.wait(`document.querySelector('[role="dialog"]') && !document.querySelector('[role="menu"]')`);
+			// The dialog takes the focus in the next frame.
+			await browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+			assert.ok(await browser.evaluate(`document.activeElement.closest('[role="dialog"]') !== null`), `${action}: the focus is in the dialog`);
+			await press(browser, "Escape");
+			await browser.wait(`!document.querySelector('[role="dialog"]')`);
+			assert.ok(await browser.evaluate(`document.activeElement.matches('${card(w, name)} [data-coding-more]')`), `${action}: the focus is back`);
+		}
 		noErrors(w);
 	});
 
