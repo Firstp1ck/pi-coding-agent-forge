@@ -12,7 +12,7 @@ The cited text as a copy of the selection gives it, marked as quoted reference m
 
 The message itself names the citation by the first 60 characters of the text, with `‹ ›` for `< >`.
 
-One citation takes up to 8,000 characters of text and 4,000 of comment. The toolbar says so when a selection is longer. Pi reads 20 mentions per message, citations and attached files included, and Cite adds none past that. It counts again when you save. With many long citations in one message Pi's own limit can cut the end of one. The agent is then told so.
+One citation takes up to 8,000 characters of text and 4,000 of comment. The toolbar says so when a selection is longer. An emoji put together from several, such as a family or a flag, counts as several characters. Pi reads 20 mentions per message, citations and attached files included, and Cite adds none past that. It counts again when you save. With many long citations in one message Pi's own limit can cut the end of one. The agent is then told so.
 
 ## The side chat
 

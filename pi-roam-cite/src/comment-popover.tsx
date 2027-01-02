@@ -10,7 +10,7 @@ import { Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
 import { type FocusEvent, type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./cite.module.css";
 import { messages } from "./messages.ts";
-import { COMMENT_MAX } from "./own.ts";
+import { COMMENT_MAX, isLonger } from "./own.ts";
 
 export function CommentPopover(props: {
 	readonly anchor: PopoverPositionerProps["anchor"];
@@ -28,7 +28,7 @@ export function CommentPopover(props: {
 	const field = useRef<HTMLTextAreaElement>(null);
 	const [text, setText] = useState(props.comment);
 	const [refused, setRefused] = useState<string>();
-	const tooLong = text.trim().length > COMMENT_MAX;
+	const tooLong = isLonger(text.trim(), COMMENT_MAX);
 	const apple = useMemo(() => /Mac|iP(hone|ad|od)/.test(navigator.platform), []);
 	const save = (send: boolean) => {
 		if (!tooLong) setRefused(props.onSave(text.trim(), send));

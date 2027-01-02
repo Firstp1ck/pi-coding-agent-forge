@@ -14,7 +14,7 @@ import { CommentPopover } from "./comment-popover.tsx";
 import { addCitation, changeComment, isFull } from "./drafted.ts";
 import { type EditChip, serveEditor } from "./editors.ts";
 import { messages } from "./messages.ts";
-import { type Citation, MENTIONS_READ, SideChats, TEXT_MAX } from "./own.ts";
+import { type Citation, isLonger, MENTIONS_READ, SideChats, TEXT_MAX } from "./own.ts";
 import { linesOf, Toolbar } from "./toolbar.tsx";
 import { onTouch, useCited } from "./use-cited.ts";
 
@@ -68,7 +68,7 @@ function Citing({ session, conversation }: { readonly session: SessionId; readon
 	/** Why the side chat for `text` didn't open: said while that selection stands. */
 	const [failed, setFailed] = useState<{ readonly text: string; readonly why: string }>();
 	const ask =
-		opener === undefined || openConversation === undefined || cited === undefined || cited.text.length > TEXT_MAX
+		opener === undefined || openConversation === undefined || cited === undefined || isLonger(cited.text, TEXT_MAX)
 			? undefined
 			: async () => {
 					const citation = { text: cited.text };
@@ -107,7 +107,7 @@ function Citing({ session, conversation }: { readonly session: SessionId; readon
 	const refused =
 		cited === undefined
 			? undefined
-			: cited.text.length > TEXT_MAX
+			: isLonger(cited.text, TEXT_MAX)
 				? t("tooLong", TEXT_MAX)
 				: full
 					? t("tooMany", MENTIONS_READ)

@@ -7,11 +7,14 @@ import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 import { citePlugin } from "./plugin.ts";
 
-/** The longest text one citation takes, in UTF-16 units. */
+/** The longest text one citation takes, in characters as `isLonger` counts them. */
 export const TEXT_MAX = 8_000;
 
-/** The longest comment on a citation, in UTF-16 units. */
+/** The longest comment on a citation, in characters as `isLonger` counts them. */
 export const COMMENT_MAX = 4_000;
+
+/** Whether `text` has more than `max` characters, counted as the citation's schema does: Unicode code points. */
+export const isLonger = (text: string, max: number): boolean => text.length > max && Array.from(text).length > max;
 
 /** How many mentions of one message Pi reads (its mentions plugin's bound): past them a citation would reach no agent. */
 export const MENTIONS_READ = 20;

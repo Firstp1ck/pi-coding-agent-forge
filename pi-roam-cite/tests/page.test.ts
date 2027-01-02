@@ -525,6 +525,23 @@ describe("the comment", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
+	it("takes 4,000 emoji, as many characters as it says", async () => {
+		const w = await chat();
+		const { browser } = w;
+		await commenting(browser, "🧪".repeat(4_001));
+		await browser.wait(there(`${COMMENT} [role=alert]`));
+		await press(browser, "Backspace");
+		await browser.wait(`document.querySelector("${FIELD}").value === "🧪".repeat(4_000)`);
+		assert.equal(await browser.evaluate(there(`${COMMENT} [role=alert]`)), false);
+		await press(browser, "Enter", "ctrl");
+		await eventually(async () => (await newest(w)).count === 2);
+		assert.deepEqual(await newest(w).then(({ cited, outcomes }) => [cited, outcomes]), [
+			[{ text: "twice", comment: "🧪".repeat(4_000) }],
+			["expanded"],
+		]);
+		noErrors(w);
+	});
+
 	it("goes out with the whole draft on Ctrl+Enter, once, also with the keys held", async () => {
 		const w = await chat();
 		const { browser } = w;

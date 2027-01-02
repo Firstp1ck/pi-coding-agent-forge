@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import { checkValue } from "@earendil-works/pi-roam/v1";
 import type { Budget } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { expandCitation } from "../src/expansion.ts";
-import { type Citation, CitationSubject, COMMENT_MAX, citationLabel, shortened, TEXT_MAX } from "../src/own.ts";
+import { type Citation, CitationSubject, COMMENT_MAX, citationLabel, isLonger, shortened, TEXT_MAX } from "../src/own.ts";
 
 /** A mention's share of a message: alone, and one of the 20 Pi reads. */
 const ALONE: Budget = { bytes: 50 * 1024, lines: 2_000, images: 1 };
@@ -92,5 +92,16 @@ describe("a citation", () => {
 			{ comment: "b" },
 		])
 			assert.ok(!valid(subject), JSON.stringify(subject).slice(0, 40));
+	});
+
+	it("is too long for the page exactly where its schema refuses it, an emoji one character", () => {
+		for (const character of ["a", "語", "🧪"])
+			for (const [over, text] of [
+				[false, character.repeat(COMMENT_MAX)],
+				[true, character.repeat(COMMENT_MAX + 1)],
+			] as const) {
+				assert.equal(isLonger(text, COMMENT_MAX), over, character);
+				assert.equal(checkValue(CitationSubject, { text: "a", comment: text }) !== undefined, over, character);
+			}
 	});
 });
