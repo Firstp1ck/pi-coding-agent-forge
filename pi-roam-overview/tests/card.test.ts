@@ -72,6 +72,19 @@ it("runs a package script and shows its log, then keeps it as the project's scri
 	await shows("Run test");
 });
 
+it("names each button by what it shows", async () => {
+	const unlike = await w.page.browser.evaluate<string[]>(
+		`[...${CARD}.querySelectorAll("button[aria-label]")].filter((each) => each.querySelector("svg") !== null && each.innerText.trim() !== "" && !each.getAttribute("aria-label").includes(each.innerText.trim())).map((each) => each.getAttribute("aria-label"))`,
+	);
+	assert.deepEqual(unlike, []);
+	assert.equal(
+		await w.page.browser.evaluate(
+			`[...${CARD}.querySelectorAll("button")].find((each) => each.innerText.trim() === "Run test").title`,
+		),
+		"npm run test",
+	);
+});
+
 it("lists a server listening below the folder and stops it", async () => {
 	await writeFile(join(w.folder, "package.json"), JSON.stringify({ scripts: { serve: "node server.cjs" } }));
 	await writeFile(join(w.folder, "server.cjs"), 'require("node:http").createServer(() => {}).listen(0);\n');

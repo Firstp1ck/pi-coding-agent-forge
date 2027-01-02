@@ -49,7 +49,7 @@ export function Workspace() {
 		<>
 			<SplitRow
 				icon={<FolderIcon />}
-				label={`${t("worktree")}: ${current?.path ?? location.folder}`}
+				label={`${t("worktree")}: ${name} (${current?.path ?? location.folder})`}
 				menu={(close) => (
 					<>
 						<div className={styles.menuTitle}>{t("worktrees")}</div>

@@ -29,10 +29,12 @@ export function BranchBlock() {
 	if (git === null) return null;
 	const found = git.branches.filter((branch) => branch.name.toLowerCase().includes(query.toLowerCase()));
 	const fresh = query.trim();
+	const name = git.branch === "" ? t("detached", git.head) : git.branch;
 	return (
 		<>
 			<SplitRow
 				icon={<CallSplitIcon />}
+				label={`${t("findBranch")}: ${name}`}
 				menu={(close) => (
 					<>
 						<input
@@ -77,7 +79,7 @@ export function BranchBlock() {
 				)}
 				menuLabel={t("findBranch")}
 			>
-				{git.branch === "" ? t("detached", git.head) : git.branch}
+				{name}
 			</SplitRow>
 			{git.hasRemote && git.branch !== "" ? <PullRequestRow key={git.branch} /> : null}
 		</>

@@ -22,7 +22,7 @@ export function Row({
 	readonly tooltip?: ReactNode;
 	/** `inline-start`: past the card's edge, so the rows below stay in view. */
 	readonly tooltipSide?: "bottom" | "inline-start";
-	/** The row's name where its content doesn't say it. */
+	/** What the row's content doesn't say. It describes the row, whose name stays what it shows. */
 	readonly label?: string;
 	readonly muted?: boolean;
 }) {
@@ -46,7 +46,6 @@ export function Row({
 			</div>
 		) : (
 			<button
-				aria-label={label}
 				className={styles.row}
 				data-muted={muted ? "" : undefined}
 				onClick={onPress}
