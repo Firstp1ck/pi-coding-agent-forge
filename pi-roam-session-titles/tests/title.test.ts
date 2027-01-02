@@ -26,6 +26,13 @@ test("default picks the newest numeric, general-purpose GPT Luna offered", () =>
 	);
 	assert.equal(defaultTitleModel([rows("a", "gpt-5.10-luna", "gpt-5.9-luna")])?.model, "gpt-5.10-luna");
 	assert.equal(defaultTitleModel([rows("a", "gpt-6-luna-healthcare", "gpt-6")]), undefined);
+	const equal = ["a", "b", "c"].map((provider) => rows(provider, "gpt-6-luna"));
+	for (const chat of ["a", "b", "c"] as ProviderId[]) assert.equal(defaultTitleModel(equal, chat)?.provider, chat);
+	assert.equal(defaultTitleModel(equal)?.provider, "c");
+	assert.equal(
+		defaultTitleModel([rows("a", "gpt-5.9-luna"), rows("b", "gpt-6-luna")], "a" as ProviderId)?.provider,
+		"b",
+	);
 });
 
 const text = (text: string) => ({ type: "text", text });

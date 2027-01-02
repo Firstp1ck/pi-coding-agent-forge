@@ -1,6 +1,6 @@
 import { AssistantEntry, type Context } from "@earendil-works/pi-roam/v1";
 import { inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
-import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
+import type { ProviderId, ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import type { Conversation } from "@earendil-works/pi-roam/v1/worker";
 import { TITLE_LIMIT, type TitleModel } from "./own.ts";
 
@@ -12,13 +12,21 @@ const HISTORY_PAGE = 100;
 const MAX_CONTEXT = 24_000;
 const MIN_LINE_BUDGET = 64;
 
-/** Prefer the highest numeric release of general-purpose GPT Luna, not specialist variants. */
-export function defaultTitleModel(rows: readonly Pick<ProviderRows, "provider" | "models">[]): TitleModel | undefined {
+/**
+ * Prefer the highest numeric release of general-purpose GPT Luna, not specialist variants; of several providers with
+ * that release, `chatProvider`, which has the conversation already.
+ */
+export function defaultTitleModel(
+	rows: readonly Pick<ProviderRows, "provider" | "models">[],
+	chatProvider?: ProviderId,
+): TitleModel | undefined {
 	let latest: { choice: TitleModel; version: number[] } | undefined;
 	for (const { provider, models } of rows) {
 		for (const { model } of models) {
 			const version = LUNA.exec(model)?.[1]?.split(".").map(Number);
-			if (version && (!latest || compareVersions(version, latest.version) >= 0)) {
+			if (!version) continue;
+			const order = latest ? compareVersions(version, latest.version) : 1;
+			if (order > 0 || (order === 0 && latest?.choice.provider !== chatProvider)) {
 				latest = { choice: { provider, model }, version };
 			}
 		}

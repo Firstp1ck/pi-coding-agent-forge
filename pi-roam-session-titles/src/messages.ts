@@ -19,6 +19,8 @@ export const messages = sessionTitles.messages({
 	en: {
 		...refusals,
 		generateTitle: "Generate session title",
+		sendsTo: (model: string, provider: string) =>
+			`Generate sends text from across the main conversation to ${model} (${provider}). Long conversations are shortened. Review the title before applying it.`,
 		sends: "Generate sends text from across the main conversation to the title model. Long conversations are shortened. Review the title before applying it.",
 		titleModel: "Title model",
 		latestLuna: "Latest GPT Luna",
@@ -47,6 +49,8 @@ export const messages = sessionTitles.messages({
 		alreadyRunning: "In dieser Sitzung wird bereits ein Titel generiert.",
 		noChatModel: "Die Sitzung hat kein Modell.",
 		generateTitle: "Sitzungstitel generieren",
+		sendsTo: (model: string, provider: string) =>
+			`Beim Generieren wird Text aus der gesamten Hauptunterhaltung an ${model} (${provider}) gesendet. Lange Unterhaltungen werden gekürzt. Prüfe den Titel, bevor du ihn übernimmst.`,
 		sends: "Beim Generieren wird Text aus der gesamten Hauptunterhaltung an das Titelmodell gesendet. Lange Unterhaltungen werden gekürzt. Prüfe den Titel, bevor du ihn übernimmst.",
 		titleModel: "Titelmodell",
 		latestLuna: "Neuestes GPT Luna",

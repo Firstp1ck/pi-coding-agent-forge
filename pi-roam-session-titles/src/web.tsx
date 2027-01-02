@@ -1,5 +1,6 @@
 import { Button, IconButton, Text } from "@earendil-works/elanor-react";
 import { defineFacet, nul, type SessionId, Translations, union } from "@earendil-works/pi-roam/v1";
+import { ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type Access,
 	AutoAwesomeIcon,
@@ -14,6 +15,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useState } from "react";
 import { messages } from "./messages.ts";
@@ -27,6 +29,7 @@ const preference = plugin(sessionTitles.name).pageSlot<TitleModel | null>("model
 	stored: { version: 1, schema: union([TitleModel, nul()]) },
 });
 const INFO = ["info"] as const;
+const CHAT_MODEL = ["model"] as const;
 const NO_STATE = [] as const;
 const AUTO = "auto";
 
@@ -100,6 +103,9 @@ function TitleForm({
 	const { t } = useMessages(messages);
 	const generator = useHeld(SuggestTitle, { session }, NO_STATE);
 	const modelList = useSessionModels(session, "own");
+	const main = useMainConversation(session);
+	const conversation = main.kind === "ready" ? main.main : undefined;
+	const chat = useHeld(ConversationChoice, conversation && { session, conversation }, CHAT_MODEL);
 	const generateAction = useAction(generator.kind === "ready" ? generator.held : undefined);
 	const renameAction = useAction(rename);
 	const generate = generator.kind === "ready" ? generator.held.can.configure?.generate : undefined;
@@ -110,9 +116,14 @@ function TitleForm({
 	const offered = (choice: TitleModel | null | undefined) =>
 		choice && choices.find(({ provider, model }) => choice.provider === provider && choice.model === model);
 	const pinned = offered(selected);
-	const auto = offered(defaultTitleModel(rows));
+	// Not before the chat's provider is known: the default could still change to another provider under the person.
+	const auto =
+		chat.kind === "loading"
+			? undefined
+			: offered(defaultTitleModel(rows, chat.kind === "ready" ? chat.held.data.model?.provider : undefined));
 	const model = selected === null ? auto : pinned;
-	const loading = modelList.kind === "loading" || generator.kind === "loading";
+	const destination = model && rows.find(({ provider }) => provider === model.provider);
+	const loading = modelList.kind === "loading" || generator.kind === "loading" || chat.kind === "loading";
 	const busy = generateAction.pending || renameAction.pending;
 	const stale = preview !== undefined && preview.previous !== current;
 	const error = generateAction.error ?? renameAction.error;
@@ -131,7 +142,7 @@ function TitleForm({
 	return (
 		<div className={styles.content}>
 			<strong>{t("generateTitle")}</strong>
-			<Text>{t("sends")}</Text>
+			<Text>{model && destination ? t("sendsTo", model.name, destination.name) : t("sends")}</Text>
 			<label className={styles.field}>
 				<span>{t("titleModel")}</span>
 				<select

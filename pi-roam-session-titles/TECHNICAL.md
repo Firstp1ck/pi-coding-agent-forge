@@ -21,7 +21,7 @@ There is no separate switch for automatic titles. To stop them, turn the plugin 
 
 ## Model choice and privacy for regenerated titles
 
-Choose a configured model available to the session. **Latest GPT Luna** is a model selector, not a fallback to a different provider. If it finds no suitable model, select a model explicitly. The last choice is stored in your browser, not applied to the session’s chat model.
+Choose a configured model available to the session. **Latest GPT Luna** selects the newest Luna any of the session’s providers offers. If several offer that version, it uses the provider the main conversation chats with, if it is one of them. This can still be a provider you do not chat with, for example when only that one has the newest version. The panel names the model and its provider before you click **Generate**. If it finds no suitable model, select a model explicitly. The last choice is stored in your browser, not applied to the session’s chat model.
 
 Generating sends your messages and completed assistant replies from the main conversation to the selected provider and may incur a charge. When that text is too long, the plugin shortens messages or samples turns from the beginning, middle and end. Attachments, tool results, hidden prompts and side chats are not included. Closing the panel without applying keeps the session name unchanged. Rename the session normally if you want to undo an applied title.
 

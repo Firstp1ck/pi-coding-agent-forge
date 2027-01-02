@@ -349,6 +349,43 @@ async function twoProviders(language: "en" | "de" = "en") {
 	}
 }
 
+test(
+	"the panel names where the text goes, and equal Lunas stay with the chat's provider",
+	{ skip: BROWSER_SKIP, timeout: 60_000 },
+	async () => {
+		const w = await twoProviders();
+		try {
+			const { browser } = w;
+			const says = (text: string) =>
+				`document.querySelector(${JSON.stringify(`${DIALOG}`)})?.textContent.includes(${JSON.stringify(text)})`;
+			await w.say("Design a basil seed trial");
+			await browser.wait(`document.querySelector(${JSON.stringify(ICON)})`);
+			await browser.click(ICON);
+			await browser.wait(BUTTON("Generate"));
+			assert.equal(await browser.evaluate(says(`main conversation to Team Luna (${w.chat}).`)), true);
+			await browser.evaluate(`(() => {
+				const select = document.querySelector(${JSON.stringify(SELECT)});
+				select.value = select.querySelector('optgroup[label="${w.other}"] option').value;
+				select.dispatchEvent(new Event("change", { bubbles: true }));
+			})()`);
+			await browser.wait(says(`main conversation to Team Luna (${w.other}).`));
+			await browser.evaluate(`(() => {
+				const select = document.querySelector(${JSON.stringify(SELECT)});
+				select.value = "auto";
+				select.dispatchEvent(new Event("change", { bubbles: true }));
+			})()`);
+			await browser.wait(says(`main conversation to Team Luna (${w.chat}).`));
+			w.release();
+			await browser.evaluate(`${BUTTON("Generate")}.click()`);
+			await browser.wait(BUTTON("Apply title"));
+			assert.deepEqual(w.titles, [`/${w.chat}/v1/chat/completions`]);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	},
+);
+
 test("the panel and the worker's refusals are German too", { skip: BROWSER_SKIP, timeout: 60_000 }, async () => {
 	const w = await twoProviders("de");
 	try {
