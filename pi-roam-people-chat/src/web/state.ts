@@ -18,7 +18,7 @@ const SeenSlot = web.pageSlot<string>("seen", { initial: "", stored: { version: 
 /** An unsent message, for the page's life. */
 export const DraftSlot = web.pageSlot<string>("draft", { initial: "" });
 
-/** The draft as it was last sealed and sent, until the server answered it. */
+/** The draft as it was last sealed and sent, until the server answered it or the draft was edited. */
 type Attempt = { readonly text: string; readonly epoch: KeyId; readonly box: Box };
 export const AttemptSlot = web.pageSlot<Attempt | undefined>("attempt", { initial: undefined });
 

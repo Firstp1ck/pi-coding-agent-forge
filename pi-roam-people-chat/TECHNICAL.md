@@ -81,7 +81,7 @@ The agent's tool `firstpick__people_chat__ask` only opens the request; it return
 - One message has up to 10,000 characters. No files, images, formatting or mentions.
 - Messages can't be edited or deleted one by one.
 - There are no notifications outside the page.
-- If the connection drops while a message is on its way, the text stays in the field. Press **Send** again: the message is stored once, also when it had arrived. After you change the text, empty the field or reload the page, it counts as another message.
+- If the connection drops while a message is on its way, the text stays in the field. Press **Send** again: the message is stored once, also when it had arrived. It counts as another message once you edited the text, even back to the same words, or reloaded the page, and when you have sent 20 others in this chat from another page meanwhile.
 - The window looks for the transcript in Pi Roam's page in a way that Pi Roam doesn't promise to keep. If an update breaks it, the tab under **+** still works.
 
 ## Install from an npm tarball

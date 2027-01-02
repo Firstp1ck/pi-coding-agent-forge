@@ -339,9 +339,8 @@ it("stores a message once when its answer is lost and it is sent again", async (
 	const { browser, server } = w.page;
 	const { session, ada } = w.people;
 	const before = (await read(server, session, ada)).length;
-	await browser.type(`${WINDOW} textarea`, "Only once");
 	// The link goes right after the message, whose frame is larger than those that only confirm something.
-	await browser.evaluate(`(() => {
+	const loseAnswer = `(() => {
 		const { send } = WebSocket.prototype;
 		WebSocket.prototype.send = function (data) {
 			send.call(this, data);
@@ -349,7 +348,9 @@ it("stores a message once when its answer is lost and it is sent again", async (
 			WebSocket.prototype.send = send;
 			this.close();
 		};
-	})()`);
+	})()`;
+	await browser.type(`${WINDOW} textarea`, "Only once");
+	await browser.evaluate(loseAnswer);
 	await browser.enter();
 	await browser.wait(has(`${WINDOW} ol`, "Only once"));
 	const field = `document.querySelector("${WINDOW} textarea")`;
@@ -359,11 +360,19 @@ it("stores a message once when its answer is lost and it is sent again", async (
 	await browser.enter();
 	await browser.wait(`${field}.value === ""`);
 	assert.equal((await read(server, session, ada)).length, before + 1);
-	// The same words written anew are another message.
-	await browser.type(`${WINDOW} textarea`, "Only once");
+	// Edited after a lost answer, the same words again are another message, also when the field was never empty.
+	await browser.type(`${WINDOW} textarea`, "Said twice");
+	await browser.evaluate(loseAnswer);
+	await browser.enter();
+	await browser.wait(has(`${WINDOW} ol`, "Said twice"));
+	await browser.wait(`!document.querySelector("${WINDOW} form button[type=submit]").disabled`);
+	await browser.type(`${WINDOW} textarea`, " changed");
+	await browser.evaluate(`${field}.select()`);
+	await browser.call("Input.insertText", { text: "Said twice" });
+	assert.equal(await browser.evaluate(`${field}.value`), "Said twice");
 	await browser.enter();
 	await browser.wait(`${field}.value === ""`);
-	assert.equal((await read(server, session, ada)).length, before + 2);
+	assert.equal((await read(server, session, ada)).length, before + 3);
 });
 
 it("covers nothing on a phone until it is opened, and closes with a press outside", async () => {

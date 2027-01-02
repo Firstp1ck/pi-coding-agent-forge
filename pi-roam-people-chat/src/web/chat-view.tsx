@@ -428,8 +428,8 @@ function Writer({ session, pending, send }: WriterProps) {
 				maxLength={TEXT_MAX}
 				onChange={({ target: { value } }) => {
 					setDraft(value);
-					// Given up: the same words typed again are another message.
-					if (value.trim() === "") setAttempt(undefined);
+					// Edited, it is another message, also when it ends up with the same words.
+					setAttempt(undefined);
 				}}
 				onKeyDown={onEnter(submit)}
 				placeholder={t("write")}
