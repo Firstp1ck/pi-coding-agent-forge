@@ -47,7 +47,7 @@ function Citing({ session, conversation }: { readonly session: SessionId; readon
 		setCommenting({ on, number: opened.current });
 	}, []);
 	const toText = useCallback(() => actions.focus({ at: "caret" }), [actions]);
-	const [cited, hide] = useCited(marker, toolbar, toText);
+	const [cited, hide, current] = useCited(marker, toolbar, toText);
 	useEffect(() => serveEditor(actions, comment), [actions, comment]);
 
 	const full = Composer.useValue(isFull);
@@ -71,7 +71,9 @@ function Citing({ session, conversation }: { readonly session: SessionId; readon
 		opener === undefined || openConversation === undefined || cited === undefined || isLonger(cited.text, TEXT_MAX)
 			? undefined
 			: async () => {
-					const citation = { text: cited.text };
+					const now = current();
+					if (now === undefined || isLonger(now.text, TEXT_MAX)) return;
+					const citation = { text: now.text };
 					const result = await asking.run((ctx) => opener.open({ conversation, name: t("sideChat") }, ctx));
 					setFailed(result.kind === "failed" ? { ...citation, why: result.error } : undefined);
 					if (result.kind !== "done") return;
@@ -122,7 +124,9 @@ function Citing({ session, conversation }: { readonly session: SessionId; readon
 					error={failed?.text === cited.text ? failed.why : undefined}
 					onAsk={ask}
 					onCite={() => {
-						comment({ kind: "new", ...cited });
+						const now = current();
+						if (now === undefined || isLonger(now.text, TEXT_MAX)) return;
+						comment({ kind: "new", ...now });
 						hide();
 					}}
 					ref={toolbar}

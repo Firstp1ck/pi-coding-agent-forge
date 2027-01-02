@@ -306,6 +306,35 @@ describe("the toolbar", { skip: BROWSER_SKIP }, () => {
 		noErrors(w);
 	});
 
+	it("acts on the words selected at the press, also just after the keyboard changed them", async () => {
+		const w = await chat();
+		const { browser } = w;
+		// The page's clock for "stood still" stands: the toolbar is still that of the selection before.
+		const extended = async () => {
+			await select(browser, "reads the file");
+			await browser.wait(there(TOOLBAR));
+			await browser.evaluate(`(() => { const late = setTimeout; globalThis.setTimeout = (run, ms, ...more) => late(run, ms === 300 ? 1e6 : ms, ...more); globalThis.again = () => { globalThis.setTimeout = late; }; })()`);
+			await press(browser, "ArrowRight", "ctrl", "shift");
+			await browser.wait(`getSelection().toString() === "reads the file twice"`);
+		};
+		await extended();
+		await press(browser, "Tab");
+		await press(browser, "Enter");
+		await focused(browser, FIELD);
+		assert.equal(await browser.evaluate(`[...CSS.highlights.get("firstpick-cite")][0].toString()`), "reads the file twice");
+		await press(browser, "Enter");
+		await browser.wait(there(CHIP));
+		assert.equal(await draft(browser), "[reads the file twice] ");
+		await browser.evaluate("again()");
+		await extended();
+		await press(browser, "Tab");
+		await press(browser, "ArrowRight");
+		await press(browser, "Enter");
+		await browser.wait(there(`[data-subagents-pane] ${CHIP}`));
+		assert.equal(await draft(browser, "[data-subagents-pane]"), "[reads the file twice] ");
+		noErrors(w);
+	});
+
 	it("stays away from the reader's own message, the composer and a selection over two answers", async () => {
 		const w = await chat({ turns: 2 });
 		const { browser } = w;

@@ -21,14 +21,15 @@ const standing = () => {
 };
 
 /**
- * What the reader selected in an answer of the view `within` stands in, while the `toolbar` for it should show, and how
- * to put it away. The keys that reach the toolbar (Tab) and dismiss it (Escape) are handled here.
+ * What the reader selected in an answer of the view `within` stands in, while the `toolbar` for it should show; how to
+ * put it away; and how to read what is selected right now, for a button of the toolbar to act on. The keys that reach
+ * the toolbar (Tab) and dismiss it (Escape) are handled here.
  */
 export function useCited(
 	within: RefObject<Element | null>,
 	toolbar: RefObject<HTMLElement | null>,
 	escaped: () => void,
-): readonly [Cited | undefined, () => void] {
+): readonly [Cited | undefined, () => void, () => Cited | undefined] {
 	const [cited, setCited] = useState<Cited>();
 	const shown = useRef(false);
 	const latest = useRef(escaped);
@@ -37,6 +38,11 @@ export function useCited(
 		latest.current = escaped;
 	});
 	const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+	const read = useCallback(() => {
+		const now = citedIn(within.current);
+		setCited(now);
+		return now;
+	}, [within]);
 	const hide = useCallback(() => {
 		clearTimeout(timer.current);
 		setCited(undefined);
@@ -53,7 +59,7 @@ export function useCited(
 			timer.current = setTimeout(() => {
 				if (!made()) return;
 				looked = standing();
-				setCited(citedIn(within.current));
+				read();
 			}, after);
 		};
 		/** The same selection again where it stands now; put away once it doesn't show any more. */
@@ -117,6 +123,9 @@ export function useCited(
 			on.abort();
 			clearTimeout(timer.current);
 		};
-	}, [within, toolbar, hide]);
-	return [cited, hide];
+	}, [within, toolbar, hide, read]);
+	// The toolbar waits for a selection to stand still, a press or a key on it need not. Where the press itself took the
+	// selection away, what it was at is what the toolbar stands at.
+	const current = () => (document.getSelection()?.isCollapsed === false ? read() : cited);
+	return [cited, hide, current];
 }
